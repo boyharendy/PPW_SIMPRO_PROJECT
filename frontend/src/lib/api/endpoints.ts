@@ -41,6 +41,69 @@ export const API_ENDPOINTS = {
     SURVEY_SUBMIT: (token: string) => `/public/surveys/${token}/submit`,
   },
 
+  // Modul 1: Laporan Perwalian
+  PERWALIAN: {
+    CLASS_LIST: '/perwalian/kelas',
+    CLASS_CREATE: '/perwalian/kelas',
+    CLASS_VERIFY: (id: string) => `/perwalian/kelas/${id}/verify`,
+    SESSION_LIST: '/perwalian/sesi',
+    SESSION_CREATE: '/perwalian/sesi',
+    RECAP: '/perwalian/recap',
+  },
+
+  // Modul 2: Beasiswa & Jam Karya Mahasiswa
+  BEASISWA: {
+    RECIPIENTS: '/beasiswa/recipients',
+    RECIPIENT_CREATE: '/beasiswa/recipients',
+    LOGS: '/beasiswa/logs',
+    LOG_CREATE: '/beasiswa/logs',
+    LOG_VERIFY: (id: string) => `/beasiswa/logs/${id}/verify`,
+    RECAP: '/beasiswa/recap',
+  },
+
+  // Modul 3: Pelanggaran & Jam Sanksi Sosial
+  PELANGGARAN: {
+    LIST: '/pelanggaran',
+    CREATE: '/pelanggaran',
+    SANCTIONS: '/pelanggaran/sanctions',
+    SANCTION_CREATE: '/pelanggaran/sanctions',
+    SANCTION_VERIFY: (id: string) => `/pelanggaran/sanctions/${id}/verify`,
+    RETENTION_LOGS: '/pelanggaran/retention-logs',
+    RETENTION_PURGE: '/pelanggaran/retention-purge',
+  },
+
+  // Modul 4: Unit Kegiatan Mahasiswa (UKM)
+  UKM: {
+    DIRECTORIES: '/ukm/directories',
+    DIRECTORY_CREATE: '/ukm/directories',
+    DIRECTORY_UPDATE: (id: string) => `/ukm/directories/${id}`,
+    MEMBERSHIPS: '/ukm/memberships',
+    MEMBERSHIP_CREATE: '/ukm/memberships',
+    MEMBERSHIP_VERIFY: (id: string) => `/ukm/memberships/${id}/verify`,
+    RECAP: '/ukm/recap',
+  },
+
+  // Modul 5: Program Kerja Himpunan
+  HIMPUNAN: {
+    PROKERS: '/himpunan/prokers',
+    PROKER_CREATE: '/himpunan/prokers',
+    PROPOSALS: '/himpunan/proposals',
+    PROPOSAL_CREATE: '/himpunan/proposals',
+    PROPOSAL_VERIFY: (id: string) => `/himpunan/proposals/${id}/verify`,
+    LPJS: '/himpunan/lpjs',
+    LPJ_CREATE: '/himpunan/lpjs',
+    LPJ_VERIFY: (id: string) => `/himpunan/lpjs/${id}/verify`,
+    ANALYSIS: '/himpunan/analysis',
+  },
+
+  // Modul 6: Sertifikat Bahasa & Profesi
+  SERTIFIKAT: {
+    LIST: '/sertifikat',
+    CREATE: '/sertifikat',
+    VERIFY: (id: string) => `/sertifikat/${id}/verify`,
+    RECAP: '/sertifikat/recap',
+  },
+
   // Modul 7: Kepuasan Mitra
   SURVEYS: {
     LIST: '/surveys',

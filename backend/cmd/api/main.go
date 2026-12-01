@@ -19,6 +19,12 @@ func main() {
 	// 2. Initialize Database / Repositories
 	var userRepo repository.UserRepository
 	var refRepo repository.ReferenceRepository
+	var perwalianRepo repository.PerwalianRepository
+	var beasiswaRepo repository.BeasiswaRepository
+	var pelanggaranRepo repository.PelanggaranRepository
+	var ukmRepo repository.UkmRepository
+	var himpunanRepo repository.HimpunanRepository
+	var sertifikatRepo repository.SertifikatRepository
 	var surveyRepo repository.SurveyRepository
 	var complaintRepo repository.ComplaintRepository
 	var pubRepo repository.PublicationRepository
@@ -32,6 +38,12 @@ func main() {
 		supabaseClient := database.NewSupabaseClient(cfg.SupabaseURL, cfg.SupabaseServiceKey)
 		userRepo = repository.NewSupabaseUserRepository(supabaseClient)
 		refRepo = repository.NewSupabaseReferenceRepository(supabaseClient)
+		perwalianRepo = repository.NewSupabasePerwalianRepository(supabaseClient)
+		beasiswaRepo = repository.NewSupabaseBeasiswaRepository(supabaseClient)
+		pelanggaranRepo = repository.NewSupabasePelanggaranRepository(supabaseClient)
+		ukmRepo = repository.NewSupabaseUkmRepository(supabaseClient)
+		himpunanRepo = repository.NewSupabaseHimpunanRepository(supabaseClient)
+		sertifikatRepo = repository.NewSupabaseSertifikatRepository(supabaseClient)
 		surveyRepo = repository.NewSupabaseSurveyRepository(supabaseClient)
 		complaintRepo = repository.NewSupabaseComplaintRepository(supabaseClient)
 		pubRepo = repository.NewSupabasePublicationRepository(supabaseClient)
@@ -44,6 +56,12 @@ func main() {
 		log.Println("⚠️ Kredensial Supabase tidak lengkap, menggunakan Memory Repositories (Mock)")
 		userRepo = repository.NewMemoryUserRepository()
 		refRepo = repository.NewMemoryReferenceRepository()
+		perwalianRepo = repository.NewMemoryPerwalianRepository()
+		beasiswaRepo = repository.NewMemoryBeasiswaRepository()
+		pelanggaranRepo = repository.NewMemoryPelanggaranRepository()
+		ukmRepo = repository.NewMemoryUkmRepository()
+		himpunanRepo = repository.NewMemoryHimpunanRepository()
+		sertifikatRepo = repository.NewMemorySertifikatRepository()
 		surveyRepo = repository.NewMemorySurveyRepository()
 		complaintRepo = repository.NewMemoryComplaintRepository()
 		pubRepo = repository.NewMemoryPublicationRepository()
@@ -56,6 +74,12 @@ func main() {
 	// 3. Initialize Usecases
 	authUsecase := usecase.NewAuthUsecase(userRepo, cfg)
 	userUsecase := usecase.NewUserUsecase(userRepo)
+	perwalianUsecase := usecase.NewPerwalianUsecase(perwalianRepo)
+	beasiswaUsecase := usecase.NewBeasiswaUsecase(beasiswaRepo)
+	pelanggaranUsecase := usecase.NewPelanggaranUsecase(pelanggaranRepo)
+	ukmUsecase := usecase.NewUkmUsecase(ukmRepo)
+	himpunanUsecase := usecase.NewHimpunanUsecase(himpunanRepo)
+	sertifikatUsecase := usecase.NewSertifikatUsecase(sertifikatRepo)
 	surveyUsecase := usecase.NewSurveyUsecase(surveyRepo)
 	complaintUsecase := usecase.NewComplaintUsecase(complaintRepo)
 	pubUsecase := usecase.NewPublicationUsecase(pubRepo)
@@ -69,6 +93,12 @@ func main() {
 	userHandler := handler.NewUserHandler(userUsecase)
 	healthHandler := handler.NewHealthHandler(cfg)
 	refHandler := handler.NewReferenceHandler(refRepo)
+	perwalianHandler := handler.NewPerwalianHandler(perwalianUsecase)
+	beasiswaHandler := handler.NewBeasiswaHandler(beasiswaUsecase)
+	pelanggaranHandler := handler.NewPelanggaranHandler(pelanggaranUsecase)
+	ukmHandler := handler.NewUkmHandler(ukmUsecase)
+	himpunanHandler := handler.NewHimpunanHandler(himpunanUsecase)
+	sertifikatHandler := handler.NewSertifikatHandler(sertifikatUsecase)
 	surveyHandler := handler.NewSurveyHandler(surveyUsecase)
 	complaintHandler := handler.NewComplaintHandler(complaintUsecase)
 	pubHandler := handler.NewPublicationHandler(pubUsecase)
@@ -85,6 +115,12 @@ func main() {
 		UserHandler:        userHandler,
 		HealthHandler:      healthHandler,
 		ReferenceHandler:   refHandler,
+		PerwalianHandler:   perwalianHandler,
+		BeasiswaHandler:    beasiswaHandler,
+		PelanggaranHandler: pelanggaranHandler,
+		UkmHandler:         ukmHandler,
+		HimpunanHandler:    himpunanHandler,
+		SertifikatHandler:  sertifikatHandler,
 		SurveyHandler:      surveyHandler,
 		ComplaintHandler:   complaintHandler,
 		PublicationHandler: pubHandler,

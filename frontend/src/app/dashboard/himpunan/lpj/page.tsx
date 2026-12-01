@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import Link from 'next/link';
 import {
   FileSpreadsheet,
@@ -23,6 +23,7 @@ import {
   TrendingUp,
 } from 'lucide-react';
 import { useUser } from '@/lib/context';
+import { himpunanService } from '@/lib/api';
 import { PageHeader } from '@/components/ui/PageHeader';
 import { StatusBadge } from '@/components/ui/StatusBadge';
 import { DataTable, DataTableColumn } from '@/components/ui/DataTable';
@@ -43,6 +44,14 @@ export default function HimpunanLpjPage() {
   const { currentRole, user } = useUser();
   const [lpjs, setLpjs] = useState<HimpunanLpj[]>(mockHimpunanLpjs);
   const [searchQuery, setSearchQuery] = useState('');
+
+  useEffect(() => {
+    himpunanService.getLpjs().then((res) => {
+      if (res.data && Array.isArray(res.data) && res.data.length > 0) {
+        setLpjs(res.data);
+      }
+    });
+  }, []);
   const [selectedStatus, setSelectedStatus] = useState('ALL');
 
   // Modals
@@ -172,6 +181,7 @@ export default function HimpunanLpjPage() {
     };
 
     setLpjs([newLpj, ...lpjs]);
+    void himpunanService.createLpj(newLpj);
     setIsSubmitModalOpen(false);
     setIsSuccessAlert('LPJ berhasil diunggah dan otomatis masuk ke antrean verifikasi Kaprodi.');
     setTimeout(() => setIsSuccessAlert(null), 5000);

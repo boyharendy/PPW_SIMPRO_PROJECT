@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import Link from 'next/link';
 import {
   Calendar,
@@ -20,6 +20,7 @@ import {
   Building,
 } from 'lucide-react';
 import { useUser } from '@/lib/context';
+import { himpunanService } from '@/lib/api';
 import { PageHeader } from '@/components/ui/PageHeader';
 import { StatusBadge } from '@/components/ui/StatusBadge';
 import { DataTable, DataTableColumn } from '@/components/ui/DataTable';
@@ -84,6 +85,14 @@ export default function HimpunanProkerPage() {
 
   const [formError, setFormError] = useState<string | null>(null);
   const [isSuccessAlert, setIsSuccessAlert] = useState(false);
+
+  useEffect(() => {
+    himpunanService.getProkers().then((res) => {
+      if (res.data && Array.isArray(res.data) && res.data.length > 0) {
+        setProkers(res.data);
+      }
+    });
+  }, []);
 
   // Calculations
   const totalAnggaran = budgetLines.reduce((acc, curr) => acc + (Number(curr.nominal) || 0), 0);
@@ -169,6 +178,7 @@ export default function HimpunanProkerPage() {
     };
 
     setProkers([newProker, ...prokers]);
+    void himpunanService.createProker(newProker);
     setIsCreateModalOpen(false);
     setIsSuccessAlert(true);
     setTimeout(() => setIsSuccessAlert(false), 5000);

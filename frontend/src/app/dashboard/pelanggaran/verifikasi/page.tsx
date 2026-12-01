@@ -1,12 +1,13 @@
 'use client';
 
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import Link from 'next/link';
 import PageHeader from '@/components/ui/PageHeader';
 import DataTable from '@/components/ui/DataTable';
 import StatusBadge from '@/components/ui/StatusBadge';
 import StatCard from '@/components/ui/StatCard';
 import Modal from '@/components/ui/Modal';
+import { pelanggaranService } from '@/lib/api';
 import { mockSanctionActivityLogs } from '@/lib/mock-data';
 import type { SanctionActivityLog } from '@/lib/types';
 import { formatDate } from '@/lib/utils';
@@ -27,6 +28,15 @@ export default function VerifikasiSanksiPage() {
   const [notes, setNotes] = useState('');
   const [toastMessage, setToastMessage] = useState<string | null>(null);
 
+  useEffect(() => {
+    pelanggaranService
+      .getSanctionLogs()
+      .then((res) => {
+        if (res.data && Array.isArray(res.data) && res.data.length > 0) setLogs(res.data);
+      })
+      .catch(() => {});
+  }, []);
+
   const pending = logs.filter((l) => l.status === 'MENUNGGU');
   const verified = logs.filter((l) => l.status === 'TERVERIFIKASI');
 
@@ -34,19 +44,27 @@ export default function VerifikasiSanksiPage() {
     if (!selectedLog) return;
     const isApprove = actionType === 'APPROVE';
 
+    const decisionStatus = isApprove ? 'TERVERIFIKASI' : 'DITOLAK';
+    const decisionNote = notes || (isApprove ? 'Kegiatan sanksi sosial telah diverifikasi sah.' : 'Bukti pelaksanaan tidak mencukupi.');
+
     setLogs(
       logs.map((l) =>
         l.id === selectedLog.id
           ? {
               ...l,
-              status: isApprove ? 'TERVERIFIKASI' : 'DITOLAK',
-              catatan_verifikator: notes || (isApprove ? 'Kegiatan sanksi sosial telah diverifikasi sah.' : 'Bukti pelaksanaan tidak mencukupi.'),
+              status: decisionStatus,
+              catatan_verifikator: decisionNote,
               diverifikasi_oleh: 'Dr. Ahmad Fauzi, M.T.',
               diverifikasi_at: new Date().toISOString(),
             }
           : l
       )
     );
+    void pelanggaranService.verifySanctionLog(selectedLog.id, {
+      status: decisionStatus,
+      catatan_verifikator: decisionNote,
+      verifikator_nama: 'Dr. Ahmad Fauzi, M.T.',
+    });
 
     if (isApprove) {
       setToastMessage(`Entri sanksi sosial (${selectedLog.durasi_jam} jam) atas nama ${selectedLog.mahasiswa_nama} berhasil diverifikasi. Sistem otomatis menghitung akumulasi jam sanksi terverifikasi & sisa jam sanksi (BPMN Service Task).`);

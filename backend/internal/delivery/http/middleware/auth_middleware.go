@@ -72,3 +72,16 @@ func RequireRole(allowedRoles ...model.Role) gin.HandlerFunc {
 		c.Abort()
 	}
 }
+
+// DenyRoleWithMessage explicitly blocks specified roles with a custom 403 Forbidden message
+func DenyRoleWithMessage(blockedRole model.Role, message string) gin.HandlerFunc {
+	return func(c *gin.Context) {
+		activeRoleVal, exists := c.Get(CtxActiveRole)
+		if exists && activeRoleVal.(model.Role) == blockedRole {
+			response.Forbidden(c, message)
+			c.Abort()
+			return
+		}
+		c.Next()
+	}
+}

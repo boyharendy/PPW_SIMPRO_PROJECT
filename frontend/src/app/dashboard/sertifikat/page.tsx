@@ -34,6 +34,7 @@ import { StatCard } from '@/components/ui/StatCard';
 import { ExportMenu } from '@/components/ui/ExportMenu';
 import Modal from '@/components/ui/Modal';
 import { formatDateShort } from '@/lib/utils';
+import { sertifikatService } from '@/lib/api';
 import { storageSync, STORAGE_KEYS } from '@/lib/storage-sync';
 import { mockStudentCertificates, mockCertificateBatchStats } from '@/lib/mock-data';
 import type { StudentCertificate, CertificateCategory, CertificateBatchStat } from '@/lib/types';
@@ -79,6 +80,11 @@ export default function SertifikatPage() {
       mockStudentCertificates
     );
     setCertificates(data);
+    void sertifikatService.getCertificates().then((res) => {
+      if (res.data && Array.isArray(res.data) && res.data.length > 0) {
+        setCertificates(res.data);
+      }
+    });
   };
 
   useEffect(() => {
@@ -227,6 +233,9 @@ export default function SertifikatPage() {
     }
 
     setCertificates(updated);
+    if (!editingCertId) {
+      void sertifikatService.createCertificate(payload);
+    }
     setFormModalOpen(false);
     resetForm();
     setVerificationFeedback(

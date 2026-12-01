@@ -1,0 +1,102 @@
+package handler
+
+import (
+	"net/http"
+
+	"github.com/gin-gonic/gin"
+	"simpro-backend/internal/model"
+	"simpro-backend/internal/usecase"
+	"simpro-backend/pkg/response"
+)
+
+type PelanggaranHandler struct {
+	usecase usecase.PelanggaranUsecase
+}
+
+func NewPelanggaranHandler(uc usecase.PelanggaranUsecase) *PelanggaranHandler {
+	return &PelanggaranHandler{usecase: uc}
+}
+
+func (h *PelanggaranHandler) GetViolations(c *gin.Context) {
+	list, err := h.usecase.GetViolations(c.Query("nim"), c.Query("status"))
+	if err != nil {
+		response.InternalServerError(c, "Gagal mengambil data pelanggaran: "+err.Error())
+		return
+	}
+	response.Success(c, http.StatusOK, "Daftar pelanggaran mahasiswa berhasil diambil", list)
+}
+
+func (h *PelanggaranHandler) CreateViolation(c *gin.Context) {
+	var req model.StudentViolation
+	if err := c.ShouldBindJSON(&req); err != nil {
+		response.BadRequest(c, "Format data pelanggaran tidak valid", err.Error())
+		return
+	}
+	created, err := h.usecase.CreateViolation(&req)
+	if err != nil {
+		response.BadRequest(c, err.Error(), nil)
+		return
+	}
+	response.Success(c, http.StatusCreated, "Pelanggaran mahasiswa berhasil dicatat", created)
+}
+
+func (h *PelanggaranHandler) GetSanctionLogs(c *gin.Context) {
+	list, err := h.usecase.GetSanctionLogs(c.Query("violation_id"), c.Query("nim"), c.Query("status"))
+	if err != nil {
+		response.InternalServerError(c, "Gagal mengambil log pelaksanaan sanksi: "+err.Error())
+		return
+	}
+	response.Success(c, http.StatusOK, "Daftar pelaksanaan sanksi sosial berhasil diambil", list)
+}
+
+func (h *PelanggaranHandler) CreateSanctionLog(c *gin.Context) {
+	var req model.SanctionActivityLog
+	if err := c.ShouldBindJSON(&req); err != nil {
+		response.BadRequest(c, "Format log sanksi sosial tidak valid", err.Error())
+		return
+	}
+	created, err := h.usecase.CreateSanctionLog(&req)
+	if err != nil {
+		response.BadRequest(c, err.Error(), nil)
+		return
+	}
+	response.Success(c, http.StatusCreated, "Pelaksanaan sanksi sosial berhasil dikirim untuk verifikasi", created)
+}
+
+func (h *PelanggaranHandler) VerifySanctionLog(c *gin.Context) {
+	id := c.Param("id")
+	var req model.VerifySanctionRequest
+	if err := c.ShouldBindJSON(&req); err != nil {
+		response.BadRequest(c, "Format verifikasi sanksi tidak valid", err.Error())
+		return
+	}
+	updated, err := h.usecase.VerifySanctionLog(id, &req)
+	if err != nil {
+		response.BadRequest(c, err.Error(), nil)
+		return
+	}
+	response.Success(c, http.StatusOK, "Verifikasi sanksi sosial berhasil diperbarui", updated)
+}
+
+func (h *PelanggaranHandler) GetRetentionLogs(c *gin.Context) {
+	list, err := h.usecase.GetRetentionLogs()
+	if err != nil {
+		response.InternalServerError(c, "Gagal mengambil log retensi UU PDP: "+err.Error())
+		return
+	}
+	response.Success(c, http.StatusOK, "Log retensi UU PDP berhasil diambil", list)
+}
+
+func (h *PelanggaranHandler) PurgeInactiveStudent(c *gin.Context) {
+	var req model.RetentionPurgeRequest
+	if err := c.ShouldBindJSON(&req); err != nil {
+		response.BadRequest(c, "Format permintaan retensi tidak valid", err.Error())
+		return
+	}
+	logEntry, err := h.usecase.PurgeInactiveStudent(&req)
+	if err != nil {
+		response.BadRequest(c, err.Error(), nil)
+		return
+	}
+	response.Success(c, http.StatusOK, "Data pelanggaran mahasiswa non-aktif berhasil dihapus permanen (UU PDP)", logEntry)
+}

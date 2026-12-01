@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import Link from 'next/link';
 import PageHeader from '@/components/ui/PageHeader';
 import DataTable from '@/components/ui/DataTable';
@@ -8,6 +8,7 @@ import StatusBadge from '@/components/ui/StatusBadge';
 import StatCard from '@/components/ui/StatCard';
 import Modal from '@/components/ui/Modal';
 import { useUser } from '@/lib/context';
+import { pelanggaranService } from '@/lib/api';
 import { mockStudentViolations } from '@/lib/mock-data';
 import type { StudentViolation, ViolationType, ViolationLevel } from '@/lib/types';
 import { formatDate } from '@/lib/utils';
@@ -56,6 +57,20 @@ export default function PelanggaranListPage() {
     currentRole === 'DOSEN_WALI' ||
     currentRole === 'DOSEN_VERIFIKATOR';
 
+  useEffect(() => {
+    if (!isAuthorizedLecturer && currentRole !== 'MAHASISWA') return;
+    pelanggaranService
+      .getViolations()
+      .then((res) => {
+        if (res.data && Array.isArray(res.data) && res.data.length > 0) {
+          setViolations(res.data);
+        }
+      })
+      .catch(() => {
+        // Guardrail 403 atau mode offline ditangani state halaman
+      });
+  }, [isAuthorizedLecturer, currentRole]);
+
   const handleAddViolation = () => {
     if (!nim || !nama || !judul || !dasarKeputusan) return;
     const totalJam = parseInt(jamSanksi) || 10;
@@ -85,6 +100,7 @@ export default function PelanggaranListPage() {
     };
 
     setViolations([newViolation, ...violations]);
+    void pelanggaranService.createViolation(newViolation);
     setShowAddModal(false);
     setNim('');
     setNama('');

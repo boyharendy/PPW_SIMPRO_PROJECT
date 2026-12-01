@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import Link from 'next/link';
 import {
   FileCheck,
@@ -20,6 +20,7 @@ import {
   FileSpreadsheet,
 } from 'lucide-react';
 import { useUser } from '@/lib/context';
+import { himpunanService } from '@/lib/api';
 import { PageHeader } from '@/components/ui/PageHeader';
 import { StatusBadge } from '@/components/ui/StatusBadge';
 import { DataTable, DataTableColumn } from '@/components/ui/DataTable';
@@ -53,6 +54,13 @@ export default function HimpunanVerifikasiPage() {
 
   // Role detection
   const isKaprodi = currentRole === 'KAPRODI';
+
+  useEffect(() => {
+    Promise.all([himpunanService.getProposals(), himpunanService.getLpjs()]).then(([pRes, lRes]) => {
+      if (pRes.data && Array.isArray(pRes.data) && pRes.data.length > 0) setProposals(pRes.data);
+      if (lRes.data && Array.isArray(lRes.data) && lRes.data.length > 0) setLpjs(lRes.data);
+    });
+  }, []);
 
   // Handle Proposal Review Action
   const handleReviewProposal = (action: 'APPROVE' | 'REVISE' | 'REJECT') => {
@@ -105,6 +113,11 @@ export default function HimpunanVerifikasiPage() {
     });
 
     setProposals(updated);
+    void himpunanService.verifyProposalByKaprodi(selectedProposalForReview.id, {
+      action,
+      catatan: reviewNote,
+      kaprodi_nama: actorName,
+    });
     setSelectedProposalForReview(null);
     setReviewNote('');
     setIsSuccessToast(`Proposal "${selectedProposalForReview.proker_nama}" berhasil diperbarui ke status: ${newStatus}`);
@@ -162,6 +175,11 @@ export default function HimpunanVerifikasiPage() {
     });
 
     setLpjs(updated);
+    void himpunanService.verifyLpjByKaprodi(selectedLpjForReview.id, {
+      action,
+      catatan: reviewNote,
+      kaprodi_nama: actorName,
+    });
     setSelectedLpjForReview(null);
     setReviewNote('');
     setIsSuccessToast(`LPJ "${selectedLpjForReview.proker_nama}" berhasil diperbarui ke status: ${newStatus}`);

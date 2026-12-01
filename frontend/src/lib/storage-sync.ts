@@ -14,6 +14,18 @@ export const STORAGE_KEYS = {
   RPS_SUBMISSIONS: 'simpro_rps_submissions',
   EVALUATIONS: 'simpro_evaluations',
   COMPLAINTS: 'simpro_complaints',
+  PERWALIAN_REPORTS: 'simpro_perwalian_reports',
+  PERWALIAN_SESSIONS: 'simpro_perwalian_sessions',
+  BEASISWA_RECIPIENTS: 'simpro_beasiswa_recipients',
+  BEASISWA_LOGS: 'simpro_beasiswa_logs',
+  VIOLATIONS: 'simpro_violations',
+  SANCTION_LOGS: 'simpro_sanction_logs',
+  RETENTION_LOGS: 'simpro_retention_logs',
+  UKM_DIRECTORIES: 'simpro_ukm_directories',
+  UKM_MEMBERSHIPS: 'simpro_ukm_memberships',
+  HIMPUNAN_PROKERS: 'simpro_himpunan_prokers',
+  HIMPUNAN_PROPOSALS: 'simpro_himpunan_proposals',
+  HIMPUNAN_LPJS: 'simpro_himpunan_lpjs',
   CERTIFICATES: 'simpro_student_certificates',
 } as const;
 

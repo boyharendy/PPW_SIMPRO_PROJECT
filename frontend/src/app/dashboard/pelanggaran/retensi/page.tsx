@@ -1,10 +1,11 @@
 'use client';
 
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import Link from 'next/link';
 import PageHeader from '@/components/ui/PageHeader';
 import DataTable from '@/components/ui/DataTable';
 import StatCard from '@/components/ui/StatCard';
+import { pelanggaranService } from '@/lib/api';
 import { mockViolationRetentionLogs } from '@/lib/mock-data';
 import type { ViolationRetentionLog } from '@/lib/types';
 import {
@@ -22,6 +23,15 @@ export default function RetensiPelanggaranPage() {
   const [logs, setLogs] = useState<ViolationRetentionLog[]>(mockViolationRetentionLogs);
   const [isProcessing, setIsProcessing] = useState(false);
   const [toastMsg, setToastMsg] = useState<string | null>(null);
+
+  useEffect(() => {
+    pelanggaranService
+      .getRetentionLogs()
+      .then((res) => {
+        if (res.data && Array.isArray(res.data) && res.data.length > 0) setLogs(res.data);
+      })
+      .catch(() => {});
+  }, []);
 
   const handleRunRetentionSync = () => {
     setIsProcessing(true);

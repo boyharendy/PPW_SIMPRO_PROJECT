@@ -22,6 +22,7 @@ import { StatusBadge } from '@/components/ui/StatusBadge';
 import { StatCard } from '@/components/ui/StatCard';
 import Modal from '@/components/ui/Modal';
 import { formatDateShort } from '@/lib/utils';
+import { sertifikatService } from '@/lib/api';
 import { storageSync, STORAGE_KEYS } from '@/lib/storage-sync';
 import { mockStudentCertificates } from '@/lib/mock-data';
 import type { StudentCertificate, CertificateCategory } from '@/lib/types';
@@ -42,6 +43,11 @@ export default function VerifikasiSertifikatPage() {
       mockStudentCertificates
     );
     setCertificates(data);
+    void sertifikatService.getCertificates().then((res) => {
+      if (res.data && Array.isArray(res.data) && res.data.length > 0) {
+        setCertificates(res.data);
+      }
+    });
   };
 
   useEffect(() => {
@@ -81,6 +87,12 @@ export default function VerifikasiSertifikatPage() {
       mockStudentCertificates
     );
     setCertificates(updated);
+    void sertifikatService.verifyCertificate(verifyModal.id, {
+      status: decision,
+      alasan_penolakan: isApprove ? undefined : catatan.trim(),
+      catatan_perbaikan: isApprove ? undefined : (catatanPerbaikan.trim() || undefined),
+      verifikator_nama: 'Dr. Ahmad Fauzi, M.T. (Dosen Verifikator)',
+    });
     setFeedbackToast({
       type: isApprove ? 'success' : 'danger',
       message: `Sertifikat ${verifyModal.jenis_sertifikasi} milik ${verifyModal.mahasiswa_nama} berhasil ${isApprove ? 'disetujui dan diverifikasi' : 'ditolak dengan catatan perbaikan'}.`,

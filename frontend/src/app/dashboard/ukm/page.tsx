@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import Link from 'next/link';
 import PageHeader from '@/components/ui/PageHeader';
 import DataTable from '@/components/ui/DataTable';
@@ -8,6 +8,7 @@ import StatusBadge from '@/components/ui/StatusBadge';
 import StatCard from '@/components/ui/StatCard';
 import Modal from '@/components/ui/Modal';
 import { useUser } from '@/lib/context';
+import { ukmService } from '@/lib/api';
 import { mockUkmDirectories } from '@/lib/mock-data';
 import type { UkmDirectory, UkmCategory } from '@/lib/types';
 import {
@@ -48,6 +49,14 @@ export default function UkmListPage() {
   const [jadwal, setJadwal] = useState('');
   const [deskripsi, setDeskripsi] = useState('');
   const [statusAktif, setStatusAktif] = useState<'AKTIF' | 'NONAKTIF'>('AKTIF');
+
+  useEffect(() => {
+    ukmService.getDirectories().then((res) => {
+      if (res.data && Array.isArray(res.data) && res.data.length > 0) {
+        setUkms(res.data);
+      }
+    });
+  }, []);
 
   const filteredUkms = ukms.filter((u) => {
     return selectedCategory === 'ALL' || u.kategori === selectedCategory;
@@ -92,27 +101,22 @@ export default function UkmListPage() {
 
     if (editingUkm) {
       // Ubah data direktori UKM (FR-14)
-      setUkms(
-        ukms.map((u) =>
-          u.id === editingUkm.id
-            ? {
-                ...u,
-                nama_ukm: nama,
-                kode_ukm: kode || u.kode_ukm,
-                kategori,
-                dosen_pembina_nama: pembina,
-                ketua_nim: ketuaNim,
-                ketua_nama: ketuaNama,
-                kontak_email: email,
-                kontak_telepon: telepon,
-                kontak_instagram: instagram,
-                deskripsi,
-                jadwal_rutin: jadwal,
-                status_aktif: statusAktif,
-              }
-            : u
-        )
-      );
+      const patch: Partial<UkmDirectory> = {
+        nama_ukm: nama,
+        kode_ukm: kode || editingUkm.kode_ukm,
+        kategori,
+        dosen_pembina_nama: pembina,
+        ketua_nim: ketuaNim,
+        ketua_nama: ketuaNama,
+        kontak_email: email,
+        kontak_telepon: telepon,
+        kontak_instagram: instagram,
+        deskripsi,
+        jadwal_rutin: jadwal,
+        status_aktif: statusAktif,
+      };
+      setUkms(ukms.map((u) => (u.id === editingUkm.id ? { ...u, ...patch } : u)));
+      void ukmService.updateDirectory(editingUkm.id, patch);
     } else {
       // Input data direktori UKM baru (FR-14)
       const newUkm: UkmDirectory = {
@@ -134,6 +138,7 @@ export default function UkmListPage() {
         created_at: new Date().toISOString(),
       };
       setUkms([newUkm, ...ukms]);
+      void ukmService.createDirectory(newUkm);
     }
 
     setShowAddModal(false);

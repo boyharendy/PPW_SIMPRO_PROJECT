@@ -1,11 +1,12 @@
 'use client';
 
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import Link from 'next/link';
 import PageHeader from '@/components/ui/PageHeader';
 import DataTable from '@/components/ui/DataTable';
 import StatusBadge from '@/components/ui/StatusBadge';
 import Modal from '@/components/ui/Modal';
+import { pelanggaranService } from '@/lib/api';
 import { mockStudentViolations, mockSanctionActivityLogs } from '@/lib/mock-data';
 import type { SanctionActivityLog } from '@/lib/types';
 import { formatDate } from '@/lib/utils';
@@ -24,6 +25,15 @@ import {
 export default function SanksiSayaPage() {
   const [logs, setLogs] = useState<SanctionActivityLog[]>(mockSanctionActivityLogs);
   const [showModal, setShowModal] = useState(false);
+
+  useEffect(() => {
+    pelanggaranService
+      .getSanctionLogs()
+      .then((res) => {
+        if (res.data && Array.isArray(res.data) && res.data.length > 0) setLogs(res.data);
+      })
+      .catch(() => {});
+  }, []);
 
   // Active student case demo
   const activeViolation = mockStudentViolations[0]; // Budi Darmawan
@@ -64,6 +74,7 @@ export default function SanksiSayaPage() {
     };
 
     setLogs([newLog, ...logs]);
+    void pelanggaranService.createSanctionLog(newLog);
     setShowModal(false);
     setLokasi('');
     setUraian('');

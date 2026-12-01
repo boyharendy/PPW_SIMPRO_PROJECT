@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import Link from 'next/link';
 import PageHeader from '@/components/ui/PageHeader';
 import DataTable from '@/components/ui/DataTable';
@@ -8,6 +8,7 @@ import StatusBadge from '@/components/ui/StatusBadge';
 import StatCard from '@/components/ui/StatCard';
 import Modal from '@/components/ui/Modal';
 import { useUser } from '@/lib/context';
+import { ukmService } from '@/lib/api';
 import { mockUkmMemberships, mockUkmDirectories } from '@/lib/mock-data';
 import type { UkmMembership, UkmPosition } from '@/lib/types';
 import { formatDate } from '@/lib/utils';
@@ -33,6 +34,14 @@ export default function KeanggotaanUkmPage() {
   const [rejectionNotes, setRejectionNotes] = useState('');
   const [toastMessage, setToastMessage] = useState<string | null>(null);
   const [viewFilter, setViewFilter] = useState<'ALL' | 'MY'>('ALL');
+
+  useEffect(() => {
+    ukmService.getMemberships().then((res) => {
+      if (res.data && Array.isArray(res.data) && res.data.length > 0) {
+        setMemberships(res.data);
+      }
+    });
+  }, []);
 
   // Filter UKM yang berstatus AKTIF (FR-14, NF-01: Mahasiswa memilih UKM berstatus aktif)
   const activeUkms = mockUkmDirectories.filter((u) => u.status_aktif === 'AKTIF');
@@ -72,6 +81,7 @@ export default function KeanggotaanUkmPage() {
     };
 
     setMemberships([newMembership, ...memberships]);
+    void ukmService.createMembership(newMembership);
     setShowJoinModal(false);
     setToastMessage(`Pendaftaran keanggotaan di ${targetUkm.nama_ukm} berhasil disimpan dengan status Menunggu dan diteruskan ke Dosen Pembina UKM (FR-15, NF-06).`);
     setTimeout(() => setToastMessage(null), 6000);
@@ -91,6 +101,11 @@ export default function KeanggotaanUkmPage() {
           : m
       )
     );
+    void ukmService.verifyMembership(row.id, {
+      status: 'TERVERIFIKASI',
+      catatan: 'Keanggotaan disahkan resmi.',
+      diverifikasi_oleh: 'Dr. Ahmad Fauzi, M.T. (Dosen Pembina UKM)',
+    });
     setToastMessage(`Keanggotaan ${row.mahasiswa_nama} di ${row.ukm_nama} berhasil diverifikasi dan dientri dikunci (NF-06, NF-09). Rekap partisipasi otomatis diperbarui.`);
     setTimeout(() => setToastMessage(null), 6000);
   };
@@ -112,6 +127,11 @@ export default function KeanggotaanUkmPage() {
           : m
       )
     );
+    void ukmService.verifyMembership(rejectModalItem.id, {
+      status: 'DITOLAK',
+      catatan: notes,
+      diverifikasi_oleh: 'Dr. Ahmad Fauzi, M.T. (Dosen Pembina UKM)',
+    });
 
     setToastMessage(`Keanggotaan ${rejectModalItem.mahasiswa_nama} ditolak dengan catatan. Notifikasi diteruskan ke mahasiswa dan tidak dihitung ke rekap (BPMN End Event).`);
     setTimeout(() => setToastMessage(null), 6000);

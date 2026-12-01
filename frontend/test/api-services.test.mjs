@@ -52,4 +52,18 @@ test('endpoints.ts defines all routes for Modul 7-13 and cross-module', () => {
   assert.match(content, /PUBLIC:\s*\{/);
   assert.match(content, /COMPLAINT_CREATE:\s*['"]\/public\/complaints['"]/);
   assert.match(content, /SURVEY_SUBMIT/);
+
+  // Verify Modul 1-6 Routes
+  assert.match(content, /PERWALIAN:\s*\{/);
+  assert.match(content, /CLASS_LIST:\s*['"]\/perwalian\/kelas['"]/);
+  assert.match(content, /BEASISWA:\s*\{/);
+  assert.match(content, /RECIPIENTS:\s*['"]\/beasiswa\/recipients['"]/);
+  assert.match(content, /PELANGGARAN:\s*\{/);
+  assert.match(content, /RETENTION_PURGE:\s*['"]\/pelanggaran\/retention-purge['"]/);
+  assert.match(content, /UKM:\s*\{/);
+  assert.match(content, /DIRECTORIES:\s*['"]\/ukm\/directories['"]/);
+  assert.match(content, /HIMPUNAN:\s*\{/);
+  assert.match(content, /PROPOSAL_VERIFY/);
+  assert.match(content, /SERTIFIKAT:\s*\{/);
+  assert.match(content, /RECAP:\s*['"]\/sertifikat\/recap['"]/);
 });

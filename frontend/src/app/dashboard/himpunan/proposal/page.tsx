@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import Link from 'next/link';
 import {
   FileText,
@@ -23,6 +23,7 @@ import {
   RotateCcw,
 } from 'lucide-react';
 import { useUser } from '@/lib/context';
+import { himpunanService } from '@/lib/api';
 import { PageHeader } from '@/components/ui/PageHeader';
 import { StatusBadge } from '@/components/ui/StatusBadge';
 import { DataTable, DataTableColumn } from '@/components/ui/DataTable';
@@ -44,6 +45,14 @@ export default function HimpunanProposalPage() {
   const [proposals, setProposals] = useState<HimpunanProposal[]>(mockHimpunanProposals);
   const [searchQuery, setSearchQuery] = useState('');
   const [selectedStatus, setSelectedStatus] = useState('ALL');
+
+  useEffect(() => {
+    himpunanService.getProposals().then((res) => {
+      if (res.data && Array.isArray(res.data) && res.data.length > 0) {
+        setProposals(res.data);
+      }
+    });
+  }, []);
 
   // Modals
   const [isSubmitModalOpen, setIsSubmitModalOpen] = useState(false);
@@ -140,6 +149,7 @@ export default function HimpunanProposalPage() {
     };
 
     setProposals([newProposal, ...proposals]);
+    void himpunanService.createProposal(newProposal);
     setIsSubmitModalOpen(false);
     setIsSuccessAlert('Proposal berhasil diajukan dan diteruskan ke Kaprodi.');
     setTimeout(() => setIsSuccessAlert(null), 5000);

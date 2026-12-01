@@ -5,6 +5,7 @@ import (
 	"simpro-backend/internal/config"
 	"simpro-backend/internal/delivery/http/handler"
 	"simpro-backend/internal/delivery/http/middleware"
+	"simpro-backend/internal/model"
 )
 
 type RouterParams struct {
@@ -13,6 +14,12 @@ type RouterParams struct {
 	UserHandler        *handler.UserHandler
 	HealthHandler      *handler.HealthHandler
 	ReferenceHandler   *handler.ReferenceHandler
+	PerwalianHandler   *handler.PerwalianHandler
+	BeasiswaHandler    *handler.BeasiswaHandler
+	PelanggaranHandler *handler.PelanggaranHandler
+	UkmHandler         *handler.UkmHandler
+	HimpunanHandler    *handler.HimpunanHandler
+	SertifikatHandler  *handler.SertifikatHandler
 	SurveyHandler      *handler.SurveyHandler
 	ComplaintHandler   *handler.ComplaintHandler
 	PublicationHandler *handler.PublicationHandler
@@ -95,6 +102,96 @@ func SetupRouter(params RouterParams) *gin.Engine {
 				ref.GET("/courses", params.ReferenceHandler.GetCourses)
 				ref.GET("/course-classes", params.ReferenceHandler.GetCourseClasses)
 				ref.GET("/partners", params.ReferenceHandler.GetPartners)
+			}
+		}
+
+		// Modul 1: Laporan Perwalian (Protected)
+		if params.PerwalianHandler != nil {
+			perwalian := api.Group("/perwalian")
+			perwalian.Use(middleware.AuthMiddleware(params.Config.JWTSecret))
+			{
+				perwalian.GET("/kelas", params.PerwalianHandler.GetClassReports)
+				perwalian.POST("/kelas", middleware.RequireRole(model.RoleKetuaKelas, model.RoleMahasiswa, model.RoleDosenWali, model.RoleKaprodi), params.PerwalianHandler.CreateClassReport)
+				perwalian.PATCH("/kelas/:id/verify", middleware.RequireRole(model.RoleDosenWali, model.RoleKaprodi), params.PerwalianHandler.VerifyClassReport)
+				perwalian.GET("/sesi", params.PerwalianHandler.GetAdvisorSessions)
+				perwalian.POST("/sesi", middleware.RequireRole(model.RoleDosenWali, model.RoleKaprodi), params.PerwalianHandler.CreateAdvisorSession)
+				perwalian.GET("/recap", middleware.RequireRole(model.RoleKaprodi, model.RoleDosenWali, model.RoleAdminProdi), params.PerwalianHandler.GetRecap)
+			}
+		}
+
+		// Modul 2: Beasiswa & Jam Karya Mahasiswa (Protected)
+		if params.BeasiswaHandler != nil {
+			beasiswa := api.Group("/beasiswa")
+			beasiswa.Use(middleware.AuthMiddleware(params.Config.JWTSecret))
+			{
+				beasiswa.GET("/recipients", params.BeasiswaHandler.GetRecipients)
+				beasiswa.POST("/recipients", middleware.RequireRole(model.RoleAdminProdi, model.RoleKaprodi), params.BeasiswaHandler.CreateRecipient)
+				beasiswa.GET("/logs", params.BeasiswaHandler.GetWorkLogs)
+				beasiswa.POST("/logs", middleware.RequireRole(model.RoleMahasiswa, model.RoleAdminProdi, model.RoleKaprodi), params.BeasiswaHandler.CreateWorkLog)
+				beasiswa.POST("/logs/:id/verify", middleware.RequireRole(model.RoleDosenVerifikator, model.RoleDosenWali, model.RoleKaprodi), params.BeasiswaHandler.VerifyWorkLog)
+				beasiswa.GET("/recap", params.BeasiswaHandler.GetRecap)
+			}
+		}
+
+		// Modul 3: Pelanggaran & Jam Sanksi Sosial (Protected + Strict FR-12 Admin Prodi Block)
+		if params.PelanggaranHandler != nil {
+			pelanggaran := api.Group("/pelanggaran")
+			pelanggaran.Use(
+				middleware.AuthMiddleware(params.Config.JWTSecret),
+				middleware.DenyRoleWithMessage(model.RoleAdminProdi, "Akses ditolak (FR-12 & NF-03): Admin Prodi dilarang mengakses data pelanggaran mahasiswa"),
+			)
+			{
+				pelanggaran.GET("", middleware.RequireRole(model.RoleKaprodi, model.RoleDosen, model.RoleDosenWali, model.RoleDosenVerifikator, model.RoleMahasiswa), params.PelanggaranHandler.GetViolations)
+				pelanggaran.POST("", middleware.RequireRole(model.RoleKaprodi, model.RoleDosen, model.RoleDosenWali, model.RoleDosenVerifikator), params.PelanggaranHandler.CreateViolation)
+				pelanggaran.GET("/sanctions", middleware.RequireRole(model.RoleKaprodi, model.RoleDosen, model.RoleDosenWali, model.RoleDosenVerifikator, model.RoleMahasiswa), params.PelanggaranHandler.GetSanctionLogs)
+				pelanggaran.POST("/sanctions", middleware.RequireRole(model.RoleMahasiswa, model.RoleKaprodi, model.RoleDosen, model.RoleDosenWali, model.RoleDosenVerifikator), params.PelanggaranHandler.CreateSanctionLog)
+				pelanggaran.POST("/sanctions/:id/verify", middleware.RequireRole(model.RoleDosenVerifikator, model.RoleDosenWali, model.RoleKaprodi), params.PelanggaranHandler.VerifySanctionLog)
+				pelanggaran.GET("/retention-logs", middleware.RequireRole(model.RoleKaprodi, model.RoleDosenVerifikator), params.PelanggaranHandler.GetRetentionLogs)
+				pelanggaran.POST("/retention-purge", middleware.RequireRole(model.RoleKaprodi), params.PelanggaranHandler.PurgeInactiveStudent)
+			}
+		}
+
+		// Modul 4: Unit Kegiatan Mahasiswa / UKM (Protected)
+		if params.UkmHandler != nil {
+			ukm := api.Group("/ukm")
+			ukm.Use(middleware.AuthMiddleware(params.Config.JWTSecret))
+			{
+				ukm.GET("/directories", params.UkmHandler.GetDirectories)
+				ukm.POST("/directories", middleware.RequireRole(model.RoleAdminProdi, model.RoleKaprodi), params.UkmHandler.CreateDirectory)
+				ukm.PUT("/directories/:id", middleware.RequireRole(model.RoleAdminProdi, model.RoleDosenPembina, model.RoleKaprodi), params.UkmHandler.UpdateDirectory)
+				ukm.GET("/memberships", params.UkmHandler.GetMemberships)
+				ukm.POST("/memberships", middleware.RequireRole(model.RoleMahasiswa, model.RoleAdminProdi, model.RoleDosenPembina, model.RoleKaprodi), params.UkmHandler.CreateMembership)
+				ukm.POST("/memberships/:id/verify", middleware.RequireRole(model.RoleDosenPembina, model.RoleKaprodi), params.UkmHandler.VerifyMembership)
+				ukm.GET("/recap", params.UkmHandler.GetRecap)
+			}
+		}
+
+		// Modul 5: Program Kerja Himpunan (Protected — Verifikasi & Pengesahan Langsung Oleh Kaprodi)
+		if params.HimpunanHandler != nil {
+			himpunan := api.Group("/himpunan")
+			himpunan.Use(middleware.AuthMiddleware(params.Config.JWTSecret))
+			{
+				himpunan.GET("/prokers", params.HimpunanHandler.GetProkers)
+				himpunan.POST("/prokers", middleware.RequireRole(model.RolePengurusHimpunan, model.RoleHimpunan, model.RoleKaprodi), params.HimpunanHandler.CreateProker)
+				himpunan.GET("/proposals", params.HimpunanHandler.GetProposals)
+				himpunan.POST("/proposals", middleware.RequireRole(model.RolePengurusHimpunan, model.RoleHimpunan, model.RoleKaprodi), params.HimpunanHandler.CreateProposal)
+				himpunan.POST("/proposals/:id/verify", middleware.RequireRole(model.RoleKaprodi), params.HimpunanHandler.VerifyProposal)
+				himpunan.GET("/lpjs", params.HimpunanHandler.GetLpjs)
+				himpunan.POST("/lpjs", middleware.RequireRole(model.RolePengurusHimpunan, model.RoleHimpunan, model.RoleKaprodi), params.HimpunanHandler.CreateLpj)
+				himpunan.POST("/lpjs/:id/verify", middleware.RequireRole(model.RoleKaprodi), params.HimpunanHandler.VerifyLpj)
+				himpunan.GET("/analysis", params.HimpunanHandler.GetAnalysis)
+			}
+		}
+
+		// Modul 6: Sertifikat Bahasa & Profesi (Protected)
+		if params.SertifikatHandler != nil {
+			sertifikat := api.Group("/sertifikat")
+			sertifikat.Use(middleware.AuthMiddleware(params.Config.JWTSecret))
+			{
+				sertifikat.GET("", params.SertifikatHandler.GetCertificates)
+				sertifikat.POST("", middleware.RequireRole(model.RoleMahasiswa, model.RoleDosenVerifikator, model.RoleKaprodi), params.SertifikatHandler.CreateCertificate)
+				sertifikat.POST("/:id/verify", middleware.RequireRole(model.RoleDosenVerifikator, model.RoleKaprodi), params.SertifikatHandler.VerifyCertificate)
+				sertifikat.GET("/recap", params.SertifikatHandler.GetRecap)
 			}
 		}
 
