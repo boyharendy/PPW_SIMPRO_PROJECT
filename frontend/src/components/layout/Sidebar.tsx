@@ -12,7 +12,7 @@ import {
   GraduationCap, Users, BookOpen, Handshake, Settings,
   ChevronDown, LogOut, Plane, BookCheck, ClipboardCheck,
   MessageSquareHeart, ShieldAlert, FileSpreadsheet, PieChart,
-  ExternalLink, Layers, Award, Clock, Compass, Calendar, FileBadge
+  Layers, Award, Clock, Compass, Calendar, FileBadge
 } from 'lucide-react';
 
 const iconMap: Record<string, React.ComponentType<{ className?: string }>> = {
@@ -296,31 +296,6 @@ export default function Sidebar() {
                 </div>
               );
             })}
-
-            {/* Public Links Shortcut */}
-            {sidebarOpen && (
-              <div className="pt-2 border-t border-slate-100 space-y-1">
-                <p className="px-3.5 text-[10px] font-bold uppercase tracking-wider text-slate-400 mb-1">
-                  Akses Publik (Non-Login)
-                </p>
-                <Link
-                  href="/mitra/isi/tok-telkom-2025"
-                  className="flex items-center gap-2 px-3.5 py-2 text-xs text-slate-500 hover:text-blue-600 hover:bg-slate-50 rounded-lg transition-colors"
-                  target="_blank"
-                >
-                  <ExternalLink className="w-3.5 h-3.5 text-slate-400" />
-                  <span>Kuesioner Mitra (Demo)</span>
-                </Link>
-                <Link
-                  href="/aduan/lacak"
-                  className="flex items-center gap-2 px-3.5 py-2 text-xs text-slate-500 hover:text-blue-600 hover:bg-slate-50 rounded-lg transition-colors"
-                  target="_blank"
-                >
-                  <ExternalLink className="w-3.5 h-3.5 text-slate-400" />
-                  <span>Lacak Tiket Aduan</span>
-                </Link>
-              </div>
-            )}
           </nav>
 
           {/* Logout Button */}
