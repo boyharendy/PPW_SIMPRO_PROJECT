@@ -138,7 +138,7 @@ func SetupRouter(params RouterParams) *gin.Engine {
 			pelanggaran := api.Group("/pelanggaran")
 			pelanggaran.Use(
 				middleware.AuthMiddleware(params.Config.JWTSecret),
-				middleware.DenyRoleWithMessage(model.RoleAdminProdi, "Akses ditolak (FR-12 & NF-03): Admin Prodi dilarang mengakses data pelanggaran mahasiswa"),
+				middleware.DenyRoleWithMessage(model.RoleAdminProdi, "Akses ditolak: Admin Prodi tidak diperbolehkan mengakses data pelanggaran mahasiswa"),
 			)
 			{
 				pelanggaran.GET("", middleware.RequireRole(model.RoleKaprodi, model.RoleDosen, model.RoleDosenWali, model.RoleDosenVerifikator, model.RoleMahasiswa), params.PelanggaranHandler.GetViolations)

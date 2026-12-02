@@ -392,7 +392,7 @@ export default function DashboardPage() {
             <div className="flex items-center justify-between border-b border-slate-100 pb-3">
               <div className="flex items-center gap-2">
                 <Clock className="h-4 w-4 text-blue-600" />
-                <h3 className="text-sm font-bold text-slate-900">Antrean Verifikasi Kemahasiswaan (Modul 1–6)</h3>
+                <h3 className="text-sm font-bold text-slate-900">Antrean Verifikasi Kemahasiswaan</h3>
               </div>
               <span className="rounded-full bg-blue-50 px-2.5 py-0.5 text-[10px] font-bold text-blue-700 border border-blue-200">
                 {totalPendingVerifications} Butuh Tindakan
@@ -480,10 +480,10 @@ export default function DashboardPage() {
             </div>
           </div>
 
-          {/* Module Direct Access Cards (Modul 1-6) */}
+          {/* Direct Access Cards */}
           <div className="rounded-xl border border-slate-200 bg-white p-6 shadow-xs space-y-4">
             <div className="flex items-center justify-between border-b border-slate-100 pb-3">
-              <h3 className="text-sm font-bold text-slate-900">Akses Cepat Modul 1–6</h3>
+              <h3 className="text-sm font-bold text-slate-900">Akses Cepat Layanan</h3>
               <span className="text-xs text-blue-600 font-semibold">SIMPRO Kemahasiswaan</span>
             </div>
             <div className="grid grid-cols-2 sm:grid-cols-3 gap-3">
@@ -492,7 +492,7 @@ export default function DashboardPage() {
                 className="rounded-lg border border-slate-200 bg-slate-50/50 p-3.5 text-xs hover:bg-blue-50 hover:border-blue-200 transition-colors"
               >
                 <Users className="h-4 w-4 text-blue-600 mb-2" />
-                <p className="font-semibold text-slate-800">Modul 1: Perwalian</p>
+                <p className="font-semibold text-slate-800">Perwalian</p>
                 <p className="text-[11px] text-slate-500 mt-0.5">Ketua Kelas &amp; Dosen</p>
               </Link>
 
@@ -501,7 +501,7 @@ export default function DashboardPage() {
                 className="rounded-lg border border-slate-200 bg-slate-50/50 p-3.5 text-xs hover:bg-blue-50 hover:border-blue-200 transition-colors"
               >
                 <Award className="h-4 w-4 text-amber-600 mb-2" />
-                <p className="font-semibold text-slate-800">Modul 2: Beasiswa</p>
+                <p className="font-semibold text-slate-800">Beasiswa</p>
                 <p className="text-[11px] text-slate-500 mt-0.5">Jam Karya Mahasiswa</p>
               </Link>
 
@@ -510,7 +510,7 @@ export default function DashboardPage() {
                 className="rounded-lg border border-slate-200 bg-slate-50/50 p-3.5 text-xs hover:bg-blue-50 hover:border-blue-200 transition-colors"
               >
                 <ShieldAlert className="h-4 w-4 text-rose-600 mb-2" />
-                <p className="font-semibold text-slate-800">Modul 3: Pelanggaran</p>
+                <p className="font-semibold text-slate-800">Pelanggaran</p>
                 <p className="text-[11px] text-slate-500 mt-0.5">Jam Sanksi Sosial</p>
               </Link>
 
@@ -519,7 +519,7 @@ export default function DashboardPage() {
                 className="rounded-lg border border-slate-200 bg-slate-50/50 p-3.5 text-xs hover:bg-blue-50 hover:border-blue-200 transition-colors"
               >
                 <Compass className="h-4 w-4 text-indigo-600 mb-2" />
-                <p className="font-semibold text-slate-800">Modul 4: UKM</p>
+                <p className="font-semibold text-slate-800">UKM</p>
                 <p className="text-[11px] text-slate-500 mt-0.5">Direktori &amp; Anggota</p>
               </Link>
 
@@ -528,7 +528,7 @@ export default function DashboardPage() {
                 className="rounded-lg border border-slate-200 bg-slate-50/50 p-3.5 text-xs hover:bg-blue-50 hover:border-blue-200 transition-colors"
               >
                 <Calendar className="h-4 w-4 text-emerald-600 mb-2" />
-                <p className="font-semibold text-slate-800">Modul 5: Himpunan</p>
+                <p className="font-semibold text-slate-800">Himpunan</p>
                 <p className="text-[11px] text-slate-500 mt-0.5">Proker, Proposal, LPJ</p>
               </Link>
 
@@ -537,7 +537,7 @@ export default function DashboardPage() {
                 className="rounded-lg border border-slate-200 bg-slate-50/50 p-3.5 text-xs hover:bg-blue-50 hover:border-blue-200 transition-colors"
               >
                 <FileBadge className="h-4 w-4 text-sky-600 mb-2" />
-                <p className="font-semibold text-slate-800">Modul 6: Sertifikat</p>
+                <p className="font-semibold text-slate-800">Sertifikat</p>
                 <p className="text-[11px] text-slate-500 mt-0.5">Bahasa &amp; Profesi</p>
               </Link>
             </div>
@@ -550,7 +550,7 @@ export default function DashboardPage() {
             <div className="flex items-center justify-between border-b border-slate-100 pb-3">
               <div className="flex items-center gap-2">
                 <Sparkles className="h-4 w-4 text-blue-600" />
-                <h3 className="text-sm font-bold text-slate-900">Aktivitas &amp; Log Perubahan (Modul 1–6)</h3>
+                <h3 className="text-sm font-bold text-slate-900">Aktivitas &amp; Log Perubahan</h3>
               </div>
               <span className="rounded-full bg-slate-100 px-2.5 py-0.5 text-[11px] font-bold text-slate-700 border border-slate-200">
                 {mockNotifications.length} Terkini
@@ -578,12 +578,12 @@ export default function DashboardPage() {
             <div className="flex items-center gap-2.5 text-blue-900">
               <ShieldCheck className="h-5 w-5 text-blue-600" />
               <h4 className="text-xs font-bold uppercase tracking-wider">
-                Kepatuhan Guardrails Keamanan &amp; Tata Kelola
+                Kepatuhan Keamanan &amp; Tata Kelola
               </h4>
             </div>
             <p className="text-xs text-slate-600 leading-relaxed">
-              SIMPRO mengimplementasikan proteksi ketat tingkat baris: Admin Prodi diblokir dari Modul 3 Pelanggaran (FR-12, NF-03),
-              penghapusan data sanksi secara permanen saat status mahasiswa tidak aktif (UU PDP, NF-05), dan validasi serta pengesahan proker himpunan terpadu oleh Kaprodi.
+              SIMPRO mengimplementasikan proteksi ketat tingkat baris: Admin Prodi diblokir dari data Pelanggaran,
+              penghapusan data sanksi secara permanen saat status mahasiswa tidak aktif (UU PDP), dan validasi serta pengesahan proker himpunan terpadu oleh Kaprodi.
             </p>
           </div>
         </div>
