@@ -26,6 +26,7 @@ export const STORAGE_KEYS = {
   HIMPUNAN_PROKERS: 'simpro_himpunan_prokers',
   HIMPUNAN_PROPOSALS: 'simpro_himpunan_proposals',
   HIMPUNAN_LPJS: 'simpro_himpunan_lpjs',
+  HIMPUNAN_REPORTS: 'simpro_himpunan_deviation_reports',
   CERTIFICATES: 'simpro_student_certificates',
 } as const;
 

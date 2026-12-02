@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import Link from 'next/link';
 import {
   Calendar,
@@ -22,6 +22,7 @@ import {
   Coins,
 } from 'lucide-react';
 import { useUser } from '@/lib/context';
+import { himpunanService } from '@/lib/api';
 import { PageHeader } from '@/components/ui/PageHeader';
 import { StatCard } from '@/components/ui/StatCard';
 import { StatusBadge } from '@/components/ui/StatusBadge';
@@ -31,18 +32,58 @@ import {
   mockHimpunanLpjs,
   mockHimpunanDeviationReports,
 } from '@/lib/mock-data';
+import {
+  HimpunanProker,
+  HimpunanProposal,
+  HimpunanLpj,
+  HimpunanDeviationReport,
+} from '@/lib/types';
 import { formatRupiah, formatDateShort } from '@/lib/utils';
 
 export default function HimpunanDashboardPage() {
   const { currentRole } = useUser();
   const [selectedPeriod, setSelectedPeriod] = useState('2024/2025');
+  const [allProkers, setAllProkers] = useState<HimpunanProker[]>(mockHimpunanProkers);
+  const [allProposals, setAllProposals] = useState<HimpunanProposal[]>(mockHimpunanProposals);
+  const [allLpjs, setAllLpjs] = useState<HimpunanLpj[]>(mockHimpunanLpjs);
+  const [deviationReports, setDeviationReports] = useState<HimpunanDeviationReport[]>(
+    mockHimpunanDeviationReports
+  );
 
-  const prokers = mockHimpunanProkers.filter((p) => p.periode_kepengurusan === selectedPeriod);
+  useEffect(() => {
+    Promise.all([
+      himpunanService.getProkers(),
+      himpunanService.getProposals(),
+      himpunanService.getLpjs(),
+    ]).then(([prRes, propRes, lpjRes]) => {
+      const nextProkers = prRes.data && prRes.data.length > 0 ? prRes.data : mockHimpunanProkers;
+      const nextProposals = propRes.data || [];
+      const nextLpjs = lpjRes.data || [];
+      setAllProkers(nextProkers);
+      setAllProposals(nextProposals);
+      setAllLpjs(nextLpjs);
+      const savedReports = himpunanService.getSavedReports();
+      setDeviationReports(
+        himpunanService.buildDeviationReports(nextProkers, nextProposals, nextLpjs, savedReports)
+      );
+    });
+  }, []);
+
+  const periodOptions = Array.from(
+    new Set(['2024/2025', '2025/2026', '2023/2024', ...allProkers.map((p) => p.periode_kepengurusan)])
+  );
+
+  const prokers = allProkers.filter((p) => p.periode_kepengurusan === selectedPeriod);
+  const periodProkerIds = new Set(prokers.map((p) => p.id));
   const totalRencana = prokers.reduce((acc, p) => acc + p.total_anggaran_rencana, 0);
-  const totalRealisasi = mockHimpunanLpjs.reduce((acc, l) => acc + l.total_biaya_realisasi, 0);
+  const periodLpjs = allLpjs.filter((l) => periodProkerIds.has(l.proker_id));
+  const totalRealisasi = periodLpjs.reduce((acc, l) => acc + l.total_biaya_realisasi, 0);
   const pendingApprovals =
-    mockHimpunanProposals.filter((p) => p.status === 'DIAJUKAN' || p.status === 'DISETUJUI_PEMBINA').length +
-    mockHimpunanLpjs.filter((l) => l.status === 'DIAJUKAN' || l.status === 'DISETUJUI_PEMBINA').length;
+    allProposals.filter((p) => periodProkerIds.has(p.proker_id) && p.status === 'DIAJUKAN').length +
+    periodLpjs.filter((l) => l.status === 'DIAJUKAN').length;
+  const periodDeviations = deviationReports.filter(
+    (d) => periodProkerIds.has(d.proker_id) && d.realisasi_biaya > 0
+  );
 
   const isPengurus = currentRole === 'PENGURUS_HIMPUNAN' || currentRole === 'HIMPUNAN' || currentRole === 'MAHASISWA';
   const isApprover = currentRole === 'KAPRODI';
@@ -50,11 +91,11 @@ export default function HimpunanDashboardPage() {
   return (
     <div className="space-y-6">
       <PageHeader
-        title="Modul 5: Program Kerja Himpunan"
+        title="Program Kerja Himpunan"
         description="Pengelolaan terpadu siklus program kerja: penginputan rencana anggaran, pengajuan proposal terstruktur, pelaporan LPJ & kuitansi sah, verifikasi dan pengesahan Kaprodi, serta analisis deviasi otomatis dan laporan evaluasi."
         badge={
           <span className="rounded-full bg-blue-50 px-3 py-1 text-xs font-semibold text-blue-700 border border-blue-200">
-            Himpunan Mahasiswa Sistem Informasi (HMSI)
+            Himpunan Mahasiswa Sistem Informasi (HIMSI)
           </span>
         }
         actions={
@@ -64,8 +105,11 @@ export default function HimpunanDashboardPage() {
               onChange={(e) => setSelectedPeriod(e.target.value)}
               className="rounded-lg border border-slate-200 bg-white px-3 py-2 text-xs font-semibold text-slate-700 shadow-xs focus:border-blue-500 focus:outline-none"
             >
-              <option value="2024/2025">Periode 2024/2025</option>
-              <option value="2023/2024">Periode 2023/2024</option>
+              {periodOptions.map((per) => (
+                <option key={per} value={per}>
+                  Periode {per}
+                </option>
+              ))}
             </select>
             {isPengurus && (
               <Link
@@ -122,7 +166,7 @@ export default function HimpunanDashboardPage() {
         <div className="border-b border-slate-100 pb-3">
           <h2 className="text-base font-bold text-slate-900">Alur Pengelolaan Program Kerja Himpunan</h2>
           <p className="text-xs text-slate-500 mt-0.5">
-            Navigasi terintegrasi sesuai Spesifikasi Kebutuhan Perangkat Lunak (SKPL) Modul 5:
+            Navigasi terintegrasi siklus pengelolaan program kerja himpunan HIMSI:
           </p>
         </div>
 
@@ -259,6 +303,13 @@ export default function HimpunanDashboardPage() {
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-100 text-slate-700">
+                {prokers.length === 0 && (
+                  <tr>
+                    <td colSpan={5} className="px-3.5 py-6 text-center text-xs text-slate-400">
+                      Belum ada program kerja pada periode {selectedPeriod}.
+                    </td>
+                  </tr>
+                )}
                 {prokers.map((p) => (
                   <tr key={p.id} className="hover:bg-slate-50/80 transition-colors">
                     <td className="px-3.5 py-3 font-semibold text-slate-900 max-w-xs truncate">
@@ -284,6 +335,13 @@ export default function HimpunanDashboardPage() {
                         >
                           Ajukan Proposal
                         </Link>
+                      ) : p.status === 'PROPOSAL_DIAJUKAN' ? (
+                        <Link
+                          href={`/dashboard/himpunan/proposal?proker_id=${p.id}`}
+                          className="rounded-md bg-indigo-50 px-2.5 py-1 text-[11px] font-semibold text-indigo-700 hover:bg-indigo-100 border border-indigo-200"
+                        >
+                          Pantau Proposal
+                        </Link>
                       ) : p.status === 'PROPOSAL_DISETUJUI' ? (
                         <Link
                           href={`/dashboard/himpunan/lpj?proker_id=${p.id}`}
@@ -291,9 +349,16 @@ export default function HimpunanDashboardPage() {
                         >
                           Unggah LPJ
                         </Link>
+                      ) : p.status === 'LPJ_DIAJUKAN' ? (
+                        <Link
+                          href={`/dashboard/himpunan/lpj?proker_id=${p.id}`}
+                          className="rounded-md bg-amber-50 px-2.5 py-1 text-[11px] font-semibold text-amber-700 hover:bg-amber-100 border border-amber-200"
+                        >
+                          Pantau LPJ
+                        </Link>
                       ) : (
                         <Link
-                          href={`/dashboard/himpunan/analisis`}
+                          href={`/dashboard/himpunan/analisis?proker_id=${p.id}`}
                           className="rounded-md bg-slate-100 px-2.5 py-1 text-[11px] font-semibold text-slate-700 hover:bg-slate-200 border border-slate-200"
                         >
                           Lihat Deviasi
@@ -352,29 +417,35 @@ export default function HimpunanDashboardPage() {
             </div>
 
             <div className="space-y-2.5 text-xs">
-              {mockHimpunanDeviationReports.map((d, i) => (
-                <div
-                  key={i}
-                  className={`rounded-lg border p-3 ${
-                    d.is_over_threshold
-                      ? 'border-rose-200 bg-rose-50/50 text-rose-900'
-                      : 'border-slate-200 bg-slate-50/50 text-slate-700'
-                  }`}
-                >
-                  <p className="font-semibold text-xs">{d.nama_kegiatan}</p>
-                  <div className="mt-1 flex items-center justify-between text-[11px]">
-                    <span>Deviasi Anggaran:</span>
-                    <span className="font-bold">
-                      {d.deviasi_anggaran_persen > 0 ? '+' : ''}
-                      {d.deviasi_anggaran_persen}%
-                    </span>
+              {periodDeviations.length === 0 ? (
+                <p className="rounded-lg border border-dashed border-slate-200 p-3 text-center text-[11px] text-slate-400">
+                  Belum ada realisasi LPJ untuk dipantau deviasinya pada periode {selectedPeriod}.
+                </p>
+              ) : (
+                periodDeviations.map((d) => (
+                  <div
+                    key={d.proker_id}
+                    className={`rounded-lg border p-3 ${
+                      d.is_over_threshold
+                        ? 'border-rose-200 bg-rose-50/50 text-rose-900'
+                        : 'border-slate-200 bg-slate-50/50 text-slate-700'
+                    }`}
+                  >
+                    <p className="font-semibold text-xs">{d.nama_kegiatan}</p>
+                    <div className="mt-1 flex items-center justify-between text-[11px]">
+                      <span>Deviasi Anggaran:</span>
+                      <span className="font-bold">
+                        {d.deviasi_anggaran_persen > 0 ? '+' : ''}
+                        {d.deviasi_anggaran_persen}%
+                      </span>
+                    </div>
+                    <div className="mt-0.5 flex items-center justify-between text-[11px]">
+                      <span>Keterlambatan LPJ:</span>
+                      <span className="font-bold">{d.hari_keterlambatan_lpj} Hari</span>
+                    </div>
                   </div>
-                  <div className="mt-0.5 flex items-center justify-between text-[11px]">
-                    <span>Keterlambatan LPJ:</span>
-                    <span className="font-bold">{d.hari_keterlambatan_lpj} Hari</span>
-                  </div>
-                </div>
-              ))}
+                ))
+              )}
             </div>
           </div>
         </div>

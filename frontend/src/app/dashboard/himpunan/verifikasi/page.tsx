@@ -31,16 +31,17 @@ import {
   mockHimpunanProkers,
 } from '@/lib/mock-data';
 import {
+  HimpunanProker,
   HimpunanProposal,
   HimpunanLpj,
-  HimpunanAuditLog,
 } from '@/lib/types';
 import { formatRupiah, formatDateShort, formatDateTime } from '@/lib/utils';
 
 export default function HimpunanVerifikasiPage() {
-  const { currentRole } = useUser();
+  const { currentRole, user } = useUser();
   const [activeTab, setActiveTab] = useState<'PROPOSAL' | 'LPJ'>('PROPOSAL');
 
+  const [prokers, setProkers] = useState<HimpunanProker[]>(mockHimpunanProkers);
   const [proposals, setProposals] = useState<HimpunanProposal[]>(mockHimpunanProposals);
   const [lpjs, setLpjs] = useState<HimpunanLpj[]>(mockHimpunanLpjs);
 
@@ -56,14 +57,19 @@ export default function HimpunanVerifikasiPage() {
   const isKaprodi = currentRole === 'KAPRODI';
 
   useEffect(() => {
-    Promise.all([himpunanService.getProposals(), himpunanService.getLpjs()]).then(([pRes, lRes]) => {
+    Promise.all([
+      himpunanService.getProkers(),
+      himpunanService.getProposals(),
+      himpunanService.getLpjs(),
+    ]).then(([prRes, pRes, lRes]) => {
+      if (prRes.data && Array.isArray(prRes.data) && prRes.data.length > 0) setProkers(prRes.data);
       if (pRes.data && Array.isArray(pRes.data) && pRes.data.length > 0) setProposals(pRes.data);
       if (lRes.data && Array.isArray(lRes.data) && lRes.data.length > 0) setLpjs(lRes.data);
     });
   }, []);
 
   // Handle Proposal Review Action
-  const handleReviewProposal = (action: 'APPROVE' | 'REVISE' | 'REJECT') => {
+  const handleReviewProposal = async (action: 'APPROVE' | 'REVISE' | 'REJECT') => {
     if (!selectedProposalForReview) return;
     setReviewError(null);
 
@@ -72,60 +78,33 @@ export default function HimpunanVerifikasiPage() {
       return;
     }
 
-    const currentStatus = selectedProposalForReview.status;
-    let newStatus: HimpunanProposal['status'] = currentStatus;
-
-    if (action === 'APPROVE') {
-      newStatus = 'DISETUJUI';
-    } else if (action === 'REVISE') {
-      newStatus = 'PERLU_REVISI';
-    } else if (action === 'REJECT') {
-      newStatus = 'DITOLAK';
-    }
-
-    const nowIso = new Date().toISOString();
-    const actorName = 'Dr. Ahmad Fauzi, M.T. (Kaprodi)';
-    const actorRole = 'KAPRODI';
-
-    const newAuditLog: HimpunanAuditLog = {
-      id: `audit-${Date.now()}`,
-      waktu: nowIso,
-      aktor: actorName,
-      peran: actorRole,
-      aksi: action === 'APPROVE' ? 'PENGESAHAN_KAPRODI' : action === 'REVISE' ? 'PERMINTAAN_REVISI' : 'PENOLAKAN',
-      status_sebelum: currentStatus,
-      status_sesudah: newStatus,
-      catatan: reviewNote || (action === 'APPROVE' ? 'Disetujui dan disahkan oleh Kaprodi.' : '-'),
-    };
-
-    const updated = proposals.map((p) => {
-      if (p.id === selectedProposalForReview.id) {
-        return {
-          ...p,
-          status: newStatus,
-          nomor_revisi: action === 'REVISE' ? (p.nomor_revisi || 0) + 1 : p.nomor_revisi,
-          audit_trail: [...(p.audit_trail || []), newAuditLog],
-          catatan_kaprodi: reviewNote || p.catatan_kaprodi,
-          disetujui_kaprodi_at: nowIso,
-        };
-      }
-      return p;
-    });
-
-    setProposals(updated);
-    void himpunanService.verifyProposalByKaprodi(selectedProposalForReview.id, {
+    const actorName = user.nama_lengkap ? `${user.nama_lengkap} (Kaprodi)` : 'Dr. Ahmad Fauzi, M.T. (Kaprodi)';
+    const res = await himpunanService.verifyProposalByKaprodi(selectedProposalForReview.id, {
       action,
       catatan: reviewNote,
       kaprodi_nama: actorName,
     });
+
+    const [freshProkers, freshProposals] = await Promise.all([
+      himpunanService.getProkers(),
+      himpunanService.getProposals(),
+    ]);
+    if (freshProkers.data) setProkers(freshProkers.data);
+    if (freshProposals.data) {
+      setProposals(freshProposals.data);
+    } else if (res.data) {
+      setProposals((prev) => prev.map((p) => (p.id === selectedProposalForReview.id ? res.data! : p)));
+    }
+
+    const nextStatus = res.data?.status || (action === 'APPROVE' ? 'DISETUJUI' : action === 'REVISE' ? 'PERLU_REVISI' : 'DITOLAK');
     setSelectedProposalForReview(null);
     setReviewNote('');
-    setIsSuccessToast(`Proposal "${selectedProposalForReview.proker_nama}" berhasil diperbarui ke status: ${newStatus}`);
+    setIsSuccessToast(`Proposal "${selectedProposalForReview.proker_nama}" berhasil diperbarui ke status: ${nextStatus}`);
     setTimeout(() => setIsSuccessToast(null), 5000);
   };
 
   // Handle LPJ Review Action
-  const handleReviewLpj = (action: 'APPROVE' | 'REVISE' | 'REJECT') => {
+  const handleReviewLpj = async (action: 'APPROVE' | 'REVISE' | 'REJECT') => {
     if (!selectedLpjForReview) return;
     setReviewError(null);
 
@@ -134,55 +113,28 @@ export default function HimpunanVerifikasiPage() {
       return;
     }
 
-    const currentStatus = selectedLpjForReview.status;
-    let newStatus: HimpunanLpj['status'] = currentStatus;
-
-    if (action === 'APPROVE') {
-      newStatus = 'DISETUJUI';
-    } else if (action === 'REVISE') {
-      newStatus = 'PERLU_REVISI';
-    } else if (action === 'REJECT') {
-      newStatus = 'DITOLAK';
-    }
-
-    const nowIso = new Date().toISOString();
-    const actorName = 'Dr. Ahmad Fauzi, M.T. (Kaprodi)';
-    const actorRole = 'KAPRODI';
-
-    const newAuditLog: HimpunanAuditLog = {
-      id: `audit-${Date.now()}`,
-      waktu: nowIso,
-      aktor: actorName,
-      peran: actorRole,
-      aksi: action === 'APPROVE' ? 'PENGESAHAN_LPJ_KAPRODI' : action === 'REVISE' ? 'PERMINTAAN_REVISI_LPJ' : 'PENOLAKAN_LPJ',
-      status_sebelum: currentStatus,
-      status_sesudah: newStatus,
-      catatan: reviewNote || (action === 'APPROVE' ? 'LPJ telah diperiksa dan disahkan oleh Kaprodi.' : '-'),
-    };
-
-    const updated = lpjs.map((l) => {
-      if (l.id === selectedLpjForReview.id) {
-        return {
-          ...l,
-          status: newStatus,
-          nomor_revisi: action === 'REVISE' ? (l.nomor_revisi || 0) + 1 : l.nomor_revisi,
-          audit_trail: [...(l.audit_trail || []), newAuditLog],
-          catatan_kaprodi: reviewNote || l.catatan_kaprodi,
-          disetujui_kaprodi_at: nowIso,
-        };
-      }
-      return l;
-    });
-
-    setLpjs(updated);
-    void himpunanService.verifyLpjByKaprodi(selectedLpjForReview.id, {
+    const actorName = user.nama_lengkap ? `${user.nama_lengkap} (Kaprodi)` : 'Dr. Ahmad Fauzi, M.T. (Kaprodi)';
+    const res = await himpunanService.verifyLpjByKaprodi(selectedLpjForReview.id, {
       action,
       catatan: reviewNote,
       kaprodi_nama: actorName,
     });
+
+    const [freshProkers, freshLpjs] = await Promise.all([
+      himpunanService.getProkers(),
+      himpunanService.getLpjs(),
+    ]);
+    if (freshProkers.data) setProkers(freshProkers.data);
+    if (freshLpjs.data) {
+      setLpjs(freshLpjs.data);
+    } else if (res.data) {
+      setLpjs((prev) => prev.map((l) => (l.id === selectedLpjForReview.id ? res.data! : l)));
+    }
+
+    const nextStatus = res.data?.status || (action === 'APPROVE' ? 'DISETUJUI' : action === 'REVISE' ? 'PERLU_REVISI' : 'DITOLAK');
     setSelectedLpjForReview(null);
     setReviewNote('');
-    setIsSuccessToast(`LPJ "${selectedLpjForReview.proker_nama}" berhasil diperbarui ke status: ${newStatus}`);
+    setIsSuccessToast(`LPJ "${selectedLpjForReview.proker_nama}" berhasil diperbarui ke status: ${nextStatus}`);
     setTimeout(() => setIsSuccessToast(null), 5000);
   };
 
@@ -209,7 +161,7 @@ export default function HimpunanVerifikasiPage() {
       render: (row) => (
         <div className="text-right whitespace-nowrap text-xs">
           <p className="font-bold text-slate-900">{formatRupiah(row.total_anggaran_proposal)}</p>
-          <p className="text-[11px] text-slate-500 mt-0.5">{row.anggaran_per_pos.length} Pos Anggaran</p>
+          <p className="text-[11px] text-slate-500 mt-0.5">{row.anggaran_per_pos?.length || 0} Pos Anggaran</p>
         </div>
       ),
     },
@@ -624,7 +576,7 @@ export default function HimpunanVerifikasiPage() {
             {/* Hasil Analisis Kesesuaian Terintegrasi (UC-09 «include» UC-07 & BPMN) */}
             {(() => {
               const matchingProposal = proposals.find((p) => p.id === selectedLpjForReview.proposal_id || p.proker_id === selectedLpjForReview.proker_id);
-              const matchingProker = mockHimpunanProkers.find((p) => p.id === selectedLpjForReview.proker_id);
+              const matchingProker = prokers.find((p) => p.id === selectedLpjForReview.proker_id);
               const totalRencana = matchingProposal?.total_anggaran_proposal || matchingProker?.total_anggaran_rencana || selectedLpjForReview.total_biaya_realisasi;
               const diffNominal = selectedLpjForReview.total_biaya_realisasi - totalRencana;
               const diffPercent = totalRencana > 0 ? Number(((diffNominal / totalRencana) * 100).toFixed(1)) : 0;

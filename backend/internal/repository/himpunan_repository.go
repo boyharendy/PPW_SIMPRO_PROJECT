@@ -332,7 +332,7 @@ func NewMemoryHimpunanRepository() HimpunanRepository {
 			{
 				ID:                    "prop-1",
 				ProkerID:              "proker-2",
-				NomorSurat:            "018/HMSI/PROP/XI/2024",
+				NomorSurat:            "018/HIMSI/PROP/XI/2024",
 				TanggalPengajuan:      "2024-11-01",
 				TotalAnggaranProposal: 6200000,
 				Status:                "DIAJUKAN",

@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useState } from 'react';
+import React, { useState, useEffect, useMemo } from 'react';
 import {
   PieChart,
   TrendingUp,
@@ -24,6 +24,7 @@ import {
   Coins,
 } from 'lucide-react';
 import { useUser } from '@/lib/context';
+import { himpunanService } from '@/lib/api';
 import { PageHeader } from '@/components/ui/PageHeader';
 import { StatCard } from '@/components/ui/StatCard';
 import { StatusBadge } from '@/components/ui/StatusBadge';
@@ -33,47 +34,96 @@ import {
   mockHimpunanLpjs,
   mockHimpunanDeviationReports,
 } from '@/lib/mock-data';
-import { HimpunanDeviationReport } from '@/lib/types';
-import { formatRupiah, formatDateShort } from '@/lib/utils';
+import {
+  HimpunanProker,
+  HimpunanProposal,
+  HimpunanLpj,
+  HimpunanDeviationReport,
+} from '@/lib/types';
+import { formatRupiah } from '@/lib/utils';
 
 export default function HimpunanAnalisisPage() {
   const { currentRole } = useUser();
   const [viewTab, setViewTab] = useState<'KEGIATAN' | 'PERIODE'>('KEGIATAN');
 
-  // Activity-Level State
-  const [selectedProkerId, setSelectedProkerId] = useState<string>('proker-1');
-  const [thresholdPercent, setThresholdPercent] = useState<number>(15);
-  const [reports, setReports] = useState<HimpunanDeviationReport[]>(mockHimpunanDeviationReports);
+  // Dynamic Modul 5 Data State
+  const [prokers, setProkers] = useState<HimpunanProker[]>(mockHimpunanProkers);
+  const [proposals, setProposals] = useState<HimpunanProposal[]>(mockHimpunanProposals);
+  const [lpjs, setLpjs] = useState<HimpunanLpj[]>(mockHimpunanLpjs);
+  const [savedReports, setSavedReports] = useState<HimpunanDeviationReport[]>(mockHimpunanDeviationReports);
 
-  // Active Single-Activity Report
+  // Activity-Level & Period State
+  const [selectedProkerId, setSelectedProkerId] = useState<string>(mockHimpunanProkers[0]?.id || 'proker-1');
+  const [selectedPeriod, setSelectedPeriod] = useState<string>('2024/2025');
+  const [thresholdPercent, setThresholdPercent] = useState<number>(15);
+
+  const reports = useMemo(
+    () => himpunanService.buildDeviationReports(prokers, proposals, lpjs, savedReports, thresholdPercent),
+    [prokers, proposals, lpjs, savedReports, thresholdPercent]
+  );
+
+  // Active Single-Activity Report (selalu sesuai kegiatan terpilih, tanpa fallback ke kegiatan lain)
   const activeReport = reports.find((r) => r.proker_id === selectedProkerId) || reports[0];
-  const activeProker = mockHimpunanProkers.find((p) => p.id === selectedProkerId);
-  const activeProposal = mockHimpunanProposals.find((p) => p.proker_id === selectedProkerId);
-  const activeLpj = mockHimpunanLpjs.find((l) => l.proker_id === selectedProkerId);
+  const activeProker = prokers.find((p) => p.id === (activeReport?.proker_id || selectedProkerId));
+  const activeProposal = proposals.find((p) => p.proker_id === (activeReport?.proker_id || selectedProkerId) && p.status !== 'DITOLAK')
+    || proposals.find((p) => p.proker_id === (activeReport?.proker_id || selectedProkerId));
+  const activeLpj = lpjs.find((l) => l.proker_id === (activeReport?.proker_id || selectedProkerId) && l.status !== 'DITOLAK')
+    || lpjs.find((l) => l.proker_id === (activeReport?.proker_id || selectedProkerId));
 
   // Editable Narrative for Single Activity
   const [editableNarrative, setEditableNarrative] = useState(
     activeReport?.ringkasan_evaluasi_disunting || activeReport?.ringkasan_evaluasi_draf || ''
   );
   const [isEditing, setIsEditing] = useState(false);
-  const [isPublished, setIsPublished] = useState(activeReport?.is_diterbitkan || false);
 
   // Editable Narrative for Tenure Period
-  const [tenureNarrative, setTenureNarrative] = useState(
-    `Evaluasi Menyeluruh Periode Kepengurusan HIMASIFO 2026/2027:\n` +
-    `1. Sebanyak 67% program kerja utama berhasil direalisasikan tuntas dengan akuntabilitas laporan yang memadai.\n` +
-    `2. Penyerapan anggaran mandiri mencapai 77% dari pagu yang direncanakan. Terdapat deviasi biaya pada pos operasional dan logistik karena eskalasi peserta.\n` +
-    `3. Satu kegiatan (Studi Banding Industri) mengalami pergeseran jadwal dan deviasi anggaran di atas ambang batas 15%, namun telah diverifikasi dan disahkan oleh Kaprodi.\n` +
-    `4. Rekomendasi kepengurusan berikutnya: Memperketat disiplin tenggat LPJ 14 hari kerja dan digitalisasi kuitansi sejak hari pertama pelaksanaan.`
-  );
+  const [customTenureNarrative, setCustomTenureNarrative] = useState<string | null>(null);
   const [isEditingTenure, setIsEditingTenure] = useState(false);
   const [isTenurePublished, setIsTenurePublished] = useState(false);
 
   const [toastMessage, setToastMessage] = useState<string | null>(null);
 
-  // Role detection
+  // Role detection (hanya Kaprodi yang berhak menyunting & menerbitkan ringkasan evaluasi)
   const isKaprodi = currentRole === 'KAPRODI';
-  const isPembina = currentRole === 'DOSEN_PEMBINA' || currentRole === 'DOSEN';
+
+  useEffect(() => {
+    Promise.all([
+      himpunanService.getProkers(),
+      himpunanService.getProposals(),
+      himpunanService.getLpjs(),
+    ]).then(([prRes, propRes, lpjRes]) => {
+      const nextProkers = prRes.data && prRes.data.length > 0 ? prRes.data : mockHimpunanProkers;
+      const nextProposals = propRes.data || mockHimpunanProposals;
+      const nextLpjs = lpjRes.data || mockHimpunanLpjs;
+      const nextSaved = himpunanService.getSavedReports();
+      setProkers(nextProkers);
+      setProposals(nextProposals);
+      setLpjs(nextLpjs);
+      setSavedReports(nextSaved);
+
+      const built = himpunanService.buildDeviationReports(
+        nextProkers,
+        nextProposals,
+        nextLpjs,
+        nextSaved,
+        thresholdPercent
+      );
+      const queryProkerId =
+        typeof window !== 'undefined'
+          ? new URLSearchParams(window.location.search).get('proker_id')
+          : null;
+      const targetId =
+        queryProkerId && nextProkers.some((p) => p.id === queryProkerId)
+          ? queryProkerId
+          : nextProkers[0]?.id || 'proker-1';
+      setSelectedProkerId(targetId);
+      const targetRep = built.find((r) => r.proker_id === targetId) || built[0];
+      if (targetRep) {
+        setEditableNarrative(targetRep.ringkasan_evaluasi_disunting || targetRep.ringkasan_evaluasi_draf || '');
+      }
+    });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
 
   // When selected proker changes, update single activity narrative
   const handleSelectProker = (id: string) => {
@@ -81,32 +131,55 @@ export default function HimpunanAnalisisPage() {
     const r = reports.find((rep) => rep.proker_id === id);
     if (r) {
       setEditableNarrative(r.ringkasan_evaluasi_disunting || r.ringkasan_evaluasi_draf || '');
-      setIsPublished(r.is_diterbitkan);
       setIsEditing(false);
     }
   };
 
   // Save single activity narrative
   const handleSaveNarrative = () => {
-    const updated = reports.map((r) => {
-      if (r.proker_id === selectedProkerId) {
-        return {
-          ...r,
-          ringkasan_evaluasi_disunting: editableNarrative,
-          is_diterbitkan: true,
-        };
-      }
-      return r;
-    });
-    setReports(updated);
+    if (!isKaprodi) return;
+    const nextSaved = himpunanService.saveReportSummary(
+      selectedProkerId,
+      editableNarrative,
+      activeReport
+    );
+    setSavedReports(nextSaved);
     setIsEditing(false);
-    setIsPublished(true);
     setToastMessage('Ringkasan evaluasi kegiatan resmi berhasil disimpan dan diterbitkan oleh Kaprodi.');
     setTimeout(() => setToastMessage(null), 5000);
   };
 
+  // Period-filtered Metrics
+  const periodOptions = Array.from(
+    new Set(['2024/2025', '2025/2026', ...prokers.map((p) => p.periode_kepengurusan)])
+  );
+  const periodProkers = prokers.filter((p) => p.periode_kepengurusan === selectedPeriod);
+  const periodProkerIds = new Set(periodProkers.map((p) => p.id));
+  const periodReports = reports.filter((r) => periodProkerIds.has(r.proker_id));
+  const periodLpjs = lpjs.filter((l) => periodProkerIds.has(l.proker_id));
+
+  const totalProker = periodProkers.length;
+  const prokerTerlaksana = periodProkers.filter((p) => p.status === 'SELESAI').length;
+  const persentaseTerlaksana = Math.round((prokerTerlaksana / (totalProker || 1)) * 100);
+
+  const totalPagu = periodProkers.reduce((acc, p) => acc + p.total_anggaran_rencana, 0);
+  const totalSerapan = periodLpjs.reduce((acc, l) => acc + l.total_biaya_realisasi, 0);
+  const persentaseSerapan = Math.round((totalSerapan / (totalPagu || 1)) * 100);
+
+  const periodCriticalCount = periodReports.filter((r) => r.is_over_threshold).length;
+
+  const defaultTenureNarrative =
+    `Evaluasi Menyeluruh Periode Kepengurusan HIMSI ${selectedPeriod}:\n` +
+    `1. Sebanyak ${prokerTerlaksana} dari ${totalProker} program kerja (${persentaseTerlaksana}%) telah terlaksana tuntas dan disahkan LPJ-nya oleh Kaprodi.\n` +
+    `2. Total serapan biaya terlaporkan mencapai ${formatRupiah(totalSerapan)} (${persentaseSerapan}%) dari pagu rencana ${formatRupiah(totalPagu)}.\n` +
+    `3. Terdapat ${periodCriticalCount} kegiatan dengan deviasi anggaran melebihi ambang batas toleransi ${thresholdPercent}% pada periode ini.\n` +
+    `4. Rekomendasi periode berikutnya: Penguatan disiplin pengunggahan LPJ dalam batas 14 hari kalender dan sinkronisasi pos anggaran sejak tahap proposal.`;
+
+  const tenureNarrative = customTenureNarrative ?? defaultTenureNarrative;
+
   // Save tenure period narrative
   const handleSaveTenureNarrative = () => {
+    if (!isKaprodi) return;
     setIsEditingTenure(false);
     setIsTenurePublished(true);
     setToastMessage('Laporan Evaluasi Periode Kepengurusan resmi disahkan & diterbitkan oleh Kaprodi.');
@@ -124,17 +197,6 @@ export default function HimpunanAnalisisPage() {
     setToastMessage('Data Analisis Deviasi & Realisasi (Excel) berhasil diunduh.');
     setTimeout(() => setToastMessage(null), 4000);
   };
-
-  // Stats calculation
-  const totalProker = mockHimpunanProkers.length;
-  const prokerTerlaksana = mockHimpunanProkers.filter((p) => p.status === 'SELESAI' || p.status === 'LPJ_DIAJUKAN').length;
-  const persentaseTerlaksana = Math.round((prokerTerlaksana / (totalProker || 1)) * 100);
-
-  const totalPagu = mockHimpunanProkers.reduce((acc, p) => acc + p.total_anggaran_rencana, 0);
-  const totalSerapan = mockHimpunanLpjs.reduce((acc, l) => acc + l.total_biaya_realisasi, 0);
-  const persentaseSerapan = Math.round((totalSerapan / (totalPagu || 1)) * 100);
-
-  const criticalDeviationsCount = reports.filter((r) => r.is_over_threshold).length;
 
   return (
     <div className="space-y-6">
@@ -189,13 +251,13 @@ export default function HimpunanAnalisisPage() {
         />
         <StatCard
           title="Deviasi Melebihi Ambang"
-          value={criticalDeviationsCount}
+          value={periodCriticalCount}
           subtitle={`Ambang Batas Toleransi: ${thresholdPercent}%`}
           icon={<AlertTriangle size={18} />}
         />
         <StatCard
           title="Status Laporan Resmi"
-          value={viewTab === 'KEGIATAN' ? (isPublished ? 'Terbit' : 'Draf Sistem') : (isTenurePublished ? 'Terbit Sah' : 'Draf Periode')}
+          value={viewTab === 'KEGIATAN' ? (activeReport?.is_diterbitkan ? 'Terbit' : 'Draf Sistem') : (isTenurePublished ? 'Terbit Sah' : 'Draf Periode')}
           subtitle="Tinjauan &amp; Pengesahan Kaprodi"
           icon={<ShieldCheck size={18} />}
         />
@@ -247,7 +309,7 @@ export default function HimpunanAnalisisPage() {
                 onChange={(e) => handleSelectProker(e.target.value)}
                 className="w-full sm:max-w-md rounded-lg border border-slate-200 bg-white px-3 py-2 text-xs font-semibold text-slate-800 focus:border-blue-500 focus:outline-none"
               >
-                {mockHimpunanProkers.map((p) => (
+                {prokers.map((p) => (
                   <option key={p.id} value={p.id}>
                     {p.nama_kegiatan} ({p.periode_kepengurusan})
                   </option>
@@ -286,11 +348,11 @@ export default function HimpunanAnalisisPage() {
                   2. Pengajuan Proposal
                 </span>
                 <p className="text-2xl font-bold text-indigo-700 tracking-tight">
-                  {formatRupiah(activeProposal?.total_anggaran_proposal || activeReport.anggaran_rencana)}
+                  {activeProposal ? formatRupiah(activeProposal.total_anggaran_proposal) : 'Rp 0'}
                 </p>
                 <div className="text-xs text-slate-500 pt-1 border-t border-slate-100 flex items-center justify-between">
                   <span>Nomor Surat:</span>
-                  <span className="font-mono text-slate-800">{activeProposal?.nomor_surat || '014/HMSI/PROP'}</span>
+                  <span className="font-mono text-slate-800">{activeProposal?.nomor_surat || 'Belum Ada Proposal'}</span>
                 </div>
               </div>
 
@@ -306,7 +368,11 @@ export default function HimpunanAnalisisPage() {
                   <span className="text-[11px] font-bold text-emerald-600 uppercase tracking-wider">
                     3. Realisasi LPJ
                   </span>
-                  {activeReport.is_over_threshold ? (
+                  {!activeLpj ? (
+                    <span className="text-[10px] font-bold text-slate-600 bg-slate-100 px-2 py-0.5 rounded border border-slate-200">
+                      Belum Ada LPJ
+                    </span>
+                  ) : activeReport.is_over_threshold ? (
                     <span className="text-[10px] font-bold text-rose-700 bg-rose-100 px-2 py-0.5 rounded border border-rose-200">
                       Deviasi Kritis &gt; {thresholdPercent}%
                     </span>
@@ -317,21 +383,24 @@ export default function HimpunanAnalisisPage() {
                   )}
                 </div>
                 <p className="text-2xl font-bold text-slate-900 tracking-tight">
-                  {formatRupiah(activeReport.realisasi_biaya)}
+                  {activeLpj ? formatRupiah(activeReport.realisasi_biaya) : 'Rp 0'}
                 </p>
                 <div className="text-xs pt-1 border-t border-slate-100 flex items-center justify-between">
                   <span className="text-slate-500">Selisih Anggaran:</span>
                   <span
                     className={`font-bold ${
-                      activeReport.deviasi_anggaran_persen > 0
+                      !activeLpj
+                        ? 'text-slate-400'
+                        : activeReport.deviasi_anggaran_persen > 0
                         ? 'text-amber-700'
                         : activeReport.deviasi_anggaran_persen < 0
                         ? 'text-emerald-700'
                         : 'text-slate-700'
                     }`}
                   >
-                    {activeReport.deviasi_anggaran_persen > 0 ? '+' : ''}
-                    {formatRupiah(activeReport.deviasi_anggaran_nominal)} ({activeReport.deviasi_anggaran_persen}%)
+                    {!activeLpj
+                      ? 'Menunggu LPJ'
+                      : `${activeReport.deviasi_anggaran_nominal > 0 ? '+' : ''}${formatRupiah(activeReport.deviasi_anggaran_nominal)} (${activeReport.deviasi_anggaran_persen > 0 ? '+' : ''}${activeReport.deviasi_anggaran_persen}%)`}
                   </span>
                 </div>
               </div>
@@ -366,33 +435,51 @@ export default function HimpunanAnalisisPage() {
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-slate-100 text-slate-700">
-                  {activeProker?.anggaran_per_pos.map((b) => {
+                  {(activeProker?.anggaran_per_pos || []).map((b) => {
                     const plan = b.anggaran_rencana;
-                    const prop = b.anggaran_proposal || plan;
-                    const real = b.realisasi_lpj || prop;
-                    const diffNominal = real - plan;
-                    const diffPercent = plan > 0 ? Number(((diffNominal / plan) * 100).toFixed(2)) : 0;
-                    const isOver = Math.abs(diffPercent) > thresholdPercent;
+                    const propLine = activeProposal?.anggaran_per_pos?.find((pb) => pb.id === b.id || pb.pos_anggaran === b.pos_anggaran);
+                    const lpjLine = activeLpj?.anggaran_per_pos?.find((lb) => lb.id === b.id || lb.pos_anggaran === b.pos_anggaran);
+                    const prop = activeProposal ? (propLine?.anggaran_proposal ?? b.anggaran_proposal ?? plan) : 0;
+                    const real = activeLpj ? (lpjLine?.realisasi_lpj ?? b.realisasi_lpj ?? 0) : 0;
+                    const diffNominal = activeLpj ? real - plan : 0;
+                    const diffPercent = activeLpj && plan > 0 ? Number(((diffNominal / plan) * 100).toFixed(2)) : 0;
+                    const isOver = Boolean(activeLpj) && Math.abs(diffPercent) > thresholdPercent;
 
                     return (
                       <tr key={b.id} className="hover:bg-slate-50/80 transition-colors">
                         <td className="px-3.5 py-3 font-semibold text-slate-900">{b.pos_anggaran}</td>
                         <td className="px-3.5 py-3 text-slate-500 text-[11px]">{b.kategori}</td>
                         <td className="px-3.5 py-3 text-right font-medium">{formatRupiah(plan)}</td>
-                        <td className="px-3.5 py-3 text-right text-slate-600">{formatRupiah(prop)}</td>
-                        <td className="px-3.5 py-3 text-right font-bold text-slate-900">{formatRupiah(real)}</td>
+                        <td className="px-3.5 py-3 text-right text-slate-600">
+                          {activeProposal ? formatRupiah(prop) : '-'}
+                        </td>
+                        <td className="px-3.5 py-3 text-right font-bold text-slate-900">
+                          {activeLpj ? formatRupiah(real) : '-'}
+                        </td>
                         <td className="px-3.5 py-3 text-right font-semibold">
-                          <span className={diffNominal > 0 ? 'text-amber-700' : diffNominal < 0 ? 'text-emerald-700' : 'text-slate-400'}>
-                            {diffNominal > 0 ? `+${formatRupiah(diffNominal)}` : diffNominal < 0 ? formatRupiah(diffNominal) : 'Rp 0'}
-                          </span>
+                          {!activeLpj ? (
+                            <span className="text-slate-400">-</span>
+                          ) : (
+                            <span className={diffNominal > 0 ? 'text-amber-700' : diffNominal < 0 ? 'text-emerald-700' : 'text-slate-400'}>
+                              {diffNominal > 0 ? `+${formatRupiah(diffNominal)}` : diffNominal < 0 ? formatRupiah(diffNominal) : 'Rp 0'}
+                            </span>
+                          )}
                         </td>
                         <td className="px-3.5 py-3 text-right font-bold">
-                          <span className={diffPercent > 0 ? 'text-amber-700' : diffPercent < 0 ? 'text-emerald-700' : 'text-slate-400'}>
-                            {diffPercent > 0 ? `+${diffPercent}%` : `${diffPercent}%`}
-                          </span>
+                          {!activeLpj ? (
+                            <span className="text-slate-400">-</span>
+                          ) : (
+                            <span className={diffPercent > 0 ? 'text-amber-700' : diffPercent < 0 ? 'text-emerald-700' : 'text-slate-400'}>
+                              {diffPercent > 0 ? `+${diffPercent}%` : `${diffPercent}%`}
+                            </span>
+                          )}
                         </td>
                         <td className="px-3.5 py-3 text-center whitespace-nowrap">
-                          {isOver ? (
+                          {!activeLpj ? (
+                            <span className="rounded-full bg-slate-100 px-2 py-0.5 text-[10px] font-bold text-slate-500 border border-slate-200">
+                              Menunggu LPJ
+                            </span>
+                          ) : isOver ? (
                             <span className="rounded-full bg-rose-50 px-2 py-0.5 text-[10px] font-bold text-rose-700 border border-rose-200">
                               Deviasi Kritis
                             </span>
@@ -421,19 +508,29 @@ export default function HimpunanAnalisisPage() {
                     </td>
                     <td className="px-3.5 py-3 text-right">{formatRupiah(activeReport?.anggaran_rencana)}</td>
                     <td className="px-3.5 py-3 text-right text-slate-600">
-                      {formatRupiah(activeProposal?.total_anggaran_proposal || activeReport?.anggaran_rencana)}
+                      {activeProposal ? formatRupiah(activeProposal.total_anggaran_proposal) : '-'}
                     </td>
                     <td className="px-3.5 py-3 text-right text-slate-900">
-                      {formatRupiah(activeReport?.realisasi_biaya)}
+                      {activeLpj ? formatRupiah(activeReport?.realisasi_biaya) : '-'}
                     </td>
                     <td className="px-3.5 py-3 text-right text-slate-900">
-                      {activeReport?.deviasi_anggaran_nominal ? `+${formatRupiah(activeReport.deviasi_anggaran_nominal)}` : 'Rp 0'}
+                      {!activeLpj
+                        ? '-'
+                        : activeReport?.deviasi_anggaran_nominal
+                        ? `${activeReport.deviasi_anggaran_nominal > 0 ? '+' : ''}${formatRupiah(activeReport.deviasi_anggaran_nominal)}`
+                        : 'Rp 0'}
                     </td>
                     <td className="px-3.5 py-3 text-right text-slate-900">
-                      +{activeReport?.deviasi_anggaran_persen}%
+                      {!activeLpj
+                        ? '-'
+                        : `${(activeReport?.deviasi_anggaran_persen || 0) > 0 ? '+' : ''}${activeReport?.deviasi_anggaran_persen || 0}%`}
                     </td>
                     <td className="px-3.5 py-3 text-center">
-                      <span className="text-[11px] font-semibold text-emerald-700">Tuntas</span>
+                      {activeProker?.status === 'SELESAI' ? (
+                        <span className="text-[11px] font-semibold text-emerald-700">Tuntas</span>
+                      ) : (
+                        <span className="text-[11px] font-semibold text-slate-500">Dalam Siklus</span>
+                      )}
                     </td>
                   </tr>
                 </tfoot>
@@ -471,10 +568,16 @@ export default function HimpunanAnalisisPage() {
                     <span className="text-slate-500 text-[11px]">Kepatuhan Batas Waktu LPJ:</span>
                     <p
                       className={`font-bold mt-0.5 ${
-                        activeReport?.hari_keterlambatan_lpj > 0 ? 'text-rose-700' : 'text-emerald-700'
+                        !activeLpj
+                          ? 'text-slate-500'
+                          : activeReport?.hari_keterlambatan_lpj > 0
+                          ? 'text-rose-700'
+                          : 'text-emerald-700'
                       }`}
                     >
-                      {activeReport?.hari_keterlambatan_lpj > 0
+                      {!activeLpj
+                        ? 'Belum Ada LPJ'
+                        : activeReport?.hari_keterlambatan_lpj > 0
                         ? `Terlambat ${activeReport.hari_keterlambatan_lpj} Hari (Batas 14 Hari Lewat)`
                         : 'Tepat Waktu (< 14 Hari Kalender)'}
                     </p>
@@ -524,7 +627,7 @@ export default function HimpunanAnalisisPage() {
               </div>
 
               <div className="flex items-center gap-2">
-                {isPublished ? (
+                {activeReport?.is_diterbitkan ? (
                   <span className="rounded-full bg-emerald-50 px-3 py-1 text-xs font-semibold text-emerald-700 border border-emerald-200 inline-flex items-center gap-1">
                     <Check className="h-3.5 w-3.5" />
                     Diterbitkan Resmi
@@ -541,13 +644,13 @@ export default function HimpunanAnalisisPage() {
             {/* Source provenance alert */}
             <div className="rounded-lg bg-slate-50 border border-slate-200 p-3 text-[11px] text-slate-600 flex items-center justify-between">
               <span>
-                <strong>Sumber Data:</strong> Proker: <code className="font-mono text-slate-800">{activeProker?.nama_kegiatan}</code> &bull; Proposal: <code className="font-mono text-slate-800">{activeProposal?.nomor_surat || '-'}</code> &bull; Realisasi LPJ: <code className="font-mono text-slate-800">{formatRupiah(activeReport?.realisasi_biaya)}</code>
+                <strong>Sumber Data:</strong> Proker: <code className="font-mono text-slate-800">{activeProker?.nama_kegiatan}</code> &bull; Proposal: <code className="font-mono text-slate-800">{activeProposal?.nomor_surat || '-'}</code> &bull; Realisasi LPJ: <code className="font-mono text-slate-800">{activeLpj ? formatRupiah(activeReport?.realisasi_biaya) : 'Belum Ada LPJ'}</code>
               </span>
               <span className="text-slate-400">Algoritma Triangulasi Mutu SIMPRO</span>
             </div>
 
             {/* Narrative Box */}
-            {isEditing ? (
+            {isKaprodi && isEditing ? (
               <div className="space-y-3">
                 <textarea
                   rows={4}
@@ -574,22 +677,27 @@ export default function HimpunanAnalisisPage() {
             ) : (
               <div className="space-y-3">
                 <div className="rounded-lg bg-slate-50/70 p-4 border border-slate-200 text-xs text-slate-700 leading-relaxed font-sans whitespace-pre-line">
-                  {editableNarrative}
+                  {activeReport?.ringkasan_evaluasi_disunting || activeReport?.ringkasan_evaluasi_draf || editableNarrative}
                 </div>
 
                 <div className="flex items-center justify-between pt-1">
                   <span className="text-[11px] text-slate-400 italic">
-                    {isPublished
+                    {activeReport?.is_diterbitkan
                       ? 'Ringkasan naratif telah disahkan dan disunting oleh Kaprodi.'
                       : 'Draf otomatis sistem. Kaprodi dapat menyunting teks sebelum penerbitan resmi.'}
                   </span>
-                  <button
-                    onClick={() => setIsEditing(true)}
-                    className="rounded-lg border border-blue-200 bg-blue-50 px-3 py-1.5 text-xs font-semibold text-blue-700 hover:bg-blue-100 transition-colors inline-flex items-center gap-1.5"
-                  >
-                    <Edit3 className="h-3.5 w-3.5" />
-                    Sunting Ringkasan Evaluasi
-                  </button>
+                  {isKaprodi && (
+                    <button
+                      onClick={() => {
+                        setEditableNarrative(activeReport?.ringkasan_evaluasi_disunting || activeReport?.ringkasan_evaluasi_draf || '');
+                        setIsEditing(true);
+                      }}
+                      className="rounded-lg border border-blue-200 bg-blue-50 px-3 py-1.5 text-xs font-semibold text-blue-700 hover:bg-blue-100 transition-colors inline-flex items-center gap-1.5"
+                    >
+                      <Edit3 className="h-3.5 w-3.5" />
+                      Sunting Ringkasan Evaluasi
+                    </button>
+                  )}
                 </div>
               </div>
             )}
@@ -610,9 +718,25 @@ export default function HimpunanAnalisisPage() {
                   <Layers className="h-3.5 w-3.5" />
                   Laporan Akuntabilitas Akhir Masa Jabatan
                 </div>
-                <h3 className="text-base font-bold text-slate-900">
-                  Himpunan Mahasiswa Sistem Informasi (HIMASIFO) — Periode 2026/2027
-                </h3>
+                <div className="flex flex-wrap items-center gap-2 mb-1">
+                  <h3 className="text-base font-bold text-slate-900">
+                    Himpunan Mahasiswa Sistem Informasi (HIMSI) — Periode {selectedPeriod}
+                  </h3>
+                  <select
+                    value={selectedPeriod}
+                    onChange={(e) => {
+                      setSelectedPeriod(e.target.value);
+                      setCustomTenureNarrative(null);
+                    }}
+                    className="rounded-lg border border-indigo-200 bg-white px-2.5 py-1 text-xs font-semibold text-indigo-800 focus:border-indigo-500 focus:outline-none"
+                  >
+                    {periodOptions.map((per) => (
+                      <option key={per} value={per}>
+                        Periode {per}
+                      </option>
+                    ))}
+                  </select>
+                </div>
                 <p className="text-xs text-slate-600 mt-1 max-w-2xl leading-relaxed">
                   Laporan ini otomatis dibangkitkan sistem pada akhir periode kepengurusan, mengonsolidasikan seluruh realisasi program kerja, serapan anggaran mandiri, dan tingkat kepatuhan regulasi.
                 </p>
@@ -625,21 +749,23 @@ export default function HimpunanAnalisisPage() {
                   Ambang Deviasi Kaprodi:
                 </span>
                 <div className="flex items-center gap-2">
-                  <input
-                    type="range"
-                    min="5"
-                    max="30"
-                    step="5"
-                    value={thresholdPercent}
-                    onChange={(e) => setThresholdPercent(Number(e.target.value))}
-                    className="w-24 accent-indigo-600 cursor-pointer"
-                  />
+                  {isKaprodi && (
+                    <input
+                      type="range"
+                      min="5"
+                      max="30"
+                      step="5"
+                      value={thresholdPercent}
+                      onChange={(e) => setThresholdPercent(Number(e.target.value))}
+                      className="w-24 accent-indigo-600 cursor-pointer"
+                    />
+                  )}
                   <span className="text-xs font-mono font-bold text-indigo-700 bg-indigo-50 px-2 py-0.5 rounded border border-indigo-200">
                     &gt; {thresholdPercent}%
                   </span>
                 </div>
                 <span className="text-[10px] text-slate-400">
-                  {criticalDeviationsCount} kegiatan di atas toleransi
+                  {periodCriticalCount} kegiatan di atas toleransi
                 </span>
               </div>
             </div>
@@ -672,32 +798,53 @@ export default function HimpunanAnalisisPage() {
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-slate-100 text-slate-700">
-                  {reports.map((r) => {
-                    const isExceeding = Math.abs(r.deviasi_anggaran_persen) > thresholdPercent;
+                  {periodReports.length === 0 && (
+                    <tr>
+                      <td colSpan={7} className="px-3.5 py-6 text-center text-xs text-slate-400">
+                        Belum ada program kerja pada periode {selectedPeriod}.
+                      </td>
+                    </tr>
+                  )}
+                  {periodReports.map((r) => {
+                    const linkedProker = periodProkers.find((p) => p.id === r.proker_id);
+                    const hasLpj = periodLpjs.some((l) => l.proker_id === r.proker_id && l.status !== 'DITOLAK');
+                    const isExceeding = hasLpj && Math.abs(r.deviasi_anggaran_persen) > thresholdPercent;
                     return (
                       <tr key={r.proker_id} className="hover:bg-slate-50/80 transition-colors">
                         <td className="px-3.5 py-3 font-semibold text-slate-900">
                           {r.nama_kegiatan}
                         </td>
-                        <td className="px-3.5 py-3">
-                          <span className="rounded-full bg-emerald-50 px-2 py-0.5 text-[10px] font-bold text-emerald-700 border border-emerald-200">
-                            SELESAI
-                          </span>
+                        <td className="px-3.5 py-3 whitespace-nowrap">
+                          <StatusBadge status={linkedProker?.status || 'TERDAFTAR'} size="sm" />
                         </td>
                         <td className="px-3.5 py-3 text-right font-medium">{formatRupiah(r.anggaran_rencana)}</td>
-                        <td className="px-3.5 py-3 text-right font-bold text-slate-900">{formatRupiah(r.realisasi_biaya)}</td>
+                        <td className="px-3.5 py-3 text-right font-bold text-slate-900">
+                          {hasLpj ? formatRupiah(r.realisasi_biaya) : '-'}
+                        </td>
                         <td className="px-3.5 py-3 text-right font-semibold">
-                          <span className={r.deviasi_anggaran_nominal > 0 ? 'text-amber-700' : 'text-emerald-700'}>
-                            {r.deviasi_anggaran_nominal > 0 ? `+${formatRupiah(r.deviasi_anggaran_nominal)}` : formatRupiah(r.deviasi_anggaran_nominal)}
-                          </span>
+                          {!hasLpj ? (
+                            <span className="text-slate-400">-</span>
+                          ) : (
+                            <span className={r.deviasi_anggaran_nominal > 0 ? 'text-amber-700' : 'text-emerald-700'}>
+                              {r.deviasi_anggaran_nominal > 0 ? `+${formatRupiah(r.deviasi_anggaran_nominal)}` : formatRupiah(r.deviasi_anggaran_nominal)}
+                            </span>
+                          )}
                         </td>
                         <td className="px-3.5 py-3 text-right font-bold">
-                          <span className={isExceeding ? 'text-rose-700 font-extrabold' : 'text-slate-700'}>
-                            {r.deviasi_anggaran_persen > 0 ? `+${r.deviasi_anggaran_persen}%` : `${r.deviasi_anggaran_persen}%`}
-                          </span>
+                          {!hasLpj ? (
+                            <span className="text-slate-400">-</span>
+                          ) : (
+                            <span className={isExceeding ? 'text-rose-700 font-extrabold' : 'text-slate-700'}>
+                              {r.deviasi_anggaran_persen > 0 ? `+${r.deviasi_anggaran_persen}%` : `${r.deviasi_anggaran_persen}%`}
+                            </span>
+                          )}
                         </td>
-                        <td className="px-3.5 py-3 text-center">
-                          {r.hari_keterlambatan_lpj > 0 ? (
+                        <td className="px-3.5 py-3 text-center whitespace-nowrap">
+                          {!hasLpj ? (
+                            <span className="rounded-full bg-slate-100 px-2 py-0.5 text-[10px] font-bold text-slate-500 border border-slate-200">
+                              Belum Ada LPJ
+                            </span>
+                          ) : r.hari_keterlambatan_lpj > 0 ? (
                             <span className="rounded-full bg-rose-50 px-2 py-0.5 text-[10px] font-bold text-rose-700 border border-rose-200">
                               Terlambat {r.hari_keterlambatan_lpj} Hari
                             </span>
@@ -714,12 +861,13 @@ export default function HimpunanAnalisisPage() {
                 <tfoot className="bg-slate-50 font-bold border-t border-slate-200 text-xs">
                   <tr>
                     <td colSpan={2} className="px-3.5 py-3 text-slate-800">
-                      Total Periode Kepengurusan (HIMASIFO 2026/2027):
+                      Total Periode Kepengurusan (HIMSI {selectedPeriod}):
                     </td>
                     <td className="px-3.5 py-3 text-right">{formatRupiah(totalPagu)}</td>
                     <td className="px-3.5 py-3 text-right text-slate-900">{formatRupiah(totalSerapan)}</td>
                     <td className="px-3.5 py-3 text-right text-slate-900">
-                      +{formatRupiah(totalSerapan - totalPagu)}
+                      {totalSerapan - totalPagu > 0 ? '+' : ''}
+                      {formatRupiah(totalSerapan - totalPagu)}
                     </td>
                     <td className="px-3.5 py-3 text-right text-slate-900">
                       {persentaseSerapan}% Serapan
@@ -766,18 +914,18 @@ export default function HimpunanAnalisisPage() {
             {/* Metadata provenance */}
             <div className="rounded-lg bg-slate-50 border border-slate-200 p-3 text-[11px] text-slate-600 flex items-center justify-between">
               <span>
-                <strong>Metadata Laporan:</strong> Periode Kepengurusan: <code className="font-mono text-slate-800">2026/2027</code> &bull; Total Proker: <code className="font-mono text-slate-800">{totalProker}</code> &bull; Realisasi LPJ Sah: <code className="font-mono text-slate-800">{mockHimpunanLpjs.length} Berkas</code>
+                <strong>Metadata Laporan:</strong> Periode Kepengurusan: <code className="font-mono text-slate-800">{selectedPeriod}</code> &bull; Total Proker: <code className="font-mono text-slate-800">{totalProker}</code> &bull; Realisasi LPJ Sah: <code className="font-mono text-slate-800">{periodLpjs.filter((l) => l.status === 'DISETUJUI').length} Berkas</code>
               </span>
               <span className="text-slate-400">Algoritma Evaluasi Tahunan SIMPRO</span>
             </div>
 
             {/* Narrative Box */}
-            {isEditingTenure ? (
+            {isKaprodi && isEditingTenure ? (
               <div className="space-y-3">
                 <textarea
                   rows={6}
                   value={tenureNarrative}
-                  onChange={(e) => setTenureNarrative(e.target.value)}
+                  onChange={(e) => setCustomTenureNarrative(e.target.value)}
                   className="w-full rounded-lg border border-indigo-300 p-3 text-xs leading-relaxed text-slate-800 focus:outline-none focus:ring-2 focus:ring-indigo-500"
                 />
                 <div className="flex items-center justify-end gap-2">
@@ -808,13 +956,15 @@ export default function HimpunanAnalisisPage() {
                       ? 'Laporan evaluasi periode resmi telah disahkan oleh Kaprodi dan diarsipkan untuk akreditasi prodi.'
                       : 'Draf otomatis disusun oleh sistem. Kaprodi dapat menyunting teks sebelum penerbitan resmi.'}
                   </span>
-                  <button
-                    onClick={() => setIsEditingTenure(true)}
-                    className="rounded-lg border border-indigo-200 bg-indigo-50 px-3 py-1.5 text-xs font-semibold text-indigo-700 hover:bg-indigo-100 transition-colors inline-flex items-center gap-1.5"
-                  >
-                    <Edit3 className="h-3.5 w-3.5" />
-                    Sunting &amp; Terbitkan Laporan Periode
-                  </button>
+                  {isKaprodi && (
+                    <button
+                      onClick={() => setIsEditingTenure(true)}
+                      className="rounded-lg border border-indigo-200 bg-indigo-50 px-3 py-1.5 text-xs font-semibold text-indigo-700 hover:bg-indigo-100 transition-colors inline-flex items-center gap-1.5"
+                    >
+                      <Edit3 className="h-3.5 w-3.5" />
+                      Sunting &amp; Terbitkan Laporan Periode
+                    </button>
+                  )}
                 </div>
               </div>
             )}

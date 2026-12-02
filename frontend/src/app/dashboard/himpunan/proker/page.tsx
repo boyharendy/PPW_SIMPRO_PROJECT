@@ -119,7 +119,7 @@ export default function HimpunanProkerPage() {
   };
 
   // Submit Handler with NF-07 Validation
-  const handleSubmitProker = (e: React.FormEvent) => {
+  const handleSubmitProker = async (e: React.FormEvent) => {
     e.preventDefault();
     setFormError(null);
 
@@ -139,6 +139,10 @@ export default function HimpunanProkerPage() {
       setFormError('Jadwal rencana tanggal mulai dan selesai wajib diisi.');
       return;
     }
+    if (formData.tanggal_rencana_selesai < formData.tanggal_rencana_mulai) {
+      setFormError('Tanggal rencana selesai tidak boleh lebih awal dari tanggal mulai.');
+      return;
+    }
 
     // NF-07: Rincian anggaran wajib diisi; program kerja tidak dapat dikirim tanpa anggaran
     const validBudgetLines = budgetLines.filter((b) => b.pos.trim() !== '' && b.nominal > 0);
@@ -153,8 +157,7 @@ export default function HimpunanProkerPage() {
       return;
     }
 
-    const newProker: HimpunanProker = {
-      id: `proker-${Date.now()}`,
+    const draftPayload: Partial<HimpunanProker> = {
       nama_kegiatan: formData.nama_kegiatan,
       tujuan: formData.tujuan,
       indikator_keberhasilan: formData.indikator_keberhasilan,
@@ -163,22 +166,23 @@ export default function HimpunanProkerPage() {
       tanggal_rencana_selesai: formData.tanggal_rencana_selesai,
       total_anggaran_rencana: totalAnggaran,
       anggaran_per_pos: validBudgetLines.map((b, idx) => ({
-        id: `pos-${idx + 1}`,
+        id: `pos-${Date.now()}-${idx + 1}`,
         pos_anggaran: b.pos,
         kategori: b.kategori,
         anggaran_rencana: b.nominal,
       })),
       sumber_dana: validFunding.map((f, idx) => ({
-        id: `src-${idx + 1}`,
+        id: `src-${Date.now()}-${idx + 1}`,
         sumber: f.sumber,
         rencana_nominal: f.nominal,
       })),
       status: 'TERDAFTAR',
-      created_at: new Date().toISOString(),
     };
 
-    setProkers([newProker, ...prokers]);
-    void himpunanService.createProker(newProker);
+    const res = await himpunanService.createProker(draftPayload);
+    if (res.data) {
+      setProkers((prev) => [res.data!, ...prev.filter((p) => p.id !== res.data!.id)]);
+    }
     setIsCreateModalOpen(false);
     setIsSuccessAlert(true);
     setTimeout(() => setIsSuccessAlert(false), 5000);
@@ -238,7 +242,7 @@ export default function HimpunanProkerPage() {
       render: (row) => (
         <div className="text-right whitespace-nowrap text-xs">
           <p className="font-bold text-slate-900">{formatRupiah(row.total_anggaran_rencana)}</p>
-          <p className="text-[11px] text-slate-500 mt-0.5">{row.anggaran_per_pos.length} Pos Terinci</p>
+          <p className="text-[11px] text-slate-500 mt-0.5">{row.anggaran_per_pos?.length || 0} Pos Terinci</p>
         </div>
       ),
     },
@@ -279,6 +283,15 @@ export default function HimpunanProkerPage() {
               className="rounded-lg bg-amber-50 px-2.5 py-1 text-xs font-semibold text-amber-700 hover:bg-amber-100 border border-amber-200 transition-colors inline-flex items-center gap-1"
             >
               Unggah LPJ
+              <ArrowRight className="h-3 w-3" />
+            </Link>
+          )}
+          {row.status === 'SELESAI' && (
+            <Link
+              href={`/dashboard/himpunan/analisis?proker_id=${row.id}`}
+              className="rounded-lg bg-slate-100 px-2.5 py-1 text-xs font-semibold text-slate-700 hover:bg-slate-200 border border-slate-200 transition-colors inline-flex items-center gap-1"
+            >
+              Lihat Deviasi
               <ArrowRight className="h-3 w-3" />
             </Link>
           )}
@@ -340,6 +353,7 @@ export default function HimpunanProkerPage() {
             >
               <option value="ALL">Semua Periode Kepengurusan</option>
               <option value="2024/2025">Periode 2024/2025</option>
+              <option value="2025/2026">Periode 2025/2026</option>
               <option value="2023/2024">Periode 2023/2024</option>
             </select>
           </div>
@@ -409,6 +423,7 @@ export default function HimpunanProkerPage() {
               >
                 <option value="2024/2025">2024/2025</option>
                 <option value="2025/2026">2025/2026</option>
+                <option value="2026/2027">2026/2027</option>
               </select>
             </div>
 

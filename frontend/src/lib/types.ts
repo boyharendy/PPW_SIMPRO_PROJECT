@@ -1030,6 +1030,7 @@ export interface HimpunanDeviationReport {
   proker_id: string;
   nama_kegiatan: string;
   anggaran_rencana: number;
+  anggaran_proposal?: number;
   realisasi_biaya: number;
   deviasi_anggaran_nominal: number;
   deviasi_anggaran_persen: number;

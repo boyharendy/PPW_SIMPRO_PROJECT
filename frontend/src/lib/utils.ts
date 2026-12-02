@@ -220,6 +220,7 @@ export function getStatusLabel(status: string): string {
     DALAM_PROSES: 'Dalam Proses',
     DISETUJUI_PEMBINA: 'Disetujui Pembina',
     TERDAFTAR: 'Terdaftar',
+    PROPOSAL_DIAJUKAN: 'Proposal Diajukan',
     PROPOSAL_DISETUJUI: 'Proposal Disetujui',
     LPJ_DIAJUKAN: 'LPJ Diajukan',
     SEGERA_KEDALUWARSA: 'Segera Kedaluwarsa',

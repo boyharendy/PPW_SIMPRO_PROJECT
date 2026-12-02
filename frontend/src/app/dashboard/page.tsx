@@ -30,6 +30,7 @@ import {
   mockUkmMemberships,
   mockHimpunanProkers,
   mockHimpunanProposals,
+  mockHimpunanLpjs,
   mockStudentCertificates,
   mockNotifications,
 } from '@/lib/mock-data';
@@ -53,7 +54,10 @@ export default function DashboardPage() {
   const pendingUkmMemberships = mockUkmMemberships.filter((m) => m.status === 'MENUNGGU');
 
   const totalProkers = mockHimpunanProkers.length;
-  const pendingHimpunanApprovals = mockHimpunanProposals.filter((p) => p.status === 'DIAJUKAN' || p.status === 'DISETUJUI_PEMBINA');
+  const pendingHimpunanApprovals = [
+    ...mockHimpunanProposals.filter((p) => p.status === 'DIAJUKAN'),
+    ...mockHimpunanLpjs.filter((l) => l.status === 'DIAJUKAN'),
+  ];
 
   const totalCertificates = mockStudentCertificates.length;
   const pendingCertificates = mockStudentCertificates.filter((c) => c.status === 'MENUNGGU');
@@ -421,19 +425,22 @@ export default function DashboardPage() {
                 </div>
               ))}
 
-              {/* Himpunan Proker / Proposal Approval Queue */}
-              {pendingHimpunanApprovals.slice(0, 2).map((prop) => (
+              {/* Himpunan Proker / Proposal & LPJ Approval Queue */}
+              {pendingHimpunanApprovals.slice(0, 2).map((item) => (
                 <div
-                  key={prop.id}
+                  key={item.id}
                   className="rounded-lg border border-slate-200 bg-slate-50/50 p-3.5 text-xs flex items-center justify-between gap-3 hover:bg-slate-50 transition-colors"
                 >
                   <div className="space-y-1 min-w-0 flex-1">
                     <span className="inline-block rounded bg-emerald-100 px-2 py-0.5 text-[10px] font-semibold text-emerald-800">
-                      Proposal Proker Himpunan
+                      {'nomor_surat' in item ? 'Proposal Proker Himpunan' : 'LPJ Proker Himpunan'}
                     </span>
-                    <p className="font-semibold text-slate-900 text-sm truncate">{prop.proker_nama}</p>
+                    <p className="font-semibold text-slate-900 text-sm truncate">{item.proker_nama}</p>
                     <p className="text-slate-500 text-[11px] truncate">
-                      Nomor: {prop.nomor_surat} &bull; Status: {prop.status}
+                      {'nomor_surat' in item
+                        ? `Nomor: ${item.nomor_surat}`
+                        : `Peserta: ${item.jumlah_peserta_realisasi} orang`}{' '}
+                      &bull; Status: {item.status}
                     </p>
                   </div>
                   <Link
