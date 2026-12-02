@@ -56,40 +56,41 @@ export default function TripCostEstimateSection({
             text="Estimasi Biaya per Komponen"
             className="text-lg font-semibold text-slate-800"
           />
-          <span className="text-xs text-slate-400">Wajib diisi ≥ 0</span>
+          <span className="text-xs text-slate-400">Semua komponen wajib diisi (isi 0 jika tidak ada)</span>
         </div>
 
         <div className="space-y-3">
           {TRIP_COST_LABELS.map((item) => (
             <div
               key={item.key}
-              className="grid grid-cols-1 sm:grid-cols-12 gap-2.5 items-center"
+              className="rounded-xl border border-slate-100 bg-slate-50/60 p-3 space-y-2"
             >
-              <span className="text-sm font-medium text-slate-700 sm:col-span-3">
-                {item.label}
-              </span>
-              <div className="sm:col-span-5">
+              <div className="flex items-center justify-between gap-2">
+                <span className="text-xs font-semibold uppercase tracking-wide text-slate-600">
+                  {item.label}
+                </span>
+                <span className="text-[11px] text-slate-400">Wajib ≥ 0</span>
+              </div>
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
                 <input
                   type="number"
                   min="0"
                   step="0.01"
-                  className="input-field"
+                  className="input-field bg-white"
                   aria-label={'Estimasi ' + item.label}
                   value={biaya[item.key] ?? ''}
-                  placeholder="Rp"
+                  placeholder="Nominal (Rp)"
                   onChange={(e) => {
                     const amount = e.target.valueAsNumber;
                     onChangeBiaya(item.key, Number.isFinite(amount) ? amount : undefined);
                   }}
                 />
-              </div>
-              <div className="sm:col-span-4">
                 <input
                   type="text"
                   value={keteranganBiaya[item.key]}
                   onChange={(e) => onChangeKeterangan(item.key, e.target.value)}
                   placeholder="Keterangan (opsional)"
-                  className="input-field text-xs py-2"
+                  className="input-field bg-white text-xs"
                 />
               </div>
             </div>

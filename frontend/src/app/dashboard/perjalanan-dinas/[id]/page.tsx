@@ -321,7 +321,15 @@ export default function DetailPerjalananDinasPage() {
         </MotionCard>
       </div>
 
-      <TripProofList proofs={trip.proofs} />
+      <TripProofList
+        tripId={trip.id}
+        proofs={trip.proofs}
+        canUpload={canEditOrResubmit || canSubmitReport}
+        onUploaded={() => {
+          reload();
+          showToast('Dokumen perjalanan dinas berhasil diunggah.');
+        }}
+      />
 
         {/* Komparasi Estimasi vs Realisasi Biaya */}
       <MotionCard index={2} interactive={false} className="card">
@@ -339,12 +347,12 @@ export default function DetailPerjalananDinasPage() {
               </tr>
             </thead>
             <tbody className="divide-y divide-slate-100">
-              {(trip.costs || []).map((b) => {
+              {(trip.costs || []).map((b, idx) => {
                 const real = b.realisasi_biaya ?? 0;
                 const diff = real - b.estimasi_biaya;
                 const hasReal = b.realisasi_biaya !== undefined;
                 return (
-                  <tr key={b.id} className="hover:bg-slate-50/50">
+                  <tr key={b.id || `${b.komponen}-${idx}`} className="hover:bg-slate-50/50">
                     <td className="py-2.5 px-3 font-medium text-slate-800">
                       {getStatusLabel(b.komponen)}
                     </td>

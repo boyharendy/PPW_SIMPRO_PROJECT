@@ -1,7 +1,7 @@
 'use client';
 
-import { useEffect, useState } from 'react';
-import { apiClient } from '@/lib/api/client';
+import { useCallback, useEffect, useState } from 'react';
+import { referenceService } from '@/lib/api/services/reference.service';
 import { DUMMY_VERIFIER_LECTURERS } from '@/lib/publication-verifiers';
 
 export function useLecturers() {
@@ -12,23 +12,41 @@ export function useLecturers() {
       nama_lengkap: d.nama_lengkap || d.nama,
     }))
   );
-  useEffect(() => {
+
+  const reload = useCallback(() => {
     let active = true;
-    apiClient
-      .get<{ id: string; nama_lengkap: string }[]>('/ref/lecturers')
+    referenceService
+      .getLecturers()
       .then((res) => {
         if (!active) return;
-        const mapped = (res.data || []).map((d) => ({ ...d, nama: d.nama_lengkap }));
+        const mapped = (res.data || []).map((d) => ({
+          id: d.id,
+          nama: d.nama || d.nama_lengkap || 'Dosen Prodi',
+          nama_lengkap: d.nama_lengkap || d.nama || 'Dosen Prodi',
+        }));
         if (mapped.length > 0) {
           setRows(mapped);
         }
       })
-      .catch(() => {
-        // Keep dummy fallback lecturers for local testing/offline mode.
-      });
+      .catch(() => undefined);
     return () => {
       active = false;
     };
   }, []);
+
+  useEffect(() => {
+    const cleanup = reload();
+    const onSync = () => {
+      void reload();
+    };
+    window.addEventListener('simpro_storage_change', onSync);
+    window.addEventListener('storage', onSync);
+    return () => {
+      cleanup();
+      window.removeEventListener('simpro_storage_change', onSync);
+      window.removeEventListener('storage', onSync);
+    };
+  }, [reload]);
+
   return rows;
 }

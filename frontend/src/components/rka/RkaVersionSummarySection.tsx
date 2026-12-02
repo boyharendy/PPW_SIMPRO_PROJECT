@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useEffect, useState } from 'react';
+import React, { useState } from 'react';
 import Link from 'next/link';
 import { AlertCircle, ArrowLeft, GitBranch, History } from 'lucide-react';
 import { StatusBadge } from '@/components/ui/StatusBadge';
@@ -108,10 +108,12 @@ export default function RkaVersionSummarySection({
   onSubmitRevision,
 }: RkaVersionSummarySectionProps) {
   const [alasanRevisi, setAlasanRevisi] = useState('');
+  const [prevModalOpen, setPrevModalOpen] = useState(revisionModalOpen);
 
-  useEffect(() => {
+  if (revisionModalOpen !== prevModalOpen) {
+    setPrevModalOpen(revisionModalOpen);
     if (revisionModalOpen) setAlasanRevisi('');
-  }, [revisionModalOpen]);
+  }
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();

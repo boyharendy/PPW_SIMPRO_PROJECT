@@ -12,6 +12,7 @@ export const API_ENDPOINTS = {
     REFRESH: '/auth/refresh',
     ME: '/auth/me',
     SWITCH_ROLE: '/auth/switch-role',
+    ROLE_SESSION: '/auth/role-session',
   },
 
   // Users & Roles
@@ -27,6 +28,7 @@ export const API_ENDPOINTS = {
   // Reference Data (Lintas Modul)
   REF: {
     ACADEMIC_PERIODS: '/ref/academic-periods',
+    LECTURERS: '/ref/lecturers',
     COURSES: '/ref/courses',
     COURSE_CLASSES: '/ref/course-classes',
     PARTNERS: '/ref/partners',
@@ -46,10 +48,20 @@ export const API_ENDPOINTS = {
     LIST: '/surveys',
     CREATE: '/surveys',
     INVITATIONS: '/surveys/invitations',
+    PLACEMENTS: '/surveys/placements',
+    MANUAL_RESPONSE: '/surveys/manual-responses',
     DETAIL: (id: string) => `/surveys/${id}`,
     UPDATE: (id: string) => `/surveys/${id}`,
     DELETE: (id: string) => `/surveys/${id}`,
     RECAP: (id: string) => `/surveys/${id}/recap`,
+    ACTIVATE: (id: string) => `/surveys/templates/${id}/activate`,
+    DUPLICATE: (id: string) => `/surveys/templates/${id}/duplicate`,
+    ARCHIVE: (id: string) => `/surveys/templates/${id}/archive`,
+    SEND_INVITATION: (id: string) => `/surveys/invitations/${id}/send`,
+    REMIND_INVITATION: (id: string) => `/surveys/invitations/${id}/remind`,
+    RESEND_INVITATION: (id: string) => `/surveys/invitations/${id}/resend`,
+    CANCEL_INVITATION: (id: string) => `/surveys/invitations/${id}/cancel`,
+    VOID_RESPONSE: (id: string) => `/surveys/responses/${id}/void`,
   },
 
   // Modul 8: Publikasi Ilmiah
@@ -57,12 +69,15 @@ export const API_ENDPOINTS = {
     LIST: '/publications',
     CREATE: '/publications',
     RECAP: '/publications/recap',
+    VERIFICATION_QUEUE: '/publications/verification-queue',
     DETAIL: (id: string) => `/publications/${id}`,
     UPDATE: (id: string) => `/publications/${id}`,
     STATUS: (id: string) => `/publications/${id}/status`,
     DELETE: (id: string) => `/publications/${id}`,
+    AUTHORS: (id: string) => `/publications/${id}/authors`,
     SUBMIT: (id: string) => `/publications/${id}/submit`,
     STAGES: (id: string) => `/publications/${id}/stages`,
+    VERIFY_STAGE: (stageId: string) => `/publications/stages/${stageId}/verify`,
     VERIFY: (id: string) => `/publications/${id}/verify`,
     VERIFIER: (id: string) => `/publications/${id}/verifier`,
     REVIEWS: (id: string) => `/publications/${id}/reviews`,
@@ -75,12 +90,16 @@ export const API_ENDPOINTS = {
     LIST: '/trips',
     CREATE: '/trips',
     RECAP: '/trips/recap',
+    FLAGS: '/trips/flags',
+    BUDGET_OPTIONS: '/trips/budget-options',
     DETAIL: (id: string) => `/trips/${id}`,
     UPDATE: (id: string) => `/trips/${id}`,
     DELETE: (id: string) => `/trips/${id}`,
     SUBMIT: (id: string) => `/trips/${id}/submit`,
     APPROVE: (id: string) => `/trips/${id}/approve`,
     REPORT: (id: string) => `/trips/${id}/report`,
+    CONFIRM: (id: string) => `/trips/${id}/confirm`,
+    COMPLETENESS: (id: string) => `/trips/${id}/completeness`,
   },
 
   // Modul 10: RKA Prodi
@@ -91,6 +110,11 @@ export const API_ENDPOINTS = {
     UPDATE: (tahun: string) => `/rka/${tahun}`,
     REALIZATIONS: (tahun: string) => `/rka/${tahun}/realizations`,
     SERAPAN: (tahun: string) => `/rka/${tahun}/serapan`,
+    WORKING_VERSION: (tahun: string) => `/rka/${tahun}/working-version`,
+    SUBMIT_VERSION: (tahun: string) => `/rka/${tahun}/working-version/submit`,
+    VERSION_DIFF: (tahun: string, nomor: number | string) => `/rka/${tahun}/versions/${nomor}/diff`,
+    VERSION_DECISION: (tahun: string, nomor: number | string) => `/rka/${tahun}/versions/${nomor}/decision`,
+    CLOSE: (tahun: string) => `/rka/${tahun}/close`,
   },
 
   // Modul 11: Review RPS
@@ -99,8 +123,13 @@ export const API_ENDPOINTS = {
     CREATE: '/rps',
     RECAP: '/rps/recap',
     DETAIL: (id: string) => `/rps/${id}`,
+    UPDATE: (id: string) => `/rps/${id}`,
     SUBMIT: (id: string) => `/rps/${id}/submit`,
+    ASSIGN_REVIEWER: (id: string) => `/rps/${id}/assign-reviewer`,
     REVIEW: (id: string) => `/rps/${id}/review`,
+    REVIEW_ITEMS: (reviewId: string) => `/rps/reviews/${reviewId}/items`,
+    COMPLETE_REVIEW: (reviewId: string) => `/rps/reviews/${reviewId}/complete`,
+    IMPROVEMENT_PLANS: (id: string) => `/rps/submissions/${id}/improvement-plans`,
     RATIFY: (id: string) => `/rps/${id}/ratify`,
   },
 
@@ -109,20 +138,32 @@ export const API_ENDPOINTS = {
     LIST: '/evaluations',
     SAVE: '/evaluations',
     RECAP: '/evaluations/recap',
+    DETAIL: (id: string) => `/evaluations/${id}`,
+    REVIEW: (id: string) => `/evaluations/${id}/review`,
+    STUDENT_FEEDBACK: (id: string) => `/evaluations/${id}/student-feedback`,
     BY_CLASS: (classId: string) => `/evaluations/class/${classId}`,
     SUBMIT: (classId: string) => `/evaluations/class/${classId}/submit`,
+    COURSE_PLANS: (courseId: string) => `/evaluations/course/${courseId}/improvement-plans`,
+    UPDATE_PLAN: (planId: string) => `/evaluations/improvement-plans/${planId}`,
   },
 
   // Modul 13: Layanan Aduan Mahasiswa
   COMPLAINTS: {
     LIST: '/complaints',
     CREATE: '/complaints',
+    PERMIT: '/complaints/permit',
     RECAP: '/complaints/recap',
+    ESCALATIONS: '/complaints/escalations',
+    MY_DISPOSITIONS: '/complaints/my-dispositions',
     DETAIL: (id: string) => `/complaints/${id}`,
     UPDATE: (id: string) => `/complaints/${id}`,
     STATUS: (id: string) => `/complaints/${id}/status`,
+    VERIFY: (id: string) => `/complaints/${id}/verify`,
+    RESOLVE: (id: string) => `/complaints/${id}/resolve`,
+    CLOSE: (id: string) => `/complaints/${id}/close`,
     MESSAGES: (id: string) => `/complaints/${id}/messages`,
     DISPOSITIONS: (id: string) => `/complaints/${id}/dispositions`,
+    FORWARD_SATGAS: (id: string) => `/complaints/${id}/forward-satgas`,
   },
 
   // Cross-Module: Dashboard & Notifikasi
@@ -132,6 +173,16 @@ export const API_ENDPOINTS = {
   NOTIFICATIONS: {
     LIST: '/notifications',
     MARK_READ: (id: string) => `/notifications/${id}/read`,
+  },
+
+  // Pengaturan Sistem & Manajemen Peran (Kaprodi / Admin Prodi)
+  ADMIN: {
+    SETTINGS: '/admin/settings',
+    SETTING_KEY: (key: string) => `/admin/settings/${key}`,
+    USER_ROLES: '/admin/user-roles',
+    USER_ROLE_ID: (id: string) => `/admin/user-roles/${id}`,
+    AUDIT_LOGS: '/admin/audit-logs',
+    RUN_SCHEDULER: '/admin/scheduler/run',
   },
 
   // System & Health

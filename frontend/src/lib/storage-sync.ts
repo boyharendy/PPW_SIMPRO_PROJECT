@@ -22,6 +22,11 @@ export const STORAGE_KEYS = {
   VIOLATION_RETENTION_LOGS: 'simpro_violation_retention_logs',
   UKM_DIRECTORIES: 'simpro_ukm_directories',
   UKM_MEMBERSHIPS: 'simpro_ukm_memberships',
+  REF_COURSES: 'simpro_ref_courses',
+  REF_PERIODS: 'simpro_ref_periods',
+  REF_CLASSES: 'simpro_ref_classes',
+  REF_PARTNERS: 'simpro_ref_partners',
+  REF_LECTURERS: 'simpro_ref_lecturers',
 } as const;
 
 export const storageSync = {

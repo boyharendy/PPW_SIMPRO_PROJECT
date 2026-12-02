@@ -1,54 +1,56 @@
 'use client';
 
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import Link from 'next/link';
 import { useParams, useRouter } from 'next/navigation';
-import { ArrowLeft, CheckCircle2, Download, Send, Save, AlertCircle } from 'lucide-react';
+import { ArrowLeft, CheckCircle2, Send, AlertCircle } from 'lucide-react';
 import PageHeader from '@/components/ui/PageHeader';
+import { useApp } from '@/lib/context';
+import { rpsService, type EnrichedRpsSubmission } from '@/lib/api';
 import MotionCard from '@/components/motion/MotionCard';
 import WordRevealHeading from '@/components/motion/WordRevealHeading';
 
 interface PilarCheck {
-  id: string;
+  komponen: string;
   nama: string;
   deskripsi: string;
-  hasil: 'SESUAI' | 'PERLU_PERBAIKAN' | 'TIDAK_SESUAI';
+  hasil: 'SESUAI' | 'PERLU_PERBAIKAN';
   catatan: string;
 }
 
 const PILAR_DEFAULT: PilarCheck[] = [
   {
-    id: 'pilar-1',
+    komponen: 'KESELARASAN_CPL_CPMK',
     nama: '1. Keselarasan CPL – CPMK – Sub CPMK',
-    deskripsi: 'Memeriksa apakah seluruh Capaian Pembelajaran Lulusan (CPL) terpetakan secara logis ke CPMK dan tahapan Sub-CPMK.',
+    deskripsi: 'Keterpaduan pemetaan Capaian Pembelajaran Lulusan terhadap CPMK dan tahapan Sub-CPMK.',
     hasil: 'SESUAI',
     catatan: '',
   },
   {
-    id: 'pilar-2',
+    komponen: 'BAHAN_KAJIAN',
     nama: '2. Bahan Kajian & Kedalaman Materi',
-    deskripsi: 'Keluasan materi perkuliahan sesuai dengan jenjang Sarjana (KKNI Level 6) dan perkembangan ilmu terkini.',
+    deskripsi: 'Keluasan materi pembelajaran per minggu sesuai jenjang KKNI Level 6.',
     hasil: 'SESUAI',
     catatan: '',
   },
   {
-    id: 'pilar-3',
+    komponen: 'METODE_PEMBELAJARAN',
     nama: '3. Metode & Skenario Pembelajaran',
-    deskripsi: 'Penerapan metode student-centered learning (Case Method / Team-based Project) sesuai IKU 7.',
-    hasil: 'PERLU_PERBAIKAN',
-    catatan: 'Perlu memperjelas rubrik penilaian untuk bagian Case Study pada pertemuan 9.',
-  },
-  {
-    id: 'pilar-4',
-    nama: '4. Bentuk & Bobot Penilaian Asesmen',
-    deskripsi: 'Proporsi penilaian transparan, selaras dengan CPMK, dan memiliki rubrik penilaian objektif.',
+    deskripsi: 'Penerapan pembelajaran berpusat pada mahasiswa (studi kasus / proyek kolaboratif).',
     hasil: 'SESUAI',
     catatan: '',
   },
   {
-    id: 'pilar-5',
+    komponen: 'BENTUK_BOBOT_PENILAIAN',
+    nama: '4. Bentuk & Bobot Penilaian Asesmen',
+    deskripsi: 'Proporsi bobot asesmen objektif, transparan, dan terukur terhadap masing-masing CPMK.',
+    hasil: 'SESUAI',
+    catatan: '',
+  },
+  {
+    komponen: 'REFERENSI',
     nama: '5. Referensi Pustaka Terkini',
-    deskripsi: 'Ketersediaan buku teks dan jurnal ilmiah referensi yang terbit dalam 5–10 tahun terakhir.',
+    deskripsi: 'Kemutakhiran buku ajar utama dan jurnal ilmiah pendukung dalam 5–10 tahun terakhir.',
     hasil: 'SESUAI',
     catatan: '',
   },
@@ -57,184 +59,231 @@ const PILAR_DEFAULT: PilarCheck[] = [
 export default function Page() {
   const { id } = useParams<{ id: string }>();
   const router = useRouter();
+  const { user } = useApp();
 
+  const [rps, setRps] = useState<EnrichedRpsSubmission | null>(null);
   const [pilars, setPilars] = useState<PilarCheck[]>(PILAR_DEFAULT);
-  const [rekomendasi, setRekomendasi] = useState<'DISETUJUI' | 'PERLU_REVISI'>('PERLU_REVISI');
-  const [catatanUmum, setCatatanUmum] = useState(
-    'Secara umum dokumen RPS sudah baik. Hanya perlu penyempurnaan kecil pada rubrik penilaian Case Method.'
-  );
-  const [submitted, setSubmitted] = useState(false);
+  const [rekomendasi, setRekomendasi] = useState<'DISETUJUI' | 'PERLU_REVISI'>('DISETUJUI');
+  const [catatanUmum, setCatatanUmum] = useState('');
+  const [isSubmitting, setIsSubmitting] = useState(false);
+  const [errorMsg, setErrorMsg] = useState<string | null>(null);
 
-  const handleUpdatePilar = (id: string, field: 'hasil' | 'catatan', val: string) => {
-    setPilars(
-      pilars.map((p) => (p.id === id ? { ...p, [field]: val } : p))
-    );
+  useEffect(() => {
+    if (!id) return;
+    let active = true;
+    rpsService.getSubmissionById(id).then((res) => {
+      if (!active || !res.data) return;
+      setRps(res.data);
+      const existing = res.data.reviews?.[0];
+      if (existing?.catatan_umum) setCatatanUmum(existing.catatan_umum);
+      if (existing?.rekomendasi) setRekomendasi(existing.rekomendasi);
+      if (existing?.items && existing.items.length > 0) {
+        const byKomp = new Map(existing.items.map((i) => [i.komponen, i]));
+        setPilars((prev) =>
+          prev.map((p) => {
+            const matched = byKomp.get(p.komponen as never);
+            if (!matched) return p;
+            return {
+              ...p,
+              hasil: matched.hasil === 'PERLU_PERBAIKAN' || matched.hasil === 'TIDAK_SESUAI' ? 'PERLU_PERBAIKAN' : 'SESUAI',
+              catatan: matched.catatan || '',
+            };
+          })
+        );
+      }
+    });
+    return () => {
+      active = false;
+    };
+  }, [id, user.activeRole]);
+
+  const hasPerbaikan = pilars.some((p) => p.hasil === 'PERLU_PERBAIKAN');
+
+  const handleUpdatePilar = (komponen: string, field: 'hasil' | 'catatan', val: string) => {
+    const next = pilars.map((p) =>
+      p.komponen === komponen ? { ...p, [field]: val } : p
+    ) as PilarCheck[];
+    setPilars(next);
+    if (next.some((p) => p.hasil === 'PERLU_PERBAIKAN')) {
+      setRekomendasi('PERLU_REVISI');
+    }
+    setErrorMsg(null);
   };
 
-  const handleSubmit = (e: React.FormEvent) => {
+  const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    setSubmitted(true);
-    setTimeout(() => {
-      router.push('/dashboard/rps/review-saya');
-    }, 1200);
+    if (!id) return;
+
+    const missingNote = pilars.find((p) => p.hasil === 'PERLU_PERBAIKAN' && !p.catatan.trim());
+    if (missingNote) {
+      setErrorMsg(`Catatan perbaikan wajib diisi untuk komponen "${missingNote.nama}".`);
+      return;
+    }
+    if (hasPerbaikan && rekomendasi === 'DISETUJUI') {
+      setErrorMsg('Rekomendasi tidak dapat Disetujui apabila masih terdapat komponen yang Perlu Perbaikan.');
+      return;
+    }
+    if (!catatanUmum.trim()) {
+      setErrorMsg('Catatan umum hasil telaah wajib diisi.');
+      return;
+    }
+
+    setIsSubmitting(true);
+    setErrorMsg(null);
+    try {
+      await rpsService.reviewSubmission(id, {
+        rekomendasi: hasPerbaikan ? 'PERLU_REVISI' : rekomendasi,
+        komentar: catatanUmum.trim(),
+        items: pilars.map((p) => ({
+          komponen: p.komponen,
+          hasil: p.hasil,
+          catatan: p.catatan.trim() || undefined,
+        })),
+      });
+      router.push(`/dashboard/rps/${id}`);
+    } catch (err) {
+      setErrorMsg(err instanceof Error ? err.message : 'Gagal menyimpan hasil review RPS.');
+    } finally {
+      setIsSubmitting(false);
+    }
   };
 
   return (
     <div className="space-y-6">
-      <div className="flex items-center gap-2">
-        <Link
-          href="/dashboard/rps/review-saya"
-          className="text-xs text-slate-500 hover:text-slate-800 inline-flex items-center gap-1 font-medium"
-        >
+      <div>
+        <Link href="/dashboard/rps/review-saya" className="text-xs text-slate-500 hover:text-slate-800 inline-flex items-center gap-1 font-medium">
           <ArrowLeft size={14} /> Kembali ke Tugas Review Saya
         </Link>
       </div>
 
       <PageHeader
         title="Formulir Review RPS 5 Pilar"
-        description="Penelaahan instrumen RPS berbasis 5 pilar mutu oleh Dosen Reviewer."
+        description="Penelaahan terstruktur dokumen RPS berbasis 5 komponen penjaminan mutu akademik."
       />
 
-      <form onSubmit={handleSubmit} className="space-y-6">
-        {/* Info Berkas RPS */}
-        <MotionCard index={0} interactive={false} className="card flex flex-col sm:flex-row sm:items-center justify-between gap-3 bg-slate-50/70 border border-slate-200">
+      <form onSubmit={(e) => void handleSubmit(e)} className="space-y-6">
+        <MotionCard index={0} interactive={false} className="card bg-slate-50/70 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
           <div>
-            <div className="text-xs text-slate-400 font-semibold uppercase">Mata Kuliah Ditelaah</div>
-            <div className="text-base font-bold text-slate-800 mt-0.5">
-              SI-302 — Manajemen Basis Data Enterprise (3 SKS)
+            <div className="text-xs text-slate-500 font-semibold uppercase tracking-wider">Mata Kuliah Ditelaah</div>
+            <div className="text-base font-bold text-slate-900 mt-0.5">
+              {rps ? `${rps.course?.kode_mk || rps.course_id.toUpperCase()} — ${rps.course?.nama_mk || rps.course_name}` : 'Memuat Mata Kuliah...'}
             </div>
-            <div className="text-xs text-slate-500 mt-0.5">
-              Dosen Pengampu: Siti Aminah, S.Kom., M.T. • Versi 1.0
-            </div>
+            {rps && (
+              <div className="text-xs text-slate-500 mt-0.5">
+                Pengampu: {rps.dosen_pengampu_nama || rps.dosen_pengampu?.nama_lengkap || 'Dosen'} • Versi {rps.versi_terbaru}.0
+              </div>
+            )}
           </div>
-          <button
-            type="button"
-            className="btn-secondary text-xs px-3 py-1.5 shrink-0 flex items-center gap-1.5"
-          >
-            <Download size={14} /> Unduh Berkas RPS
-          </button>
         </MotionCard>
 
-        {/* 5 Pilar Mutu Checklist */}
         <MotionCard index={1} interactive={false} className="card space-y-4">
-          <WordRevealHeading as="h3" text="Instrumen Evaluasi 5 Pilar Mutu RPS" className="text-sm font-bold text-slate-800 uppercase tracking-wider" />
-
+          <WordRevealHeading as="h3" text="Instrumen Evaluasi 5 Pilar Mutu RPS" className="text-base font-semibold text-slate-900" />
           <div className="space-y-4 divide-y divide-slate-100">
             {pilars.map((p) => (
-              <div key={p.id} className="pt-4 first:pt-0 space-y-3">
+              <div key={p.komponen} className="pt-4 first:pt-0 space-y-2.5">
                 <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
                   <div>
-                    <h4 className="text-xs font-bold text-slate-800">{p.nama}</h4>
-                    <p className="text-[11px] text-slate-500 mt-0.5">{p.deskripsi}</p>
+                    <h4 className="text-sm font-semibold text-slate-900">{p.nama}</h4>
+                    <p className="text-xs text-slate-500 mt-0.5">{p.deskripsi}</p>
                   </div>
-
-                  <div className="flex items-center gap-3 shrink-0">
-                    {(['SESUAI', 'PERLU_PERBAIKAN', 'TIDAK_SESUAI'] as const).map((opt) => (
-                      <label key={opt} className="flex items-center gap-1.5 cursor-pointer text-xs">
-                        <input
-                          type="radio"
-                          name={`pilar-${p.id}`}
-                          checked={p.hasil === opt}
-                          onChange={() => handleUpdatePilar(p.id, 'hasil', opt)}
-                        />
-                        <span
-                          className={`font-semibold ${
-                            opt === 'SESUAI'
-                              ? 'text-emerald-700'
-                              : opt === 'PERLU_PERBAIKAN'
-                              ? 'text-amber-700'
-                              : 'text-rose-700'
-                          }`}
-                        >
-                          {opt.replace('_', ' ')}
-                        </span>
-                      </label>
-                    ))}
+                  <div className="flex items-center gap-4 shrink-0 text-xs">
+                    <label className="flex items-center gap-1.5 cursor-pointer">
+                      <input
+                        type="radio"
+                        name={`pilar-${p.komponen}`}
+                        checked={p.hasil === 'SESUAI'}
+                        onChange={() => handleUpdatePilar(p.komponen, 'hasil', 'SESUAI')}
+                      />
+                      <span className="font-semibold text-emerald-700">Sesuai</span>
+                    </label>
+                    <label className="flex items-center gap-1.5 cursor-pointer">
+                      <input
+                        type="radio"
+                        name={`pilar-${p.komponen}`}
+                        checked={p.hasil === 'PERLU_PERBAIKAN'}
+                        onChange={() => handleUpdatePilar(p.komponen, 'hasil', 'PERLU_PERBAIKAN')}
+                      />
+                      <span className="font-semibold text-amber-700">Perlu Perbaikan</span>
+                    </label>
                   </div>
                 </div>
-
-                <div>
-                  <input
-                    type="text"
-                    value={p.catatan}
-                    onChange={(e) => handleUpdatePilar(p.id, 'catatan', e.target.value)}
-                    placeholder="Catatan telaah / arahan revisi untuk pilar ini (opsional jika sesuai)..."
-                    className="input-field py-1.5 px-3 text-xs"
-                  />
-                </div>
+                <input
+                  type="text"
+                  value={p.catatan}
+                  onChange={(e) => handleUpdatePilar(p.komponen, 'catatan', e.target.value)}
+                  placeholder={
+                    p.hasil === 'PERLU_PERBAIKAN'
+                      ? 'Wajib diisi: jelaskan bagian yang harus diperbaiki pada komponen ini...'
+                      : 'Catatan telaah tambahan (opsional)...'
+                  }
+                  className="input-field text-sm"
+                  required={p.hasil === 'PERLU_PERBAIKAN'}
+                />
               </div>
             ))}
           </div>
         </MotionCard>
 
-        {/* Rekomendasi Akhir & Catatan Umum */}
         <MotionCard index={2} interactive={false} className="card space-y-4">
-          <WordRevealHeading as="h3" text="Rekomendasi Akhir Reviewer" className="text-sm font-bold text-slate-800 uppercase tracking-wider" />
-
-          <div>
-            <label className="text-xs font-semibold text-slate-700 block mb-1.5">
-              Keputusan Akhir Telaah RPS
+          <WordRevealHeading as="h3" text="Rekomendasi Akhir Reviewer" className="text-base font-semibold text-slate-900" />
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+            <label
+              className={`flex items-center gap-2.5 p-3.5 rounded-xl border cursor-pointer ${
+                hasPerbaikan ? 'opacity-50 cursor-not-allowed border-slate-200 bg-slate-50' : 'border-slate-200 hover:bg-slate-50'
+              }`}
+            >
+              <input
+                type="radio"
+                name="rekomendasi"
+                disabled={hasPerbaikan}
+                checked={!hasPerbaikan && rekomendasi === 'DISETUJUI'}
+                onChange={() => setRekomendasi('DISETUJUI')}
+              />
+              <div>
+                <div className="text-sm font-semibold text-emerald-700">Disetujui</div>
+                <div className="text-xs text-slate-500">Seluruh 5 pilar sesuai dan siap disahkan Kaprodi</div>
+              </div>
             </label>
-            <div className="flex gap-4">
-              <label className="flex items-center gap-2 p-3 rounded-xl border border-slate-200 flex-1 cursor-pointer hover:bg-slate-50">
-                <input
-                  type="radio"
-                  name="rekomendasi"
-                  checked={rekomendasi === 'DISETUJUI'}
-                  onChange={() => setRekomendasi('DISETUJUI')}
-                />
-                <div>
-                  <div className="text-xs font-bold text-emerald-700">DISETUJUI</div>
-                  <div className="text-[11px] text-slate-400">Dokumen layak untuk disahkan oleh Kaprodi</div>
-                </div>
-              </label>
 
-              <label className="flex items-center gap-2 p-3 rounded-xl border border-slate-200 flex-1 cursor-pointer hover:bg-slate-50">
-                <input
-                  type="radio"
-                  name="rekomendasi"
-                  checked={rekomendasi === 'PERLU_REVISI'}
-                  onChange={() => setRekomendasi('PERLU_REVISI')}
-                />
-                <div>
-                  <div className="text-xs font-bold text-amber-700">PERLU REVISI</div>
-                  <div className="text-[11px] text-slate-400">Dosen pengampu wajib mengunggah perbaikan</div>
-                </div>
-              </label>
-            </div>
+            <label className="flex items-center gap-2.5 p-3.5 rounded-xl border border-slate-200 cursor-pointer hover:bg-slate-50">
+              <input
+                type="radio"
+                name="rekomendasi"
+                checked={hasPerbaikan || rekomendasi === 'PERLU_REVISI'}
+                onChange={() => setRekomendasi('PERLU_REVISI')}
+              />
+              <div>
+                <div className="text-sm font-semibold text-amber-700">Perlu Revisi</div>
+                <div className="text-xs text-slate-500">Dikembalikan ke dosen pengampu untuk perbaikan</div>
+              </div>
+            </label>
           </div>
 
           <div>
-            <label className="text-xs font-semibold text-slate-700 block mb-1">
-              Catatan Umum Evaluasi Reviewer
-            </label>
+            <label className="label">Catatan Umum Evaluasi Reviewer</label>
             <textarea
               rows={3}
               value={catatanUmum}
               onChange={(e) => setCatatanUmum(e.target.value)}
-              placeholder="Tuliskan catatan umum ringkas hasil review..."
-              className="input-field resize-none text-xs"
+              placeholder="Tuliskan kesimpulan umum hasil review dokumen RPS..."
+              className="textarea-field text-sm"
               required
             />
           </div>
         </MotionCard>
 
-        {/* Action Buttons */}
-        <div className="flex justify-end gap-3 pt-2">
-          <button
-            type="button"
-            onClick={() => router.back()}
-            className="btn-secondary text-xs px-4 py-2"
-          >
-            Batal
-          </button>
-          <button
-            type="submit"
-            disabled={submitted}
-            className="btn-primary text-xs px-5 py-2 flex items-center gap-1.5"
-          >
-            {submitted ? <CheckCircle2 size={14} /> : <Send size={14} />}
-            {submitted ? 'Tersimpan...' : 'Selesaikan Review RPS'}
+        {errorMsg && (
+          <div className="p-3 rounded-xl bg-rose-50 border border-rose-200 text-xs font-medium text-rose-700 flex items-center gap-2">
+            <AlertCircle size={15} className="shrink-0" />
+            <span>{errorMsg}</span>
+          </div>
+        )}
+
+        <div className="flex justify-end gap-2.5 pt-2">
+          <button type="button" onClick={() => router.back()} className="btn-secondary text-sm">Batal</button>
+          <button type="submit" disabled={isSubmitting} className="btn-primary text-sm">
+            {isSubmitting ? <CheckCircle2 size={15} /> : <Send size={15} />}
+            {isSubmitting ? 'Menyimpan...' : 'Selesaikan Review RPS'}
           </button>
         </div>
       </form>

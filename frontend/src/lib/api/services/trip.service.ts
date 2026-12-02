@@ -5,26 +5,62 @@ import type { TripRecap } from '@/lib/types/api';
 
 const paths = API_ENDPOINTS.TRIPS;
 type ServerCost = BusinessTripCost & { nominal_estimasi: number; nominal_realisasi: number; realisasi_diisi?: boolean };
+type ServerMember = BusinessTrip['participants'][number] & { peran_tugas?: string; nama_peserta?: string };
 type ServerTrip = Omit<BusinessTrip, 'status' | 'costs'> & {
   status: TripStatus | 'DRAFT' | 'DISETUJUI_KAPRODI' | 'LAPORAN_TERVERIFIKASI';
   costs?: ServerCost[];
   keperluan: string;
-  members?: (BusinessTrip['participants'][number] & { peran_tugas: string })[];
+  members?: ServerMember[];
   report?: { ringkasan_hasil?: string; submitted_at?: string };
 };
+export interface PendingTripDocument {
+  file: File;
+  kategori: string;
+}
+
 function normalize(t: ServerTrip): BusinessTrip {
   const status = t.status === 'DRAFT' ? 'DRAF' : t.status === 'DISETUJUI_KAPRODI' ? 'DISETUJUI' :
     t.status === 'LAPORAN_TERVERIFIKASI' ? 'SELESAI' : t.status;
-  const proofs = t.proofs ?? [];
+  const proofs = (t.proofs ?? []).map((p, idx) => ({
+    ...p,
+    id: p.id || `${t.id}-proof-${p.kategori}-${idx}`,
+  }));
+  const rawMembers = t.members ?? [];
+  const hasExplicitLead = rawMembers.some((m) => m.peran_tugas === 'KETUA_ROMBONGAN');
   return {
     ...t, status, maksud_kegiatan: t.keperluan ?? t.maksud_kegiatan, proofs,
     laporan_hasil: t.report?.ringkasan_hasil, laporan_dikirim_at: t.report?.submitted_at,
     is_belum_lengkap: status === 'DISETUJUI' && Boolean(t.catatan_kelengkapan),
-    participants: (t.members ?? []).map(m => ({ ...m, peran: m.peran_tugas === 'KETUA_ROMBONGAN' ? 'KETUA_ROMBONGAN' : 'ANGGOTA' })),
-    costs: (t.costs ?? []).map(c => {
-      const category = c.komponen === 'TRANSPORTASI' ? 'TIKET' : c.komponen === 'AKOMODASI' ? 'BUKTI_PENGINAPAN' : 'KUITANSI';
+    participants: rawMembers.map((m, idx) => {
+      const isLead = hasExplicitLead
+        ? m.peran_tugas === 'KETUA_ROMBONGAN'
+        : idx === 0 || (m.peran_tugas || '').toUpperCase().includes('KETUA');
       return {
-        ...c, estimasi_biaya: c.nominal_estimasi, realisasi_biaya: c.realisasi_diisi ? c.nominal_realisasi : undefined,
+        ...m,
+        id: m.id || `${t.id}-member-${m.user_id || idx}`,
+        peran: isLead ? 'KETUA_ROMBONGAN' : 'ANGGOTA',
+        user:
+          m.user ||
+          (m.nama_peserta
+            ? {
+                id: m.user_id,
+                nama_lengkap: m.nama_peserta,
+                email: '',
+                is_active: true,
+                created_at: t.created_at || '',
+                updated_at: t.updated_at || '',
+              }
+            : undefined),
+      };
+    }),
+    costs: (t.costs ?? []).map((c, idx) => {
+      const category = c.komponen === 'TRANSPORTASI' ? 'TIKET' : c.komponen === 'AKOMODASI' ? 'BUKTI_PENGINAPAN' : 'KUITANSI';
+      const hasActual = Boolean(c.realisasi_diisi || c.nominal_realisasi > 0 || status === 'DILAPORKAN' || status === 'SELESAI');
+      return {
+        ...c,
+        id: c.id || `${t.id}-cost-${c.komponen}-${idx}`,
+        estimasi_biaya: c.nominal_estimasi,
+        realisasi_biaya: hasActual ? c.nominal_realisasi : undefined,
         nama_berkas_bukti: proofs.find(p => p.kategori === category)?.file_name,
       };
     }),
@@ -34,9 +70,15 @@ async function detail(id: string) {
   const res = await apiClient.get<ServerTrip>(paths.DETAIL(id));
   return { ...res, data: normalize(res.data) };
 }
+async function uploadProofFile(tripId: string, file: File, kategori: string) {
+  const formData = new FormData();
+  formData.set('file', file);
+  formData.set('kategori', kategori);
+  return apiClient.upload(paths.DETAIL(tripId) + '/proofs', formData);
+}
 function payload(data: Partial<BusinessTrip>) {
   return {
-    tujuan: data.tujuan, tanggal_berangkat: data.tanggal_berangkat, tanggal_kembali: data.tanggal_kembali,
+    nomor_surat_tugas: data.nomor_surat_tugas, tujuan: data.tujuan, tanggal_berangkat: data.tanggal_berangkat, tanggal_kembali: data.tanggal_kembali,
     sumber_dana: data.sumber_dana, rka_budget_item_id: data.rka_budget_item_id, keperluan: data.maksud_kegiatan,
     members: data.participants?.map(m => ({ user_id: m.user_id, peran_tugas: m.peran })),
     costs: data.costs?.map(c => ({ komponen: c.komponen, nominal_estimasi: c.estimasi_biaya, keterangan: c.keterangan })),
@@ -48,13 +90,24 @@ export const tripService = {
     return { ...res, data: (res.data ?? []).map(normalize) };
   },
   getTripById: detail,
-  async createTrip(data: Partial<BusinessTrip>) {
+  uploadProof: uploadProofFile,
+  async createTrip(data: Partial<BusinessTrip>, pendingDocs?: PendingTripDocument[]) {
     const res = await apiClient.post<ServerTrip>(paths.CREATE, payload(data));
+    if (pendingDocs?.length) {
+      for (const doc of pendingDocs) {
+        await uploadProofFile(res.data.id, doc.file, doc.kategori);
+      }
+    }
     if (data.status === 'DIAJUKAN') await apiClient.post(paths.SUBMIT(res.data.id));
     return detail(res.data.id);
   },
-  async updateTrip(id: string, data: Partial<BusinessTrip>) {
+  async updateTrip(id: string, data: Partial<BusinessTrip>, pendingDocs?: PendingTripDocument[]) {
     await apiClient.put(paths.UPDATE(id), payload(data));
+    if (pendingDocs?.length) {
+      for (const doc of pendingDocs) {
+        await uploadProofFile(id, doc.file, doc.kategori);
+      }
+    }
     if (data.status === 'DIAJUKAN') await apiClient.post(paths.SUBMIT(id));
     return detail(id);
   },

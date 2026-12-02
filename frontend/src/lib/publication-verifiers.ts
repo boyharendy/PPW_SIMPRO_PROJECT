@@ -4,6 +4,8 @@ export interface VerifierOption {
   nama_lengkap?: string;
 }
 
+export type EligibleLecturerOption = VerifierOption;
+
 export const DUMMY_VERIFIER_LECTURERS: VerifierOption[] = [
   {
     id: 'a0000000-0000-0000-0000-000000000004',
@@ -16,16 +18,18 @@ export const DUMMY_VERIFIER_LECTURERS: VerifierOption[] = [
     nama_lengkap: 'Dr. Siti Nurhaliza, M.Kom.',
   },
   {
-    id: 'u-verif-1',
-    nama: 'Budi Hartono, M.Kom.',
-    nama_lengkap: 'Budi Hartono, M.Kom.',
-  },
-  {
-    id: 'u-verif-2',
+    id: 'a0000000-0000-0000-0000-000000000006',
     nama: 'Dr. Rina Fitriani, M.Kom.',
     nama_lengkap: 'Dr. Rina Fitriani, M.Kom.',
   },
+  {
+    id: 'a0000000-0000-0000-0000-000000000001',
+    nama: 'Dr. Ahmad Fauzi, M.T.',
+    nama_lengkap: 'Dr. Ahmad Fauzi, M.T.',
+  },
 ];
+
+export const FALLBACK_ELIGIBLE_LECTURERS: EligibleLecturerOption[] = DUMMY_VERIFIER_LECTURERS;
 
 export function resolveEligibleVerifiers(
   lecturers: VerifierOption[],

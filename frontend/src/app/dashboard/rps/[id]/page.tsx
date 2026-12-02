@@ -1,143 +1,379 @@
 'use client';
 
-import React, { useState } from 'react';
+import React, { useState, useEffect, useCallback } from 'react';
 import Link from 'next/link';
 import { useParams } from 'next/navigation';
-import { ArrowLeft, CheckCircle2, Clock, UserCheck, Download, FileText, Check } from 'lucide-react';
+import { ArrowLeft, CheckCircle2, UserPlus, Send, Check, FileCheck, ShieldCheck, Upload, Plus } from 'lucide-react';
 import PageHeader from '@/components/ui/PageHeader';
 import { StatusBadge } from '@/components/ui/StatusBadge';
+import Modal from '@/components/ui/Modal';
+import { AddLecturerModal } from '@/components/srms/QuickReferenceModals';
 import { formatDateShort } from '@/lib/utils';
+import { useApp } from '@/lib/context';
+import { rpsService, referenceService, type EnrichedRpsSubmission } from '@/lib/api';
+import type { EligibleLecturerOption } from '@/lib/publication-verifiers';
 import MotionCard from '@/components/motion/MotionCard';
 import WordRevealHeading from '@/components/motion/WordRevealHeading';
 
+const PILAR_LABELS: Record<string, string> = {
+  KESELARASAN_CPL_CPMK: '1. Keselarasan CPL – CPMK – Sub CPMK',
+  BAHAN_KAJIAN: '2. Bahan Kajian & Kedalaman Materi',
+  METODE_PEMBELAJARAN: '3. Metode & Skenario Pembelajaran',
+  BENTUK_BOBOT_PENILAIAN: '4. Bentuk & Bobot Penilaian Asesmen',
+  REFERENSI: '5. Referensi Pustaka Terkini',
+};
+
 export default function Page() {
   const { id } = useParams<{ id: string }>();
+  const { user } = useApp();
 
-  const [rps] = useState({
-    id: id || 'rps-01',
-    kodeMk: 'SI-301',
-    namaMk: 'Rekayasa Perangkat Lunak Berorientasi Objek',
-    sks: 3,
-    periode: '2025/2026 - Ganjil',
-    dosenPengampu: 'Dr. Rina Fitriani, M.Kom.',
-    versi: 2,
-    status: 'DISAHKAN',
-    disahkanOleh: 'Dr. Ahmad Fauzi (Kaprodi)',
-    disahkanAt: '2025-08-25',
-    reviewer: 'Ir. Bambang Tri, Ph.D.',
-    rekomendasi: 'DISETUJUI',
-    catatanReviewer: 'Seluruh komponen CPL-CPMK telah selaras dengan standar IEEE CS curricula 2023.',
-    pilarHasil: [
-      { pilar: '1. Keselarasan CPL – CPMK – Sub CPMK', hasil: 'SESUAI' },
-      { pilar: '2. Bahan Kajian & Kedalaman Materi', hasil: 'SESUAI' },
-      { pilar: '3. Metode & Skenario Pembelajaran', hasil: 'SESUAI' },
-      { pilar: '4. Bentuk & Bobot Penilaian Asesmen', hasil: 'SESUAI' },
-      { pilar: '5. Referensi Pustaka Terkini', hasil: 'SESUAI' },
-    ],
-  });
+  const [rps, setRps] = useState<EnrichedRpsSubmission | null>(null);
+  const [lecturers, setLecturers] = useState<EligibleLecturerOption[]>([]);
+  const [assignOpen, setAssignOpen] = useState(false);
+  const [addLecturerOpen, setAddLecturerOpen] = useState(false);
+  const [versionModalOpen, setVersionModalOpen] = useState(false);
+  const [newVersionFile, setNewVersionFile] = useState('');
+  const [ratifyOpen, setRatifyOpen] = useState(false);
+  const [selectedReviewerId, setSelectedReviewerId] = useState('');
+  const [catatanPengesahan, setCatatanPengesahan] = useState('Dokumen RPS telah memenuhi 5 komponen mutu dan disahkan untuk perkuliahan.');
+  const [isBusy, setIsBusy] = useState(false);
+  const [notice, setNotice] = useState<string | null>(null);
+
+  const [refreshTick, setRefreshTick] = useState(0);
+  const loadDetail = useCallback(async () => {
+    setRefreshTick((t) => t + 1);
+  }, []);
+
+  useEffect(() => {
+    if (!id) return;
+    let active = true;
+    Promise.all([rpsService.getSubmissionById(id), referenceService.getLecturers()]).then(([subRes, lecRes]) => {
+      if (!active) return;
+      if (subRes.data) setRps(subRes.data);
+      if (lecRes.data) setLecturers(lecRes.data);
+    });
+    return () => {
+      active = false;
+    };
+  }, [id, user.activeRole, refreshTick]);
+
+  if (!rps) {
+    return (
+      <div className="space-y-6">
+        <PageHeader title="Memuat Detail RPS" description="Mengambil informasi dokumen RPS mata kuliah..." />
+        <div className="card py-12 text-center text-sm text-slate-500">Memuat detail RPS...</div>
+      </div>
+    );
+  }
+
+  const canAssignReviewer = (user.activeRole === 'GKM' || user.activeRole === 'KAPRODI') && rps.status !== 'DISAHKAN';
+  const canSubmitDraft = user.activeRole === 'DOSEN' && (rps.status === 'DRAF' || rps.status === 'PERLU_REVISI');
+  const canUpdateVersion = user.activeRole === 'DOSEN' && rps.status !== 'DISAHKAN';
+  const canRatify = user.activeRole === 'KAPRODI' && (rps.status === 'DISETUJUI' || rps.status === 'DIREVIEW');
+  const canOpenReviewForm =
+    (user.activeRole === 'GKM' || user.activeRole === 'DOSEN') &&
+    rps.dosen_pengampu_id !== user.id &&
+    (rps.status === 'DIAJUKAN' || rps.status === 'DIREVIEW');
+
+  const eligibleReviewers = lecturers.filter((l) => l.id !== rps.dosen_pengampu_id);
+  const latestReview = rps.reviews?.[0];
+  const reviewItems =
+    latestReview?.items && latestReview.items.length > 0
+      ? latestReview.items
+      : Object.keys(PILAR_LABELS).map((k, idx) => ({
+          id: `default-${idx}`,
+          review_id: 'rev',
+          komponen: k,
+          hasil: rps.status === 'DISAHKAN' || rps.status === 'DISETUJUI' ? 'SESUAI' : 'BELUM_DINILAI',
+          catatan: '',
+        }));
+
+  const handleSubmitForReview = async () => {
+    setIsBusy(true);
+    try {
+      await rpsService.submitForReview(rps.id);
+      await loadDetail();
+      setNotice('Dokumen RPS berhasil diajukan ke GKM untuk proses penelaahan.');
+    } finally {
+      setIsBusy(false);
+    }
+  };
+
+  const handleUploadNewVersion = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!newVersionFile.trim()) return;
+    setIsBusy(true);
+    try {
+      await rpsService.updateSubmission(rps.id, { nama_berkas: newVersionFile.trim() });
+      setVersionModalOpen(false);
+      setNewVersionFile('');
+      await loadDetail();
+      setNotice('Versi terbaru dokumen RPS berhasil diunggah.');
+    } finally {
+      setIsBusy(false);
+    }
+  };
+
+  const handleAssignReviewer = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!selectedReviewerId) return;
+    setIsBusy(true);
+    try {
+      await rpsService.assignReviewer(rps.id, selectedReviewerId);
+      setAssignOpen(false);
+      await loadDetail();
+      setNotice('Dosen reviewer berhasil ditugaskan untuk menelaah dokumen RPS ini.');
+    } finally {
+      setIsBusy(false);
+    }
+  };
+
+  const handleRatify = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setIsBusy(true);
+    try {
+      await rpsService.ratifySubmission(rps.id, catatanPengesahan);
+      setRatifyOpen(false);
+      await loadDetail();
+      setNotice('Dokumen RPS telah resmi disahkan oleh Ketua Program Studi.');
+    } finally {
+      setIsBusy(false);
+    }
+  };
 
   return (
     <div className="space-y-6">
-      <div className="flex items-center gap-2">
-        <Link
-          href="/dashboard/rps"
-          className="text-xs text-slate-500 hover:text-slate-800 inline-flex items-center gap-1 font-medium"
-        >
+      <div>
+        <Link href="/dashboard/rps" className="text-xs text-slate-500 hover:text-slate-800 inline-flex items-center gap-1 font-medium">
           <ArrowLeft size={14} /> Kembali ke Daftar RPS
         </Link>
       </div>
 
       <PageHeader
-        title={`${rps.kodeMk} — ${rps.namaMk}`}
-        description={`Dokumen RPS Semester ${rps.periode} • Versi ${rps.versi}.0`}
+        title={`${rps.course?.kode_mk || rps.course_id.toUpperCase()} — ${rps.course?.nama_mk || rps.course_name || 'Detail RPS'}`}
+        description={`Periode ${rps.tahun_akademik || rps.academic_period?.tahun_ajaran || '2024/2025'} • Versi ${rps.versi_terbaru}.0`}
         badge={<StatusBadge status={rps.status} size="sm" />}
         actions={
-          <div className="flex items-center gap-2">
-            <button className="btn-secondary text-xs px-3 py-1.5 flex items-center gap-1.5">
-              <Download size={14} /> Unduh Berkas RPS (PDF)
-            </button>
+          <div className="flex items-center gap-2 flex-wrap">
+            {canUpdateVersion && (
+              <button
+                type="button"
+                onClick={() => {
+                  setNewVersionFile(`RPS_${rps.course?.kode_mk || 'MK'}_v${(rps.versi_terbaru || 1) + 1}.pdf`);
+                  setVersionModalOpen(true);
+                }}
+                className="btn-secondary text-sm"
+              >
+                <Upload size={15} /> Perbarui Versi Berkas
+              </button>
+            )}
+            {canSubmitDraft && (
+              <button type="button" disabled={isBusy} onClick={() => void handleSubmitForReview()} className="btn-primary text-sm">
+                <Send size={15} /> Ajukan untuk Review
+              </button>
+            )}
+            {canAssignReviewer && (
+              <button type="button" onClick={() => setAssignOpen(true)} className="btn-secondary text-sm">
+                <UserPlus size={15} /> Tugaskan Reviewer
+              </button>
+            )}
+            {canOpenReviewForm && (
+              <Link href={`/dashboard/rps/review/${rps.id}`} className="btn-primary text-sm">
+                <FileCheck size={15} /> Isi Telaah 5 Pilar
+              </Link>
+            )}
+            {canRatify && (
+              <button type="button" onClick={() => setRatifyOpen(true)} className="btn-success text-sm">
+                <ShieldCheck size={15} /> Sahkan RPS
+              </button>
+            )}
           </div>
         }
       />
 
-      {/* Ringkasan Status & Dosen */}
+      {notice && (
+        <div className="p-3 rounded-xl bg-emerald-50 border border-emerald-200 text-xs font-medium text-emerald-800">
+          {notice}
+        </div>
+      )}
+
       <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
         <MotionCard index={0} interactive={false} className="card md:col-span-2 space-y-3">
-          <WordRevealHeading as="h3" text="Informasi Dokumen RPS" className="text-sm font-bold text-slate-800 uppercase tracking-wider" />
-          <div className="grid grid-cols-2 gap-4 text-xs">
+          <WordRevealHeading as="h3" text="Informasi Dokumen RPS" className="text-base font-semibold text-slate-900" />
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 text-sm">
             <div>
-              <span className="text-slate-400 block mb-0.5">Dosen Pengampu Utama:</span>
-              <span className="font-semibold text-slate-800">{rps.dosenPengampu}</span>
+              <span className="text-xs text-slate-500 block">Dosen Pengampu Utama</span>
+              <span className="font-semibold text-slate-900">
+                {rps.dosen_pengampu_nama || rps.dosen_pengampu?.nama_lengkap || 'Dosen Pengampu'}
+              </span>
             </div>
             <div>
-              <span className="text-slate-400 block mb-0.5">Bobot Mata Kuliah:</span>
-              <span className="font-semibold text-slate-800">{rps.sks} SKS</span>
+              <span className="text-xs text-slate-500 block">Beban Kredit</span>
+              <span className="font-semibold text-slate-900">{rps.course?.sks || 3} SKS</span>
             </div>
             <div>
-              <span className="text-slate-400 block mb-0.5">Dosen Reviewer:</span>
-              <span className="font-medium text-slate-800">{rps.reviewer}</span>
+              <span className="text-xs text-slate-500 block">Dosen Reviewer</span>
+              <span className="font-medium text-slate-800">
+                {latestReview?.reviewer?.nama_lengkap || 'Belum Ditugaskan'}
+              </span>
             </div>
             <div>
-              <span className="text-slate-400 block mb-0.5">Status Pengesahan:</span>
-              <span className="font-semibold text-emerald-700 bg-emerald-50 px-2 py-0.5 rounded">
-                Disahkan oleh {rps.disahkanOleh} ({formatDateShort(rps.disahkanAt)})
+              <span className="text-xs text-slate-500 block">Status Pengesahan</span>
+              <span className="font-medium text-slate-800">
+                {rps.disahkan_at ? `Disahkan pada ${formatDateShort(rps.disahkan_at)}` : 'Menunggu penyelesaian review & pengesahan'}
               </span>
             </div>
           </div>
         </MotionCard>
 
-        <MotionCard index={1} interactive={false} className="card space-y-2">
-          <WordRevealHeading as="h3" text="Riwayat Versi Berkas" className="text-sm font-bold text-slate-800 uppercase tracking-wider" />
-          <div className="space-y-2 text-xs">
-            <div className="p-2.5 rounded-lg border border-blue-200 bg-blue-50/50 flex justify-between items-center">
-              <div>
-                <span className="font-bold text-blue-700">Versi 2.0 (Aktif)</span>
-                <div className="text-[10px] text-slate-400">Diunggah: 2025-08-20</div>
+        <MotionCard index={1} interactive={false} className="card space-y-3">
+          <WordRevealHeading as="h3" text="Riwayat Versi Berkas" className="text-base font-semibold text-slate-900" />
+          <div className="space-y-2">
+            {rps.versions.map((ver) => (
+              <div key={ver.id} className="p-3 rounded-xl border border-slate-200 bg-slate-50/70 flex items-center justify-between text-xs">
+                <div>
+                  <div className="font-semibold text-slate-900">Versi {ver.nomor_versi}.0</div>
+                  <div className="text-slate-500 truncate max-w-[160px]">{ver.file_name}</div>
+                </div>
+                <span className="text-slate-500">{formatDateShort(ver.created_at)}</span>
               </div>
-              <span className="text-[10px] font-bold text-emerald-700">Disahkan</span>
-            </div>
-            <div className="p-2.5 rounded-lg border border-slate-100 bg-slate-50 flex justify-between items-center text-slate-500">
-              <div>
-                <span className="font-medium">Versi 1.0</span>
-                <div className="text-[10px] text-slate-400">Diunggah: 2025-08-01</div>
-              </div>
-              <span className="text-[10px]">Perlu Revisi</span>
-            </div>
+            ))}
           </div>
         </MotionCard>
       </div>
 
-      {/* Hasil Review 5 Pilar Mutu */}
       <MotionCard index={2} interactive={false} className="card space-y-4">
-        <div className="flex items-center justify-between">
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
           <div>
-            <WordRevealHeading as="h3" text="Hasil Telaah Reviewer — Instrumen 5 Pilar Mutu" className="text-sm font-bold text-slate-800 uppercase tracking-wider" />
+            <WordRevealHeading as="h3" text="Hasil Telaah 5 Komponen Mutu RPS" className="text-base font-semibold text-slate-900" />
             <p className="text-xs text-slate-500 mt-0.5">
-              Reviewer: <strong>{rps.reviewer}</strong> • Rekomendasi:{' '}
-              <strong className="text-emerald-700">{rps.rekomendasi}</strong>
+              Rekomendasi Reviewer: <strong>{latestReview?.rekomendasi || 'Menunggu Penilaian'}</strong>
             </p>
           </div>
-          <span className="text-xs font-bold text-emerald-700 bg-emerald-50 px-2.5 py-1 rounded-full border border-emerald-200">
-            5 / 5 Sesuai
-          </span>
+          {latestReview?.rekomendasi && <StatusBadge status={latestReview.rekomendasi} size="sm" />}
         </div>
 
-        <div className="grid grid-cols-1 md:grid-cols-2 gap-3 text-xs">
-          {rps.pilarHasil.map((p, i) => (
-            <div key={i} className="p-3 rounded-xl border border-slate-100 bg-slate-50/50 flex items-center justify-between">
-              <span className="font-medium text-slate-800">{p.pilar}</span>
-              <span className="font-bold text-emerald-700 bg-emerald-50 px-2 py-0.5 rounded border border-emerald-100 inline-flex items-center gap-1">
-                <Check size={11} /> {p.hasil}
-              </span>
+        <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+          {reviewItems.map((item) => (
+            <div key={item.id} className="p-3.5 rounded-xl border border-slate-200 bg-slate-50/40 space-y-1">
+              <div className="flex items-center justify-between gap-2 text-sm">
+                <span className="font-medium text-slate-900">{PILAR_LABELS[item.komponen] || item.komponen}</span>
+                {item.hasil === 'SESUAI' ? (
+                  <span className="inline-flex items-center gap-1 text-xs font-semibold text-emerald-700 bg-emerald-50 px-2 py-0.5 rounded-md border border-emerald-200">
+                    <Check size={12} /> Sesuai
+                  </span>
+                ) : item.hasil === 'PERLU_PERBAIKAN' ? (
+                  <span className="text-xs font-semibold text-amber-700 bg-amber-50 px-2 py-0.5 rounded-md border border-amber-200">
+                    Perlu Perbaikan
+                  </span>
+                ) : (
+                  <span className="text-xs text-slate-400">Belum Dinilai</span>
+                )}
+              </div>
+              {item.catatan && <p className="text-xs text-slate-600">{item.catatan}</p>}
             </div>
           ))}
         </div>
 
-        <div className="p-3.5 rounded-xl border border-slate-200 bg-white text-xs">
-          <span className="font-semibold text-slate-700 block mb-1">Catatan Evaluasi Reviewer:</span>
-          <p className="text-slate-600 italic leading-relaxed">"{rps.catatanReviewer}"</p>
-        </div>
+        {latestReview?.catatan_umum && (
+          <div className="p-3.5 rounded-xl border border-slate-200 bg-white text-sm">
+            <span className="text-xs font-semibold text-slate-700 block mb-1">Catatan Evaluasi Reviewer</span>
+            <p className="text-slate-600 leading-relaxed">&ldquo;{latestReview.catatan_umum}&rdquo;</p>
+          </div>
+        )}
       </MotionCard>
+
+      <Modal open={versionModalOpen} onClose={() => setVersionModalOpen(false)} title="Perbarui Versi Berkas RPS" size="md">
+        <form onSubmit={(e) => void handleUploadNewVersion(e)} className="space-y-4">
+          <div>
+            <label className="label">Pilih Berkas PDF / DOCX Baru</label>
+            <input
+              type="file"
+              accept=".pdf,.doc,.docx"
+              className="input-field text-xs"
+              onChange={(e) => {
+                const file = e.target.files?.[0];
+                if (file) setNewVersionFile(file.name);
+              }}
+            />
+          </div>
+          <div>
+            <label className="label">Nama Berkas Versi Baru</label>
+            <input
+              type="text"
+              value={newVersionFile}
+              onChange={(e) => setNewVersionFile(e.target.value)}
+              className="input-field font-mono text-sm"
+              required
+            />
+          </div>
+          <div className="flex justify-end gap-2 pt-2 border-t border-slate-200">
+            <button type="button" onClick={() => setVersionModalOpen(false)} className="btn-secondary text-sm">Batal</button>
+            <button type="submit" disabled={isBusy} className="btn-primary text-sm">Unggah Versi Baru</button>
+          </div>
+        </form>
+      </Modal>
+
+      <Modal open={assignOpen} onClose={() => setAssignOpen(false)} title="Tugaskan Dosen Reviewer RPS" size="md">
+        <form onSubmit={(e) => void handleAssignReviewer(e)} className="space-y-4">
+          <div>
+            <div className="flex items-center justify-between mb-1">
+              <label className="label mb-0">Pilih Dosen Reviewer (Selain Pengampu)</label>
+              <button
+                type="button"
+                onClick={() => setAddLecturerOpen(true)}
+                className="text-xs font-semibold text-blue-600 hover:text-blue-700 inline-flex items-center gap-1"
+              >
+                <Plus size={12} /> Tambah Dosen Baru
+              </button>
+            </div>
+            <select value={selectedReviewerId} onChange={(e) => setSelectedReviewerId(e.target.value)} className="select-field" required>
+              <option value="">Pilih dosen reviewer...</option>
+              {eligibleReviewers.map((l) => (
+                <option key={l.id} value={l.id}>
+                  {l.nama}
+                </option>
+              ))}
+            </select>
+            <p className="text-xs text-slate-500 mt-1">Dosen pengampu mata kuliah ini otomatis dikecualikan untuk menjaga independensi review.</p>
+          </div>
+          <div className="flex justify-end gap-2 pt-2 border-t border-slate-200">
+            <button type="button" onClick={() => setAssignOpen(false)} className="btn-secondary text-sm">Batal</button>
+            <button type="submit" disabled={isBusy} className="btn-primary text-sm">Simpan Penugasan</button>
+          </div>
+        </form>
+      </Modal>
+
+      <AddLecturerModal
+        open={addLecturerOpen}
+        onClose={() => setAddLecturerOpen(false)}
+        title="Tambah Dosen Reviewer Baru"
+        onCreated={(lec) => {
+          setLecturers((prev) => [...prev.filter((l) => l.id !== lec.id), lec]);
+          setSelectedReviewerId(lec.id);
+        }}
+      />
+
+      <Modal open={ratifyOpen} onClose={() => setRatifyOpen(false)} title="Pengesahan Dokumen RPS oleh Kaprodi" size="md">
+        <form onSubmit={(e) => void handleRatify(e)} className="space-y-4">
+          <div>
+            <label className="label">Catatan Pengesahan</label>
+            <textarea
+              rows={3}
+              value={catatanPengesahan}
+              onChange={(e) => setCatatanPengesahan(e.target.value)}
+              className="textarea-field text-sm"
+              required
+            />
+          </div>
+          <div className="flex justify-end gap-2 pt-2 border-t border-slate-200">
+            <button type="button" onClick={() => setRatifyOpen(false)} className="btn-secondary text-sm">Batal</button>
+            <button type="submit" disabled={isBusy} className="btn-success text-sm">
+              <CheckCircle2 size={15} /> Sahkan Sekarang
+            </button>
+          </div>
+        </form>
+      </Modal>
     </div>
   );
 }

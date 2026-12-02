@@ -1,72 +1,60 @@
 'use client';
 
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import Link from 'next/link';
-import { Eye, FileCheck, CheckCircle2, Clock } from 'lucide-react';
+import { ArrowLeft, Eye, FileCheck } from 'lucide-react';
 import PageHeader from '@/components/ui/PageHeader';
 import { DataTable, DataTableColumn } from '@/components/ui/DataTable';
 import { StatusBadge } from '@/components/ui/StatusBadge';
 import { formatDateShort } from '@/lib/utils';
+import { useApp } from '@/lib/context';
+import { rpsService, type EnrichedRpsSubmission } from '@/lib/api';
 import MotionCard from '@/components/motion/MotionCard';
 
-interface RpsReviewTask {
-  id: string;
-  kodeMk: string;
-  namaMk: string;
-  sks: number;
-  dosenPengampu: string;
-  versi: number;
-  tenggat: string;
-  status: 'DITUGASKAN' | 'SELESAI';
-  rekomendasi?: 'DISETUJUI' | 'PERLU_REVISI';
-}
-
-const MOCK_TASKS: RpsReviewTask[] = [
-  {
-    id: 'rps-02',
-    kodeMk: 'SI-302',
-    namaMk: 'Manajemen Basis Data Enterprise',
-    sks: 3,
-    dosenPengampu: 'Siti Aminah, S.Kom., M.T.',
-    versi: 1,
-    tenggat: '2025-11-20',
-    status: 'DITUGASKAN',
-  },
-  {
-    id: 'rps-04',
-    kodeMk: 'SI-405',
-    namaMk: 'Audit Sistem Informasi & Tata Kelola IT',
-    sks: 3,
-    dosenPengampu: 'Dewi Kartika, M.Sc.',
-    versi: 1,
-    tenggat: '2025-11-25',
-    status: 'DITUGASKAN',
-  },
-  {
-    id: 'rps-01',
-    kodeMk: 'SI-301',
-    namaMk: 'Rekayasa Perangkat Lunak Berorientasi Objek',
-    sks: 3,
-    dosenPengampu: 'Dr. Rina Fitriani, M.Kom.',
-    versi: 2,
-    tenggat: '2025-08-22',
-    status: 'SELESAI',
-    rekomendasi: 'DISETUJUI',
-  },
-];
-
 export default function Page() {
-  const columns: DataTableColumn<RpsReviewTask>[] = [
+  const { user } = useApp();
+  const [tasks, setTasks] = useState<EnrichedRpsSubmission[]>([]);
+  const [isLoading, setIsLoading] = useState(true);
+
+  useEffect(() => {
+    let active = true;
+    rpsService.getSubmissions().then((res) => {
+      if (!active) return;
+      const all = res.data || [];
+      const filtered = all.filter((s) => {
+        if (s.dosen_pengampu_id === user.id) return false;
+        if (user.activeRole === 'GKM' || user.activeRole === 'KAPRODI') {
+          return s.status !== 'DRAF';
+        }
+        return (
+          s.gkm_reviewer_id === user.id ||
+          s.reviewer_ids?.includes(user.id) ||
+          s.reviews?.some((r) => r.reviewer_id === user.id) ||
+          s.status === 'DIAJUKAN' ||
+          s.status === 'DIREVIEW'
+        );
+      });
+      setTasks(filtered);
+      setIsLoading(false);
+    });
+    return () => {
+      active = false;
+    };
+  }, [user.activeRole, user.id]);
+
+  const columns: DataTableColumn<EnrichedRpsSubmission>[] = [
     {
       key: 'mk',
       header: 'Mata Kuliah',
       render: (r) => (
         <div>
           <div className="flex items-center gap-2">
-            <span className="font-mono text-xs font-bold text-blue-600">{r.kodeMk}</span>
-            <span className="font-semibold text-slate-800 text-sm">{r.namaMk}</span>
+            <span className="font-mono text-xs font-bold text-blue-700">{r.course?.kode_mk || r.course_id.toUpperCase()}</span>
+            <span className="font-semibold text-slate-900 text-sm">{r.course?.nama_mk || r.course_name}</span>
           </div>
-          <div className="text-xs text-slate-400 mt-0.5">{r.sks} SKS • Dosen: {r.dosenPengampu}</div>
+          <div className="text-xs text-slate-500 mt-0.5">
+            {r.course?.sks || 3} SKS • Pengampu: {r.dosen_pengampu_nama || r.dosen_pengampu?.nama_lengkap || 'Dosen'}
+          </div>
         </div>
       ),
     },
@@ -75,63 +63,62 @@ export default function Page() {
       header: 'Versi RPS',
       className: 'w-24 text-center',
       render: (r) => (
-        <span className="font-mono font-bold text-xs bg-slate-100 text-slate-700 px-2 py-0.5 rounded">
-          v{r.versi}.0
+        <span className="font-mono font-semibold text-xs bg-slate-100 text-slate-700 px-2 py-0.5 rounded-md border border-slate-200">
+          v{r.versi_terbaru}.0
         </span>
       ),
     },
     {
       key: 'tenggat',
       header: 'Tenggat Telaah',
-      render: (r) => <span className="text-xs text-slate-600 font-medium">{formatDateShort(r.tenggat)}</span>,
+      render: (r) => {
+        const tenggat = r.reviews?.[0]?.tenggat_review || r.updated_at;
+        return <span className="text-xs text-slate-600">{formatDateShort(tenggat)}</span>;
+      },
     },
     {
       key: 'status',
-      header: 'Status & Rekomendasi',
-      render: (r) => (
-        <div>
-          <StatusBadge status={r.status} size="sm" />
-          {r.rekomendasi && (
-            <div className="mt-1">
-              <StatusBadge status={r.rekomendasi} size="sm" />
-            </div>
-          )}
-        </div>
-      ),
+      header: 'Status Dokumen',
+      render: (r) => <StatusBadge status={r.status} size="sm" />,
     },
     {
       key: 'aksi',
       header: 'Aksi',
       className: 'text-right',
-      render: (r) => (
-        <Link
-          href={`/dashboard/rps/review/${r.id}`}
-          className={
-            r.status === 'SELESAI'
-              ? 'btn-secondary text-xs px-2.5 py-1 inline-flex items-center gap-1.5'
-              : 'btn-primary text-xs px-3 py-1 inline-flex items-center gap-1.5'
-          }
-        >
-          {r.status === 'SELESAI' ? <Eye size={13} /> : <FileCheck size={13} />}
-          {r.status === 'SELESAI' ? 'Detail' : 'Telaah RPS'}
-        </Link>
-      ),
+      render: (r) => {
+        const isDone = r.status === 'DISETUJUI' || r.status === 'DISAHKAN';
+        return (
+          <Link
+            href={isDone ? `/dashboard/rps/${r.id}` : `/dashboard/rps/review/${r.id}`}
+            className={isDone ? 'btn-secondary text-xs px-3 py-1.5' : 'btn-primary text-xs px-3 py-1.5'}
+          >
+            {isDone ? <Eye size={13} /> : <FileCheck size={13} />}
+            {isDone ? 'Lihat Hasil' : 'Telaah RPS'}
+          </Link>
+        );
+      },
     },
   ];
 
   return (
     <div className="space-y-6">
+      <div>
+        <Link href="/dashboard/rps" className="text-xs text-slate-500 hover:text-slate-800 inline-flex items-center gap-1 font-medium">
+          <ArrowLeft size={14} /> Kembali ke Daftar RPS
+        </Link>
+      </div>
+
       <PageHeader
         title="Tugas Review RPS Saya"
-        description="Daftar dokumen RPS yang ditugaskan kepada Anda untuk ditelaah berbasis 5 pilar mutu."
+        description="Daftar dokumen RPS yang memerlukan penelaahan 5 komponen mutu pembelajaran."
       />
 
       <MotionCard index={0} interactive={false} className="card">
-        <DataTable
-          columns={columns}
-          data={MOCK_TASKS}
-          emptyMessage="Tidak ada tugas review RPS saat ini."
-        />
+        {isLoading ? (
+          <div className="py-12 text-center text-sm text-slate-500">Memuat antrean review RPS...</div>
+        ) : (
+          <DataTable columns={columns} data={tasks} emptyMessage="Tidak ada tugas review RPS aktif saat ini." />
+        )}
       </MotionCard>
     </div>
   );

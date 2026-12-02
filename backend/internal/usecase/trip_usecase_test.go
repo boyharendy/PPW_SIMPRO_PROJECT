@@ -159,3 +159,52 @@ func TestTripAmountsDistinguishMissingAndZero(t *testing.T) {
 		t.Fatal("explicit zero realization must be authoritative")
 	}
 }
+
+func TestTripCreateAssignsUniqueCostAndMemberIDs(t *testing.T) {
+	uc := usecase.NewTripUsecase(repository.NewMemoryTripRepository(), repository.NewMemoryRkaRepository())
+	created, err := uc.CreateTrip("dosen-1", &model.TravelOrder{
+		Tujuan:           "Medan",
+		Keperluan:        "Seminar Nasional",
+		TanggalBerangkat: "2026-12-03",
+		TanggalKembali:   "2026-12-05",
+		Members: []*model.TravelMember{
+			{UserID: "dosen-1", PeranTugas: "KETUA_ROMBONGAN"},
+			{UserID: "dosen-2", PeranTugas: "ANGGOTA"},
+		},
+		Costs: []*model.TravelCost{
+			{Komponen: "TRANSPORTASI", NominalEstimasi: 2000},
+			{Komponen: "AKOMODASI", NominalEstimasi: 2000},
+			{Komponen: "UANG_HARIAN", NominalEstimasi: 2000},
+			{Komponen: "LAINNYA", NominalEstimasi: 500},
+		},
+	})
+	if err != nil {
+		t.Fatalf("CreateTrip failed: %v", err)
+	}
+	seenCostIDs := map[string]bool{}
+	for _, c := range created.Costs {
+		if c.ID == "" {
+			t.Fatalf("expected non-empty cost ID for %s", c.Komponen)
+		}
+		if seenCostIDs[c.ID] {
+			t.Fatalf("duplicate cost ID %q", c.ID)
+		}
+		seenCostIDs[c.ID] = true
+		if c.TravelOrderID != created.ID {
+			t.Fatalf("expected cost travel_order_id %q, got %q", created.ID, c.TravelOrderID)
+		}
+	}
+	seenMemberIDs := map[string]bool{}
+	for _, m := range created.Members {
+		if m.ID == "" {
+			t.Fatalf("expected non-empty member ID for %s", m.UserID)
+		}
+		if seenMemberIDs[m.ID] {
+			t.Fatalf("duplicate member ID %q", m.ID)
+		}
+		seenMemberIDs[m.ID] = true
+		if m.TravelOrderID != created.ID {
+			t.Fatalf("expected member travel_order_id %q, got %q", created.ID, m.TravelOrderID)
+		}
+	}
+}

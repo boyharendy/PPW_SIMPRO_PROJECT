@@ -1,12 +1,12 @@
 'use client';
 
-import { useState, useEffect, useRef } from 'react';
+import { useState, useEffect, useRef, useSyncExternalStore } from 'react';
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
 import { useApp } from '@/lib/context';
 import { animate, remove } from 'animejs';
 import { NAV_ITEMS, isRoleAuthorized } from '@/lib/navigation';
-import type { Role, NavItem, BusinessTrip, Complaint, RpsSubmission, Publication } from '@/lib/types';
+import type { NavItem, BusinessTrip, Complaint, RpsSubmission, Publication } from '@/lib/types';
 import { storageSync, STORAGE_KEYS } from '@/lib/storage-sync';
 import {
   mockBusinessTrips,
@@ -20,7 +20,7 @@ import { CANONICAL_ROLES, ROLE_LABELS } from '@/components/layout/Header';
 import {
   LayoutDashboard, FileCheck, Wallet, SmilePlus, FileText,
   GraduationCap, Users, BookOpen, Handshake, Settings,
-  ChevronDown, LogOut, Plane, BookCheck, ClipboardCheck,
+  ChevronDown, Plane, BookCheck, ClipboardCheck,
   MessageSquareHeart, ShieldAlert, FileSpreadsheet, PieChart,
   ExternalLink, Layers, Award, Clock, Compass, Calendar, FileBadge
 } from 'lucide-react';
@@ -68,9 +68,12 @@ const categoryIconMap: Record<string, React.ComponentType<{ className?: string }
   'Pengaturan': Settings,
 };
 
+const subscribeNoop = () => () => {};
+
 export default function Sidebar() {
   const pathname = usePathname();
   const { user, setActiveRole, sidebarOpen, setSidebarOpen, mobileSidebarOpen, setMobileSidebarOpen } = useApp();
+  const isHydrated = useSyncExternalStore(subscribeNoop, () => true, () => false);
   const [isDesktop, setIsDesktop] = useState(true);
   const [mobileRolePickerOpen, setMobileRolePickerOpen] = useState(false);
 
@@ -78,7 +81,6 @@ export default function Sidebar() {
     ? CANONICAL_ROLES.filter((r) => user.roles.includes(r))
     : [user.activeRole];
 
-  // Track lg (>=1024px) breakpoint so mobile drawer always renders expanded labels & closes on desktop resize
   useEffect(() => {
     const mq = window.matchMedia('(min-width: 1024px)');
     const syncViewport = () => {
@@ -93,7 +95,6 @@ export default function Sidebar() {
     return () => mq.removeEventListener('change', syncViewport);
   }, [setMobileSidebarOpen]);
 
-  // Close mobile drawer on Escape key
   useEffect(() => {
     if (!mobileSidebarOpen) return;
     const handleKeyDown = (e: KeyboardEvent) => {
@@ -105,18 +106,14 @@ export default function Sidebar() {
     return () => window.removeEventListener('keydown', handleKeyDown);
   }, [mobileSidebarOpen, setMobileSidebarOpen]);
 
-  // Desktop respects sidebarOpen collapse state; mobile off-canvas drawer is always expanded when visible
   const isExpanded = isDesktop ? sidebarOpen : true;
 
-  // Filter items visible to current user's active role or user's assigned roles
   const visibleItems = NAV_ITEMS.filter(item =>
     isRoleAuthorized(item.roles, user.activeRole)
   );
 
-  // Group items by category
   const categories = Array.from(new Set(visibleItems.map(item => item.category || 'Lainnya')));
 
-  // Determine the single active item with highest precedence (exact match or longest matching prefix)
   const activeItemHref = (() => {
     const exact = visibleItems.find((item) => item.href === pathname);
     if (exact) return exact.href;
@@ -136,23 +133,21 @@ export default function Sidebar() {
     return null;
   })();
 
-  // State untuk menyimpan halaman yang sudah dikunjungi di sesi ini agar badge dismiss
-  const [visitedPages, setVisitedPages] = useState<Set<string>>(new Set());
+  const [visitedPages, setVisitedPages] = useState<Set<string>>(() =>
+    activeItemHref ? new Set([activeItemHref]) : new Set()
+  );
+  const [prevActiveHref, setPrevActiveHref] = useState<string | null>(activeItemHref);
   const [, setStorageVersion] = useState(0);
 
-  // Tandai halaman aktif sebagai sudah dibuka agar notifikasi hilang
-  useEffect(() => {
-    if (activeItemHref) {
-      setVisitedPages((prev) => {
-        if (prev.has(activeItemHref)) return prev;
-        const next = new Set(prev);
-        next.add(activeItemHref);
-        return next;
-      });
+  if (activeItemHref !== prevActiveHref) {
+    setPrevActiveHref(activeItemHref);
+    if (activeItemHref && !visitedPages.has(activeItemHref)) {
+      const next = new Set(visitedPages);
+      next.add(activeItemHref);
+      setVisitedPages(next);
     }
-  }, [activeItemHref]);
+  }
 
-  // Listener perubahan storage antar tab atau aksi dalam aplikasi
   useEffect(() => {
     const handleStorageChange = () => setStorageVersion((v) => v + 1);
     window.addEventListener('storage', handleStorageChange);
@@ -163,10 +158,8 @@ export default function Sidebar() {
     };
   }, []);
 
-  // Menghitung jumlah tugas pending dinamis (hilang otomatis saat halaman dibuka)
   const getItemBadge = (item: NavItem): number => {
-    // Jika halaman sedang dibuka pengguna atau sudah dikunjungi di sesi ini, sembunyikan notifikasi badge
-    if (item.href === activeItemHref || visitedPages.has(item.href)) return 0;
+    if (!isHydrated || item.href === activeItemHref || visitedPages.has(item.href)) return 0;
 
     if (item.href === '/dashboard/perjalanan-dinas/persetujuan') {
       const trips = storageSync.get<BusinessTrip[]>(STORAGE_KEYS.TRIPS, mockBusinessTrips);
@@ -185,7 +178,7 @@ export default function Sidebar() {
       return rps.filter((r) => r.status === 'DIAJUKAN' || r.status === 'DIREVIEW').length;
     }
     if (item.href === '/dashboard/publikasi/verifikasi') {
-      const verifs = storageSync.get<any[]>(STORAGE_KEYS.PUBLICATION_VERIFICATIONS, []);
+      const verifs = storageSync.get<Array<{ status?: string }>>(STORAGE_KEYS.PUBLICATION_VERIFICATIONS, []);
       if (verifs && verifs.length > 0) {
         return verifs.filter((v) => v.status === 'MENUNGGU').length;
       }
@@ -196,7 +189,6 @@ export default function Sidebar() {
     return item.badge || 0;
   };
 
-  // State to track which categories are expanded in accordion/dropdown
   const [openCategories, setOpenCategories] = useState<Record<string, boolean>>(() => {
     const initial: Record<string, boolean> = {};
     categories.forEach((cat) => {
@@ -208,15 +200,18 @@ export default function Sidebar() {
     return initial;
   });
 
-  // Automatically keep the category of the active page open
-  useEffect(() => {
-    categories.forEach((cat) => {
-      const catItems = visibleItems.filter((i) => (i.category || 'Lainnya') === cat);
-      if (catItems.some((item) => item.href === activeItemHref)) {
-        setOpenCategories((prev) => ({ ...prev, [cat]: true }));
-      }
-    });
-  }, [activeItemHref]);
+  const [prevOpenHref, setPrevOpenHref] = useState<string | null>(activeItemHref);
+  if (activeItemHref !== prevOpenHref) {
+    setPrevOpenHref(activeItemHref);
+    const activeCat = categories.find((cat) =>
+      visibleItems
+        .filter((i) => (i.category || 'Lainnya') === cat)
+        .some((item) => item.href === activeItemHref)
+    );
+    if (activeCat && !openCategories[activeCat]) {
+      setOpenCategories((prev) => ({ ...prev, [activeCat]: true }));
+    }
+  }
 
   const toggleCategory = (cat: string) => {
     if (isDesktop && !sidebarOpen) {
@@ -232,7 +227,6 @@ export default function Sidebar() {
 
   const isFirstRender = useRef(true);
 
-  // Synchronized Anime.js transition for core navigation features & text containers
   useEffect(() => {
     if (isFirstRender.current) {
       isFirstRender.current = false;
@@ -299,7 +293,6 @@ export default function Sidebar() {
 
   return (
     <>
-      {/* Mobile dark backdrop overlay */}
       {mobileSidebarOpen && (
         <div
           className="fixed inset-0 bg-black/45 z-40 lg:hidden"
@@ -320,16 +313,13 @@ export default function Sidebar() {
           ${mobileSidebarOpen ? 'translate-x-0 pointer-events-auto' : '-translate-x-full pointer-events-none lg:translate-x-0 lg:pointer-events-auto'}
         `}
       >
-        {/* Animated SVG Logo & Blue Header Section (Anime.js createScope + SVG Morphing) */}
         <AnimatedSimproLogo
           collapsed={!isExpanded}
           onToggleCollapse={(nextCollapsed) => setSidebarOpen(!nextCollapsed)}
           onMobileClose={() => setMobileSidebarOpen(false)}
         />
 
-        {/* White Navigation Container with rounded-tr-[2rem] */}
-        <div className="flex-1 bg-white rounded-tr-[2rem] flex flex-col pt-4 lg:pt-5 overflow-hidden relative shadow-[0_-8px_15px_-3px_rgba(0,0,0,0.1)]">
-          {/* Mobile-only Context Bar: Academic Period + Role Selector inside drawer */}
+        <div className="flex-1 bg-white rounded-t-[1.5rem] lg:rounded-t-[1.5rem] flex flex-col pt-4 lg:pt-5 overflow-hidden relative shadow-[0_-8px_15px_-3px_rgba(0,0,0,0.08)]">
           <div className="lg:hidden px-3 pb-3 mb-2 border-b border-slate-100 space-y-2 shrink-0">
             <div className="flex items-center gap-2 rounded-full bg-slate-50 border border-slate-200 px-3 py-1.5 text-xs font-semibold text-slate-800">
               <span className="w-2 h-2 rounded-full bg-emerald-500 shrink-0" />
@@ -385,7 +375,6 @@ export default function Sidebar() {
               const catItems = visibleItems.filter((i) => (i.category || 'Lainnya') === cat);
               if (catItems.length === 0) return null;
 
-              // 1. Dashboard Utama (Standalone direct navigation)
               if (cat === 'Utama') {
                 const mainItem = catItems[0];
                 const isActive = mainItem.href === activeItemHref;
@@ -399,11 +388,11 @@ export default function Sidebar() {
                       if (!isDesktop) setMobileSidebarOpen(false);
                     }}
                     className={`
-                      group flex items-center px-3 py-2.5 rounded-lg text-sm font-semibold
-                      transition-colors duration-150 mb-1 overflow-hidden
+                      group flex items-center px-3.5 py-2.5 rounded-xl text-sm font-semibold
+                      transition-colors duration-150 mb-1.5 overflow-hidden
                       ${isActive
-                        ? 'bg-blue-600 text-white shadow-sm'
-                        : 'text-slate-700 hover:text-blue-600 hover:bg-slate-50'
+                        ? 'bg-[#2563EB] text-white shadow-[0_4px_12px_-2px_rgba(37,99,235,0.35)]'
+                        : 'text-slate-600 hover:text-blue-600 hover:bg-slate-50'
                       }
                     `}
                     title={!isExpanded ? mainItem.title : undefined}
@@ -428,7 +417,6 @@ export default function Sidebar() {
                 );
               }
 
-              // 2. Dropdown Category Accordion
               const CategoryIcon = categoryIconMap[cat] || Layers;
               const isCatOpen = !!openCategories[cat];
               const isChildActive = catItems.some((item) => item.href === activeItemHref);
@@ -436,16 +424,15 @@ export default function Sidebar() {
 
               return (
                 <div key={cat} className="space-y-0.5 mb-1">
-                  {/* Category Header Button: Entire row toggles dropdown, does NOT navigate */}
                   <button
                     type="button"
                     onClick={() => toggleCategory(cat)}
                     className={`
-                      w-full flex items-center px-3 py-2.5 rounded-lg text-sm font-semibold
+                      w-full flex items-center px-3.5 py-2.5 rounded-xl text-sm font-medium
                       transition-colors duration-150 text-left cursor-pointer overflow-hidden
                       ${isChildActive
-                        ? 'text-blue-700 bg-blue-50/70 font-bold'
-                        : 'text-slate-700 hover:text-blue-600 hover:bg-slate-50'
+                        ? 'text-blue-700 bg-blue-50/80 font-semibold'
+                        : 'text-slate-600 hover:text-blue-600 hover:bg-slate-50'
                       }
                     `}
                     title={!isExpanded ? cat : undefined}
@@ -469,7 +456,7 @@ export default function Sidebar() {
                       <span className="truncate">{cat}</span>
                       <div className="flex items-center gap-1.5 ml-2 flex-shrink-0">
                         {!isCatOpen && totalCategoryBadge > 0 && (
-                          <span className="simpro-nav-badge bg-red-600 text-white text-xs font-bold px-2 py-0.5 rounded-full">
+                          <span className="simpro-nav-badge bg-blue-600 text-white text-xs font-bold px-2 py-0.5 rounded-full">
                             {totalCategoryBadge}
                           </span>
                         )}
@@ -483,7 +470,6 @@ export default function Sidebar() {
                     </div>
                   </button>
 
-                  {/* Dropdown Items: Direct vertical list matching Image 2 composition without truncation */}
                   <AnimatedCollapse open={isExpanded && isCatOpen} duration={220}>
                     <div className="mt-0.5 mb-1 space-y-0.5 pl-2 pr-0.5 py-0.5">
                       {catItems.map((item) => {
@@ -499,10 +485,10 @@ export default function Sidebar() {
                               if (!isDesktop) setMobileSidebarOpen(false);
                             }}
                             className={`
-                              anime-collapse-item group flex items-center px-2.5 py-2 rounded-lg text-sm font-medium
+                              anime-collapse-item group flex items-center px-3 py-2 rounded-xl text-sm font-medium
                               transition-colors duration-150 cursor-pointer overflow-hidden
                               ${isExactActive
-                                ? 'bg-blue-600 text-white font-semibold shadow-xs'
+                                ? 'bg-[#2563EB] text-white font-semibold shadow-xs'
                                 : 'text-slate-600 hover:text-blue-600 hover:bg-slate-100/70'
                               }
                             `}
@@ -522,7 +508,7 @@ export default function Sidebar() {
                               {itemBadge > 0 && (
                                 <span
                                   className={`ml-1.5 flex-shrink-0 text-xs font-bold px-2 py-0.5 rounded-full ${
-                                    isExactActive ? 'bg-white text-blue-600' : 'bg-red-600 text-white'
+                                    isExactActive ? 'bg-white text-blue-600' : 'bg-blue-600 text-white'
                                   }`}
                                 >
                                   {itemBadge}
@@ -538,16 +524,15 @@ export default function Sidebar() {
               );
             })}
 
-            {/* Public Links Shortcut */}
             <div
-              className="simpro-nav-public-block overflow-hidden transition-none border-t border-slate-100"
+              className="simpro-nav-public-block overflow-hidden transition-none border-t border-slate-100 mt-2"
               style={{
                 maxHeight: isExpanded ? '140px' : '0px',
                 opacity: isExpanded ? 1 : 0,
                 borderTopWidth: isExpanded ? '1px' : '0px',
               }}
             >
-              <div className="pt-2 space-y-1">
+              <div className="pt-2.5 space-y-1">
                 <p className="px-3.5 text-xs font-bold uppercase tracking-wider text-slate-400 mb-1 whitespace-nowrap overflow-hidden">
                   Akses Publik (Non-Login)
                 </p>
@@ -556,7 +541,7 @@ export default function Sidebar() {
                   onClick={() => {
                     if (!isDesktop) setMobileSidebarOpen(false);
                   }}
-                  className="flex items-center px-3.5 py-2 text-sm text-slate-600 hover:text-blue-600 hover:bg-slate-50 rounded-lg transition-colors overflow-hidden whitespace-nowrap"
+                  className="flex items-center px-3.5 py-2 text-sm text-slate-600 hover:text-blue-600 hover:bg-slate-50 rounded-xl transition-colors overflow-hidden whitespace-nowrap"
                   target="_blank"
                   title={!isExpanded ? 'Kuesioner Mitra (Demo)' : undefined}
                 >
@@ -570,7 +555,7 @@ export default function Sidebar() {
                   onClick={() => {
                     if (!isDesktop) setMobileSidebarOpen(false);
                   }}
-                  className="flex items-center px-3.5 py-2 text-sm text-slate-600 hover:text-blue-600 hover:bg-slate-50 rounded-lg transition-colors overflow-hidden whitespace-nowrap"
+                  className="flex items-center px-3.5 py-2 text-sm text-slate-600 hover:text-blue-600 hover:bg-slate-50 rounded-xl transition-colors overflow-hidden whitespace-nowrap"
                   target="_blank"
                   title={!isExpanded ? 'Lacak Tiket Aduan' : undefined}
                 >
@@ -582,31 +567,6 @@ export default function Sidebar() {
               </div>
             </div>
           </nav>
-
-          {/* Logout Button */}
-          <div className="p-3 border-t border-slate-100 bg-white">
-            <Link
-              href="/"
-              onClick={() => {
-                if (!isDesktop) setMobileSidebarOpen(false);
-              }}
-              className="flex items-center px-3 py-2 text-rose-600 hover:bg-rose-50 rounded-lg transition-colors w-full font-semibold text-sm overflow-hidden"
-              title={!isExpanded ? 'Keluar Sistem' : undefined}
-            >
-              <div className="w-5 h-5 flex items-center justify-center flex-shrink-0">
-                <LogOut className="w-4 h-4 flex-shrink-0" />
-              </div>
-              <div
-                className="simpro-nav-text-container flex-1 min-w-0 ml-2.5 overflow-hidden whitespace-nowrap"
-                style={{
-                  maxWidth: isExpanded ? '180px' : '0px',
-                  opacity: isExpanded ? 1 : 0,
-                }}
-              >
-                <span className="truncate">Keluar Sistem</span>
-              </div>
-            </Link>
-          </div>
         </div>
       </aside>
     </>

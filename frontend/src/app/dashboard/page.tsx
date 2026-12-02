@@ -1,655 +1,460 @@
 'use client';
 
-import React, { useState, useEffect } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import Link from '@/components/layout/RoleLink';
 import {
-  Building2,
-  BookOpen,
-  Plane,
-  Coins,
   BookCheck,
-  MessageSquareHeart,
-  PlusCircle,
-  FileText,
-  ShieldCheck,
-  ExternalLink,
+  BookOpen,
+  Building2,
   Calendar,
-  Award,
-  Compass,
-  FileBadge,
-  Users,
-  ShieldAlert,
-  ChevronRight,
-  Sparkles,
+  CheckCircle2,
+  ClipboardCheck,
+  Coins,
+  MessageSquareHeart,
+  Plane,
+  ShieldCheck,
+  Trophy,
 } from 'lucide-react';
-import { useUser } from '@/lib/context';
 import {
-  mockDashboardStats,
-  mockNotifications,
-  mockComplaints,
-  mockBusinessTrips,
-  mockPublications,
-  mockRpsSubmissions,
-} from '@/lib/mock-data';
-import { storageSync, STORAGE_KEYS } from '@/lib/storage-sync';
-import type { BusinessTrip, Publication, RpsSubmission, Complaint } from '@/lib/types';
-import { formatDate } from '@/lib/utils';
+  SrmsStatCard,
+  SrmsWelcomeBanner,
+  type SrmsStatCardProps,
+} from '@/components/srms/SrmsComponents';
 import MotionCard from '@/components/motion/MotionCard';
 import WordRevealHeading from '@/components/motion/WordRevealHeading';
+import {
+  SrmsAcademicCalendar,
+  SrmsNoticeBoard,
+  SrmsQualityDonut,
+  SrmsQuickAccess,
+  type SrmsNoticeItem,
+} from '@/components/srms/SrmsDashboardWidgets';
+import {
+  DEFAULT_STATS,
+  STUDENT_ROLES,
+  formatRoleLabel,
+  getRoleShortcuts,
+  normalizeStats,
+  type NormalizedStats,
+  type ServerStatsPayload,
+} from '@/components/dashboard/dashboard-role-config';
+import { useApp, useUser } from '@/lib/context';
+import {
+  apiClient,
+  dashboardService,
+  publicationService,
+  rkaService,
+  rpsService,
+  surveyService,
+  tripService,
+} from '@/lib/api';
+import {
+  mockBusinessTrips,
+  mockComplaints,
+  mockPublications,
+  mockRkaDocuments,
+  mockRpsSubmissions,
+} from '@/lib/mock-data';
+import { STORAGE_KEYS, storageSync } from '@/lib/storage-sync';
+import type {
+  BusinessTrip,
+  PartnerSurveyTemplate,
+  Publication,
+  RkaDocument,
+  RpsSubmission,
+} from '@/lib/types';
+import { formatDateShort, formatRupiah, getStatusLabel } from '@/lib/utils';
+
+interface ComplaintSummaryItem {
+  id: string;
+  nomor_aduan: string;
+  kategori: string;
+  status: string;
+  is_sensitif: boolean;
+  judul?: string;
+}
+
+function getSoftPillStyle(status: string): string {
+  const s = (status || '').toUpperCase();
+  if (['SELESAI', 'DISAHKAN', 'DISETUJUI', 'TERVERIFIKASI', 'TERBIT', 'AKTIF'].some((k) => s.includes(k))) {
+    return 'bg-[#E9F9EF] text-[#16A34A]';
+  }
+  if (['DIAJUKAN', 'MENUNGGU', 'DITERIMA', 'DIREVIEW', 'DALAM_REVIEW'].some((k) => s.includes(k))) {
+    return 'bg-[#EBF3FF] text-[#2563EB]';
+  }
+  if (['REVISI', 'DILAPORKAN', 'DIDISPOSISIKAN'].some((k) => s.includes(k))) {
+    return 'bg-[#FFF5E5] text-[#D97706]';
+  }
+  if (['DITOLAK', 'BATAL'].some((k) => s.includes(k))) {
+    return 'bg-[#FFECEF] text-[#E11D48]';
+  }
+  return 'bg-slate-100 text-slate-600';
+}
 
 export default function DashboardPage() {
+  const { notifications } = useApp();
   const { user, currentRole } = useUser();
-  const stats = mockDashboardStats;
+  const isStudent = STUDENT_ROLES.has(currentRole);
+  const isPglK =
+    (currentRole === 'PENGELOLA_ADUAN' && Boolean(user.penanganan_kekerasan)) ||
+    currentRole === 'PETUGAS_KEKERASAN';
 
-  const [trips, setTrips] = useState<BusinessTrip[]>(mockBusinessTrips);
-  const [publications, setPublications] = useState<Publication[]>(mockPublications);
-  const [rpsList, setRpsList] = useState<RpsSubmission[]>(mockRpsSubmissions);
-  const [complaints, setComplaints] = useState<Complaint[]>(mockComplaints);
+  const [stats, setStats] = useState<NormalizedStats>(DEFAULT_STATS);
+  const [publications, setPublications] = useState<Publication[]>([]);
+  const [trips, setTrips] = useState<BusinessTrip[]>([]);
+  const [rpsList, setRpsList] = useState<RpsSubmission[]>([]);
+  const [rkaDocs, setRkaDocs] = useState<RkaDocument[]>([]);
+  const [surveys, setSurveys] = useState<PartnerSurveyTemplate[]>([]);
+  const [complaints, setComplaints] = useState<ComplaintSummaryItem[]>([]);
 
   useEffect(() => {
-    setTrips(storageSync.get<BusinessTrip[]>(STORAGE_KEYS.TRIPS, mockBusinessTrips));
-    setPublications(storageSync.get<Publication[]>(STORAGE_KEYS.PUBLICATIONS, mockPublications));
-    setRpsList(storageSync.get<RpsSubmission[]>(STORAGE_KEYS.RPS_SUBMISSIONS, mockRpsSubmissions));
-    setComplaints(storageSync.get<Complaint[]>(STORAGE_KEYS.COMPLAINTS, mockComplaints));
-  }, []);
+    let active = true;
 
-  // Urgent pending items
-  const pendingTrips = trips.filter((t) => t.status === 'DIAJUKAN');
-  const pendingPublications = publications.filter((p) => p.status_verifikasi === 'MENUNGGU');
-  const pendingRps = rpsList.filter(
-    (r) => r.status === 'DIAJUKAN' || r.status === 'DIREVIEW'
+    async function loadRoleDashboard() {
+      if (STUDENT_ROLES.has(currentRole)) {
+        const pubRes = await publicationService
+          .getPublications()
+          .then((r) => r.data ?? [])
+          .catch(() =>
+            storageSync
+              .get<Publication[]>(STORAGE_KEYS.PUBLICATIONS, mockPublications)
+              .filter((p) => p.dicatat_oleh === user.id || p.tipe_pencatat === 'MAHASISWA')
+          );
+        if (!active) return;
+        setPublications(pubRes);
+        setTrips([]);
+        setRpsList([]);
+        setComplaints([]);
+        return;
+      }
+
+      if (currentRole === 'MITRA' || currentRole === 'MITRA_EKSTERNAL') return;
+
+      const canFetchPubs = ['KAPRODI', 'DOSEN', 'DOSEN_VERIFIKATOR', 'DOSEN_WALI', 'DOSEN_PEMBINA'].includes(currentRole);
+      const canFetchTrips = ['KAPRODI', 'ADMIN_PRODI', 'DOSEN'].includes(currentRole);
+      const canFetchRps = ['KAPRODI', 'GKM', 'DOSEN'].includes(currentRole);
+      const canFetchRka = ['KAPRODI', 'ADMIN_PRODI'].includes(currentRole);
+      const canFetchSurveys = currentRole === 'KAPRODI' || currentRole.startsWith('KOORDINATOR_');
+      const canFetchAllComplaints = ['KAPRODI', 'PENGELOLA_ADUAN', 'PETUGAS_KEKERASAN'].includes(currentRole);
+      const canFetchDispositions = ['ADMIN_PRODI', 'GKM', 'DOSEN', 'DOSEN_WALI', 'DOSEN_PEMBINA'].includes(currentRole);
+
+      const [statsRes, pubRes, tripRes, rpsRes, rkaRes, surveyRes, compRes] = await Promise.allSettled([
+        dashboardService.getStats(),
+        canFetchPubs ? publicationService.getPublications() : Promise.resolve(null),
+        canFetchTrips ? tripService.getTrips() : Promise.resolve(null),
+        canFetchRps ? rpsService.getSubmissions() : Promise.resolve(null),
+        canFetchRka ? rkaService.getRkaList() : Promise.resolve(null),
+        canFetchSurveys ? surveyService.getSurveys() : Promise.resolve(null),
+        canFetchAllComplaints
+          ? apiClient.get<ComplaintSummaryItem[]>('/aduan?limit=8')
+          : canFetchDispositions
+            ? apiClient.get<ComplaintSummaryItem[]>('/aduan/my-dispositions')
+            : Promise.resolve(null),
+      ]);
+
+      if (!active) return;
+      if (statsRes.status === 'fulfilled' && statsRes.value?.data) {
+        setStats(normalizeStats(statsRes.value.data as unknown as ServerStatsPayload));
+      }
+      setPublications(
+        pubRes.status === 'fulfilled' && pubRes.value?.data
+          ? pubRes.value.data
+          : canFetchPubs
+            ? storageSync.get<Publication[]>(STORAGE_KEYS.PUBLICATIONS, mockPublications)
+            : []
+      );
+      setTrips(
+        tripRes.status === 'fulfilled' && tripRes.value?.data
+          ? tripRes.value.data
+          : canFetchTrips
+            ? storageSync.get<BusinessTrip[]>(STORAGE_KEYS.TRIPS, mockBusinessTrips)
+            : []
+      );
+      setRpsList(
+        rpsRes.status === 'fulfilled' && rpsRes.value?.data
+          ? rpsRes.value.data
+          : canFetchRps
+            ? storageSync.get<RpsSubmission[]>(STORAGE_KEYS.RPS_SUBMISSIONS, mockRpsSubmissions)
+            : []
+      );
+      setRkaDocs(
+        rkaRes.status === 'fulfilled' && rkaRes.value?.data
+          ? rkaRes.value.data
+          : canFetchRka
+            ? storageSync.get<RkaDocument[]>(STORAGE_KEYS.RKA_DOCUMENTS, mockRkaDocuments)
+            : []
+      );
+      setSurveys(surveyRes.status === 'fulfilled' && surveyRes.value?.data ? surveyRes.value.data : []);
+      setComplaints(
+        compRes.status === 'fulfilled' && compRes.value?.data
+          ? compRes.value.data
+          : canFetchAllComplaints
+            ? storageSync.get<ComplaintSummaryItem[]>(STORAGE_KEYS.COMPLAINTS, mockComplaints)
+            : []
+      );
+    }
+
+    void loadRoleDashboard();
+    return () => {
+      active = false;
+    };
+  }, [currentRole, user.id, user.penanganan_kekerasan]);
+
+  const quickShortcuts = useMemo(
+    () => getRoleShortcuts(currentRole, isStudent, isPglK),
+    [currentRole, isStudent, isPglK]
   );
-  const activeComplaints = complaints.filter(
-    (c) => c.status === 'DITERIMA' || c.status === 'DITINDAKLANJUTI'
-  );
+
+  const kpiCards: Omit<SrmsStatCardProps, 'index'>[] = useMemo(() => {
+    if (isStudent) {
+      const verified = publications.filter((p) => p.status_verifikasi === 'TERVERIFIKASI').length;
+      const pending = publications.filter((p) => p.status_verifikasi === 'MENUNGGU').length;
+      return [
+        { label: 'Publikasi Saya', value: publications.length, sublabel: 'Karya Tercatat', tone: 'blue', icon: <BookOpen size={21} /> },
+        { label: 'Terverifikasi', value: verified, sublabel: 'Semester Ini', tone: 'emerald', icon: <CheckCircle2 size={21} /> },
+        { label: 'Dalam Telaah', value: pending, sublabel: 'Menunggu Pembimbing', tone: 'violet', icon: <ClipboardCheck size={21} /> },
+        { label: 'Aduan Anonim', value: 'Aktif', sublabel: 'Permit Terlindungi', tone: 'amber', icon: <ShieldCheck size={21} /> },
+        { label: 'Periode Studi', value: '24/25', sublabel: 'Semester Ganjil', tone: 'rose', icon: <Calendar size={21} /> },
+      ];
+    }
+    return [
+      { label: 'Kepuasan Mitra', value: stats.kepuasanMitraAvg.toFixed(2), sublabel: `${stats.totalRespondenMitra} Responden Mitra`, tone: 'blue', icon: <Building2 size={21} /> },
+      { label: 'Publikasi Ilmiah', value: publications.length || stats.totalPublikasi, sublabel: 'Semester Ini', tone: 'emerald', icon: <BookOpen size={21} /> },
+      { label: 'Dokumen RPS', value: rpsList.length || stats.rpsDisahkan, sublabel: `${stats.rpsMenunggu} Antrean Review`, tone: 'violet', icon: <BookCheck size={21} /> },
+      { label: 'Perjalanan Dinas', value: trips.length || stats.perjalananAktif, sublabel: `${surveys.length || 2} Program Aktif`, tone: 'amber', icon: <Trophy size={21} /> },
+      { label: 'Serapan RKA', value: `${stats.serapanRkaPersen}%`, sublabel: rkaDocs[0] ? formatRupiah(rkaDocs[0].total_anggaran) : 'Tahun Berjalan', tone: 'rose', icon: <Coins size={21} /> },
+    ];
+  }, [isStudent, publications, stats, rpsList.length, trips.length, surveys.length, rkaDocs]);
+
+  const recentRows = useMemo(() => {
+    if (isStudent) {
+      return publications.slice(0, 5).map((p) => ({
+        id: p.id,
+        subject: p.judul,
+        category: p.jenis,
+        badge: getStatusLabel(p.status_verifikasi === 'MENUNGGU' ? 'MENUNGGU' : p.status),
+        rawStatus: p.status_verifikasi === 'MENUNGGU' ? 'MENUNGGU' : p.status,
+        metric: `${p.tahun}`,
+        date: formatDateShort(p.updated_at || p.created_at),
+        href: `/dashboard/publikasi/${p.id}`,
+      }));
+    }
+    const combined = [
+      ...rpsList.slice(0, 2).map((r) => ({
+        id: `rps-${r.id}`,
+        subject: r.course?.nama_mk || `RPS ${r.course_id}`,
+        category: 'Review RPS',
+        badge: getStatusLabel(r.status),
+        rawStatus: r.status,
+        metric: `v${r.versi_terbaru || 1}.0`,
+        date: formatDateShort(r.updated_at || r.created_at),
+        href: `/dashboard/rps/${r.id}`,
+      })),
+      ...trips.slice(0, 2).map((t) => ({
+        id: `trip-${t.id}`,
+        subject: `Dinas ${t.tujuan}`,
+        category: 'Perjalanan',
+        badge: getStatusLabel(t.status),
+        rawStatus: t.status,
+        metric: getStatusLabel(t.sumber_dana),
+        date: formatDateShort(t.tanggal_berangkat),
+        href: `/dashboard/perjalanan-dinas/${t.id}`,
+      })),
+      ...publications.slice(0, 2).map((p) => ({
+        id: `pub-${p.id}`,
+        subject: p.judul,
+        category: 'Publikasi',
+        badge: getStatusLabel(p.status),
+        rawStatus: p.status,
+        metric: (p.peringkat || p.jenis).replaceAll('_', ' '),
+        date: `${p.tahun}`,
+        href: `/dashboard/publikasi/${p.id}`,
+      })),
+      ...complaints.slice(0, 2).map((c) => ({
+        id: `aduan-${c.id}`,
+        subject: c.is_sensitif && !isPglK ? c.nomor_aduan : c.judul || c.nomor_aduan,
+        category: 'Aduan',
+        badge: getStatusLabel(c.status),
+        rawStatus: c.status,
+        metric: c.nomor_aduan,
+        date: 'Aktif',
+        href: `/dashboard/kelola/aduan/${c.id}`,
+      })),
+    ];
+    return combined.slice(0, 5);
+  }, [isStudent, publications, rpsList, trips, complaints, isPglK]);
+
+  const noticeItems: SrmsNoticeItem[] = useMemo(() => {
+    if (notifications.length > 0) {
+      return notifications.slice(0, 3).map((n) => ({
+        id: n.id,
+        title: n.judul,
+        description: n.isi,
+        dateLabel: formatDateShort(n.created_at),
+        href: (n as unknown as { link?: string }).link,
+      }));
+    }
+    return [
+      {
+        id: 'n-1',
+        title: 'Batas Pengajuan & Telaah RPS Semester Ganjil',
+        description: 'Pastikan dokumen RPS 5 pilar mutu telah diajukan sebelum perkuliahan dimulai.',
+        dateLabel: '25 Nov 2026',
+        href: isStudent ? '/dashboard/publikasi' : '/dashboard/rps',
+      },
+      {
+        id: 'n-2',
+        title: 'Evaluasi Kepuasan Mitra KP, PSI & PDLK',
+        description: 'Pengiriman tautan kuesioner mitra industri aktif dipantau secara berkala.',
+        dateLabel: '20 Nov 2026',
+        href: isStudent ? '/dashboard/aduan' : '/dashboard/kepuasan-mitra',
+      },
+      {
+        id: 'n-3',
+        title: 'Pelaporan Realisasi Perjalanan Dinas & RKA',
+        description: 'Unggah bukti perjalanan maksimal 7 hari kerja setelah kepulangan.',
+        dateLabel: '15 Nov 2026',
+        href: isStudent ? '/aduan/lacak' : '/dashboard/perjalanan-dinas',
+      },
+    ];
+  }, [notifications, isStudent]);
+
+  const overallQuality = useMemo(() => {
+    if (isStudent) return publications.length > 0 ? 88 : 80;
+    const mitraPct = Math.min(100, Math.round((stats.kepuasanMitraAvg / 5) * 100)) || 86;
+    const evalPct = stats.evaluasiPersen || 82;
+    const rkaPct = stats.serapanRkaPersen || 74;
+    return Math.round((mitraPct + evalPct + rkaPct) / 3);
+  }, [isStudent, publications.length, stats]);
 
   return (
-    <div className="space-y-4 lg:space-y-3.5 min-w-0">
-      {/* 1. LoopAI Top Welcome & Context Bar */}
-      <MotionCard index={0} interactive={false} className="rounded-[20px] border border-slate-200/80 bg-white p-4 sm:p-4.5 shadow-[0_2px_14px_-4px_rgba(15,23,42,0.05)]">
-        <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-3.5 lg:gap-3">
-          <div className="space-y-1.5 sm:space-y-1 min-w-0">
-            <div className="flex items-center gap-2 flex-wrap">
-              <span className="inline-flex items-center gap-1.5 rounded-full bg-slate-100 px-3 py-1 text-xs sm:text-sm font-medium text-slate-700 border border-slate-200/80">
-                <Calendar className="h-3.5 w-3.5 text-slate-500 shrink-0" />
-                Semester Ganjil 2024/2025
-              </span>
-              <span className="rounded-full bg-indigo-50 px-3 py-1 text-xs sm:text-sm font-bold text-indigo-700 border border-indigo-200">
-                Peran: {currentRole.replace('_', ' ')}
-              </span>
-            </div>
-            <WordRevealHeading
-              as="h1"
-              text={`Selamat Datang, ${user?.name || 'Civitas Akademika'}!`}
-              className="text-xl sm:text-2xl md:text-3xl font-extrabold tracking-tight text-slate-900 leading-snug"
-            />
-            <p className="text-xs sm:text-sm text-slate-500 leading-relaxed line-clamp-2 sm:line-clamp-1">
-              Sistem Informasi Manajemen Program Studi (SIMPRO) mengintegrasikan layanan kemahasiswaan serta tata kelola, mutu &amp; akreditasi.
-            </p>
-          </div>
+    <div className="space-y-5 min-w-0">
+      {/* 1. Banner Sapaan Biru Muda Berilustrasi Buku & Tanaman (Referensi SRMS) */}
+      <SrmsWelcomeBanner
+        userName={user.nama_lengkap}
+        roleLabel={`${formatRoleLabel(currentRole)}${isPglK ? ' • PGL-K' : ''}`}
+        subtitle={
+          isStudent
+            ? 'Pantau progres publikasi ilmiah, kegiatan kemahasiswaan, dan saluran layanan aduan anonim Anda.'
+            : 'Pantau perkembangan tata kelola akademik, penjaminan mutu, anggaran RKA, dan layanan program studi.'
+        }
+      />
 
-          <div className="grid grid-cols-2 gap-2.5 w-full sm:flex sm:flex-wrap sm:items-center sm:w-auto sm:gap-2 shrink-0">
-            {currentRole === 'MAHASISWA' ? (
-              <>
-                <Link
-                  href="/dashboard/aduan"
-                  className="btn-primary text-sm py-2.5 sm:py-2 px-3.5 sm:px-4 w-full sm:w-auto min-h-[44px] sm:min-h-0"
-                >
-                  <MessageSquareHeart className="h-4 w-4 shrink-0" />
-                  Kirim Aduan
-                </Link>
-                <Link
-                  href="/aduan/lacak"
-                  target="_blank"
-                  className="btn-secondary text-sm py-2.5 sm:py-2 px-3 sm:px-3.5 w-full sm:w-auto min-h-[44px] sm:min-h-0"
-                >
-                  Lacak Tiket
-                  <ExternalLink className="h-4 w-4 text-slate-400 shrink-0" />
-                </Link>
-              </>
-            ) : (
-              <>
-                <Link
-                  href="/dashboard/publikasi/baru"
-                  className="btn-primary text-sm py-2.5 sm:py-2 px-4 col-span-2 sm:col-span-1 w-full sm:w-auto min-h-[44px] sm:min-h-0"
-                >
-                  <PlusCircle className="h-4 w-4 shrink-0" />
-                  Publikasi Baru
-                </Link>
-                <Link
-                  href="/dashboard/perjalanan-dinas/baru"
-                  className="btn-secondary text-sm py-2.5 sm:py-2 px-3 sm:px-3.5 w-full sm:w-auto min-h-[42px] sm:min-h-0"
-                >
-                  <Plane className="h-4 w-4 text-indigo-600 shrink-0" />
-                  Ajukan Dinas
-                </Link>
-                <Link
-                  href="/dashboard/rps/ajukan"
-                  className="btn-secondary text-sm py-2.5 sm:py-2 px-3 sm:px-3.5 w-full sm:w-auto min-h-[42px] sm:min-h-0"
-                >
-                  <BookCheck className="h-4 w-4 text-emerald-600 shrink-0" />
-                  Ajukan RPS
-                </Link>
-              </>
-            )}
-          </div>
-        </div>
-      </MotionCard>
-
-      {/* 2. KPI Metric Cards (1 Kolom Mobile, 2 Kolom Tablet md:, 3 Kolom Desktop lg:) */}
-      <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-3.5">
-        {/* Metric 1: Kepuasan Mitra */}
-        <MotionCard index={0} interactive className="min-w-0 h-full rounded-[20px]">
-        <Link
-          href="/dashboard/kepuasan-mitra"
-          className="min-w-0 h-full rounded-[20px] border border-slate-200/80 bg-white p-4 shadow-[0_2px_14px_-4px_rgba(15,23,42,0.05)] hover:border-indigo-300 transition-colors flex flex-col justify-between"
-        >
-          <div className="flex items-center justify-between gap-2 min-w-0">
-            <span className="text-sm sm:text-base font-semibold text-slate-800 truncate">Kepuasan Mitra</span>
-            <span className="shrink-0 whitespace-nowrap rounded-full bg-emerald-50 text-emerald-600 border border-emerald-200 px-2.5 py-0.5 text-xs sm:text-sm font-semibold">
-              +0.16
-            </span>
-          </div>
-          <div className="mt-3 flex items-baseline justify-between gap-2 min-w-0">
-            <p className="text-2xl sm:text-3xl font-extrabold text-slate-900 tracking-tight shrink-0 whitespace-nowrap">
-              {stats.indeksKepuasanMitra}
-              <span className="text-sm font-normal text-slate-400"> / 5.0</span>
-            </p>
-            <span className="text-xs sm:text-sm text-slate-400 font-medium truncate text-right min-w-0">
-              Sangat Puas (KP &amp; PSI)
-            </span>
-          </div>
-        </Link>
-        </MotionCard>
-
-        {/* Metric 2: Publikasi */}
-        <MotionCard index={1} interactive className="min-w-0 h-full rounded-[20px]">
-        <Link
-          href="/dashboard/publikasi"
-          className="min-w-0 h-full rounded-[20px] border border-slate-200/80 bg-white p-4 shadow-[0_2px_14px_-4px_rgba(15,23,42,0.05)] hover:border-indigo-300 transition-colors flex flex-col justify-between"
-        >
-          <div className="flex items-center justify-between gap-2 min-w-0">
-            <span className="text-sm sm:text-base font-semibold text-slate-800 truncate">Publikasi 2025</span>
-            <span className="shrink-0 whitespace-nowrap rounded-full bg-amber-50 text-amber-600 border border-amber-200 px-2.5 py-0.5 text-xs sm:text-sm font-semibold">
-              {stats.publikasiMenungguVerifikasi} Menunggu
-            </span>
-          </div>
-          <div className="mt-3 flex items-baseline justify-between gap-2 min-w-0">
-            <p className="text-2xl sm:text-3xl font-extrabold text-slate-900 tracking-tight shrink-0 whitespace-nowrap">
-              {stats.totalPublikasiTahunIni}
-              <span className="text-sm font-normal text-slate-400 ml-1.5">Karya</span>
-            </p>
-            <span className="text-xs sm:text-sm text-slate-400 font-medium truncate text-right min-w-0">
-              Bandingkan 18 (tahun lalu)
-            </span>
-          </div>
-        </Link>
-        </MotionCard>
-
-        {/* Metric 3: Perjalanan Dinas */}
-        <MotionCard index={2} interactive className="min-w-0 h-full rounded-[20px]">
-        <Link
-          href="/dashboard/perjalanan-dinas"
-          className="min-w-0 h-full rounded-[20px] border border-slate-200/80 bg-white p-4 shadow-[0_2px_14px_-4px_rgba(15,23,42,0.05)] hover:border-indigo-300 transition-colors flex flex-col justify-between"
-        >
-          <div className="flex items-center justify-between gap-2 min-w-0">
-            <span className="text-sm sm:text-base font-semibold text-slate-800 truncate">Perjalanan Dinas</span>
-            <span className="shrink-0 whitespace-nowrap rounded-full bg-indigo-50 text-indigo-600 border border-indigo-200 px-2.5 py-0.5 text-xs sm:text-sm font-semibold">
-              Aktif &amp; SPJ
-            </span>
-          </div>
-          <div className="mt-3 flex items-baseline justify-between gap-2 min-w-0">
-            <p className="text-2xl sm:text-3xl font-extrabold text-slate-900 tracking-tight shrink-0 whitespace-nowrap">
-              {stats.perjalananDinasAktif}
-              <span className="text-sm font-normal text-slate-400 ml-1.5">Tugas</span>
-            </p>
-            <span className="text-xs sm:text-sm text-slate-400 font-medium truncate text-right min-w-0">
-              Surat Tugas &amp; Laporan
-            </span>
-          </div>
-        </Link>
-        </MotionCard>
-
-        {/* Metric 4: Serapan RKA */}
-        <MotionCard index={3} interactive className="min-w-0 h-full rounded-[20px]">
-        <Link
-          href="/dashboard/rka/2025/serapan"
-          className="min-w-0 h-full rounded-[20px] border border-slate-200/80 bg-white p-4 shadow-[0_2px_14px_-4px_rgba(15,23,42,0.05)] hover:border-indigo-300 transition-colors flex flex-col justify-between"
-        >
-          <div className="flex items-center justify-between gap-2 min-w-0">
-            <span className="text-sm sm:text-base font-semibold text-slate-800 truncate">Serapan Anggaran RKA</span>
-            <span className="shrink-0 whitespace-nowrap rounded-full bg-emerald-50 text-emerald-600 border border-emerald-200 px-2.5 py-0.5 text-xs sm:text-sm font-semibold">
-              +15% TW III
-            </span>
-          </div>
-          <div className="mt-3 flex items-baseline justify-between gap-2 min-w-0">
-            <p className="text-2xl sm:text-3xl font-extrabold text-emerald-600 tracking-tight shrink-0 whitespace-nowrap">
-              {stats.serapanRkaPersen}%
-            </p>
-            <span className="text-xs sm:text-sm text-slate-400 font-medium truncate text-right min-w-0">
-              Target Triwulan III On-Track
-            </span>
-          </div>
-        </Link>
-        </MotionCard>
-
-        {/* Metric 5: RPS Tuntas */}
-        <MotionCard index={4} interactive className="min-w-0 h-full rounded-[20px]">
-        <Link
-          href="/dashboard/rps/rekap"
-          className="min-w-0 h-full rounded-[20px] border border-slate-200/80 bg-white p-4 shadow-[0_2px_14px_-4px_rgba(15,23,42,0.05)] hover:border-indigo-300 transition-colors flex flex-col justify-between"
-        >
-          <div className="flex items-center justify-between gap-2 min-w-0">
-            <span className="text-sm sm:text-base font-semibold text-slate-800 truncate">RPS &amp; Kurikulum</span>
-            <span className="shrink-0 whitespace-nowrap rounded-full bg-emerald-50 text-emerald-600 border border-emerald-200 px-2.5 py-0.5 text-xs sm:text-sm font-semibold">
-              Standar SPMI
-            </span>
-          </div>
-          <div className="mt-3 flex items-baseline justify-between gap-2 min-w-0">
-            <p className="text-2xl sm:text-3xl font-extrabold text-indigo-600 tracking-tight shrink-0 whitespace-nowrap">
-              {stats.rpsTuntasPersen}%
-              <span className="text-sm font-normal text-slate-400 ml-1.5">Disahkan</span>
-            </p>
-            <span className="text-xs sm:text-sm text-slate-400 font-medium truncate text-right min-w-0">
-              18/19 MK Siap Kuliah
-            </span>
-          </div>
-        </Link>
-        </MotionCard>
-
-        {/* Metric 6: Aduan Terbuka */}
-        <MotionCard index={5} interactive className="min-w-0 h-full rounded-[20px]">
-        <Link
-          href="/dashboard/kelola/aduan"
-          className="min-w-0 h-full rounded-[20px] border border-slate-200/80 bg-white p-4 shadow-[0_2px_14px_-4px_rgba(15,23,42,0.05)] hover:border-indigo-300 transition-colors flex flex-col justify-between"
-        >
-          <div className="flex items-center justify-between gap-2 min-w-0">
-            <span className="text-sm sm:text-base font-semibold text-slate-800 truncate">Aduan Mahasiswa</span>
-            <span className="shrink-0 whitespace-nowrap rounded-full bg-rose-50 text-rose-600 border border-rose-200 px-2.5 py-0.5 text-xs sm:text-sm font-semibold">
-              SLA ≤ 3 Hari
-            </span>
-          </div>
-          <div className="mt-3 flex items-baseline justify-between gap-2 min-w-0">
-            <p className="text-2xl sm:text-3xl font-extrabold text-slate-900 tracking-tight shrink-0 whitespace-nowrap">
-              {stats.aduanTerbuka}
-              <span className="text-sm font-normal text-slate-400 ml-1.5">Tiket Aktif</span>
-            </p>
-            <span className="text-xs sm:text-sm text-slate-400 font-medium truncate text-right min-w-0">
-              Dalam Penanganan Petugas
-            </span>
-          </div>
-        </Link>
-        </MotionCard>
+      {/* 2. Deretan 5 Kartu Metrik Pastel Horizontal (Referensi SRMS) */}
+      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-4">
+        {kpiCards.map((card, idx) => (
+          <SrmsStatCard
+            key={card.label}
+            index={idx}
+            label={card.label}
+            value={card.value}
+            sublabel={card.sublabel}
+            tone={card.tone}
+            icon={card.icon}
+          />
+        ))}
       </div>
 
-      {/* 3. Operational 3-Column LoopAI Bento Grid */}
-      <div className="grid grid-cols-1 lg:grid-cols-3 gap-3.5 items-stretch">
-        {/* Kolom 1: Priority Tasks Style (Antrean Tindak Lanjut) */}
-        <MotionCard index={0} interactive={false} className="min-w-0 rounded-[20px] border border-slate-200/80 bg-white p-4 shadow-[0_2px_14px_-4px_rgba(15,23,42,0.05)] flex flex-col justify-between">
-          <div>
-            <div className="flex items-center justify-between gap-2 pb-2.5 mb-2">
-              <WordRevealHeading as="h3" text="Tugas Prioritas" className="text-base sm:text-lg font-bold text-slate-900" />
-              <span className="shrink-0 whitespace-nowrap rounded-full bg-indigo-50 px-2.5 py-0.5 text-xs font-bold text-indigo-700 border border-indigo-200">
-                {currentRole === 'MAHASISWA' ? '0 Tugas' : '4 Menunggu'}
-              </span>
-            </div>
-
-            {currentRole === 'MAHASISWA' ? (
-              <div className="rounded-2xl border border-dashed border-slate-200 p-4 text-center my-3">
-                <p className="text-xs font-medium text-slate-500">
-                  Tidak ada antrean tugas verifikasi untuk peran Mahasiswa.
-                </p>
-                <Link
-                  href="/dashboard/aduan"
-                  className="mt-2 inline-flex items-center gap-1.5 text-xs font-semibold text-blue-600 hover:underline"
-                >
-                  Ajukan Aduan atau Pertanyaan &rarr;
-                </Link>
-              </div>
-            ) : (
-              <div className="space-y-2">
-              {/* Trip Approval (Highlighted First Card in Lavender Tint) */}
-              {pendingTrips.slice(0, 1).map((trip) => (
-                <Link
-                  key={trip.id}
-                  href="/dashboard/perjalanan-dinas/persetujuan"
-                  className="block rounded-2xl bg-indigo-50/60 border border-indigo-100/80 p-3 sm:p-2.5 transition-all hover:border-indigo-200"
-                >
-                  <div className="flex items-center justify-between gap-2">
-                    <div className="flex items-center gap-2 min-w-0">
-                      <span className="w-4 h-4 rounded-full border-2 border-indigo-600 border-t-transparent inline-block shrink-0" />
-                      <span className="font-bold text-slate-900 text-sm truncate">
-                        Persetujuan Dinas &bull; {trip.tujuan}
-                      </span>
-                    </div>
-                    <ChevronRight className="h-4 w-4 text-slate-400 shrink-0" />
-                  </div>
-                  <p className="text-xs text-slate-600 truncate pl-6 mt-0.5">
-                    {trip.maksud_kegiatan} ({formatDate(trip.tanggal_berangkat)})
-                  </p>
-                </Link>
-              ))}
-
-              {/* Publication Verification */}
-              {pendingPublications.slice(0, 1).map((pub) => (
-                <Link
-                  key={pub.id}
-                  href="/dashboard/publikasi/verifikasi"
-                  className="block rounded-2xl border border-slate-100 bg-slate-50/50 p-3 sm:p-2.5 transition-all hover:bg-indigo-50/30 hover:border-indigo-200"
-                >
-                  <div className="flex items-center justify-between gap-2">
-                    <div className="flex items-center gap-2 min-w-0">
-                      <span className="w-4 h-4 rounded-full border-2 border-emerald-500 border-t-transparent inline-block shrink-0" />
-                      <span className="font-bold text-slate-900 text-sm truncate">
-                        Verifikasi Publikasi Mahasiswa
-                      </span>
-                    </div>
-                    <ChevronRight className="h-4 w-4 text-slate-400 shrink-0" />
-                  </div>
-                  <p className="text-xs text-slate-500 truncate pl-6 mt-0.5">
-                    {pub.judul}
-                  </p>
-                </Link>
-              ))}
-
-              {/* RPS Review */}
-              {pendingRps.slice(0, 1).map((rps) => (
-                <Link
-                  key={rps.id}
-                  href="/dashboard/rps/review-saya"
-                  className="block rounded-2xl border border-slate-100 bg-slate-50/50 p-3 sm:p-2.5 transition-all hover:bg-indigo-50/30 hover:border-indigo-200"
-                >
-                  <div className="flex items-center justify-between gap-2">
-                    <div className="flex items-center gap-2 min-w-0">
-                      <span className="w-4 h-4 rounded-full border-2 border-sky-500 border-t-transparent inline-block shrink-0" />
-                      <span className="font-bold text-slate-900 text-sm truncate">
-                        Review RPS: {rps.course?.nama_mk || 'Mata Kuliah'}
-                      </span>
-                    </div>
-                    <ChevronRight className="h-4 w-4 text-slate-400 shrink-0" />
-                  </div>
-                  <p className="text-xs text-slate-500 truncate pl-6 mt-0.5">
-                    Kode {rps.course?.kode_mk || rps.course_id} &bull; Pengampu: {rps.dosen_pengampu?.nama_lengkap || 'Dosen'}
-                  </p>
-                </Link>
-              ))}
-
-              {/* Active Complaints */}
-              {activeComplaints.slice(0, 1).map((comp) => (
-                <Link
-                  key={comp.id}
-                  href={`/dashboard/kelola/aduan/${comp.id}`}
-                  className="block rounded-2xl border border-slate-100 bg-slate-50/50 p-3 sm:p-2.5 transition-all hover:bg-indigo-50/30 hover:border-indigo-200"
-                >
-                  <div className="flex items-center justify-between gap-2">
-                    <div className="flex items-center gap-2 min-w-0">
-                      <span className="w-4 h-4 rounded-full border-2 border-rose-500 border-t-transparent inline-block shrink-0" />
-                      <span className="font-bold text-slate-900 text-sm truncate">
-                        Aduan: {comp.nomor_aduan}
-                      </span>
-                    </div>
-                    <ChevronRight className="h-4 w-4 text-slate-400 shrink-0" />
-                  </div>
-                  <p className="text-xs text-slate-500 truncate pl-6 mt-0.5">
-                    {comp.judul}
-                  </p>
-                </Link>
-              ))}
-            </div>
-            )}
+      {/* 3. Tabel Aktivitas Terbaru + Papan Informasi (Referensi SRMS) */}
+      <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 items-stretch">
+        <MotionCard
+          index={0}
+          interactive={false}
+          className="lg:col-span-7 rounded-2xl bg-white border border-slate-100/90 p-5 shadow-[0_2px_12px_rgba(15,23,42,0.04)] flex flex-col"
+        >
+          <div className="flex items-center justify-between gap-2 mb-4">
+            <WordRevealHeading
+              as="h2"
+              text={isStudent ? 'Publikasi & Aktivitas Terbaru' : 'Aktivitas & Tindak Lanjut Terbaru'}
+              className="text-base font-bold text-slate-900 tracking-tight"
+            />
+            <Link
+              href={quickShortcuts[0]?.href || '/dashboard'}
+              className="text-xs font-semibold text-[#2563EB] hover:underline"
+            >
+              Lihat Semua
+            </Link>
+          </div>
+          <div className="overflow-x-auto flex-1">
+            <table className="w-full text-left text-xs sm:text-sm">
+              <thead>
+                <tr className="bg-[#F8FAFC] text-slate-500 text-xs">
+                  <th className="py-2.5 px-3 font-semibold rounded-l-lg">Judul / Kegiatan</th>
+                  <th className="py-2.5 px-3 font-semibold">Modul</th>
+                  <th className="py-2.5 px-3 font-semibold">Status</th>
+                  <th className="py-2.5 px-3 font-semibold">Keterangan</th>
+                  <th className="py-2.5 px-3 font-semibold rounded-r-lg text-right">Tanggal</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-slate-100">
+                {recentRows.length === 0 ? (
+                  <tr>
+                    <td colSpan={5} className="py-8 text-center text-xs text-slate-400">
+                      Belum ada aktivitas tercatat pada peran ini.
+                    </td>
+                  </tr>
+                ) : (
+                  recentRows.map((row) => (
+                    <tr key={row.id} className="hover:bg-slate-50/70 transition-colors">
+                      <td className="py-3 px-3 font-semibold text-slate-800 max-w-[220px] truncate">
+                        <Link href={row.href} className="hover:text-[#2563EB] transition-colors">
+                          {row.subject}
+                        </Link>
+                      </td>
+                      <td className="py-3 px-3 text-slate-500 whitespace-nowrap">{row.category}</td>
+                      <td className="py-3 px-3 whitespace-nowrap">
+                        <span
+                          className={`inline-flex items-center px-2.5 py-0.5 rounded-full text-[11px] font-bold ${getSoftPillStyle(
+                            row.rawStatus
+                          )}`}
+                        >
+                          {row.badge}
+                        </span>
+                      </td>
+                      <td className="py-3 px-3 font-semibold text-slate-700 whitespace-nowrap">{row.metric}</td>
+                      <td className="py-3 px-3 text-slate-500 text-right whitespace-nowrap">{row.date}</td>
+                    </tr>
+                  ))
+                )}
+              </tbody>
+            </table>
           </div>
         </MotionCard>
 
-        {/* Kolom 2: Notifikasi Sistem & Portal Publik */}
-        <MotionCard index={1} interactive={false} className="min-w-0 rounded-[20px] border border-slate-200/80 bg-white p-4 shadow-[0_2px_14px_-4px_rgba(15,23,42,0.05)] flex flex-col justify-between space-y-3">
-          <div>
-            <div className="flex items-center justify-between gap-2 pb-2.5 mb-2">
-              <WordRevealHeading as="h3" text="Notifikasi & Pembaruan" className="text-base sm:text-lg font-bold text-slate-900" />
-              <span className="shrink-0 whitespace-nowrap rounded-full bg-slate-100 px-2.5 py-0.5 text-xs font-bold text-slate-700 border border-slate-200">
-                {mockNotifications.length} Aktivitas
-              </span>
-            </div>
+        <div className="lg:col-span-5 flex flex-col">
+          <SrmsNoticeBoard notices={noticeItems} viewAllHref={quickShortcuts[0]?.href || '/dashboard'} />
+        </div>
+      </div>
 
-            <div className="space-y-2">
-              {mockNotifications.map((notif, idx) => (
-                <Link
-                  key={notif.id}
-                  href={`/dashboard${notif.tautan}`}
-                  className={`block rounded-2xl p-3 sm:p-2.5 text-xs sm:text-sm transition-all ${
-                    idx === 0
-                      ? 'bg-indigo-50/50 border border-indigo-100/80'
-                      : 'border border-slate-100 bg-slate-50/50 hover:bg-indigo-50/30'
-                  }`}
-                >
-                  <div className="flex items-center justify-between gap-2 min-w-0">
-                    <span className="font-bold text-slate-900 text-sm truncate min-w-0 flex-1 lg:max-w-[210px]">{notif.judul}</span>
-                    <span className="text-xs text-slate-400 shrink-0">Baru saja</span>
-                  </div>
-                  <p className="mt-0.5 text-slate-500 text-xs sm:text-sm line-clamp-1">{notif.isi}</p>
-                </Link>
-              ))}
-            </div>
-          </div>
+      {/* 4. Kalender Akademik + Akses Cepat 6 Modul + Grafik Donat Capaian (Referensi SRMS) */}
+      <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-12 gap-5 items-stretch">
+        <div className="lg:col-span-4 flex flex-col">
+          <SrmsAcademicCalendar />
+        </div>
+        <div className="lg:col-span-4 flex flex-col">
+          <SrmsQuickAccess shortcuts={quickShortcuts} />
+        </div>
+        <div className="md:col-span-2 lg:col-span-4 flex flex-col">
+          <SrmsQualityDonut
+            overallPct={overallQuality}
+            centerSubtitle="Capaian Mutu"
+            detailHref={isStudent ? '/dashboard/publikasi' : '/dashboard/kepuasan-mitra'}
+            rows={[
+              { label: 'Kepuasan Mitra', pct: Math.min(100, Math.round((stats.kepuasanMitraAvg / 5) * 100)) || 88, color: '#22C55E' },
+              { label: 'Evaluasi Kelas', pct: stats.evaluasiPersen || 80, color: '#2563EB' },
+              { label: 'Serapan RKA', pct: stats.serapanRkaPersen || 72, color: '#F59E0B' },
+              { label: 'Antrean Tindak', pct: Math.max(6, stats.aduanTerbuka * 4), color: '#EF4444' },
+            ]}
+          />
+        </div>
+      </div>
 
-          {/* Bagian Bawah: Portal Publik */}
-          <div className="pt-2.5 border-t border-slate-100">
-            <div className="mb-2 flex items-center justify-between gap-2">
-              <WordRevealHeading
-                as="h4"
-                text="Portal Publik Terintegrasi"
-                className="text-xs sm:text-sm font-bold text-slate-700 uppercase tracking-wider min-w-0"
-              />
-              <span className="text-xs text-indigo-600 font-semibold shrink-0 whitespace-nowrap">Tanpa Login</span>
-            </div>
-
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5 sm:gap-2">
-              <MotionCard index={0} interactive className="min-w-0 rounded-2xl">
-              <Link
-                href="/mitra/isi/tok-telkom-2025"
-                target="_blank"
-                className="min-w-0 flex items-center justify-between rounded-2xl border border-slate-200/80 bg-slate-50/60 p-3 sm:p-2.5 text-xs sm:text-sm hover:border-indigo-300 hover:bg-indigo-50/40 transition-colors"
-              >
-                <div className="min-w-0 pr-2">
-                  <p className="font-bold text-slate-800 text-sm truncate">Kuesioner Mitra</p>
-                  <p className="text-xs text-slate-500 truncate">PT Telkom Indonesia</p>
-                </div>
-                <ExternalLink className="h-4 w-4 text-slate-400 shrink-0" />
-              </Link>
-              </MotionCard>
-
-              <MotionCard index={1} interactive className="min-w-0 rounded-2xl">
-              <Link
-                href="/aduan/lacak"
-                target="_blank"
-                className="min-w-0 flex items-center justify-between rounded-2xl border border-slate-200/80 bg-slate-50/60 p-3 sm:p-2.5 text-xs sm:text-sm hover:border-indigo-300 hover:bg-indigo-50/40 transition-colors"
-              >
-                <div className="min-w-0 pr-2">
-                  <p className="font-bold text-slate-800 text-sm truncate">Lacak Tiket Aduan</p>
-                  <p className="text-xs text-slate-500 truncate">Status Anonim &amp; Utas</p>
-                </div>
-                <ExternalLink className="h-4 w-4 text-slate-400 shrink-0" />
-              </Link>
-              </MotionCard>
-            </div>
-          </div>
-        </MotionCard>
-
-        {/* Kolom 3: LoopAI Pastel Hub (Direktori Modul 1-6 & 7-13) */}
-        <MotionCard index={2} interactive={false} className="min-w-0 rounded-[20px] bg-gradient-to-b from-indigo-100/60 via-blue-50/50 to-slate-50/90 border border-indigo-100/90 p-4 shadow-[0_2px_14px_-4px_rgba(15,23,42,0.05)] flex flex-col justify-between space-y-3 lg:space-y-2.5">
-          {/* Sub-header Kemahasiswaan (Modul 1-6) */}
-          <div>
-            <div className="flex items-center justify-between gap-2 pb-1.5 mb-2 lg:mb-1.5">
-              <div className="flex items-center gap-2 min-w-0">
-                <Users className="h-4 w-4 text-indigo-600 shrink-0" />
-                <WordRevealHeading as="h3" text="Kemahasiswaan" className="text-sm sm:text-base font-bold text-slate-900" />
-              </div>
-              <span className="shrink-0 whitespace-nowrap rounded-full bg-white px-2.5 py-0.5 text-xs font-bold text-indigo-700 border border-indigo-100">
-                Modul 1–6
-              </span>
-            </div>
-
-            <div className="grid grid-cols-2 gap-2 lg:gap-1.5">
-              <Link
-                href="/dashboard/perwalian"
-                className="min-w-0 flex items-center gap-2 p-2.5 lg:p-2 rounded-xl border border-slate-100 bg-white hover:border-indigo-300 transition-all shadow-2xs"
-              >
-                <Users className="h-4 w-4 text-emerald-600 shrink-0" />
-                <div className="min-w-0 flex-1">
-                  <p className="text-[12.5px] sm:text-sm font-bold text-slate-800 leading-tight truncate">Perwalian</p>
-                  <p className="text-[11px] sm:text-xs text-slate-400 leading-tight mt-0.5 truncate">Laporan Kelas</p>
-                </div>
-              </Link>
-
-              <Link
-                href="/dashboard/beasiswa"
-                className="min-w-0 flex items-center gap-2 p-2.5 lg:p-2 rounded-xl border border-slate-100 bg-white hover:border-indigo-300 transition-all shadow-2xs"
-              >
-                <Award className="h-4 w-4 text-indigo-600 shrink-0" />
-                <div className="min-w-0 flex-1">
-                  <p className="text-[12.5px] sm:text-sm font-bold text-slate-800 leading-tight truncate">Beasiswa</p>
-                  <p className="text-[11px] sm:text-xs text-slate-400 leading-tight mt-0.5 truncate">Jam Karya</p>
-                </div>
-              </Link>
-
-              <Link
-                href="/dashboard/pelanggaran"
-                className="min-w-0 flex items-center gap-2 p-2.5 lg:p-2 rounded-xl border border-slate-100 bg-white hover:border-indigo-300 transition-all shadow-2xs"
-              >
-                <ShieldAlert className="h-4 w-4 text-rose-600 shrink-0" />
-                <div className="min-w-0 flex-1">
-                  <p className="text-[12.5px] sm:text-sm font-bold text-slate-800 leading-tight truncate">Sanksi</p>
-                  <p className="text-[11px] sm:text-xs text-slate-400 leading-tight mt-0.5 truncate">Sanksi Sosial</p>
-                </div>
-              </Link>
-
-              <Link
-                href="/dashboard/ukm"
-                className="min-w-0 flex items-center gap-2 p-2.5 lg:p-2 rounded-xl border border-slate-100 bg-white hover:border-indigo-300 transition-all shadow-2xs"
-              >
-                <Compass className="h-4 w-4 text-sky-600 shrink-0" />
-                <div className="min-w-0 flex-1">
-                  <p className="text-[12.5px] sm:text-sm font-bold text-slate-800 leading-tight truncate">UKM</p>
-                  <p className="text-[11px] sm:text-xs text-slate-400 leading-tight mt-0.5 truncate">Kegiatan</p>
-                </div>
-              </Link>
-
-              <Link
-                href="/dashboard/himpunan/proker"
-                className="min-w-0 flex items-center gap-2 p-2.5 lg:p-2 rounded-xl border border-slate-100 bg-white hover:border-indigo-300 transition-all shadow-2xs"
-              >
-                <Calendar className="h-4 w-4 text-amber-600 shrink-0" />
-                <div className="min-w-0 flex-1">
-                  <p className="text-[12.5px] sm:text-sm font-bold text-slate-800 leading-tight truncate">Proker</p>
-                  <p className="text-[11px] sm:text-xs text-slate-400 leading-tight mt-0.5 truncate">Himpunan</p>
-                </div>
-              </Link>
-
-              <Link
-                href="/dashboard/sertifikat"
-                className="min-w-0 flex items-center gap-2 p-2.5 lg:p-2 rounded-xl border border-slate-100 bg-white hover:border-indigo-300 transition-all shadow-2xs"
-              >
-                <FileBadge className="h-4 w-4 text-purple-600 shrink-0" />
-                <div className="min-w-0 flex-1">
-                  <p className="text-[12.5px] sm:text-sm font-bold text-slate-800 leading-tight truncate">Sertifikat</p>
-                  <p className="text-[11px] sm:text-xs text-slate-400 leading-tight mt-0.5 truncate">Mahasiswa</p>
-                </div>
-              </Link>
-            </div>
-          </div>
-
-          {/* Sub-header Tata Kelola & Mutu (Modul 7-13) */}
-          <div className="pt-2.5 lg:pt-2 border-t border-indigo-100/80">
-            <div className="flex items-center justify-between gap-2 pb-1.5 mb-2 lg:mb-1.5">
-              <div className="flex items-center gap-2 min-w-0">
-                <Sparkles className="h-4 w-4 text-indigo-600 shrink-0" />
-                <WordRevealHeading as="h3" text="Tata Kelola & Mutu" className="text-sm sm:text-base font-bold text-slate-900" />
-              </div>
-              <span className="shrink-0 whitespace-nowrap rounded-full bg-white px-2.5 py-0.5 text-xs font-bold text-indigo-700 border border-indigo-100">
-                Modul 7–13
-              </span>
-            </div>
-
-            <div className="grid grid-cols-2 gap-2 lg:gap-1.5">
-              <MotionCard index={0} interactive className="min-w-0 rounded-xl">
-              <Link
-                href="/dashboard/kepuasan-mitra"
-                className="min-w-0 flex items-center gap-2 p-2.5 lg:p-2 rounded-xl border border-slate-100 bg-white hover:border-indigo-300 transition-colors shadow-2xs"
-              >
-                <Building2 className="h-4 w-4 text-emerald-600 shrink-0" />
-                <div className="min-w-0 flex-1">
-                  <p className="text-[12.5px] sm:text-sm font-bold text-slate-800 leading-tight truncate">Kepuasan Mitra</p>
-                  <p className="text-[11px] sm:text-xs text-slate-400 leading-tight mt-0.5 truncate">KP, PSI, PDLK</p>
-                </div>
-              </Link>
-              </MotionCard>
-
-              <MotionCard index={1} interactive className="min-w-0 rounded-xl">
-              <Link
-                href="/dashboard/publikasi/rekap"
-                className="min-w-0 flex items-center gap-2 p-2.5 lg:p-2 rounded-xl border border-slate-100 bg-white hover:border-indigo-300 transition-colors shadow-2xs"
-              >
-                <BookOpen className="h-4 w-4 text-indigo-600 shrink-0" />
-                <div className="min-w-0 flex-1">
-                  <p className="text-[12.5px] sm:text-sm font-bold text-slate-800 leading-tight truncate">Publikasi IKU</p>
-                  <p className="text-[11px] sm:text-xs text-slate-400 leading-tight mt-0.5 truncate">Karya &amp; Sitasi</p>
-                </div>
-              </Link>
-              </MotionCard>
-
-              <MotionCard index={2} interactive className="min-w-0 rounded-xl">
-              <Link
-                href="/dashboard/perjalanan-dinas/rekap"
-                className="min-w-0 flex items-center gap-2 p-2.5 lg:p-2 rounded-xl border border-slate-100 bg-white hover:border-indigo-300 transition-colors shadow-2xs"
-              >
-                <Plane className="h-4 w-4 text-sky-600 shrink-0" />
-                <div className="min-w-0 flex-1">
-                  <p className="text-[12.5px] sm:text-sm font-bold text-slate-800 leading-tight truncate">SPJ Dinas</p>
-                  <p className="text-[11px] sm:text-xs text-slate-400 leading-tight mt-0.5 truncate">Estimasi &amp; Riil</p>
-                </div>
-              </Link>
-              </MotionCard>
-
-              <MotionCard index={3} interactive className="min-w-0 rounded-xl">
-              <Link
-                href="/dashboard/rka"
-                className="min-w-0 flex items-center gap-2 p-2.5 lg:p-2 rounded-xl border border-slate-100 bg-white hover:border-indigo-300 transition-colors shadow-2xs"
-              >
-                <Coins className="h-4 w-4 text-amber-600 shrink-0" />
-                <div className="min-w-0 flex-1">
-                  <p className="text-[12.5px] sm:text-sm font-bold text-slate-800 leading-tight truncate">RKA &amp; Anggaran</p>
-                  <p className="text-[11px] sm:text-xs text-slate-400 leading-tight mt-0.5 truncate">Pagu &amp; Serapan</p>
-                </div>
-              </Link>
-              </MotionCard>
-
-              <MotionCard index={4} interactive className="min-w-0 rounded-xl">
-              <Link
-                href="/dashboard/rps"
-                className="min-w-0 flex items-center gap-2 p-2.5 lg:p-2 rounded-xl border border-slate-100 bg-white hover:border-indigo-300 transition-colors shadow-2xs"
-              >
-                <BookCheck className="h-4 w-4 text-rose-600 shrink-0" />
-                <div className="min-w-0 flex-1">
-                  <p className="text-[12.5px] sm:text-sm font-bold text-slate-800 leading-tight truncate">Review RPS</p>
-                  <p className="text-[11px] sm:text-xs text-slate-400 leading-tight mt-0.5 truncate">Standar SPMI</p>
-                </div>
-              </Link>
-              </MotionCard>
-
-              <MotionCard index={5} interactive className="min-w-0 rounded-xl">
-              <Link
-                href="/dashboard/evaluasi-perkuliahan"
-                className="min-w-0 flex items-center gap-2 p-2.5 lg:p-2 rounded-xl border border-slate-100 bg-white hover:border-indigo-300 transition-colors shadow-2xs"
-              >
-                <FileText className="h-4 w-4 text-purple-600 shrink-0" />
-                <div className="min-w-0 flex-1">
-                  <p className="text-[12.5px] sm:text-sm font-bold text-slate-800 leading-tight truncate">Evaluasi Kuliah</p>
-                  <p className="text-[11px] sm:text-xs text-slate-400 leading-tight mt-0.5 truncate">Ketercapaian CPMK</p>
-                </div>
-              </Link>
-              </MotionCard>
-            </div>
-          </div>
-        </MotionCard>
+      {/* Footer tipis bergaya SRMS */}
+      <div className="pt-2 pb-1 flex flex-col sm:flex-row items-center justify-between gap-2 text-xs text-slate-400 border-t border-slate-200/60">
+        <span>© 2025–2026 SIMPRO — Sistem Informasi Manajemen Program Studi.</span>
+        <span className="inline-flex items-center gap-1">
+          Tata Kelola, Mutu &amp; Kemahasiswaan Terpadu <Plane size={12} className="text-[#2563EB]" />
+        </span>
       </div>
     </div>
   );

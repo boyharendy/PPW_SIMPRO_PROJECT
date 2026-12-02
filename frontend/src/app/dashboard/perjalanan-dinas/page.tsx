@@ -266,70 +266,69 @@ export default function PerjalananDinasPage() {
         roleStats={roleStats}
       />
 
-      {/* Filter Bar */}
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-        <MorphingTabBar
-          layoutId="trips-status-tabs"
-          value={activeTab}
-          onChange={handleTabChange}
-          containerClassName="flex items-center gap-1 bg-slate-100 rounded-xl p-1 w-fit flex-wrap"
-          buttonClassName="px-3.5 py-1.5 rounded-lg text-xs font-semibold"
-          activePillClassName="bg-white rounded-lg shadow-sm"
-          activeTextClassName="text-slate-800"
-          inactiveTextClassName="text-slate-500 hover:text-slate-700"
-          options={TABS.map((tab) => {
-            const count = countsByStatus[tab] || 0;
-            const highlightTab =
-              (isKaprodi && tab === 'DIAJUKAN') ||
-              (isAdminProdi && tab === 'DILAPORKAN') ||
-              (isDosen && (tab === 'PERLU_REVISI' || tab === 'DISETUJUI'));
-            return {
-              value: tab as string,
-              label: (
-                <>
-                  <span>{TAB_LABELS[tab]}</span>
-                  {count > 0 && (
-                    <span
-                      className={`px-1.5 py-0.5 rounded-full text-[10px] font-bold ${
-                        highlightTab
-                          ? 'bg-amber-100 text-amber-800'
-                          : 'bg-slate-200/80 text-slate-600'
-                      }`}
-                    >
-                      {count}
-                    </span>
-                  )}
-                </>
-              ),
-            };
-          })}
-        />
-
-        {isDosen && (
+      {/* Filter Bar & Data Table */}
+      <MotionCard index={0} interactive={false} className="card space-y-4">
+        <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-3">
           <MorphingTabBar
-            layoutId="trips-dosen-scope"
-            value={dosenScope}
-            onChange={handleScopeChange}
-            containerClassName="inline-flex items-center gap-1 bg-slate-100 rounded-xl p-1 w-fit shrink-0"
-            buttonClassName="px-3 py-1.5 rounded-lg text-xs font-semibold"
-            activePillClassName="bg-white rounded-lg shadow-sm"
-            activeTextClassName="text-blue-700"
-            inactiveTextClassName="text-slate-500 hover:text-slate-700"
-            options={[
-              { value: 'MINE', label: 'Perjalanan Saya' },
-              { value: 'ALL', label: 'Semua Perjalanan Prodi' },
-            ]}
+            layoutId="trips-status-tabs"
+            value={activeTab}
+            onChange={handleTabChange}
+            containerClassName="inline-flex items-center gap-1 bg-slate-100 rounded-xl p-1"
+            buttonClassName="min-h-[36px] px-3.5 py-1.5 rounded-lg text-xs font-semibold whitespace-nowrap"
+            activePillClassName="bg-white rounded-lg shadow-xs"
+            activeTextClassName="text-slate-900"
+            inactiveTextClassName="text-slate-600 hover:text-slate-900"
+            options={TABS.map((tab) => {
+              const count = countsByStatus[tab] || 0;
+              const highlightTab =
+                (isKaprodi && tab === 'DIAJUKAN') ||
+                (isAdminProdi && tab === 'DILAPORKAN') ||
+                (isDosen && (tab === 'PERLU_REVISI' || tab === 'DISETUJUI'));
+              return {
+                value: tab as string,
+                label: (
+                  <>
+                    <span>{TAB_LABELS[tab]}</span>
+                    {count > 0 && (
+                      <span
+                        className={`px-1.5 py-0.5 rounded-full text-[10px] font-bold tabular-nums ${
+                          highlightTab
+                            ? 'bg-amber-100 text-amber-800'
+                            : 'bg-slate-200/80 text-slate-600'
+                        }`}
+                      >
+                        {count}
+                      </span>
+                    )}
+                  </>
+                ),
+              };
+            })}
           />
-        )}
-      </div>
 
-      {/* Data Table */}
-      <MotionCard index={0} interactive={false} className="bg-white rounded-2xl border border-slate-200 shadow-sm">
+          {isDosen && (
+            <MorphingTabBar
+              layoutId="trips-dosen-scope"
+              value={dosenScope}
+              onChange={handleScopeChange}
+              containerClassName="inline-flex items-center gap-1 bg-slate-100 rounded-xl p-1 shrink-0"
+              buttonClassName="min-h-[36px] px-3 py-1.5 rounded-lg text-xs font-semibold whitespace-nowrap"
+              activePillClassName="bg-white rounded-lg shadow-xs"
+              activeTextClassName="text-blue-700"
+              inactiveTextClassName="text-slate-600 hover:text-slate-900"
+              options={[
+                { value: 'MINE', label: 'Perjalanan Saya' },
+                { value: 'ALL', label: 'Semua Perjalanan Prodi' },
+              ]}
+            />
+          )}
+        </div>
+
         <MorphingTabContent activeKey={`${dosenScope}:${activeTab}`} direction={contentDirection}>
           <DataTable
             columns={columns}
             data={filtered}
-            emptyMessage="Belum ada data perjalanan dinas untuk filter ini"
+            emptyMessage="Belum ada data perjalanan dinas untuk filter ini."
           />
         </MorphingTabContent>
       </MotionCard>

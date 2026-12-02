@@ -2,12 +2,38 @@
 // SIMPRO - Core API Client for Golang Backend
 // ============================================================
 
-import type { ApiResponse, ApiErrorResponse } from '@/lib/types/api';
-import { isLocalDevPreview } from '@/lib/dev-preview';
+import type { ApiResponse, ApiErrorResponse, AuthResponse } from '@/lib/types/api';
 
-export const API_BASE_URL = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:8080/api/v1';
+export function resolveApiBaseUrl(): string {
+  const configured = (process.env.NEXT_PUBLIC_API_URL || '').trim().replace(/\/$/, '');
+
+  if (typeof window === 'undefined') {
+    if (!configured || configured === '/api/v1') {
+      return 'http://127.0.0.1:8080/api/v1';
+    }
+    return configured;
+  }
+
+  if (!configured || configured === '/api/v1') {
+    return '/api/v1';
+  }
+
+  // Jika browser diakses melalui IP LAN / smartphone (bukan localhost), hindari memanggil localhost milik HP
+  const host = window.location.hostname;
+  const isLocalBrowser = host === 'localhost' || host === '127.0.0.1';
+  const pointsToLocalhost = /^https?:\/\/(localhost|127\.0\.0\.1)(:\d+)?(\/|$)/i.test(configured);
+  if (!isLocalBrowser && pointsToLocalhost) {
+    return '/api/v1';
+  }
+
+  return configured;
+}
+
+export const API_BASE_URL = process.env.NEXT_PUBLIC_API_URL || '/api/v1';
 const TOKEN_KEY = 'simpro_auth_token';
 const REFRESH_TOKEN_KEY = 'simpro_refresh_token';
+const TOKEN_ROLE_KEY = 'simpro_token_role';
+const ACTIVE_ROLE_KEY = 'simpro_active_role';
 
 /**
  * Custom Error class for API call failures
@@ -27,11 +53,11 @@ export class ApiError extends Error {
 }
 
 /**
- * Token Storage Helpers (Browser-safe)
+ * Token & Active Role Storage Helpers (Browser-safe)
  */
 export const tokenStorage = {
   getAccessToken: (): string | null => {
-    if (typeof window === 'undefined' || isLocalDevPreview()) return null;
+    if (typeof window === 'undefined') return null;
     return localStorage.getItem(TOKEN_KEY);
   },
   setAccessToken: (token: string): void => {
@@ -39,19 +65,116 @@ export const tokenStorage = {
     localStorage.setItem(TOKEN_KEY, token);
   },
   getRefreshToken: (): string | null => {
-    if (typeof window === 'undefined' || isLocalDevPreview()) return null;
+    if (typeof window === 'undefined') return null;
     return localStorage.getItem(REFRESH_TOKEN_KEY);
   },
   setRefreshToken: (token: string): void => {
     if (typeof window === 'undefined') return;
     localStorage.setItem(REFRESH_TOKEN_KEY, token);
   },
+  getTokenRole: (): string | null => {
+    if (typeof window === 'undefined') return null;
+    return localStorage.getItem(TOKEN_ROLE_KEY);
+  },
+  setTokenRole: (role: string): void => {
+    if (typeof window === 'undefined') return;
+    localStorage.setItem(TOKEN_ROLE_KEY, role);
+  },
+  getActiveRole: (): string | null => {
+    if (typeof window === 'undefined') return null;
+    return sessionStorage.getItem(ACTIVE_ROLE_KEY) || localStorage.getItem(ACTIVE_ROLE_KEY);
+  },
+  setActiveRole: (role: string): void => {
+    if (typeof window === 'undefined') return;
+    sessionStorage.setItem(ACTIVE_ROLE_KEY, role);
+    localStorage.setItem(ACTIVE_ROLE_KEY, role);
+  },
   clearTokens: (): void => {
     if (typeof window === 'undefined') return;
     localStorage.removeItem(TOKEN_KEY);
     localStorage.removeItem(REFRESH_TOKEN_KEY);
+    localStorage.removeItem(TOKEN_ROLE_KEY);
   },
 };
+
+const inflightRoleRequests = new Map<string, Promise<AuthResponse | null>>();
+
+/**
+ * Mint or synchronize a backend JWT session matching the active UI role
+ * without requiring a login screen (calls POST /api/v1/auth/role-session).
+ */
+export async function ensureRoleSessionData(
+  role?: string,
+  forceRefresh = false
+): Promise<AuthResponse | null> {
+  if (typeof window === 'undefined') return null;
+
+  const targetRole = role || tokenStorage.getActiveRole() || 'KAPRODI';
+  if (targetRole === 'MITRA' || targetRole === 'MITRA_EKSTERNAL') {
+    return null;
+  }
+  const existingToken = tokenStorage.getAccessToken();
+  const existingTokenRole = tokenStorage.getTokenRole();
+
+  if (!forceRefresh && existingToken && existingTokenRole === targetRole) {
+    return null;
+  }
+
+  const inflight = inflightRoleRequests.get(targetRole);
+  if (inflight) {
+    return inflight;
+  }
+
+  const requestPromise = (async (): Promise<AuthResponse | null> => {
+    try {
+      const response = await fetch(`${resolveApiBaseUrl()}/auth/role-session`, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          Accept: 'application/json',
+        },
+        body: JSON.stringify({ role: targetRole }),
+      });
+
+      if (!response.ok) return null;
+      const json = (await response.json()) as ApiResponse<AuthResponse>;
+      const accessToken = json?.data?.tokens?.access_token || json?.data?.token;
+      if (accessToken) {
+        tokenStorage.setAccessToken(accessToken);
+        tokenStorage.setTokenRole(targetRole);
+        const refreshToken = json?.data?.tokens?.refresh_token || json?.data?.refresh_token;
+        if (refreshToken) {
+          tokenStorage.setRefreshToken(refreshToken);
+        }
+        return json.data;
+      }
+      return null;
+    } catch {
+      return null;
+    } finally {
+      inflightRoleRequests.delete(targetRole);
+    }
+  })();
+
+  inflightRoleRequests.set(targetRole, requestPromise);
+  return requestPromise;
+}
+
+export async function ensureRoleSessionToken(
+  role?: string,
+  forceRefresh = false
+): Promise<string | null> {
+  const targetRole = role || tokenStorage.getActiveRole() || 'KAPRODI';
+  if (!forceRefresh) {
+    const existingToken = tokenStorage.getAccessToken();
+    const existingTokenRole = tokenStorage.getTokenRole();
+    if (existingToken && existingTokenRole === targetRole) {
+      return existingToken;
+    }
+  }
+  await ensureRoleSessionData(targetRole, forceRefresh);
+  return tokenStorage.getAccessToken();
+}
 
 /**
  * Request Options interface
@@ -61,6 +184,7 @@ export interface RequestOptions extends Omit<RequestInit, 'body'> {
   body?: unknown;
   timeout?: number;
   requiresAuth?: boolean;
+  _retried?: boolean;
 }
 
 /**
@@ -88,16 +212,15 @@ export async function apiRequest<T = unknown>(
   options: RequestOptions = {}
 ): Promise<ApiResponse<T>> {
   const timeoutMs = options.timeout || Number(process.env.NEXT_PUBLIC_API_TIMEOUT) || 15000;
-  const requiresAuth = options.requiresAuth !== false;
-
-  // Format URL
   const normalizedEndpoint = endpoint.startsWith('/') ? endpoint : `/${endpoint}`;
-  const queryString = buildQueryString(options.params);
-  const url = `${API_BASE_URL}${normalizedEndpoint}${queryString}`;
+  const isRoleSessionEndpoint = normalizedEndpoint === '/auth/role-session';
+  const requiresAuth = options.requiresAuth !== false && !isRoleSessionEndpoint;
 
-  // Headers
+  const queryString = buildQueryString(options.params);
+  const url = `${resolveApiBaseUrl()}${normalizedEndpoint}${queryString}`;
+
   const headers = new Headers(options.headers || {});
-  
+
   const isFormData = typeof FormData !== 'undefined' && options.body instanceof FormData;
   if (!isFormData && !headers.has('Content-Type')) {
     headers.set('Content-Type', 'application/json');
@@ -106,15 +229,20 @@ export async function apiRequest<T = unknown>(
     headers.set('Accept', 'application/json');
   }
 
-  // Inject Bearer Auth Token
-  if (requiresAuth) {
-    const token = tokenStorage.getAccessToken();
-    if (token && !headers.has('Authorization')) {
+  // Automatically synchronize Bearer Auth Token with active role
+  if (requiresAuth && !headers.has('Authorization')) {
+    const activeRole = tokenStorage.getActiveRole() || 'KAPRODI';
+    let token = tokenStorage.getAccessToken();
+    const tokenRole = tokenStorage.getTokenRole();
+
+    if (!token || tokenRole !== activeRole) {
+      token = await ensureRoleSessionToken(activeRole);
+    }
+    if (token) {
       headers.set('Authorization', `Bearer ${token}`);
     }
   }
 
-  // Setup Timeout Controller
   const controller = new AbortController();
   const timeoutId = setTimeout(() => controller.abort(), timeoutMs);
 
@@ -126,13 +254,27 @@ export async function apiRequest<T = unknown>(
       body: isFormData
         ? (options.body as FormData)
         : options.body !== undefined
-        ? JSON.stringify(options.body)
-        : undefined,
+          ? JSON.stringify(options.body)
+          : undefined,
     });
 
     clearTimeout(timeoutId);
 
-    // Handle No Content
+    // Auto-recover expired/invalid token once in dev role-session mode
+    if (response.status === 401 && requiresAuth && !options._retried) {
+      const activeRole = tokenStorage.getActiveRole() || 'KAPRODI';
+      const freshToken = await ensureRoleSessionToken(activeRole, true);
+      if (freshToken) {
+        const retryHeaders = new Headers(options.headers || {});
+        retryHeaders.delete('Authorization');
+        return apiRequest<T>(endpoint, {
+          ...options,
+          headers: retryHeaders,
+          _retried: true,
+        });
+      }
+    }
+
     if (response.status === 204) {
       return {
         success: true,
@@ -141,7 +283,6 @@ export async function apiRequest<T = unknown>(
       };
     }
 
-    // Try parsing JSON response
     let json: ApiResponse<T> | ApiErrorResponse;
     try {
       json = await response.json();
@@ -156,7 +297,6 @@ export async function apiRequest<T = unknown>(
       };
     }
 
-    // Check HTTP status code
     if (!response.ok) {
       const errorJson = json as ApiErrorResponse;
       throw new ApiError(
@@ -179,7 +319,10 @@ export async function apiRequest<T = unknown>(
       throw new ApiError(408, `Permintaan batas waktu (timeout) setelah ${timeoutMs}ms.`);
     }
 
-    const message = err instanceof Error ? err.message : 'Terjadi kesalahan jaringan atau server backend Golang tidak aktif.';
+    const message =
+      err instanceof Error
+        ? err.message
+        : 'Terjadi kesalahan jaringan atau server backend Golang tidak aktif.';
     throw new ApiError(0, message);
   }
 }

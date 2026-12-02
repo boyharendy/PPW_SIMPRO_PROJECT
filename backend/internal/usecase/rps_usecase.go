@@ -12,6 +12,7 @@ type RpsUsecase interface {
 	GetSubmissions(courseID, status string) ([]*model.RpsSubmission, error)
 	GetSubmissionByID(id string) (*model.RpsSubmission, error)
 	CreateSubmission(userID string, sub *model.RpsSubmission) (*model.RpsSubmission, error)
+	UpdateSubmission(id string, sub *model.RpsSubmission) (*model.RpsSubmission, error)
 	SubmitForReview(id string) error
 	AssignReviewer(id string, reviewerID string) error
 	ReviewSubmission(id string, reviewerID string, komentar, rekomendasi string) error
@@ -67,6 +68,13 @@ func (u *rpsUsecase) CreateSubmission(userID string, sub *model.RpsSubmission) (
 	}
 
 	return u.repo.Create(sub)
+}
+
+func (u *rpsUsecase) UpdateSubmission(id string, sub *model.RpsSubmission) (*model.RpsSubmission, error) {
+	if _, err := u.repo.FindByID(id); err != nil {
+		return nil, err
+	}
+	return u.repo.Update(id, sub)
 }
 
 func (u *rpsUsecase) SubmitForReview(id string) error {

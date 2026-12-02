@@ -1,15 +1,16 @@
 'use client';
 
-import React, { useState, useEffect, Suspense } from 'react';
+import React, { useState, useEffect, useCallback, Suspense } from 'react';
+import Link from 'next/link';
 import { useSearchParams } from 'next/navigation';
-import { Send, MessageSquare, Copy, Check, Edit3, Plus } from 'lucide-react';
+import { ArrowLeft, Send, MessageSquare, Copy, Check, Edit3, Plus, Bell, XCircle, Eye } from 'lucide-react';
 import PageHeader from '@/components/ui/PageHeader';
 import { DataTable, DataTableColumn } from '@/components/ui/DataTable';
 import { StatusBadge } from '@/components/ui/StatusBadge';
 import Modal from '@/components/ui/Modal';
 import { copyToClipboard } from '@/lib/utils';
-import { storageSync, STORAGE_KEYS } from '@/lib/storage-sync';
-import { mockSurveyTemplates, mockSurveyInvitations } from '@/lib/mock-data';
+import { useApp } from '@/lib/context';
+import { surveyService } from '@/lib/api';
 import type { PartnerSurveyTemplate, PartnerSurveyInvitation, PartnerSurveyResponse, SurveyProgram } from '@/lib/types';
 import CreateInvitationModal from './CreateInvitationModal';
 import ManualInputModal from './ManualInputModal';
@@ -18,96 +19,133 @@ import MorphingTabBar from '@/components/motion/MorphingTabBar';
 import MorphingTabContent from '@/components/motion/MorphingTabContent';
 
 const PROGRAM_KEYS = ['ALL', 'KP', 'PSI', 'PDLK'] as const;
+const KOORDINATOR_ROLES = new Set(['KOORDINATOR_KP_PSI_PDLK', 'KOORDINATOR_KP', 'KOORDINATOR_PSI', 'KOORDINATOR_PDLK']);
+
+type EnrichedInv = PartnerSurveyInvitation & {
+  nama_mitra?: string;
+  nama_mahasiswa?: string;
+  nama_pembimbing?: string;
+  email_tujuan?: string;
+  program?: SurveyProgram;
+};
 
 function PengirimanMitraContent() {
+  const { user } = useApp();
+  const isKoordinator = KOORDINATOR_ROLES.has(user.activeRole);
   const searchParams = useSearchParams();
   const initialProgram = (searchParams?.get('program') as SurveyProgram) || 'ALL';
 
   const [templates, setTemplates] = useState<PartnerSurveyTemplate[]>([]);
-  const [invitations, setInvitations] = useState<PartnerSurveyInvitation[]>([]);
+  const [invitations, setInvitations] = useState<EnrichedInv[]>([]);
   const [filterProgram, setFilterProgram] = useState<'ALL' | 'KP' | 'PSI' | 'PDLK'>(
     initialProgram === 'KP' || initialProgram === 'PSI' || initialProgram === 'PDLK' ? initialProgram : 'ALL'
   );
-  const [linkModalInv, setLinkModalInv] = useState<PartnerSurveyInvitation | null>(null);
-  const [manualModalInv, setManualModalInv] = useState<PartnerSurveyInvitation | null>(null);
+  const [linkModalInv, setLinkModalInv] = useState<EnrichedInv | null>(null);
+  const [manualModalInv, setManualModalInv] = useState<EnrichedInv | null>(null);
   const [createModalOpen, setCreateModalOpen] = useState(false);
   const [copied, setCopied] = useState(false);
+  const [notice, setNotice] = useState<string | null>(null);
+
+  const reloadAll = useCallback(async () => {
+    const [srvRes, invRes] = await Promise.all([surveyService.getSurveys(), surveyService.getInvitations()]);
+    if (Array.isArray(srvRes.data)) setTemplates(srvRes.data);
+    if (Array.isArray(invRes.data)) setInvitations(invRes.data);
+  }, []);
 
   useEffect(() => {
-    const loadData = () => {
-      setTemplates(storageSync.get<PartnerSurveyTemplate[]>(STORAGE_KEYS.SURVEYS, mockSurveyTemplates));
-      setInvitations(storageSync.get<PartnerSurveyInvitation[]>(STORAGE_KEYS.SURVEY_INVITATIONS, mockSurveyInvitations));
-    };
-    loadData();
-    window.addEventListener('simpro_storage_change', loadData);
-    window.addEventListener('focus', loadData);
+    let active = true;
+    Promise.all([surveyService.getSurveys(), surveyService.getInvitations()]).then(([srvRes, invRes]) => {
+      if (!active) return;
+      if (Array.isArray(srvRes.data)) setTemplates(srvRes.data);
+      if (Array.isArray(invRes.data)) setInvitations(invRes.data);
+    });
     return () => {
-      window.removeEventListener('simpro_storage_change', loadData);
-      window.removeEventListener('focus', loadData);
+      active = false;
     };
-  }, []);
+  }, [user.activeRole]);
 
   const filtered = filterProgram === 'ALL'
     ? invitations
-    : invitations.filter((i) => i.placement?.program === filterProgram);
+    : invitations.filter((i) => (i.program || i.placement?.program) === filterProgram);
 
-  const getTemplateForInv = (inv: PartnerSurveyInvitation) =>
+  const getTemplateForInv = (inv: EnrichedInv) =>
     templates.find((t) => t.id === inv.template_id) || templates[0];
 
-  const handleTemplateChange = (invId: string, templateId: string) => {
-    const nextInvs = invitations.map((inv) =>
-      inv.id === invId ? { ...inv, template_id: templateId } : inv
-    );
-    setInvitations(nextInvs);
-    storageSync.set(STORAGE_KEYS.SURVEY_INVITATIONS, nextInvs);
-  };
-
-  const handleSendLink = (inv: PartnerSurveyInvitation) => {
-    const nextStatus: 'TERKIRIM' | 'DIISI' = inv.status === 'DIISI' ? 'DIISI' : 'TERKIRIM';
-    const nextInvs: PartnerSurveyInvitation[] = invitations.map((i) =>
-      i.id === inv.id ? { ...i, status: nextStatus, dikirim_at: new Date().toISOString() } : i
-    );
-    setInvitations(nextInvs);
-    storageSync.set(STORAGE_KEYS.SURVEY_INVITATIONS, nextInvs);
-    setLinkModalInv({ ...inv, status: nextStatus });
-  };
-
-  const getSurveyLink = (inv: PartnerSurveyInvitation) => {
+  const getSurveyLink = (inv: EnrichedInv) => {
     const token = inv.token_plain || inv.token_hash || inv.id;
     return typeof window !== 'undefined' ? `${window.location.origin}/mitra/isi/${token}` : `/mitra/isi/${token}`;
   };
 
-  const handleCopyLink = (inv: PartnerSurveyInvitation) => {
+  const handleSendOrResend = async (inv: EnrichedInv) => {
+    if (!isKoordinator) return;
+    if (inv.status === 'TERKIRIM') {
+      await surveyService.resendInvitation(inv.id).catch(() => undefined);
+    } else {
+      await surveyService.sendInvitation(inv.id).catch(() => undefined);
+    }
+    await reloadAll();
+    setLinkModalInv({ ...inv, status: 'TERKIRIM' });
+  };
+
+  const handleRemind = async (inv: EnrichedInv) => {
+    if (!isKoordinator) return;
+    await surveyService.remindInvitation(inv.id).catch(() => undefined);
+    await reloadAll();
+    setNotice(`Pengingat evaluasi berhasil dikirim ke ${inv.nama_mitra || inv.placement?.partner?.nama_mitra || 'mitra'}.`);
+  };
+
+  const handleCancel = async (inv: EnrichedInv) => {
+    if (!isKoordinator) return;
+    const mitraName = inv.nama_mitra || inv.placement?.partner?.nama_mitra || 'mitra ini';
+    if (typeof window !== 'undefined' && !window.confirm(`Batalkan undangan kuesioner untuk ${mitraName}?`)) {
+      return;
+    }
+    await surveyService.cancelInvitation(inv.id).catch(() => undefined);
+    await reloadAll();
+    setNotice('Undangan survei mitra telah dibatalkan.');
+  };
+
+  const handleCopyLink = (inv: EnrichedInv) => {
     copyToClipboard(getSurveyLink(inv));
     setCopied(true);
     setTimeout(() => setCopied(false), 2000);
   };
 
-  const handleWhatsApp = (inv: PartnerSurveyInvitation) => {
+  const handleWhatsApp = (inv: EnrichedInv) => {
     const link = getSurveyLink(inv);
-    const pic = inv.placement?.partner?.nama_kontak || 'Bapak/Ibu Pembimbing';
-    const mitra = inv.placement?.partner?.nama_mitra || 'Mitra Perusahaan';
-    const mhs = inv.placement?.student?.nama_lengkap || 'Mahasiswa';
-    const prog = inv.placement?.program || 'Kerja Praktik';
+    const pic = inv.nama_pembimbing || inv.placement?.partner?.nama_kontak || 'Bapak/Ibu Pembimbing';
+    const mitra = inv.nama_mitra || inv.placement?.partner?.nama_mitra || 'Mitra Perusahaan';
+    const mhs = inv.nama_mahasiswa || inv.placement?.student?.nama_lengkap || 'Mahasiswa';
+    const prog = inv.program || inv.placement?.program || 'Kerja Praktik';
     const phone = inv.placement?.partner?.telepon_kontak?.replace(/[^0-9]/g, '') || '628123456789';
-
     const text = encodeURIComponent(
       `Yth. Bapak/Ibu ${pic} (${mitra}),\n\n` +
-      `Sehubungan dengan program ${prog} mahasiswa kami (${mhs}), kami memohon kesediaan Bapak/Ibu mengisi kuesioner evaluasi kepuasan mitra pada tautan berikut:\n${link}\n\n` +
-      `Pengisian membutuhkan waktu <3 menit tanpa perlu login. Terima kasih atas kerja samanya.\n\n— Program Studi Sistem Informasi`
+      `Sehubungan dengan program ${prog} mahasiswa kami (${mhs}), mohon kesediaan Bapak/Ibu mengisi kuesioner evaluasi kepuasan mitra pada tautan berikut:\n${link}\n\n` +
+      `Terima kasih atas kerja samanya.\n— Program Studi Sistem Informasi`
     );
     window.open(`https://wa.me/${phone}?text=${text}`, '_blank');
   };
 
-  const handleCreatedInvitation = (newInv: PartnerSurveyInvitation) => {
-    const nextInvs = [newInv, ...invitations];
-    setInvitations(nextInvs);
-    storageSync.set(STORAGE_KEYS.SURVEY_INVITATIONS, nextInvs);
+  const handleCreatedInvitation = async (newInv: PartnerSurveyInvitation) => {
+    await surveyService.createInvitation({
+      template_id: newInv.template_id,
+      placement_id: newInv.placement_id,
+      partner_id: newInv.placement?.partner_id,
+      nama_mitra: newInv.placement?.partner?.nama_mitra,
+      nama_mahasiswa: newInv.placement?.student?.nama_lengkap,
+      program: newInv.placement?.program,
+      nama_pembimbing: newInv.placement?.partner?.nama_kontak,
+      email_tujuan: newInv.placement?.partner?.email_kontak,
+      dikirim_via: newInv.dikirim_via || 'EMAIL',
+    });
+    await reloadAll();
+    setNotice('Undangan survei mitra baru berhasil dibuat dan siap dikirimkan.');
   };
 
-  const handleSaveManual = (manualData: {
+  const handleSaveManual = async (manualData: {
     namaPenilai: string;
     jabatan: string;
+    alasanManual: string;
     scores: Record<string, number>;
     catatan: string;
   }) => {
@@ -116,17 +154,35 @@ function PengirimanMitraContent() {
     const tmpl = getTemplateForInv(inv);
     const respId = `resp-${Date.now()}`;
 
-    const newResponse: PartnerSurveyResponse = {
+    await surveyService.submitManualResponse({
+      survey_id: tmpl?.id || inv.template_id,
+      partner_id: inv.placement?.partner_id,
+      nama_mitra: inv.nama_mitra || inv.placement?.partner?.nama_mitra,
+      placement_id: inv.placement_id,
+      nama_mahasiswa: inv.nama_mahasiswa || inv.placement?.student?.nama_lengkap,
+      program: inv.program || inv.placement?.program,
+      nama_pengisi: manualData.namaPenilai.trim(),
+      jabatan: manualData.jabatan.trim(),
+      alasan_input_manual: manualData.alasanManual.trim(),
+      saran_masukan: manualData.catatan.trim() || undefined,
+      answers: Object.entries(manualData.scores).map(([aspectId, score]) => ({
+        question_id: aspectId,
+        aspek: tmpl?.aspek?.find((a) => a.id === aspectId)?.nama_aspek,
+        nilai: score,
+      })),
+    }).catch(() => undefined);
+
+    const localResp: PartnerSurveyResponse = {
       id: respId,
       template_id: tmpl?.id || inv.template_id,
       placement_id: inv.placement_id,
       invitation_id: inv.id,
       sumber: 'INPUT_KOORDINATOR',
       status: 'TERKIRIM',
-      nama_pengisi: manualData.namaPenilai.trim() || 'Pembimbing Lapangan',
+      nama_pengisi: manualData.namaPenilai.trim(),
       jabatan_pengisi: manualData.jabatan.trim() || undefined,
       komentar: manualData.catatan.trim() || undefined,
-      diinput_oleh: 'u-koordinator',
+      diinput_oleh: user.id,
       submitted_at: new Date().toISOString(),
       placement: inv.placement,
       answers: Object.entries(manualData.scores).map(([aspectId, score], idx) => ({
@@ -136,35 +192,22 @@ function PengirimanMitraContent() {
         skor: score,
       })),
     };
-
-    storageSync.prepend(STORAGE_KEYS.SURVEY_RESPONSES, newResponse);
-
-    const nextInvs = invitations.map((i) =>
-      i.id === inv.id ? { ...i, status: 'DIISI' as const } : i
-    );
-    setInvitations(nextInvs);
-    storageSync.set(STORAGE_KEYS.SURVEY_INVITATIONS, nextInvs);
-
-    if (tmpl) {
-      const nextTmpls = templates.map((t) =>
-        t.id === tmpl.id ? { ...t, total_responden: (t.total_responden || 0) + 1 } : t
-      );
-      setTemplates(nextTmpls);
-      storageSync.set(STORAGE_KEYS.SURVEYS, nextTmpls);
-    }
-
+    surveyService.saveResponseLocal(localResp);
     setManualModalInv(null);
+    await reloadAll();
+    setNotice('Penilaian kepuasan mitra melalui input manual berhasil disimpan.');
   };
 
-  const columns: DataTableColumn<PartnerSurveyInvitation>[] = [
+  const columns: DataTableColumn<EnrichedInv>[] = [
     {
       key: 'mitra',
       header: 'Mitra & Mahasiswa',
       render: (r) => (
         <div>
-          <div className="font-semibold text-slate-800 text-sm">{r.placement?.partner?.nama_mitra || 'Mitra Industri'}</div>
-          <div className="text-xs text-slate-500 mt-1">PIC: {r.placement?.partner?.nama_kontak || '-'} ({r.placement?.partner?.telepon_kontak || '-'})</div>
-          <div className="text-xs text-slate-500 mt-0.5">Mhs: {r.placement?.student?.nama_lengkap || '-'} • NIM: {r.placement?.student?.nomor_induk || '-'}</div>
+          <div className="font-semibold text-slate-900 text-sm">{r.nama_mitra || r.placement?.partner?.nama_mitra || 'Mitra Industri'}</div>
+          <div className="text-xs text-slate-500 mt-0.5">
+            PIC: {r.nama_pembimbing || r.placement?.partner?.nama_kontak || '-'} • Mhs: {r.nama_mahasiswa || r.placement?.student?.nama_lengkap || '-'}
+          </div>
         </div>
       ),
     },
@@ -172,199 +215,169 @@ function PengirimanMitraContent() {
       key: 'program',
       header: 'Program',
       render: (r) => (
-        <span className="px-2.5 py-1 rounded-lg text-xs font-semibold bg-blue-50 text-blue-700 border border-blue-100">
-          {r.placement?.program || 'KP'}
+        <span className="px-2.5 py-1 rounded-md text-xs font-semibold bg-blue-50 text-blue-700 border border-blue-200">
+          {r.program || r.placement?.program || 'KP'}
         </span>
       ),
     },
     {
-      key: 'kuesioner',
-      header: 'Kuesioner Instrumen',
+      key: 'instrumen',
+      header: 'Template Instrumen',
       render: (r) => {
-        const assignedTmpl = getTemplateForInv(r);
+        const tmpl = getTemplateForInv(r);
         return (
-          <div className="space-y-1 min-w-[220px] max-w-[280px]">
-            <select
-              value={r.template_id}
-              onChange={(e) => handleTemplateChange(r.id, e.target.value)}
-              className="select-compact w-full text-xs font-medium text-slate-700"
-              title="Pilih instrumen template untuk penempatan ini"
-            >
-              {templates.map((tmpl) => (
-                <option key={tmpl.id} value={tmpl.id}>
-                  {tmpl.nama} ({tmpl.status})
-                </option>
-              ))}
-            </select>
-            <div className="text-xs text-slate-500 pl-0.5">
-              {assignedTmpl?.aspek?.length || 0} Aspek • Skala 1–{assignedTmpl?.skala_maks || 5}
-            </div>
+          <div>
+            <div className="text-sm font-medium text-slate-800">{tmpl?.nama || 'Instrumen Survei'}</div>
+            <div className="text-xs text-slate-500">{tmpl?.aspek?.length || 0} Aspek • Skala 1–{tmpl?.skala_maks || 5}</div>
           </div>
         );
       },
     },
     {
       key: 'status',
-      header: 'Status Survei',
+      header: 'Status',
       render: (r) => (
         <div>
           <StatusBadge status={r.status} size="sm" />
-          {r.dikirim_at && (
-            <div className="text-xs text-slate-500 mt-1">Kirim: {r.dikirim_at.split('T')[0]}</div>
+          {r.jumlah_pengingat > 0 && (
+            <div className="text-[11px] text-slate-500 mt-1">Pengingat: {r.jumlah_pengingat}x</div>
           )}
         </div>
       ),
     },
     {
       key: 'aksi',
-      header: 'Aksi Pengiriman & Pengisian',
-      className: 'text-right min-w-[280px] whitespace-nowrap',
-      render: (r) => (
-        <div className="flex items-center justify-end gap-1.5 whitespace-nowrap">
-          {r.status === 'DIISI' ? (
-            <span className="h-8 px-3 text-xs font-semibold text-emerald-600 bg-emerald-50 rounded-full border border-emerald-200 inline-flex items-center gap-1.5 whitespace-nowrap">
-              <Check size={13} /> Kuesioner Selesai
+      header: 'Aksi',
+      className: 'text-right whitespace-nowrap',
+      render: (r) => {
+        if (!isKoordinator) {
+          return <span className="text-xs text-slate-400">Mode Pantau</span>;
+        }
+        if (r.status === 'DIISI') {
+          return (
+            <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-md bg-emerald-50 text-emerald-700 border border-emerald-200 text-xs font-semibold">
+              <Check size={13} /> Terisi
             </span>
-          ) : (
-            <>
-              <button
-                onClick={() => handleSendLink(r)}
-                className="h-8 px-3 text-xs font-medium rounded-full border border-slate-200 bg-white text-slate-700 hover:bg-slate-50 hover:text-slate-900 inline-flex items-center justify-center gap-1.5 whitespace-nowrap transition-all shadow-2xs"
-                title="Dapatkan tautan unik kuesioner"
-              >
-                <Send size={13} /> {r.status === 'TERKIRIM' ? 'Kirim Ulang' : 'Kirim Tautan'}
+          );
+        }
+        if (r.status === 'DIBATALKAN') {
+          return <span className="text-xs text-slate-400">Dibatalkan</span>;
+        }
+        return (
+          <div className="flex items-center justify-end gap-1.5 flex-wrap">
+            <button type="button" onClick={() => void handleSendOrResend(r)} className="btn-primary text-xs px-3 py-1.5">
+              <Send size={13} aria-hidden="true" /> {r.status === 'TERKIRIM' ? 'Lihat Tautan' : 'Kirim Tautan'}
+            </button>
+            {r.status === 'TERKIRIM' && (
+              <button type="button" onClick={() => void handleRemind(r)} className="btn-secondary text-xs px-2.5 py-1.5">
+                <Bell size={13} aria-hidden="true" /> Ingatkan
               </button>
-              <button
-                onClick={() => handleWhatsApp(r)}
-                className="h-8 px-3 text-xs font-medium rounded-full border border-slate-200 bg-white text-slate-700 hover:bg-slate-50 hover:text-slate-900 inline-flex items-center justify-center gap-1.5 whitespace-nowrap transition-all shadow-2xs"
-                title="Bagikan pesan ke WhatsApp PIC Mitra"
-              >
-                <MessageSquare size={13} /> WA
-              </button>
-              <button
-                onClick={() => setManualModalInv(r)}
-                className="h-8 px-3 text-xs font-medium rounded-full border border-slate-200 bg-white text-slate-700 hover:bg-slate-50 hover:text-slate-900 inline-flex items-center justify-center gap-1.5 whitespace-nowrap transition-all shadow-2xs"
-                title="Input nilai kuesioner jika mitra mengisi via form cetak"
-              >
-                <Edit3 size={13} /> Manual
-              </button>
-            </>
-          )}
-        </div>
-      ),
+            )}
+            <button type="button" onClick={() => handleWhatsApp(r)} className="btn-secondary text-xs px-2.5 py-1.5">
+              <MessageSquare size={13} aria-hidden="true" /> WhatsApp
+            </button>
+            <button type="button" onClick={() => setManualModalInv(r)} className="btn-secondary text-xs px-2.5 py-1.5">
+              <Edit3 size={13} aria-hidden="true" /> Input Manual
+            </button>
+            <button
+              type="button"
+              onClick={() => void handleCancel(r)}
+              className="btn-secondary text-xs px-2.5 py-1.5 text-rose-700 border-rose-200 hover:bg-rose-50"
+            >
+              <XCircle size={13} aria-hidden="true" /> Batalkan
+            </button>
+          </div>
+        );
+      },
     },
   ];
 
   return (
     <div className="space-y-6">
+      <div>
+        <Link href="/dashboard/kepuasan-mitra" className="text-xs text-slate-500 hover:text-slate-800 inline-flex items-center gap-1 font-medium">
+          <ArrowLeft size={14} /> Kembali ke Kepuasan Mitra
+        </Link>
+      </div>
+
       <PageHeader
         title="Pengiriman & Input Mitra"
-        description="Distribusi tautan kuesioner ke pembimbing mitra industri serta pencatatan evaluasi manual."
+        description="Distribusi tautan kuesioner unik ke pembimbing mitra industri serta pencatatan evaluasi manual terverifikasi."
         actions={
-          <button
-            onClick={() => setCreateModalOpen(true)}
-            className="btn-primary text-sm flex items-center gap-1.5"
-          >
-            <Plus size={16} /> Buat Undangan Baru
-          </button>
+          isKoordinator ? (
+            <button type="button" onClick={() => setCreateModalOpen(true)} className="btn-primary text-sm">
+              <Plus size={16} /> Buat Undangan Baru
+            </button>
+          ) : (
+            <span className="inline-flex items-center gap-1.5 text-xs font-semibold px-3 py-2 rounded-lg bg-slate-100 text-slate-700 border border-slate-200">
+              <Eye size={14} /> Mode Pantau Kaprodi
+            </span>
+          )
         }
       />
 
-      <MotionCard index={0} interactive={false} className="card">
-        {/* Filter Bar */}
-        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 mb-4">
-          <div className="flex items-center gap-2">
-            <span className="text-xs font-semibold text-slate-500">Program:</span>
-            <MorphingTabBar
-              layoutId="kepuasan-pengiriman-program"
-              value={filterProgram}
-              onChange={setFilterProgram}
-              options={PROGRAM_KEYS.map((prog) => ({
-                value: prog,
-                label: prog === 'ALL' ? 'Semua Program' : prog,
-              }))}
-            />
-          </div>
+      {notice && (
+        <div className="p-3 rounded-xl bg-emerald-50 border border-emerald-200 text-xs font-medium text-emerald-800 flex items-center justify-between">
+          <span>{notice}</span>
+          <button type="button" onClick={() => setNotice(null)} className="font-semibold hover:underline">Tutup</button>
+        </div>
+      )}
 
-          <span className="text-xs text-slate-500 font-medium">
-            Menampilkan {filtered.length} penempatan mitra
-          </span>
+      <MotionCard index={0} interactive={false} className="card space-y-4">
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+          <MorphingTabBar
+            layoutId="kepuasan-pengiriman-program"
+            value={filterProgram}
+            onChange={setFilterProgram}
+            options={PROGRAM_KEYS.map((prog) => ({ value: prog, label: prog === 'ALL' ? 'Semua Program' : prog }))}
+          />
+          <span className="text-xs text-slate-500 font-medium">Menampilkan {filtered.length} undangan mitra</span>
         </div>
 
         <MorphingTabContent activeKey={filterProgram} orderedKeys={PROGRAM_KEYS}>
-          <DataTable
-            columns={columns}
-            data={filtered}
-            emptyMessage="Tidak ada penempatan mitra untuk filter ini."
-          />
+          <DataTable columns={columns} data={filtered} emptyMessage="Belum ada undangan penempatan mitra untuk filter ini." />
         </MorphingTabContent>
       </MotionCard>
 
-      {/* Modal Buat Undangan Baru */}
-      <CreateInvitationModal
-        open={createModalOpen}
-        onClose={() => setCreateModalOpen(false)}
-        templates={templates}
-        onCreated={handleCreatedInvitation}
-      />
+      {isKoordinator && (
+        <>
+          <CreateInvitationModal
+            open={createModalOpen}
+            onClose={() => setCreateModalOpen(false)}
+            templates={templates}
+            onCreated={(inv) => void handleCreatedInvitation(inv)}
+          />
+          <ManualInputModal
+            open={Boolean(manualModalInv)}
+            onClose={() => setManualModalInv(null)}
+            invitation={manualModalInv}
+            template={manualModalInv ? getTemplateForInv(manualModalInv) : templates[0]}
+            onSave={(d) => void handleSaveManual(d)}
+          />
+        </>
+      )}
 
-      {/* Modal Input Manual */}
-      <ManualInputModal
-        open={Boolean(manualModalInv)}
-        onClose={() => setManualModalInv(null)}
-        invitation={manualModalInv}
-        template={manualModalInv ? getTemplateForInv(manualModalInv) : templates[0]}
-        onSave={handleSaveManual}
-      />
-
-      {/* Modal Tautan Terkirim */}
-      <Modal
-        open={Boolean(linkModalInv)}
-        onClose={() => setLinkModalInv(null)}
-        title="Tautan Survei Mitra Siap Dikirim"
-        size="md"
-      >
+      <Modal open={Boolean(linkModalInv)} onClose={() => setLinkModalInv(null)} title="Tautan Kuesioner Mitra" size="md">
         {linkModalInv && (
           <div className="space-y-4">
-            <div className="p-3.5 rounded-xl bg-blue-50/60 border border-blue-100 text-xs text-blue-800 leading-relaxed">
-              Tautan survei unik untuk <strong>{linkModalInv.placement?.partner?.nama_mitra}</strong> (mahasiswa: {linkModalInv.placement?.student?.nama_lengkap}) telah aktif selama 30 hari.
-            </div>
-
+            <p className="p-3 rounded-xl bg-blue-50 border border-blue-200 text-xs text-blue-800 leading-relaxed">
+              Tautan kuesioner untuk <strong>{linkModalInv.nama_mitra || linkModalInv.placement?.partner?.nama_mitra}</strong> dapat diisi langsung oleh pembimbing lapangan tanpa login akun.
+            </p>
             <div>
-              <label className="text-xs font-semibold text-slate-700 block mb-1">Tautan Unik Kuesioner:</label>
+              <label className="label">Tautan Unik Responden</label>
               <div className="flex items-center gap-2">
-                <input
-                  type="text"
-                  readOnly
-                  value={getSurveyLink(linkModalInv)}
-                  className="input-field font-mono text-xs text-slate-600 select-all"
-                />
-                <button
-                  type="button"
-                  onClick={() => handleCopyLink(linkModalInv)}
-                  className="btn-primary text-xs px-3 py-2.5 shrink-0 flex items-center gap-1.5"
-                >
+                <input type="text" readOnly value={getSurveyLink(linkModalInv)} className="input-field font-mono text-xs select-all" />
+                <button type="button" onClick={() => handleCopyLink(linkModalInv)} className="btn-primary text-xs px-3 py-2.5 shrink-0">
                   {copied ? <Check size={14} /> : <Copy size={14} />}
                   {copied ? 'Tersalin' : 'Salin'}
                 </button>
               </div>
             </div>
-
-            <div className="pt-2 flex justify-between items-center border-t border-slate-100">
-              <button
-                type="button"
-                onClick={() => handleWhatsApp(linkModalInv)}
-                className="btn-secondary text-xs px-3 py-2 text-emerald-700 hover:bg-emerald-50 flex items-center gap-1.5"
-              >
-                <MessageSquare size={14} /> Bagikan via WhatsApp
+            <div className="pt-2 flex justify-between items-center border-t border-slate-200">
+              <button type="button" onClick={() => handleWhatsApp(linkModalInv)} className="btn-secondary text-xs">
+                <MessageSquare size={14} /> Kirim via WhatsApp
               </button>
-              <button
-                type="button"
-                onClick={() => setLinkModalInv(null)}
-                className="btn-primary text-xs px-4 py-2"
-              >
-                Tutup
-              </button>
+              <button type="button" onClick={() => setLinkModalInv(null)} className="btn-primary text-xs">Tutup</button>
             </div>
           </div>
         )}

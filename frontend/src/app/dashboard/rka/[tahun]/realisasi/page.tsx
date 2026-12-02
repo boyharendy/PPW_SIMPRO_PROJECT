@@ -5,6 +5,7 @@ import Link from 'next/link';
 import { useParams, useRouter } from 'next/navigation';
 import { ArrowLeft, CheckCircle2, Lock, Plane, Plus } from 'lucide-react';
 import PageHeader from '@/components/ui/PageHeader';
+import { ExportMenu } from '@/components/ui/ExportMenu';
 import { DataTable } from '@/components/ui/DataTable';
 import { StatusBadge } from '@/components/ui/StatusBadge';
 import RkaRealizationModal from '@/components/rka/RkaRealizationModal';
@@ -301,15 +302,18 @@ export default function Page() {
         description="Pencatatan realisasi belanja per butir kegiatan (Admin Prodi & Kaprodi) serta sinkronisasi otomatis dari Modul Perjalanan Dinas."
         badge={doc ? <StatusBadge status={doc.status} size="sm" /> : undefined}
         actions={
-          <button
-            type="button"
-            disabled={!canRecord || activities.length === 0}
-            onClick={openAddModal}
-            className="btn-primary text-xs px-4 py-2 flex items-center gap-1.5 disabled:opacity-50 disabled:cursor-not-allowed"
-            title={!canRecord ? 'Realisasi hanya dapat dicatat pada RKA berstatus Aktif' : undefined}
-          >
-            <Plus size={14} /> Catat Realisasi Baru
-          </button>
+          <div className="flex items-center gap-2 flex-wrap">
+            <ExportMenu filename={`realisasi-rka-${doc?.tahun_anggaran || tahun || '2025'}`} />
+            <button
+              type="button"
+              disabled={!canRecord || activities.length === 0}
+              onClick={openAddModal}
+              className="btn-primary text-xs px-4 py-2 flex items-center gap-1.5 disabled:opacity-50 disabled:cursor-not-allowed"
+              title={!canRecord ? 'Realisasi hanya dapat dicatat pada RKA berstatus Aktif' : undefined}
+            >
+              <Plus size={14} /> Catat Realisasi Baru
+            </button>
+          </div>
         }
       />
 
@@ -341,15 +345,17 @@ export default function Page() {
       />
 
       {/* Tabs & Table */}
-      <MotionCard index={0} interactive={false} className="bg-white rounded-2xl border border-slate-200 shadow-sm p-5 space-y-4">
+      <MotionCard index={0} interactive={false} className="card space-y-4">
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
           <MorphingTabBar
             layoutId="rka-realisasi-tabs"
             value={activeTab}
             onChange={setActiveTab}
             containerClassName="inline-flex rounded-xl border border-slate-200 p-1 bg-slate-50 flex-wrap"
-            buttonClassName="px-3 py-1.5 text-xs font-semibold rounded-lg"
-            activePillClassName="bg-blue-600 shadow-xs rounded-lg"
+            buttonClassName="px-3.5 py-1.5 text-xs font-semibold rounded-lg"
+            activePillClassName="bg-white shadow-xs border border-slate-200/70 rounded-lg"
+            activeTextClassName="text-blue-700"
+            inactiveTextClassName="text-slate-600 hover:text-slate-900"
             options={[
               { value: 'ALL', label: `Semua Realisasi (${realizations.length})` },
               { value: 'MANUAL', label: `Input Manual (${manualList.length})` },
@@ -360,7 +366,6 @@ export default function Page() {
                     <Plane size={13} /> Realisasi Tertaut dari Perjalanan Dinas ({tripLinkedList.length})
                   </>
                 ),
-                activePillClassName: 'bg-purple-600 shadow-xs rounded-lg',
               },
             ]}
           />

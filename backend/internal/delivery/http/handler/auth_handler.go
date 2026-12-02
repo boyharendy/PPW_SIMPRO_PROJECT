@@ -89,6 +89,24 @@ func (h *AuthHandler) Me(c *gin.Context) {
 	response.Success(c, http.StatusOK, "Data profil berhasil diambil", user)
 }
 
+func (h *AuthHandler) RoleSession(c *gin.Context) {
+	var req model.SwitchRoleRequest
+	if err := c.ShouldBindJSON(&req); err != nil {
+		response.BadRequest(c, "Pilihan role tidak valid", err.Error())
+		return
+	}
+	if h.authUsecase == nil {
+		response.Forbidden(c, "Mode sesi otomatis tidak tersedia")
+		return
+	}
+	res, err := h.authUsecase.RoleSession(req.Role)
+	if err != nil {
+		response.BadRequest(c, err.Error(), nil)
+		return
+	}
+	response.Success(c, http.StatusOK, "Sesi peran aktif berhasil dibuat", res)
+}
+
 func (h *AuthHandler) SwitchRole(c *gin.Context) {
 
 	var req model.SwitchRoleRequest

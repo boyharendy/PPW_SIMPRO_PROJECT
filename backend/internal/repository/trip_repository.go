@@ -249,6 +249,9 @@ func (r *supabaseTripRepository) Update(id string, trip *model.TravelOrder) (*mo
 		"tanggal_berangkat": trip.TanggalBerangkat,
 		"tanggal_kembali":   trip.TanggalKembali,
 	}
+	if trip.NomorSuratTugas != "" {
+		payload["nomor_surat_tugas"] = trip.NomorSuratTugas
+	}
 	if trip.SumberDana != "" {
 		payload["sumber_dana"] = trip.SumberDana
 		payload["rka_budget_item_id"] = nil
@@ -569,13 +572,30 @@ func (r *memoryTripRepository) Create(trip *model.TravelOrder) (*model.TravelOrd
 	if trip.Status == "" {
 		trip.Status = model.TripStatusDraft
 	}
-	if trip.TotalEstimasiBiaya == 0 && len(trip.Costs) > 0 {
-		for _, c := range trip.Costs {
-			if c.NominalEstimasi == 0 && c.EstimasiBiaya > 0 {
-				c.NominalEstimasi = c.EstimasiBiaya
-			}
-			trip.TotalEstimasiBiaya += c.NominalEstimasi
+	if trip.BatasLaporan == "" && trip.TanggalKembali != "" {
+		if t, err := time.Parse("2006-01-02", trip.TanggalKembali); err == nil {
+			trip.BatasLaporan = t.AddDate(0, 0, 7).Format("2006-01-02")
 		}
+	}
+	for _, m := range trip.Members {
+		if m.ID == "" {
+			m.ID = uuid.New().String()
+		}
+		m.TravelOrderID = trip.ID
+	}
+	var sumEstimasi float64
+	for _, c := range trip.Costs {
+		if c.ID == "" {
+			c.ID = uuid.New().String()
+		}
+		c.TravelOrderID = trip.ID
+		if c.NominalEstimasi == 0 && c.EstimasiBiaya > 0 {
+			c.NominalEstimasi = c.EstimasiBiaya
+		}
+		sumEstimasi += c.NominalEstimasi
+	}
+	if trip.TotalEstimasiBiaya == 0 && len(trip.Costs) > 0 {
+		trip.TotalEstimasiBiaya = sumEstimasi
 	}
 	trip.CreatedAt = time.Now()
 	trip.UpdatedAt = time.Now()
@@ -591,12 +611,21 @@ func (r *memoryTripRepository) Update(id string, trip *model.TravelOrder) (*mode
 		return nil, errors.New("perjalanan dinas tidak ditemukan")
 	}
 	if trip.Members != nil {
+		for _, m := range trip.Members {
+			if m.ID == "" {
+				m.ID = uuid.New().String()
+			}
+			m.TravelOrderID = id
+		}
 		existing.Members = trip.Members
 	}
 	existing.Tujuan = trip.Tujuan
 	existing.Keperluan = trip.Keperluan
 	existing.TanggalBerangkat = trip.TanggalBerangkat
 	existing.TanggalKembali = trip.TanggalKembali
+	if trip.NomorSuratTugas != "" {
+		existing.NomorSuratTugas = trip.NomorSuratTugas
+	}
 
 	if trip.SumberDana != "" {
 		existing.SumberDana = trip.SumberDana

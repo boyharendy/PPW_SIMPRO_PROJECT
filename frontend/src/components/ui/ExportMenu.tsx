@@ -3,15 +3,23 @@
 import React, { useState, useRef } from 'react';
 import { Download, FileSpreadsheet, FileText, ChevronDown, Check } from 'lucide-react';
 import AnimatedDropdown from '@/components/ui/AnimatedDropdown';
+import { ensureRoleSessionToken, resolveApiBaseUrl, tokenStorage } from '@/lib/api/client';
 
 export interface ExportMenuProps {
   onExport?: (format: 'xlsx' | 'pdf') => void;
+  exportEndpoint?: string;
   title?: string;
   filename?: string;
   className?: string;
 }
 
-export function ExportMenu({ onExport, title = 'Ekspor Laporan', filename = 'rekap-laporan-simpro', className = '' }: ExportMenuProps) {
+export function ExportMenu({
+  onExport,
+  exportEndpoint,
+  title = 'Ekspor Laporan',
+  filename = 'rekap-laporan-simpro',
+  className = '',
+}: ExportMenuProps) {
   const [open, setOpen] = useState(false);
   const [downloading, setDownloading] = useState<'xlsx' | 'pdf' | null>(null);
   const triggerRef = useRef<HTMLButtonElement>(null);
@@ -40,7 +48,6 @@ export function ExportMenu({ onExport, title = 'Ekspor Laporan', filename = 'rek
         rows.push([]);
       });
     } else {
-      // Fallback: collect stat cards / summary items on the page
       const cards = document.querySelectorAll('.card');
       cards.forEach((card) => {
         const text = (card.textContent || '').replace(/\s+/g, ' ').trim();
@@ -62,21 +69,54 @@ export function ExportMenu({ onExport, title = 'Ekspor Laporan', filename = 'rek
     URL.revokeObjectURL(url);
   };
 
-  const handleExport = (format: 'xlsx' | 'pdf') => {
+  const downloadFromBackend = async (format: 'xlsx' | 'pdf'): Promise<boolean> => {
+    if (!exportEndpoint || typeof window === 'undefined') return false;
+    try {
+      const activeRole = tokenStorage.getActiveRole() || 'KAPRODI';
+      const token = await ensureRoleSessionToken(activeRole);
+      const separator = exportEndpoint.includes('?') ? '&' : '?';
+      const url = `${resolveApiBaseUrl()}${exportEndpoint.startsWith('/') ? exportEndpoint : `/${exportEndpoint}`}${separator}format=${format}`;
+      const res = await fetch(url, {
+        headers: token ? { Authorization: `Bearer ${token}` } : undefined,
+      });
+      if (!res.ok) return false;
+      const contentType = res.headers.get('content-type') || '';
+      if (contentType.includes('application/json')) return false;
+
+      const blob = await res.blob();
+      const downloadUrl = URL.createObjectURL(blob);
+      const link = document.createElement('a');
+      link.href = downloadUrl;
+      const ext = contentType.includes('pdf') ? 'pdf' : 'csv';
+      link.setAttribute('download', `${filename}-${new Date().toISOString().split('T')[0]}.${ext}`);
+      document.body.appendChild(link);
+      link.click();
+      document.body.removeChild(link);
+      URL.revokeObjectURL(downloadUrl);
+      return true;
+    } catch {
+      return false;
+    }
+  };
+
+  const handleExport = async (format: 'xlsx' | 'pdf') => {
     setDownloading(format);
     if (onExport) {
       onExport(format);
-    } else if (format === 'xlsx') {
-      triggerTableCsvDownload(filename);
     } else if (format === 'pdf') {
       if (typeof window !== 'undefined') {
         window.print();
+      }
+    } else {
+      const downloaded = await downloadFromBackend(format);
+      if (!downloaded) {
+        triggerTableCsvDownload(filename);
       }
     }
     setTimeout(() => {
       setDownloading(null);
       setOpen(false);
-    }, 900);
+    }, 600);
   };
 
   return (
@@ -85,7 +125,7 @@ export function ExportMenu({ onExport, title = 'Ekspor Laporan', filename = 'rek
         ref={triggerRef}
         type="button"
         onClick={() => setOpen(!open)}
-        className="btn-secondary text-sm px-4 py-2 flex items-center gap-2 cursor-pointer"
+        className="btn-secondary text-sm px-3.5 py-2 flex items-center gap-2 cursor-pointer"
         aria-haspopup="true"
         aria-expanded={open}
       >
@@ -93,7 +133,7 @@ export function ExportMenu({ onExport, title = 'Ekspor Laporan', filename = 'rek
         <span className="font-semibold">{title}</span>
         <ChevronDown
           size={14}
-          className={`text-slate-400 transition-transform duration-250 ease-out ${
+          className={`text-slate-400 transition-transform duration-200 ease-out ${
             open ? 'rotate-180 text-blue-600' : ''
           }`}
         />
@@ -103,28 +143,28 @@ export function ExportMenu({ onExport, title = 'Ekspor Laporan', filename = 'rek
         open={open}
         onClose={() => setOpen(false)}
         triggerRef={triggerRef}
-        className="w-52 py-1.5"
+        className="w-56 py-1.5"
       >
         <button
           type="button"
-          onClick={() => handleExport('xlsx')}
+          onClick={() => void handleExport('xlsx')}
           className="anime-dropdown-item w-full text-left px-3.5 py-2 text-sm text-slate-700 hover:bg-slate-50 flex items-center justify-between transition-colors cursor-pointer"
         >
           <div className="flex items-center gap-2.5">
             <FileSpreadsheet size={16} className="text-emerald-700" />
-            <span>Format Spreadsheet (.csv/.xlsx)</span>
+            <span>Spreadsheet (.csv / .xlsx)</span>
           </div>
           {downloading === 'xlsx' && <Check size={14} className="text-emerald-700" />}
         </button>
 
         <button
           type="button"
-          onClick={() => handleExport('pdf')}
+          onClick={() => void handleExport('pdf')}
           className="anime-dropdown-item w-full text-left px-3.5 py-2 text-sm text-slate-700 hover:bg-slate-50 flex items-center justify-between transition-colors cursor-pointer"
         >
           <div className="flex items-center gap-2.5">
             <FileText size={16} className="text-rose-700" />
-            <span>Format Dokumen (.pdf)</span>
+            <span>Dokumen Cetak (.pdf)</span>
           </div>
           {downloading === 'pdf' && <Check size={14} className="text-rose-700" />}
         </button>

@@ -1,282 +1,395 @@
 'use client';
 
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import Link from 'next/link';
 import { useParams, useRouter } from 'next/navigation';
-import { ArrowLeft, Save, Send, CheckCircle2, MessageSquare, Star, Users } from 'lucide-react';
+import { ArrowLeft, Save, Send, CheckCircle2, AlertTriangle, Plus, Trash2 } from 'lucide-react';
 import PageHeader from '@/components/ui/PageHeader';
 import { StatusBadge } from '@/components/ui/StatusBadge';
+import { EvalCpmkSection, EvalEdomSummaryCard, EvalGkmReviewCard, type CpmkRowItem } from '@/components/evaluasi/EvalSidebarCards';
+import { useApp } from '@/lib/context';
+import { evaluationService, referenceService, type StudentFeedbackSummary } from '@/lib/api';
 import MotionCard from '@/components/motion/MotionCard';
 import WordRevealHeading from '@/components/motion/WordRevealHeading';
 
-interface CpmkRow {
-  kode: string;
-  deskripsi: string;
-  target: number;
-  capaian: number;
-}
+type CpmkRow = CpmkRowItem;
 
 const DEFAULT_CPMK: CpmkRow[] = [
-  { kode: 'CPMK-1', deskripsi: 'Mampu menjelaskan konsep dasar pemrograman berorientasi objek', target: 75, capaian: 82 },
-  { kode: 'CPMK-2', deskripsi: 'Mampu merancang diagram kelas (class diagram) dengan UML', target: 75, capaian: 78 },
-  { kode: 'CPMK-3', deskripsi: 'Mampu mengimplementasikan design pattern pada kode program', target: 70, capaian: 74 },
-  { kode: 'CPMK-4', deskripsi: 'Mampu membuat aplikasi berbasis GUI dengan arsitektur MVC', target: 75, capaian: 68 },
+  { id: 'c1', kode: 'CPMK-1', deskripsi: 'Mampu menjelaskan konsep analisis dan perancangan sistem informasi', target: 75, capaian: 82 },
+  { id: 'c2', kode: 'CPMK-2', deskripsi: 'Mampu memodelkan kebutuhan sistem menggunakan diagram terstandar', target: 75, capaian: 78 },
+  { id: 'c3', kode: 'CPMK-3', deskripsi: 'Mampu mengimplementasikan arsitektur aplikasi secara modular', target: 70, capaian: 74 },
+  { id: 'c4', kode: 'CPMK-4', deskripsi: 'Mampu menguji kualitas fungsional perangkat lunak berdasarkan skenario uji', target: 75, capaian: 68 },
 ];
+
+const GRADE_KEYS = ['A', 'AB', 'B', 'BC', 'C', 'D', 'E'] as const;
+type GradeKey = (typeof GRADE_KEYS)[number];
 
 export default function Page() {
   const { kelasId } = useParams<{ kelasId: string }>();
   const router = useRouter();
+  const { user } = useApp();
 
+  const isDosen = user.activeRole === 'DOSEN' || user.activeRole === 'DOSEN_VERIFIKATOR';
+  const isGkmOrKaprodi = user.activeRole === 'GKM' || user.activeRole === 'KAPRODI';
+
+  const [evalId, setEvalId] = useState<string>('');
+  const [evalStatus, setEvalStatus] = useState<'DRAF' | 'TERKIRIM' | 'DITINJAU'>('DRAF');
+  const [classLabel, setClassLabel] = useState<string>('SI-301 (Kelas A)');
+  const [jumlahMhs, setJumlahMhs] = useState<number>(35);
   const [cpmkList, setCpmkList] = useState<CpmkRow[]>(DEFAULT_CPMK);
-  const [distribusiNilai, setDistribusiNilai] = useState({
-    A: 12,
-    AB: 10,
-    B: 8,
-    BC: 4,
-    C: 3,
-    D: 1,
-    E: 0,
+  const [distribusiNilai, setDistribusiNilai] = useState<Record<GradeKey, number>>({
+    A: 10, AB: 8, B: 9, BC: 4, C: 3, D: 1, E: 0,
+  });
+  const [kesesuaianRps, setKesesuaianRps] = useState<'SESUAI' | 'SEBAGIAN' | 'TIDAK_SESUAI'>('SESUAI');
+  const [kendala, setKendala] = useState('');
+  const [rencanaList, setRencanaList] = useState<Array<{ id: string; kategori: string; uraian: string }>>([
+    { id: 'rp-1', kategori: 'CPMK_RPS', uraian: '' },
+  ]);
+  const [catatanGkm, setCatatanGkm] = useState('');
+  const [feedback, setFeedback] = useState<StudentFeedbackSummary | null>(null);
+  const [isSaving, setIsSaving] = useState(false);
+  const [notice, setNotice] = useState<string | null>(null);
+
+  useEffect(() => {
+    if (!kelasId) return;
+    let active = true;
+    Promise.all([
+      evaluationService.getEvaluationByClass(kelasId),
+      evaluationService.getStudentFeedback(kelasId),
+      referenceService.getCourseClasses(),
+      referenceService.getCourses(),
+    ]).then(([evRes, fbRes, clsRes, crsRes]) => {
+      if (!active) return;
+      const cls = (clsRes.data || []).find((c) => c.id === kelasId);
+      const crs = (crsRes.data || []).find((c) => c.id === cls?.course_id);
+      if (cls) {
+        setJumlahMhs(cls.jumlah_mahasiswa || 35);
+        setClassLabel(`${crs?.kode_mk || cls.course_id.toUpperCase()} — ${crs?.nama_mk || 'Mata Kuliah'} (Kelas ${cls.kode_kelas})`);
+      }
+      if (fbRes.data) setFeedback(fbRes.data);
+
+      const ev = evRes.data;
+      if (ev) {
+        setEvalId(ev.id);
+        const st = ev.status === 'DITINJAU' ? 'DITINJAU' : ev.status === 'TERKIRIM' || (ev.status as string) === 'SUBMITTED' ? 'TERKIRIM' : 'DRAF';
+        setEvalStatus(st);
+        setKesesuaianRps(ev.kesesuaian_rps === 'TIDAK_SESUAI' ? 'TIDAK_SESUAI' : ev.kesesuaian_rps === 'SEBAGIAN' ? 'SEBAGIAN' : 'SESUAI');
+        setKendala(ev.kendala || '');
+        setCatatanGkm(ev.catatan_gkm || '');
+        if (ev.improvement_plans && ev.improvement_plans.length > 0) {
+          setRencanaList(
+            ev.improvement_plans.map((p, idx) => ({
+              id: p.id || `rp-${idx + 1}`,
+              kategori: p.kategori || 'CPMK_RPS',
+              uraian: p.uraian || '',
+            }))
+          );
+        }
+        if (ev.cpmk_list && ev.cpmk_list.length > 0) {
+          setCpmkList(
+            ev.cpmk_list.map((c, idx) => {
+              const raw = c as unknown as {
+                id?: string;
+                kode_cpmk?: string;
+                deskripsi_cpmk?: string;
+                deskripsi?: string;
+                target_persen?: number;
+                target_ketercapaian?: number;
+                capaian_persen?: number;
+                realisasi_ketercapaian?: number;
+              };
+              return {
+                id: raw.id || `cp-${idx}`,
+                kode: raw.kode_cpmk || `CPMK-${idx + 1}`,
+                deskripsi: raw.deskripsi_cpmk || raw.deskripsi || 'Capaian pembelajaran mata kuliah',
+                target: raw.target_persen ?? raw.target_ketercapaian ?? 75,
+                capaian: raw.capaian_persen ?? raw.realisasi_ketercapaian ?? 80,
+              };
+            })
+          );
+        }
+        if (ev.grades && ev.grades.length > 0) {
+          const nextGrades: Record<GradeKey, number> = { A: 0, AB: 0, B: 0, BC: 0, C: 0, D: 0, E: 0 };
+          ev.grades.forEach((g) => {
+            if (GRADE_KEYS.includes(g.nilai_huruf as GradeKey)) {
+              nextGrades[g.nilai_huruf as GradeKey] = g.jumlah_mahasiswa;
+            }
+          });
+          setDistribusiNilai(nextGrades);
+        }
+      }
+    });
+    return () => {
+      active = false;
+    };
+  }, [kelasId, user.activeRole]);
+
+  const isLockedForDosen = evalStatus !== 'DRAF' || !isDosen;
+  const totalDistribusi = GRADE_KEYS.reduce((sum, g) => sum + (distribusiNilai[g] || 0), 0);
+  const gradeMismatch = totalDistribusi !== jumlahMhs;
+
+  const handleAddCpmk = () => {
+    setCpmkList((prev) => [
+      ...prev,
+      {
+        id: `cp-${Date.now()}-${prev.length + 1}`,
+        kode: `CPMK-${prev.length + 1}`,
+        deskripsi: '',
+        target: 75,
+        capaian: 75,
+      },
+    ]);
+  };
+
+  const handleUpdateCpmk = (idx: number, patch: Partial<CpmkRow>) => {
+    setCpmkList((prev) => prev.map((item, i) => (i === idx ? { ...item, ...patch } : item)));
+  };
+
+  const handleRemoveCpmk = (idx: number) => {
+    setCpmkList((prev) => prev.filter((_, i) => i !== idx));
+  };
+
+  const buildPayload = (statusTarget: 'DRAF' | 'TERKIRIM') => ({
+    id: evalId || `eval-${kelasId}`,
+    course_class_id: kelasId,
+    diisi_oleh: user.id,
+    status: statusTarget,
+    kesesuaian_rps: kesesuaianRps,
+    kendala,
+    cpmk_list: cpmkList.map((c) => ({
+      id: c.id,
+      evaluation_id: evalId || `eval-${kelasId}`,
+      kode_cpmk: c.kode,
+      deskripsi_cpmk: c.deskripsi,
+      target_persen: c.target,
+      capaian_persen: c.capaian,
+      tercapai: c.capaian >= c.target,
+    })),
+    grades: GRADE_KEYS.map((g, idx) => ({
+      id: `grd-${idx}`,
+      evaluation_id: evalId || `eval-${kelasId}`,
+      nilai_huruf: g,
+      jumlah_mahasiswa: distribusiNilai[g] || 0,
+    })),
+    improvement_plans: rencanaList
+      .filter((r) => r.uraian.trim())
+      .map((r, idx) => ({
+        id: r.id || `plan-${kelasId}-${idx + 1}`,
+        evaluation_id: evalId || `eval-${kelasId}`,
+        uraian: r.uraian.trim(),
+        kategori: (r.kategori || 'CPMK_RPS') as 'CPMK_RPS',
+        status: 'BARU' as const,
+        created_at: new Date().toISOString(),
+      })),
   });
 
-  const [kesesuaianRps, setKesesuaianRps] = useState<'SESUAI' | 'SEBAGIAN' | 'TIDAK_SESUAI'>('SEBAGIAN');
-  const [kendala, setKendala] = useState('Mahasiswa membutuhkan waktu adaptasi lebih lama pada materi design pattern di CPMK-4.');
-  const [rencanaPerbaikan, setRencanaPerbaikan] = useState('Menambahkan sesi praktikum mandiri terpandu untuk CPMK-4 pada semester berikutnya.');
-  const [submitted, setSubmitted] = useState(false);
+  const handleSaveDraft = async () => {
+    setIsSaving(true);
+    try {
+      const saved = await evaluationService.saveEvaluation(buildPayload('DRAF'));
+      if (saved.data?.id) setEvalId(saved.data.id);
+      setNotice('Draf evaluasi perkuliahan berhasil disimpan.');
+    } finally {
+      setIsSaving(false);
+    }
+  };
 
-  const handleSubmit = (e: React.FormEvent) => {
+  const handleSubmitFinal = async (e: React.FormEvent) => {
     e.preventDefault();
-    setSubmitted(true);
-    setTimeout(() => {
-      router.push('/dashboard/evaluasi-perkuliahan');
-    }, 1200);
+    if (!kelasId) return;
+    setIsSaving(true);
+    try {
+      const saved = await evaluationService.saveEvaluation(buildPayload('TERKIRIM'));
+      if (saved.data?.id) setEvalId(saved.data.id);
+      await evaluationService.submitEvaluation(kelasId);
+      setEvalStatus('TERKIRIM');
+      setNotice('Laporan evaluasi perkuliahan berhasil dikirimkan untuk ditinjau GKM.');
+    } finally {
+      setIsSaving(false);
+    }
+  };
+
+  const handleGkmReview = async () => {
+    if (!catatanGkm.trim()) return;
+    setIsSaving(true);
+    try {
+      await evaluationService.reviewEvaluation(evalId || kelasId, catatanGkm.trim());
+      setEvalStatus('DITINJAU');
+      setNotice('Catatan peninjauan GKM berhasil disimpan dan status evaluasi ditandai Ditinjau.');
+    } finally {
+      setIsSaving(false);
+    }
   };
 
   return (
     <div className="space-y-6">
-      <div className="flex items-center gap-2">
-        <Link
-          href="/dashboard/evaluasi-perkuliahan"
-          className="text-xs text-slate-500 hover:text-slate-800 inline-flex items-center gap-1 font-medium"
-        >
+      <div>
+        <Link href="/dashboard/evaluasi-perkuliahan" className="text-xs text-slate-500 hover:text-slate-800 inline-flex items-center gap-1 font-medium">
           <ArrowLeft size={14} /> Kembali ke Daftar Evaluasi
         </Link>
       </div>
 
       <PageHeader
         title="Formulir Evaluasi Perkuliahan Kelas"
-        description={`Evaluasi berkala mata kuliah SI-301 (Kelas A) • 38 Mahasiswa • ID: ${kelasId || 'kls-01'}`}
+        description={`${classLabel} • ${jumlahMhs} Mahasiswa Terdaftar`}
+        badge={<StatusBadge status={evalStatus} size="sm" />}
       />
 
-      <form onSubmit={handleSubmit} className="grid grid-cols-1 lg:grid-cols-3 gap-6">
-        {/* Form Isian Dosen (2 Kolom) */}
+      {notice && (
+        <div className="p-3 rounded-xl bg-emerald-50 border border-emerald-200 text-xs font-medium text-emerald-800">
+          {notice}
+        </div>
+      )}
+
+      <form onSubmit={(e) => void handleSubmitFinal(e)} className="grid grid-cols-1 lg:grid-cols-3 gap-6">
         <div className="lg:col-span-2 space-y-6">
-          {/* 1. Ketercapaian CPMK */}
-          <MotionCard index={0} interactive={false} className="card space-y-4">
-            <div className="flex items-center justify-between">
-              <WordRevealHeading as="h3" text="1. Ketercapaian CPMK (Target vs Realisasi)" className="text-sm font-bold text-slate-800 uppercase tracking-wider" />
-              <span className="text-xs font-semibold text-blue-600">
-                Ambang Kelulusan: Target &ge; 70%
-              </span>
-            </div>
+          <EvalCpmkSection
+            cpmkList={cpmkList}
+            isLocked={isLockedForDosen}
+            onAdd={handleAddCpmk}
+            onUpdate={handleUpdateCpmk}
+            onRemove={handleRemoveCpmk}
+          />
 
-            <div className="overflow-x-auto">
-              <table className="w-full text-xs">
-                <thead>
-                  <tr className="border-b border-slate-100 text-left text-slate-400 font-semibold uppercase">
-                    <th className="py-2 px-2">Kode</th>
-                    <th className="py-2 px-2">Deskripsi CPMK</th>
-                    <th className="py-2 px-2 text-center w-20">Target (%)</th>
-                    <th className="py-2 px-2 text-center w-24">Capaian (%)</th>
-                    <th className="py-2 px-2 text-center w-24">Status</th>
-                  </tr>
-                </thead>
-                <tbody className="divide-y divide-slate-100">
-                  {cpmkList.map((c, i) => {
-                    const tercapai = c.capaian >= c.target;
-                    return (
-                      <tr key={c.kode}>
-                        <td className="py-2 px-2 font-mono font-bold text-blue-700">{c.kode}</td>
-                        <td className="py-2 px-2 text-slate-700">{c.deskripsi}</td>
-                        <td className="py-2 px-2 text-center font-mono">{c.target}%</td>
-                        <td className="py-2 px-2 text-center">
-                          <input
-                            type="number"
-                            min={0}
-                            max={100}
-                            value={c.capaian}
-                            onChange={(e) => {
-                              const val = Number(e.target.value);
-                              setCpmkList(
-                                cpmkList.map((item, idx) => (idx === i ? { ...item, capaian: val } : item))
-                              );
-                            }}
-                            className="input-field py-1 px-1 text-center font-mono text-xs w-16 mx-auto"
-                          />
-                        </td>
-                        <td className="py-2 px-2 text-center">
-                          <span
-                            className={`px-2 py-0.5 rounded text-[10px] font-bold ${
-                              tercapai
-                                ? 'bg-emerald-50 text-emerald-700 border border-emerald-200'
-                                : 'bg-rose-50 text-rose-700 border border-rose-200'
-                            }`}
-                          >
-                            {tercapai ? 'Tercapai' : 'Belum'}
-                          </span>
-                        </td>
-                      </tr>
-                    );
-                  })}
-                </tbody>
-              </table>
-            </div>
-          </MotionCard>
-
-          {/* 2. Distribusi Nilai Mahasiswa */}
           <MotionCard index={1} interactive={false} className="card space-y-3">
-            <WordRevealHeading as="h3" text="2. Distribusi Nilai Akhir (38 Mahasiswa)" className="text-sm font-bold text-slate-800 uppercase tracking-wider" />
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <WordRevealHeading as="h3" text="2. Distribusi Nilai Akhir" className="text-base font-semibold text-slate-900" />
+              <div className="flex items-center gap-2 text-xs text-slate-600">
+                <span>Total Input: <strong>{totalDistribusi}</strong> dari</span>
+                <input
+                  type="number"
+                  min={1}
+                  max={500}
+                  disabled={isLockedForDosen}
+                  value={jumlahMhs}
+                  onChange={(e) => setJumlahMhs(Number(e.target.value) || 1)}
+                  className="input-field py-1 px-2 w-18 text-center font-mono text-xs"
+                  aria-label="Jumlah Mahasiswa Kelas"
+                />
+                <span>Mahasiswa</span>
+              </div>
+            </div>
+            {gradeMismatch && (
+              <div className="p-2.5 rounded-lg bg-amber-50 border border-amber-200 text-xs text-amber-800 flex items-center gap-2">
+                <AlertTriangle size={14} className="shrink-0 text-amber-600" />
+                <span>Jumlah distribusi nilai ({totalDistribusi}) belum sama dengan jumlah peserta kelas ({jumlahMhs}). Pengiriman tetap diizinkan.</span>
+              </div>
+            )}
             <div className="grid grid-cols-4 sm:grid-cols-7 gap-2">
-              {(Object.keys(distribusiNilai) as (keyof typeof distribusiNilai)[]).map((grade) => (
-                <div key={grade} className="p-2.5 rounded-xl border border-slate-200 bg-slate-50/60 text-center">
+              {GRADE_KEYS.map((grade) => (
+                <div key={grade} className="p-2.5 rounded-xl border border-slate-200 bg-slate-50/50 text-center">
                   <div className="text-xs font-bold text-slate-700">{grade}</div>
                   <input
                     type="number"
                     min={0}
+                    disabled={isLockedForDosen}
                     value={distribusiNilai[grade]}
-                    onChange={(e) =>
-                      setDistribusiNilai({ ...distribusiNilai, [grade]: Number(e.target.value) })
-                    }
+                    onChange={(e) => setDistribusiNilai((prev) => ({ ...prev, [grade]: Number(e.target.value) }))}
                     className="input-field py-1 px-1 text-center font-mono text-xs mt-1"
                   />
-                  <div className="text-[10px] text-slate-400 mt-0.5">Mhs</div>
                 </div>
               ))}
             </div>
           </MotionCard>
 
-          {/* 3. Kesesuaian RPS & Rencana Perbaikan (PRD FR-45) */}
           <MotionCard index={2} interactive={false} className="card space-y-4">
-            <WordRevealHeading as="h3" text="3. Keselarasan RPS & Rencana Perbaikan Siklus Depan" className="text-sm font-bold text-slate-800 uppercase tracking-wider" />
-
+            <WordRevealHeading as="h3" text="3. Keselarasan RPS & Rencana Perbaikan" className="text-base font-semibold text-slate-900" />
             <div>
-              <label className="text-xs font-semibold text-slate-700 block mb-1.5">
-                Kesesuaian Pelaksanaan Perkuliahan terhadap RPS
-              </label>
-              <div className="flex gap-4">
+              <label className="label">Kesesuaian Pelaksanaan terhadap RPS</label>
+              <div className="flex flex-wrap gap-4 text-xs">
                 {(['SESUAI', 'SEBAGIAN', 'TIDAK_SESUAI'] as const).map((opt) => (
-                  <label key={opt} className="flex items-center gap-1.5 text-xs font-semibold cursor-pointer">
-                    <input
-                      type="radio"
-                      name="kesesuaian"
-                      checked={kesesuaianRps === opt}
-                      onChange={() => setKesesuaianRps(opt)}
-                    />
-                    <span className={opt === 'SESUAI' ? 'text-emerald-700' : opt === 'SEBAGIAN' ? 'text-amber-700' : 'text-rose-700'}>
-                      {opt.replace('_', ' ')}
-                    </span>
+                  <label key={opt} className="flex items-center gap-1.5 font-semibold cursor-pointer">
+                    <input type="radio" name="kesesuaian" disabled={isLockedForDosen} checked={kesesuaianRps === opt} onChange={() => setKesesuaianRps(opt)} />
+                    <span>{opt.replace('_', ' ')}</span>
                   </label>
                 ))}
               </div>
             </div>
-
             <div>
-              <label className="text-xs font-semibold text-slate-700 block mb-1">
-                Kendala Utama Proses Pembelajaran
-              </label>
-              <textarea
-                rows={2}
-                value={kendala}
-                onChange={(e) => setKendala(e.target.value)}
-                className="input-field text-xs resize-none"
-              />
+              <label className="label">Kendala Proses Pembelajaran</label>
+              <textarea rows={2} disabled={isLockedForDosen} value={kendala} onChange={(e) => setKendala(e.target.value)} className="textarea-field text-sm" />
             </div>
-
-            <div>
-              <label className="text-xs font-semibold text-slate-700 block mb-1">
-                Usulan Rencana Perbaikan (Otomatis Diteruskan ke RPS Periode Berikutnya)
-              </label>
-              <textarea
-                rows={2}
-                value={rencanaPerbaikan}
-                onChange={(e) => setRencanaPerbaikan(e.target.value)}
-                className="input-field text-xs resize-none"
-                required
-              />
-            </div>
-          </MotionCard>
-
-          <div className="flex justify-end gap-3">
-            <button
-              type="button"
-              onClick={() => router.back()}
-              className="btn-secondary text-xs px-4 py-2"
-            >
-              Batal
-            </button>
-            <button
-              type="submit"
-              disabled={submitted}
-              className="btn-primary text-xs px-5 py-2 flex items-center gap-1.5"
-            >
-              {submitted ? <CheckCircle2 size={14} /> : <Send size={14} />}
-              {submitted ? 'Tersimpan...' : 'Kirim Evaluasi Perkuliahan'}
-            </button>
-          </div>
-        </div>
-
-        {/* Panel Umpan Balik Mahasiswa (Berdampingan - PRD FR-44) */}
-        <div className="space-y-4">
-          <MotionCard index={3} interactive={false} className="card space-y-4 bg-blue-50/30 border-blue-100">
-            <div className="flex items-center gap-2">
-              <MessageSquare size={16} className="text-blue-600" />
-              <WordRevealHeading as="h3" text="Umpan Balik Mahasiswa" className="text-sm font-bold text-slate-800 uppercase tracking-wider" />
-            </div>
-            <p className="text-xs text-slate-500 leading-relaxed">
-              Data sinkron dari Kuesioner Evaluasi Dosen oleh Mahasiswa (EDOM) pada SIAKAD prodi.
-            </p>
-
-            <div className="p-3.5 rounded-xl bg-white border border-blue-100 space-y-1">
-              <div className="flex justify-between items-center text-xs">
-                <span className="text-slate-500">Jumlah Responden:</span>
-                <span className="font-bold text-slate-800">34 / 38 Mhs (89.5%)</span>
-              </div>
-              <div className="flex justify-between items-center text-xs">
-                <span className="text-slate-500">Skor Rata-rata EDOM:</span>
-                <span className="font-bold text-blue-700 bg-blue-50 px-2 py-0.5 rounded border border-blue-100 inline-flex items-center gap-1">
-                  <Star size={12} className="fill-blue-600 text-blue-600" /> 4.42 / 5.0
-                </span>
-              </div>
-            </div>
-
             <div className="space-y-2.5">
-              <h4 className="text-xs font-bold text-slate-700 uppercase tracking-wider">
-                Penilaian per Aspek Mahasiswa
-              </h4>
-              {[
-                { label: 'Kejelasan Penyampaian Materi', score: 4.5 },
-                { label: 'Ketepatan Waktu & Kedisiplinan', score: 4.6 },
-                { label: 'Transparansi Penilaian & Asesmen', score: 4.3 },
-                { label: 'Interaksi & Ketersediaan Diskusi', score: 4.3 },
-              ].map((a, idx) => (
-                <div key={idx} className="p-2.5 rounded-lg bg-white border border-slate-100 text-xs">
-                  <div className="flex justify-between mb-1">
-                    <span className="font-medium text-slate-700">{a.label}</span>
-                    <span className="font-bold text-slate-900">{a.score}</span>
-                  </div>
-                  <div className="w-full h-1 bg-slate-100 rounded-full overflow-hidden">
-                    <div className="h-full bg-blue-600 rounded-full" style={{ width: `${(a.score / 5) * 100}%` }} />
+              <div className="flex items-center justify-between gap-2">
+                <label className="label mb-0">Rencana Perbaikan Semester Berikutnya</label>
+                {!isLockedForDosen && (
+                  <button
+                    type="button"
+                    onClick={() => setRencanaList((prev) => [...prev, { id: `rp-${Date.now()}`, kategori: 'CPMK_RPS', uraian: '' }])}
+                    className="text-xs font-semibold text-blue-600 hover:text-blue-700 inline-flex items-center gap-1"
+                  >
+                    <Plus size={12} /> Tambah Poin Perbaikan
+                  </button>
+                )}
+              </div>
+              {rencanaList.map((rp, idx) => (
+                <div key={rp.id} className="grid grid-cols-1 sm:grid-cols-12 gap-2 items-start">
+                  <select
+                    disabled={isLockedForDosen}
+                    value={rp.kategori}
+                    onChange={(e) =>
+                      setRencanaList((prev) => prev.map((item, i) => (i === idx ? { ...item, kategori: e.target.value } : item)))
+                    }
+                    className="select-field text-xs sm:col-span-4"
+                  >
+                    <option value="CPMK_RPS">CPMK &amp; RPS</option>
+                    <option value="BAHAN_KAJIAN">Bahan Kajian</option>
+                    <option value="METODE_PEMBELAJARAN">Metode Pembelajaran</option>
+                    <option value="BENTUK_BOBOT_PENILAIAN">Penilaian Asesmen</option>
+                    <option value="REFERENSI">Referensi Pustaka</option>
+                  </select>
+                  <div className="sm:col-span-8 flex items-center gap-2">
+                    <input
+                      type="text"
+                      disabled={isLockedForDosen}
+                      value={rp.uraian}
+                      onChange={(e) =>
+                        setRencanaList((prev) => prev.map((item, i) => (i === idx ? { ...item, uraian: e.target.value } : item)))
+                      }
+                      placeholder="Rencana perbaikan otomatis diteruskan ke RPS periode berikutnya..."
+                      className="input-field text-xs flex-1"
+                      required={!isLockedForDosen && idx === 0}
+                    />
+                    {!isLockedForDosen && rencanaList.length > 1 && (
+                      <button
+                        type="button"
+                        onClick={() => setRencanaList((prev) => prev.filter((_, i) => i !== idx))}
+                        className="p-1.5 text-slate-400 hover:text-rose-600"
+                      >
+                        <Trash2 size={14} />
+                      </button>
+                    )}
                   </div>
                 </div>
               ))}
             </div>
-
-            <div className="p-3 rounded-lg bg-white border border-slate-100 text-xs text-slate-600">
-              <span className="font-semibold text-slate-700 block mb-1">Kutipan Aspirasi Mahasiswa:</span>
-              <p className="italic text-[11px] text-slate-500 leading-relaxed">
-                "Penjelasan materi praktikum sangat runtut dan mudah dipahami, tetapi modul tutorial untuk tugas besar perlu diperbanyak contoh kodenya."
-              </p>
-            </div>
           </MotionCard>
+
+          {!isLockedForDosen && (
+            <div className="flex justify-end gap-2.5">
+              <button type="button" onClick={() => router.back()} className="btn-secondary text-sm">Batal</button>
+              <button type="button" disabled={isSaving} onClick={() => void handleSaveDraft()} className="btn-secondary text-sm">
+                <Save size={15} /> Simpan Draf
+              </button>
+              <button type="submit" disabled={isSaving} className="btn-primary text-sm">
+                {isSaving ? <CheckCircle2 size={15} /> : <Send size={15} />}
+                {isSaving ? 'Mengirim...' : 'Kirim Evaluasi'}
+              </button>
+            </div>
+          )}
+
+          {isGkmOrKaprodi && (
+            <EvalGkmReviewCard
+              catatanGkm={catatanGkm}
+              setCatatanGkm={setCatatanGkm}
+              isSaving={isSaving}
+              onSave={() => void handleGkmReview()}
+            />
+          )}
+        </div>
+
+        <div className="space-y-4">
+          <EvalEdomSummaryCard feedback={feedback} />
         </div>
       </form>
     </div>

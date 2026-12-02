@@ -9,7 +9,7 @@ import {
   TrendingUp,
   Wallet,
 } from 'lucide-react';
-import { StatCard } from '@/components/ui/StatCard';
+import { SrmsStatCard } from '@/components/srms/SrmsComponents';
 import type { RkaVersion } from '@/lib/types';
 import { formatRupiah } from '@/lib/utils';
 
@@ -122,33 +122,33 @@ export default function RkaDetailStatusSection({
       )}
 
       <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
-        <StatCard
-          animationIndex={0}
-          title="Total Pagu (Otomatis)"
+        <SrmsStatCard
+          index={0}
+          label="Total Pagu (Otomatis)"
           value={formatRupiah(displayedTotalPagu)}
-          subtitle={`Dari ${displayedActivityCount} butir kegiatan`}
-          icon={<Wallet size={16} />}
-          color="blue"
+          sublabel={`Dari ${displayedActivityCount} butir kegiatan`}
+          icon={<Wallet size={21} />}
+          tone="blue"
         />
-        <StatCard
-          animationIndex={1}
-          title="Total Realisasi Berjalan"
+        <SrmsStatCard
+          index={1}
+          label="Total Realisasi Berjalan"
           value={formatRupiah(totalRealisasi)}
-          subtitle={
+          sublabel={
             displayedTotalPagu >= totalRealisasi
               ? `Sisa pagu: ${formatRupiah(displayedTotalPagu - totalRealisasi)}`
               : `Over-pagu: ${formatRupiah(totalRealisasi - displayedTotalPagu)}`
           }
-          icon={<TrendingUp size={16} />}
-          color={totalRealisasi > displayedTotalPagu ? 'rose' : 'emerald'}
+          icon={<TrendingUp size={21} />}
+          tone={totalRealisasi > displayedTotalPagu ? 'rose' : 'emerald'}
         />
-        <StatCard
-          animationIndex={2}
-          title="Persentase Serapan"
+        <SrmsStatCard
+          index={2}
+          label="Persentase Serapan"
           value={`${serapanPct}%`}
-          subtitle={`Versi ditampilkan: v${selectedVersion?.nomor_versi ?? 1}`}
-          icon={<PieChart size={16} />}
-          color={serapanPct > 100 ? 'rose' : serapanPct >= 75 ? 'emerald' : 'amber'}
+          sublabel={`Versi ditampilkan: v${selectedVersion?.nomor_versi ?? 1}`}
+          icon={<PieChart size={21} />}
+          tone={serapanPct > 100 ? 'rose' : serapanPct >= 75 ? 'emerald' : 'amber'}
         />
       </div>
     </>

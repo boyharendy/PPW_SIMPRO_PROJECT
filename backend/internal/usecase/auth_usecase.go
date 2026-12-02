@@ -20,6 +20,7 @@ type AuthUsecase interface {
 	Register(req *model.RegisterRequest) (*model.AuthResponse, error)
 	GetProfile(userID string) (*model.User, error)
 	SwitchRole(userID string, role model.Role) (*model.AuthResponse, error)
+	RoleSession(role model.Role) (*model.AuthResponse, error)
 	RefreshToken(refreshToken string) (*model.AuthTokens, error)
 }
 
@@ -192,4 +193,61 @@ func (u *authUsecase) RefreshToken(token string) (*model.AuthTokens, error) {
 		u.forget(s)
 	}
 	return tokens, err
+}
+
+func personaIDForRole(role model.Role) string {
+	switch role {
+	case model.RoleKaprodi:
+		return "a0000000-0000-0000-0000-000000000001"
+	case model.RoleGKM, model.RolePengelolaAduan, model.RolePetugasKekerasan:
+		return "a0000000-0000-0000-0000-000000000002"
+	case model.RoleAdminProdi:
+		return "a0000000-0000-0000-0000-000000000003"
+	case model.RoleDosen,
+		model.RoleDosenVerifikator,
+		model.RoleDosenWali,
+		model.RoleDosenPembina,
+		model.RoleKoordKP_PSI_PDLK,
+		model.RoleKoordKP,
+		model.RoleKoordPSI,
+		model.RoleKoordPDLK:
+		return "a0000000-0000-0000-0000-000000000004"
+	case model.RoleMahasiswa, model.RoleKetuaKelas, model.RolePengurusHimpunan, model.RoleHimpunan:
+		return "a0000000-0000-0000-0000-000000000005"
+	default:
+		return "u1"
+	}
+}
+
+func (u *authUsecase) RoleSession(role model.Role) (*model.AuthResponse, error) {
+	if !u.cfg.Local() {
+		return nil, errors.New("sesi peran otomatis hanya aktif pada mode pengembangan")
+	}
+	if role == "" {
+		role = model.RoleKaprodi
+	}
+
+	targetID := personaIDForRole(role)
+	user, err := u.userRepo.FindByID(targetID)
+	if err != nil {
+		user, err = u.userRepo.FindByID("u1")
+		if err != nil {
+			return nil, errors.New("akun persona pengembangan tidak ditemukan")
+		}
+	}
+	if !slices.Contains(user.Roles, role) {
+		return nil, errors.New("peran tidak valid")
+	}
+
+	view := *user
+	view.ActiveRole = role
+	tokens, err := u.start(&view)
+	if err != nil {
+		return nil, errors.New("gagal menerbitkan token sesi peran")
+	}
+
+	return &model.AuthResponse{
+		User:   &view,
+		Tokens: tokens,
+	}, nil
 }

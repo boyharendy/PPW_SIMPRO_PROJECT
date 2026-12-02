@@ -13,7 +13,7 @@ import {
 } from 'lucide-react';
 import PageHeader from '@/components/ui/PageHeader';
 import { DataTable, DataTableColumn } from '@/components/ui/DataTable';
-import { StatCard } from '@/components/ui/StatCard';
+import { SrmsStatCard } from '@/components/srms/SrmsComponents';
 import { StatusBadge } from '@/components/ui/StatusBadge';
 import TripApprovalModal, { type TripDecision } from '@/components/perjalanan-dinas/TripApprovalModal';
 import { useBusinessTrips } from '@/lib/use-business-trips';
@@ -212,37 +212,37 @@ export default function PersetujuanPerjalananDinasPage() {
 
       {/* Ringkasan Antrean Persetujuan */}
       <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
-        <StatCard
-          animationIndex={0}
-          title="Menunggu Persetujuan"
+        <SrmsStatCard
+          index={0}
+          label="Menunggu Persetujuan"
           value={stats.pendingCount}
-          subtitle="Usulan berstatus Diajukan"
-          badgeTone="amber"
-          icon={<Clock size={16} />}
+          sublabel="Usulan berstatus Diajukan"
+          tone="amber"
+          icon={<Clock size={21} />}
         />
-        <StatCard
-          animationIndex={1}
-          title="Telah Disetujui"
+        <SrmsStatCard
+          index={1}
+          label="Telah Disetujui"
           value={stats.approvedCount}
-          subtitle="Disetujui / Berjalan / Selesai"
-          badgeTone="emerald"
-          icon={<CheckCircle2 size={16} />}
+          sublabel="Disetujui / Berjalan / Selesai"
+          tone="emerald"
+          icon={<CheckCircle2 size={21} />}
         />
-        <StatCard
-          animationIndex={2}
-          title="Revisi / Ditolak"
+        <SrmsStatCard
+          index={2}
+          label="Revisi / Ditolak"
           value={stats.revisedOrRejectedCount}
-          subtitle="Dikembalikan atau ditolak"
-          badgeTone="rose"
-          icon={<RotateCcw size={16} />}
+          sublabel="Dikembalikan atau ditolak"
+          tone="rose"
+          icon={<RotateCcw size={21} />}
         />
-        <StatCard
-          animationIndex={3}
-          title="Estimasi Antrean"
+        <SrmsStatCard
+          index={3}
+          label="Estimasi Antrean"
           value={formatRupiah(stats.pendingBudget)}
-          subtitle="Total pagu menunggu persetujuan"
-          badgeTone="blue"
-          icon={<Wallet size={16} />}
+          sublabel="Total pagu menunggu persetujuan"
+          tone="blue"
+          icon={<Wallet size={21} />}
         />
       </div>
 

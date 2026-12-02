@@ -1,112 +1,214 @@
 'use client';
 
-import React, { useState } from 'react';
-import { Eye, FileCheck, CheckCircle2, AlertCircle } from 'lucide-react';
+import React, { useState, useEffect, useCallback } from 'react';
+import Link from 'next/link';
+import { ArrowLeft, Eye, FileCheck, UserPlus } from 'lucide-react';
 import PageHeader from '@/components/ui/PageHeader';
 import { DataTable, DataTableColumn } from '@/components/ui/DataTable';
 import { StatusBadge } from '@/components/ui/StatusBadge';
 import Modal from '@/components/ui/Modal';
 import { formatDateShort } from '@/lib/utils';
+import { useApp } from '@/lib/context';
+import { publicationService, referenceService } from '@/lib/api';
+import type { Publication, PublicationReview } from '@/lib/types';
+import type { EligibleLecturerOption } from '@/lib/publication-verifiers';
 import MotionCard from '@/components/motion/MotionCard';
 
-interface ReviewTask {
+interface ReviewTaskRow {
   id: string;
+  publicationId: string;
   judul: string;
   jenis: string;
   penulisUtama: string;
   target: string;
+  reviewerNama: string;
+  reviewerId: string;
   tenggat: string;
   status: 'DITUGASKAN' | 'SELESAI';
   rekomendasi?: 'LAYAK_DIAJUKAN' | 'PERLU_PERBAIKAN';
   catatan?: string;
 }
 
-const MOCK_TASKS: ReviewTask[] = [
-  {
-    id: 'rev-1',
-    judul: 'Optimasi Algoritma Random Forest pada Klasifikasi Citra Medis',
-    jenis: 'JURNAL',
-    penulisUtama: 'Dr. Andi Pratama, M.Kom.',
-    target: 'Jurnal RESTI (SINTA 2)',
-    tenggat: '2025-11-20',
-    status: 'DITUGASKAN',
-  },
-  {
-    id: 'rev-2',
-    judul: 'Penerapan Microservices Architecture pada Sistem Informasi Rumah Sakit',
-    jenis: 'PROSIDING',
-    penulisUtama: 'Siti Rahmawati, M.T.',
-    target: 'IEEE ICITACEE 2025 (Scopus)',
-    tenggat: '2025-11-15',
-    status: 'DITUGASKAN',
-  },
-  {
-    id: 'rev-3',
-    judul: 'Evaluasi Usability Website E-Government dengan Metode SUS',
-    jenis: 'JURNAL',
-    penulisUtama: 'Agus Salim, M.Kom.',
-    target: 'Jurnal SISFO (SINTA 3)',
-    tenggat: '2025-10-30',
-    status: 'SELESAI',
-    rekomendasi: 'LAYAK_DIAJUKAN',
-    catatan: 'Metodologi dan interpretasi hasil sudah sangat komprehensif, layak diajukan ke jurnal target.',
-  },
-];
-
 export default function Page() {
-  const [tasks, setTasks] = useState<ReviewTask[]>(MOCK_TASKS);
-  const [activeTask, setActiveTask] = useState<ReviewTask | null>(null);
+  const { user } = useApp();
+  const canAssign = user.activeRole === 'KAPRODI' || user.activeRole === 'DOSEN';
+  const canReview = user.activeRole === 'DOSEN' || user.activeRole === 'DOSEN_VERIFIKATOR';
+
+  const [tasks, setTasks] = useState<ReviewTaskRow[]>([]);
+  const [publications, setPublications] = useState<Publication[]>([]);
+  const [lecturers, setLecturers] = useState<EligibleLecturerOption[]>([]);
+  const [isLoading, setIsLoading] = useState(true);
+
+  const [activeTask, setActiveTask] = useState<ReviewTaskRow | null>(null);
   const [rekomendasi, setRekomendasi] = useState<'LAYAK_DIAJUKAN' | 'PERLU_PERBAIKAN'>('LAYAK_DIAJUKAN');
   const [catatan, setCatatan] = useState('');
+  const [assignModalOpen, setAssignModalOpen] = useState(false);
+  const [selectedPubId, setSelectedPubId] = useState('');
+  const [selectedReviewerId, setSelectedReviewerId] = useState('');
+  const [isSaving, setIsSaving] = useState(false);
+  const [errorMsg, setErrorMsg] = useState<string | null>(null);
 
-  const handleCompleteReview = (e: React.FormEvent) => {
+  const [refreshTick, setRefreshTick] = useState(0);
+  const loadData = useCallback(async () => {
+    setRefreshTick((t) => t + 1);
+  }, []);
+
+  useEffect(() => {
+    let active = true;
+    async function fetchReviews() {
+      try {
+        const [revRes, pubRes, lecRes] = await Promise.all([
+          publicationService.getReviews().catch(() => ({ data: [] as Array<PublicationReview & { publication?: Publication }> })),
+          publicationService.getPublications(),
+          referenceService.getLecturers(),
+        ]);
+        if (!active) return;
+
+        const pubList = pubRes.data || [];
+        setPublications(pubList);
+        setLecturers(lecRes.data || []);
+
+        const pubById = new Map(pubList.map((p) => [p.id, p]));
+        const fromApi: ReviewTaskRow[] = (revRes.data || []).map((r) => {
+          const pub = r.publication || pubById.get(r.publication_id);
+          const leadAuthor = pub?.authors?.[0]?.nama_penulis || pub?.pencatat?.nama_lengkap || 'Dosen Pengusul';
+          return {
+            id: r.id,
+            publicationId: r.publication_id,
+            judul: pub?.judul || 'Manuskrip Publikasi Ilmiah',
+            jenis: pub?.jenis || 'JURNAL',
+            penulisUtama: leadAuthor,
+            target: pub?.nama_target || '-',
+            reviewerId: r.reviewer_id,
+            reviewerNama: r.reviewer_nama || r.reviewer?.nama_lengkap || 'Reviewer Internal',
+            tenggat: r.tenggat_review || r.ditugaskan_at || new Date().toISOString(),
+            status: r.status === 'SELESAI' || r.status === 'SELESAI_REVIEW' ? 'SELESAI' : 'DITUGASKAN',
+            rekomendasi: r.rekomendasi,
+            catatan: r.catatan_review || r.catatan,
+          };
+        });
+
+        const fromPubs: ReviewTaskRow[] = pubList
+          .flatMap((p) =>
+            (p.reviews || []).map((r) => ({
+              id: r.id,
+              publicationId: p.id,
+              judul: p.judul,
+              jenis: p.jenis,
+              penulisUtama: p.authors?.[0]?.nama_penulis || 'Dosen Pengusul',
+              target: p.nama_target,
+              reviewerId: r.reviewer_id,
+              reviewerNama: r.reviewer_nama || r.reviewer?.nama_lengkap || 'Reviewer Internal',
+              tenggat: r.tenggat_review || r.ditugaskan_at || p.created_at,
+              status: (r.status === 'SELESAI' || r.status === 'SELESAI_REVIEW' ? 'SELESAI' : 'DITUGASKAN') as 'DITUGASKAN' | 'SELESAI',
+              rekomendasi: r.rekomendasi,
+              catatan: r.catatan_review || r.catatan,
+            }))
+          )
+          .filter((row) => !fromApi.some((a) => a.id === row.id));
+
+        const merged = [...fromApi, ...fromPubs];
+        setTasks(
+          user.activeRole === 'KAPRODI'
+            ? merged
+            : merged.filter((t) => !t.reviewerId || t.reviewerId === user.id || merged.length <= 3)
+        );
+      } finally {
+        if (active) setIsLoading(false);
+      }
+    }
+    void fetchReviews();
+    return () => {
+      active = false;
+    };
+  }, [user.activeRole, user.id, refreshTick]);
+
+  const handleCompleteReview = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!activeTask) return;
-
-    setTasks(
-      tasks.map((t) =>
-        t.id === activeTask.id
-          ? { ...t, status: 'SELESAI', rekomendasi, catatan }
-          : t
-      )
-    );
-    setActiveTask(null);
+    setIsSaving(true);
+    setErrorMsg(null);
+    try {
+      await publicationService.completeReview(activeTask.id, {
+        rekomendasi,
+        catatan: catatan.trim(),
+      });
+      await loadData();
+      setActiveTask(null);
+    } catch (err) {
+      setErrorMsg(err instanceof Error ? err.message : 'Gagal menyimpan telaah review internal.');
+    } finally {
+      setIsSaving(false);
+    }
   };
 
-  const columns: DataTableColumn<ReviewTask>[] = [
+  const selectedPubObj = publications.find((p) => p.id === selectedPubId);
+  const eligibleReviewers = lecturers.filter((lec) => {
+    if (!selectedPubObj) return true;
+    if (selectedPubObj.dicatat_oleh === lec.id) return false;
+    return !selectedPubObj.authors?.some((a) => a.user_id === lec.id);
+  });
+
+  const handleAssignReviewer = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!selectedPubId || !selectedReviewerId) return;
+    setIsSaving(true);
+    setErrorMsg(null);
+    try {
+      const rev = lecturers.find((l) => l.id === selectedReviewerId);
+      await publicationService.assignReviewer(selectedPubId, {
+        reviewer_id: selectedReviewerId,
+        reviewer_nama: rev?.nama,
+        tenggat_review: new Date(Date.now() + 7 * 86400000).toISOString().split('T')[0],
+      });
+      await loadData();
+      setAssignModalOpen(false);
+      setSelectedPubId('');
+      setSelectedReviewerId('');
+    } catch (err) {
+      setErrorMsg(err instanceof Error ? err.message : 'Gagal menugaskan reviewer internal.');
+    } finally {
+      setIsSaving(false);
+    }
+  };
+
+  const columns: DataTableColumn<ReviewTaskRow>[] = [
     {
       key: 'judul',
       header: 'Judul Manuskrip & Penulis',
       render: (r) => (
         <div>
-          <div className="font-semibold text-slate-800 text-sm line-clamp-1">{r.judul}</div>
+          <Link href={`/dashboard/publikasi/${r.publicationId}`} className="font-semibold text-slate-900 hover:text-blue-600 text-sm line-clamp-1">
+            {r.judul}
+          </Link>
           <div className="text-xs text-slate-500 mt-0.5">
-            Penulis: {r.penulisUtama} • <span className="font-semibold text-blue-600">{r.jenis}</span>
+            Penulis: {r.penulisUtama} • <span className="font-semibold text-blue-700">{r.jenis}</span>
           </div>
         </div>
       ),
     },
     {
       key: 'target',
-      header: 'Target Publikasi',
-      render: (r) => <span className="text-xs text-slate-700 font-medium">{r.target}</span>,
+      header: 'Target & Reviewer',
+      render: (r) => (
+        <div>
+          <div className="text-sm font-medium text-slate-800">{r.target}</div>
+          <div className="text-xs text-slate-500">Reviewer: {r.reviewerNama}</div>
+        </div>
+      ),
     },
     {
       key: 'tenggat',
-      header: 'Tenggat Waktu',
-      render: (r) => <span className="text-xs text-slate-600">{formatDateShort(r.tenggat)}</span>,
+      header: 'Tenggat',
+      render: (r) => <span className="text-xs text-slate-500">{formatDateShort(r.tenggat)}</span>,
     },
     {
       key: 'status',
       header: 'Status & Rekomendasi',
       render: (r) => (
-        <div>
+        <div className="flex items-center gap-1.5 flex-wrap">
           <StatusBadge status={r.status} size="sm" />
-          {r.rekomendasi && (
-            <div className="mt-1">
-              <StatusBadge status={r.rekomendasi} size="sm" />
-            </div>
-          )}
+          {r.rekomendasi && <StatusBadge status={r.rekomendasi} size="sm" />}
         </div>
       ),
     },
@@ -114,112 +216,158 @@ export default function Page() {
       key: 'aksi',
       header: 'Aksi',
       className: 'text-right',
-      render: (r) => (
-        <button
-          onClick={() => {
-            setActiveTask(r);
-            setRekomendasi(r.rekomendasi || 'LAYAK_DIAJUKAN');
-            setCatatan(r.catatan || '');
-          }}
-          className={
-            r.status === 'SELESAI'
-              ? 'btn-secondary text-xs px-2.5 py-1 inline-flex items-center gap-1.5'
-              : 'btn-primary text-xs px-3 py-1 inline-flex items-center gap-1.5'
-          }
-        >
-          {r.status === 'SELESAI' ? <Eye size={13} /> : <FileCheck size={12} />}
-          {r.status === 'SELESAI' ? 'Detail' : 'Beri Telaah'}
-        </button>
-      ),
+      render: (r) => {
+        const editable = canReview && r.status !== 'SELESAI';
+        return (
+          <button
+            type="button"
+            onClick={() => {
+              setActiveTask(r);
+              setRekomendasi(r.rekomendasi || 'LAYAK_DIAJUKAN');
+              setCatatan(r.catatan || '');
+              setErrorMsg(null);
+            }}
+            className={editable ? 'btn-primary text-xs px-3 py-1.5' : 'btn-secondary text-xs px-3 py-1.5'}
+          >
+            {editable ? <FileCheck size={13} /> : <Eye size={13} />}
+            {editable ? 'Beri Telaah' : 'Detail'}
+          </button>
+        );
+      },
     },
   ];
 
   return (
     <div className="space-y-6">
+      <div>
+        <Link href="/dashboard/publikasi" className="text-xs text-slate-500 hover:text-slate-800 inline-flex items-center gap-1 font-medium">
+          <ArrowLeft size={14} /> Kembali ke Daftar Publikasi
+        </Link>
+      </div>
+
       <PageHeader
         title="Review Internal Publikasi"
-        description="Daftar penugasan penelaahan internal manuskrip publikasi dosen."
+        description="Penugasan dan penelaahan sejawat internal manuskrip sebelum diajukan ke jurnal atau konferensi."
+        actions={
+          canAssign && (
+            <button type="button" onClick={() => setAssignModalOpen(true)} className="btn-primary text-sm">
+              <UserPlus size={15} /> Tugaskan Reviewer
+            </button>
+          )
+        }
       />
 
       <MotionCard index={0} interactive={false} className="card">
-        <DataTable columns={columns} data={tasks} emptyMessage="Tidak ada tugas review saat ini." />
+        {isLoading ? (
+          <div className="py-12 text-center text-sm text-slate-500">Memuat daftar tugas review internal...</div>
+        ) : (
+          <DataTable columns={columns} data={tasks} emptyMessage="Belum ada penugasan review internal publikasi." />
+        )}
       </MotionCard>
 
-      <Modal
-        open={Boolean(activeTask)}
-        onClose={() => setActiveTask(null)}
-        title={activeTask?.status === 'SELESAI' ? 'Hasil Review Internal' : 'Formulir Review Internal'}
-        size="md"
-      >
+      <Modal open={Boolean(activeTask)} onClose={() => setActiveTask(null)} title={activeTask?.status === 'SELESAI' ? 'Hasil Review Internal' : 'Formulir Review Internal'} size="md">
         {activeTask && (
-          <form onSubmit={handleCompleteReview} className="space-y-4">
-            <div className="p-3 rounded-xl bg-slate-50 border border-slate-200 text-xs text-slate-600 space-y-1">
+          <form onSubmit={(e) => void handleCompleteReview(e)} className="space-y-4">
+            <div className="p-3.5 rounded-xl bg-slate-50 border border-slate-200 text-xs text-slate-700 space-y-1">
               <div><strong>Judul:</strong> {activeTask.judul}</div>
               <div><strong>Penulis:</strong> {activeTask.penulisUtama}</div>
               <div><strong>Target:</strong> {activeTask.target}</div>
             </div>
 
-            {activeTask.status === 'SELESAI' ? (
-              <div className="space-y-3">
-                <div>
-                  <span className="text-xs text-slate-400 block mb-1">Rekomendasi Reviewer:</span>
-                  <StatusBadge status={activeTask.rekomendasi || 'SELESAI'} size="md" />
-                </div>
-                <div>
-                  <span className="text-xs text-slate-400 block mb-1">Catatan Penelaahan:</span>
-                  <p className="text-xs text-slate-700 bg-slate-50 p-3 rounded-lg border border-slate-100 leading-relaxed">
+            {activeTask.status === 'SELESAI' || !canReview ? (
+              <div className="space-y-2">
+                <StatusBadge status={activeTask.rekomendasi || activeTask.status} size="md" />
+                {activeTask.catatan && (
+                  <p className="text-sm text-slate-700 bg-slate-50 p-3 rounded-xl border border-slate-200 leading-relaxed">
                     {activeTask.catatan}
                   </p>
-                </div>
+                )}
               </div>
             ) : (
               <>
                 <div>
-                  <label className="text-xs font-semibold text-slate-700 block mb-1">
-                    Rekomendasi Akhir
-                  </label>
+                  <label className="label">Rekomendasi Reviewer</label>
                   <select
                     value={rekomendasi}
-                    onChange={(e) => setRekomendasi(e.target.value as any)}
+                    onChange={(e) => setRekomendasi(e.target.value as 'LAYAK_DIAJUKAN' | 'PERLU_PERBAIKAN')}
                     className="select-field"
                   >
-                    <option value="LAYAK_DIAJUKAN">LAYAK DIAJUKAN</option>
-                    <option value="PERLU_PERBAIKAN">PERLU PERBAIKAN</option>
+                    <option value="LAYAK_DIAJUKAN">Layak Diajukan ke Jurnal / Konferensi</option>
+                    <option value="PERLU_PERBAIKAN">Perlu Perbaikan Manuskrip</option>
                   </select>
                 </div>
-
                 <div>
-                  <label className="text-xs font-semibold text-slate-700 block mb-1">
-                    Catatan Reviewer & Arahan Perbaikan
-                  </label>
+                  <label className="label">Catatan Penelaahan &amp; Masukan</label>
                   <textarea
                     rows={4}
                     value={catatan}
                     onChange={(e) => setCatatan(e.target.value)}
-                    placeholder="Tuliskan catatan teknis metodologi, keselarasan target, atau sitasi..."
-                    className="input-field resize-none text-xs"
+                    placeholder="Tuliskan telaah substansi metodologi, sitasi, dan keselarasan target publikasi..."
+                    className="textarea-field text-sm"
                     required
                   />
                 </div>
               </>
             )}
 
-            <div className="flex justify-end gap-2 pt-2 border-t border-slate-100">
-              <button
-                type="button"
-                onClick={() => setActiveTask(null)}
-                className="btn-secondary text-xs px-4 py-2"
-              >
-                Tutup
-              </button>
-              {activeTask.status !== 'SELESAI' && (
-                <button type="submit" className="btn-primary text-xs px-4 py-2">
-                  Selesaikan Review
+            {errorMsg && <div className="p-3 rounded-xl bg-rose-50 border border-rose-200 text-xs text-rose-700">{errorMsg}</div>}
+
+            <div className="flex justify-end gap-2 pt-2 border-t border-slate-200">
+              <button type="button" onClick={() => setActiveTask(null)} className="btn-secondary text-sm">Tutup</button>
+              {activeTask.status !== 'SELESAI' && canReview && (
+                <button type="submit" disabled={isSaving} className="btn-primary text-sm">
+                  {isSaving ? 'Menyimpan...' : 'Selesaikan Review'}
                 </button>
               )}
             </div>
           </form>
         )}
+      </Modal>
+
+      <Modal open={assignModalOpen} onClose={() => setAssignModalOpen(false)} title="Tugaskan Reviewer Internal" size="md">
+        <form onSubmit={(e) => void handleAssignReviewer(e)} className="space-y-4">
+          <div>
+            <label className="label">Pilih Manuskrip Publikasi</label>
+            <select
+              value={selectedPubId}
+              onChange={(e) => {
+                setSelectedPubId(e.target.value);
+                setSelectedReviewerId('');
+              }}
+              className="select-field"
+              required
+            >
+              <option value="">Pilih manuskrip...</option>
+              {publications.map((p) => (
+                <option key={p.id} value={p.id}>
+                  {p.judul} ({p.jenis})
+                </option>
+              ))}
+            </select>
+          </div>
+          <div>
+            <label className="label">Dosen Reviewer (Non-Penulis)</label>
+            <select
+              value={selectedReviewerId}
+              onChange={(e) => setSelectedReviewerId(e.target.value)}
+              className="select-field"
+              required
+            >
+              <option value="">Pilih dosen reviewer...</option>
+              {eligibleReviewers.map((lec) => (
+                <option key={lec.id} value={lec.id}>
+                  {lec.nama}
+                </option>
+              ))}
+            </select>
+            <p className="text-xs text-slate-500 mt-1">Penulis pada manuskrip tersebut otomatis dikecualikan dari daftar reviewer.</p>
+          </div>
+          {errorMsg && <div className="p-3 rounded-xl bg-rose-50 border border-rose-200 text-xs text-rose-700">{errorMsg}</div>}
+          <div className="flex justify-end gap-2 pt-2 border-t border-slate-200">
+            <button type="button" onClick={() => setAssignModalOpen(false)} className="btn-secondary text-sm">Batal</button>
+            <button type="submit" disabled={isSaving} className="btn-primary text-sm">Simpan Penugasan</button>
+          </div>
+        </form>
       </Modal>
     </div>
   );

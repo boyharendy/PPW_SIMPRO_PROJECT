@@ -9,6 +9,12 @@ import {
   reconcileTripsWithRealizations,
   validateRkaForApproval,
 } from '@/lib/rka-utils';
+import {
+  normalizeServerRkaDocument,
+  syncServerBaselineRealizations,
+  toBackendRkaPayload,
+  type ServerRkaDocument,
+} from '@/lib/rka-backend-mapper';
 import type { ApiResponse, RkaSerapan } from '@/lib/types/api';
 import type {
   BusinessTrip,
@@ -64,9 +70,25 @@ export const rkaService = {
    */
   getRkaList: async (): Promise<ApiResponse<RkaDocument[]>> => {
     try {
-      const res = await apiRequest<RkaDocument[]>(API_ENDPOINTS.RKA.LIST);
+      const res = await apiRequest<ServerRkaDocument[]>(API_ENDPOINTS.RKA.LIST);
       if (res.data && Array.isArray(res.data) && res.data.length > 0) {
-        storageSync.set(STORAGE_KEYS.RKA_DOCUMENTS, res.data);
+        const localByYear = new Map(loadDocs().map((d) => [Number(d.tahun_anggaran), d]));
+        const normalized = res.data.map((raw) => {
+          const srv = normalizeServerRkaDocument(raw);
+          const local = localByYear.get(Number(srv.tahun_anggaran));
+          const localDraft = local?.versi_kerja_id
+            ? local.versions?.find((v) => v.id === local.versi_kerja_id && v.status === 'DRAF')
+            : undefined;
+          return localDraft
+            ? { ...srv, versi_kerja_id: local!.versi_kerja_id, versions: [...(srv.versions || []), localDraft] }
+            : srv;
+        });
+        storageSync.set(STORAGE_KEYS.RKA_DOCUMENTS, normalized);
+        const existingReals = storageSync.get<RkaRealization[]>(STORAGE_KEYS.RKA_REALIZATIONS, mockRkaRealizations);
+        const syncedReals = syncServerBaselineRealizations(res.data, existingReals);
+        if (syncedReals.length !== existingReals.length) {
+          storageSync.set(STORAGE_KEYS.RKA_REALIZATIONS, syncedReals);
+        }
       }
     } catch {
       // Offline / dev fallback
@@ -85,12 +107,22 @@ export const rkaService = {
    */
   getRkaByYear: async (tahun: string | number): Promise<ApiResponse<RkaDocument | null>> => {
     try {
-      const res = await apiRequest<RkaDocument>(API_ENDPOINTS.RKA.DETAIL(String(tahun)));
+      const res = await apiRequest<ServerRkaDocument>(API_ENDPOINTS.RKA.DETAIL(String(tahun)));
       if (res.data && res.data.tahun_anggaran) {
+        const normalized = normalizeServerRkaDocument(res.data);
         const docs = loadDocs();
-        const exists = docs.some((d) => Number(d.tahun_anggaran) === Number(tahun));
-        if (!exists) {
-          saveDocs([res.data, ...docs]);
+        const existingIdx = docs.findIndex((d) => Number(d.tahun_anggaran) === Number(tahun));
+        if (existingIdx === -1) {
+          saveDocs([normalized, ...docs]);
+        } else if (computeDocumentTotalPagu(docs[existingIdx].activities) === 0 && computeDocumentTotalPagu(normalized.activities) > 0) {
+          const nextDocs = [...docs];
+          nextDocs[existingIdx] = normalized;
+          saveDocs(nextDocs);
+        }
+        const existingReals = storageSync.get<RkaRealization[]>(STORAGE_KEYS.RKA_REALIZATIONS, mockRkaRealizations);
+        const syncedReals = syncServerBaselineRealizations([res.data], existingReals);
+        if (syncedReals.length !== existingReals.length) {
+          storageSync.set(STORAGE_KEYS.RKA_REALIZATIONS, syncedReals);
         }
       }
     } catch {
@@ -172,9 +204,9 @@ export const rkaService = {
     saveDocs([newDoc, ...docs]);
 
     try {
-      await apiRequest<RkaDocument>(API_ENDPOINTS.RKA.CREATE, {
+      await apiRequest<ServerRkaDocument>(API_ENDPOINTS.RKA.CREATE, {
         method: 'POST',
-        body: newDoc,
+        body: toBackendRkaPayload(newDoc),
       });
     } catch {
       // Offline fallback already persisted locally
@@ -253,9 +285,9 @@ export const rkaService = {
     saveDocs(docs);
 
     try {
-      await apiRequest<RkaDocument>(API_ENDPOINTS.RKA.UPDATE(String(tahun)), {
+      await apiRequest<ServerRkaDocument>(API_ENDPOINTS.RKA.UPDATE(String(tahun)), {
         method: 'PUT',
-        body: updatedDoc,
+        body: toBackendRkaPayload(updatedDoc),
       });
     } catch {
       // Fallback persisted
@@ -527,7 +559,7 @@ export const rkaService = {
     try {
       await apiRequest(API_ENDPOINTS.RKA.UPDATE(String(tahun)), {
         method: 'PUT',
-        body: updatedDoc,
+        body: toBackendRkaPayload(updatedDoc),
       });
     } catch {
       // Fallback persisted

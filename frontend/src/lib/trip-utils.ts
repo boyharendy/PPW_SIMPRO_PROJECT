@@ -141,6 +141,8 @@ export function isTripIncomplete(trip: BusinessTrip): boolean {
   }
   if (trip.status === 'DILAPORKAN') {
     if (!trip.laporan_hasil?.trim()) return true;
+    const hasPhoto = Boolean(trip.proofs?.some((p) => p.kategori === 'FOTO_KEGIATAN'));
+    if (!hasPhoto) return true;
     const hasMissingProof = (trip.costs || []).some(
       (c) => (c.realisasi_biaya ?? 0) > 0 && !c.nama_berkas_bukti?.trim()
     );

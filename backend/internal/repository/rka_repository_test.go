@@ -52,3 +52,36 @@ func TestMemoryRkaRepository(t *testing.T) {
 		t.Errorf("expected 15000000 and 15%%, got %f and %f%%", serapan.TotalTerpakai, serapan.PersentaseSerapan)
 	}
 }
+
+func TestMemoryRkaRepositoryUpdateSyncsTripBudgetOptions(t *testing.T) {
+	repo := repository.NewMemoryRkaRepository()
+	updated, err := repo.Update("2025", &model.RkaDocument{
+		TahunAnggaran: "2025",
+		Status:        model.BudgetStatusAktif,
+		PaguTotal:     120000000,
+		BudgetItems: []*model.RkaBudgetItem{
+			{
+				ID:               "pos-sppd-1",
+				KodeMataAnggaran: "5.2.1",
+				NamaKegiatan:     "Perjalanan Dinas Dosen & Konferensi Ilmiah",
+				Kategori:         "PERJALANAN_DINAS",
+				AnggaranAlokasi:  120000000,
+				IsActive:         true,
+			},
+		},
+	})
+	if err != nil {
+		t.Fatalf("Update failed: %v", err)
+	}
+	// Existing AnggaranTerpakai (62_500_000) must be preserved when omitted, giving SisaAnggaran = 57_500_000
+	if updated.BudgetItems[0].SisaAnggaran != 57500000 {
+		t.Fatalf("expected sisa_anggaran 57500000, got %f", updated.BudgetItems[0].SisaAnggaran)
+	}
+	opts, err := repo.TripBudgetOptions()
+	if err != nil || len(opts) != 1 {
+		t.Fatalf("TripBudgetOptions failed: len=%d err=%v", len(opts), err)
+	}
+	if opts[0].SisaAnggaran != 57500000 {
+		t.Fatalf("expected trip budget option sisa 57500000, got %f", opts[0].SisaAnggaran)
+	}
+}

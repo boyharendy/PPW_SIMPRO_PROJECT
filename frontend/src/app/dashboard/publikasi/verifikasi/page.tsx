@@ -1,245 +1,260 @@
 'use client';
 
-import React, { useState } from 'react';
-import { Check, X, FileText, CheckCircle2, Eye } from 'lucide-react';
+import React, { useState, useEffect, useCallback } from 'react';
+import Link from 'next/link';
+import { ArrowLeft, CheckCircle2, Eye, ExternalLink } from 'lucide-react';
 import PageHeader from '@/components/ui/PageHeader';
 import { DataTable, DataTableColumn } from '@/components/ui/DataTable';
 import { StatusBadge } from '@/components/ui/StatusBadge';
 import Modal from '@/components/ui/Modal';
 import { formatDateShort } from '@/lib/utils';
+import { useApp } from '@/lib/context';
+import { publicationService } from '@/lib/api';
+import type { Publication } from '@/lib/types';
 import MotionCard from '@/components/motion/MotionCard';
 
-interface VerificationItem {
-  id: string;
-  judul: string;
-  jenis: string;
-  mahasiswa: string;
-  nim: string;
-  tahap: string;
-  bukti: string;
-  tanggal: string;
-  status: 'MENUNGGU' | 'TERVERIFIKASI' | 'DITOLAK';
-  catatan?: string;
-}
-
-const MOCK_VERIF: VerificationItem[] = [
-  {
-    id: 'ver-1',
-    judul: 'Rancang Bangun Sistem Informasi Monitoring Magang Berbasis Web',
-    jenis: 'PROSIDING',
-    mahasiswa: 'Ilham Ramadhan',
-    nim: '1201210088',
-    tahap: 'DITERIMA',
-    bukti: 'LoA_Prosiding_SNIK_2025.pdf',
-    tanggal: '2025-10-18',
-    status: 'MENUNGGU',
-  },
-  {
-    id: 'ver-2',
-    judul: 'Penerapan Algoritma K-Means untuk Segmentasi Pelanggan E-Commerce',
-    jenis: 'JURNAL',
-    mahasiswa: 'Siti Nur Aini',
-    nim: '1201210043',
-    tahap: 'DIAJUKAN',
-    bukti: 'Bukti_Submit_Jurnal_Techno.pdf',
-    tanggal: '2025-10-14',
-    status: 'MENUNGGU',
-  },
-  {
-    id: 'ver-3',
-    judul: 'Analisis Keamanan Jaringan Wireless dengan Metode PPDIOO',
-    jenis: 'JURNAL',
-    mahasiswa: 'Dodi Alamsyah',
-    nim: '1201200012',
-    tahap: 'TERBIT',
-    bukti: 'DOI: 10.1234/jsi.2025.8812',
-    tanggal: '2025-09-02',
-    status: 'TERVERIFIKASI',
-    catatan: 'Bukti DOI terverifikasi aktif pada repositori jurnal.',
-  },
-];
-
 export default function Page() {
-  const [items, setItems] = useState<VerificationItem[]>(MOCK_VERIF);
-  const [selectedItem, setSelectedItem] = useState<VerificationItem | null>(null);
+  const { user } = useApp();
+  const canDecide = user.activeRole === 'DOSEN_VERIFIKATOR' || user.activeRole === 'DOSEN';
+
+  const [items, setItems] = useState<Publication[]>([]);
+  const [isLoading, setIsLoading] = useState(true);
+  const [selectedPub, setSelectedPub] = useState<Publication | null>(null);
   const [decision, setDecision] = useState<'TERVERIFIKASI' | 'DITOLAK'>('TERVERIFIKASI');
   const [catatan, setCatatan] = useState('');
+  const [isSubmitting, setIsSubmitting] = useState(false);
+  const [errorMsg, setErrorMsg] = useState<string | null>(null);
 
-  const handleDecision = (e: React.FormEvent) => {
+  const [refreshTick, setRefreshTick] = useState(0);
+  const loadQueue = useCallback(async () => {
+    setRefreshTick((t) => t + 1);
+  }, []);
+
+  useEffect(() => {
+    let active = true;
+    async function fetchQueue() {
+      try {
+        const queueRes = await publicationService.getVerificationQueue();
+        if (Array.isArray(queueRes.data) && queueRes.data.length > 0) {
+          if (active) {
+            setItems(queueRes.data);
+            setIsLoading(false);
+          }
+          return;
+        }
+        const allRes = await publicationService.getPublications();
+        const filtered = (allRes.data || []).filter(
+          (p) =>
+            p.tipe_pencatat === 'MAHASISWA' ||
+            p.status_verifikasi === 'MENUNGGU' ||
+            p.status_verifikasi === 'DITOLAK' ||
+            p.authors?.some((a) => a.tipe_penulis === 'MAHASISWA')
+        );
+        if (active) setItems(filtered);
+      } catch {
+        if (active) setItems([]);
+      } finally {
+        if (active) setIsLoading(false);
+      }
+    }
+    void fetchQueue();
+    return () => {
+      active = false;
+    };
+  }, [user.activeRole, refreshTick]);
+
+  const handleDecision = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!selectedItem) return;
+    if (!selectedPub || !canDecide) return;
+    if (decision === 'DITOLAK' && !catatan.trim()) {
+      setErrorMsg('Catatan alasan penolakan atau perbaikan wajib diisi.');
+      return;
+    }
 
-    setItems(
-      items.map((it) =>
-        it.id === selectedItem.id
-          ? { ...it, status: decision, catatan: catatan.trim() || undefined }
-          : it
-      )
-    );
-    setSelectedItem(null);
+    setIsSubmitting(true);
+    setErrorMsg(null);
+    try {
+      await publicationService.verifyPublication(selectedPub.id, {
+        status: decision,
+        catatan: catatan.trim() || undefined,
+        verifikator_nama: user.nama_lengkap,
+      });
+      await loadQueue();
+      setSelectedPub(null);
+    } catch (err) {
+      setErrorMsg(err instanceof Error ? err.message : 'Gagal menyimpan keputusan verifikasi.');
+    } finally {
+      setIsSubmitting(false);
+    }
   };
 
-  const columns: DataTableColumn<VerificationItem>[] = [
+  const getStudentAuthorLabel = (pub: Publication) => {
+    const mhs = pub.authors?.find((a) => a.tipe_penulis === 'MAHASISWA') || pub.authors?.[0];
+    return mhs?.nama_penulis || pub.pencatat?.nama_lengkap || 'Mahasiswa Pengusul';
+  };
+
+  const columns: DataTableColumn<Publication>[] = [
     {
       key: 'judul',
-      header: 'Judul Publikasi & Mahasiswa',
+      header: 'Judul Publikasi & Pengusul',
       render: (r) => (
         <div>
-          <div className="font-semibold text-slate-800 text-sm line-clamp-1">{r.judul}</div>
+          <Link href={`/dashboard/publikasi/${r.id}`} className="font-semibold text-slate-900 hover:text-blue-600 text-sm line-clamp-1">
+            {r.judul}
+          </Link>
           <div className="text-xs text-slate-500 mt-0.5">
-            Oleh: {r.mahasiswa} ({r.nim}) • <span className="font-semibold text-blue-600">{r.jenis}</span>
+            Pengusul: {getStudentAuthorLabel(r)} • <span className="font-semibold text-blue-700">{r.jenis}</span>
           </div>
         </div>
       ),
     },
     {
-      key: 'tahap',
-      header: 'Tahapan & Bukti',
+      key: 'target',
+      header: 'Target & Tahap',
       render: (r) => (
         <div>
-          <span className="text-xs font-semibold text-slate-700 bg-slate-100 px-2 py-0.5 rounded">
-            {r.tahap}
-          </span>
-          <div className="text-[11px] text-slate-400 mt-0.5 truncate max-w-[180px]">{r.bukti}</div>
+          <div className="text-sm font-medium text-slate-800 line-clamp-1">{r.nama_target}</div>
+          <div className="mt-1">
+            <StatusBadge status={r.status} size="sm" />
+          </div>
         </div>
       ),
     },
     {
       key: 'tanggal',
-      header: 'Tanggal Pengajuan',
-      render: (r) => <span className="text-xs text-slate-500">{formatDateShort(r.tanggal)}</span>,
+      header: 'Tanggal Catat',
+      render: (r) => <span className="text-xs text-slate-500">{formatDateShort(r.updated_at || r.created_at)}</span>,
     },
     {
-      key: 'status',
-      header: 'Status Verifikasi',
-      render: (r) => <StatusBadge status={r.status} size="sm" />,
+      key: 'status_verifikasi',
+      header: 'Verifikasi',
+      render: (r) => <StatusBadge status={r.status_verifikasi || 'MENUNGGU'} size="sm" />,
     },
     {
       key: 'aksi',
       header: 'Aksi',
-      className: 'text-right',
-      render: (r) => (
-        <button
-          onClick={() => {
-            setSelectedItem(r);
-            setDecision('TERVERIFIKASI');
-            setCatatan(r.catatan || '');
-          }}
-          className={
-            r.status === 'MENUNGGU'
-              ? 'btn-primary text-xs px-2.5 py-1 inline-flex items-center gap-1'
-              : 'btn-secondary text-xs px-2.5 py-1 inline-flex items-center gap-1.5'
-          }
-        >
-          {r.status === 'MENUNGGU' ? (
-            <>
-              <CheckCircle2 size={12} /> Periksa
-            </>
-          ) : (
-            <>
-              <Eye size={13} /> Detail
-            </>
-          )}
-        </button>
-      ),
+      className: 'text-right whitespace-nowrap',
+      render: (r) => {
+        const isSelfSubmitter = r.dicatat_oleh === user.id;
+        const canVerifyRow = canDecide && !isSelfSubmitter && r.status_verifikasi === 'MENUNGGU';
+        return (
+          <button
+            type="button"
+            onClick={() => {
+              setSelectedPub(r);
+              setDecision('TERVERIFIKASI');
+              setCatatan(r.catatan_verifikasi || '');
+              setErrorMsg(null);
+            }}
+            className={canVerifyRow ? 'btn-primary text-xs px-3 py-1.5' : 'btn-secondary text-xs px-3 py-1.5'}
+          >
+            {canVerifyRow ? (
+              <>
+                <CheckCircle2 size={13} /> Verifikasi
+              </>
+            ) : (
+              <>
+                <Eye size={13} /> Detail
+              </>
+            )}
+          </button>
+        );
+      },
     },
   ];
 
   return (
     <div className="space-y-6">
+      <div>
+        <Link href="/dashboard/publikasi" className="text-xs text-slate-500 hover:text-slate-800 inline-flex items-center gap-1 font-medium">
+          <ArrowLeft size={14} /> Kembali ke Daftar Publikasi
+        </Link>
+      </div>
+
       <PageHeader
         title="Verifikasi Publikasi Mahasiswa"
-        description="Validasi keabsahan bukti publikasi karya mahasiswa oleh Dosen Verifikator."
+        description="Validasi keabsahan bukti capaian publikasi ilmiah mahasiswa oleh Dosen Pembimbing atau Dosen Verifikator."
       />
 
       <MotionCard index={0} interactive={false} className="card">
-        <DataTable
-          columns={columns}
-          data={items}
-          emptyMessage="Tidak ada publikasi mahasiswa yang memerlukan verifikasi."
-        />
+        {isLoading ? (
+          <div className="py-12 text-center text-sm text-slate-500">Memuat antrean verifikasi publikasi...</div>
+        ) : (
+          <DataTable columns={columns} data={items} emptyMessage="Tidak ada pengajuan publikasi mahasiswa dalam antrean." />
+        )}
       </MotionCard>
 
-      <Modal
-        open={Boolean(selectedItem)}
-        onClose={() => setSelectedItem(null)}
-        title="Verifikasi Dokumen Publikasi Mahasiswa"
-        size="md"
-      >
-        {selectedItem && (
-          <form onSubmit={handleDecision} className="space-y-4">
-            <div className="p-3 rounded-xl bg-slate-50 border border-slate-200 text-xs text-slate-600 space-y-1">
-              <div><strong>Judul:</strong> {selectedItem.judul}</div>
-              <div><strong>Mahasiswa:</strong> {selectedItem.mahasiswa} ({selectedItem.nim})</div>
-              <div><strong>Tahap Saat Ini:</strong> {selectedItem.tahap}</div>
-              <div><strong>Bukti Lampiran:</strong> {selectedItem.bukti}</div>
+      <Modal open={Boolean(selectedPub)} onClose={() => setSelectedPub(null)} title="Pemeriksaan Bukti Publikasi Mahasiswa" size="md">
+        {selectedPub && (
+          <form onSubmit={(e) => void handleDecision(e)} className="space-y-4">
+            <div className="p-3.5 rounded-xl bg-slate-50 border border-slate-200 text-xs text-slate-700 space-y-1.5">
+              <div><strong>Judul Karya:</strong> {selectedPub.judul}</div>
+              <div><strong>Pengusul:</strong> {getStudentAuthorLabel(selectedPub)}</div>
+              <div><strong>Jurnal / Konferensi:</strong> {selectedPub.nama_target} ({selectedPub.tahun})</div>
+              <div><strong>Tahap Saat Ini:</strong> {selectedPub.status}</div>
+              {(selectedPub.url || selectedPub.doi) && (
+                <div className="pt-1">
+                  <a
+                    href={selectedPub.url || `https://doi.org/${selectedPub.doi}`}
+                    target="_blank"
+                    rel="noreferrer"
+                    className="inline-flex items-center gap-1 text-blue-600 font-semibold hover:underline"
+                  >
+                    Buka Tautan / DOI Bukti <ExternalLink size={12} />
+                  </a>
+                </div>
+              )}
             </div>
 
-            {selectedItem.status !== 'MENUNGGU' ? (
-              <div>
-                <span className="text-xs text-slate-400 block mb-1">Status Keputusan:</span>
-                <StatusBadge status={selectedItem.status} size="md" />
-                {selectedItem.catatan && (
-                  <p className="text-xs text-slate-700 bg-slate-50 p-3 rounded-lg border border-slate-100 mt-2">
-                    {selectedItem.catatan}
+            {!canDecide || selectedPub.dicatat_oleh === user.id || selectedPub.status_verifikasi !== 'MENUNGGU' ? (
+              <div className="space-y-2">
+                <div className="text-xs text-slate-500">Status Verifikasi:</div>
+                <StatusBadge status={selectedPub.status_verifikasi || 'MENUNGGU'} size="md" />
+                {selectedPub.catatan_verifikasi && (
+                  <p className="text-sm text-slate-700 bg-slate-50 p-3 rounded-xl border border-slate-200 mt-2">
+                    {selectedPub.catatan_verifikasi}
                   </p>
                 )}
               </div>
             ) : (
               <>
                 <div>
-                  <label className="text-xs font-semibold text-slate-700 block mb-1">
-                    Keputusan Verifikasi
-                  </label>
-                  <div className="flex gap-3">
-                    <label className="flex items-center gap-2 p-2.5 rounded-lg border border-slate-200 flex-1 cursor-pointer hover:bg-slate-50">
-                      <input
-                        type="radio"
-                        name="decision"
-                        checked={decision === 'TERVERIFIKASI'}
-                        onChange={() => setDecision('TERVERIFIKASI')}
-                      />
-                      <span className="text-xs font-semibold text-emerald-700">Verifikasi (Setujui)</span>
+                  <label className="label">Keputusan Verifikasi</label>
+                  <div className="grid grid-cols-2 gap-3">
+                    <label className="flex items-center gap-2 p-3 rounded-xl border border-slate-200 cursor-pointer hover:bg-slate-50">
+                      <input type="radio" name="decision" checked={decision === 'TERVERIFIKASI'} onChange={() => setDecision('TERVERIFIKASI')} />
+                      <span className="text-xs font-semibold text-emerald-700">Setujui &amp; Verifikasi</span>
                     </label>
-                    <label className="flex items-center gap-2 p-2.5 rounded-lg border border-slate-200 flex-1 cursor-pointer hover:bg-slate-50">
-                      <input
-                        type="radio"
-                        name="decision"
-                        checked={decision === 'DITOLAK'}
-                        onChange={() => setDecision('DITOLAK')}
-                      />
-                      <span className="text-xs font-semibold text-rose-700">Tolak (Perlu Revisi)</span>
+                    <label className="flex items-center gap-2 p-3 rounded-xl border border-slate-200 cursor-pointer hover:bg-slate-50">
+                      <input type="radio" name="decision" checked={decision === 'DITOLAK'} onChange={() => setDecision('DITOLAK')} />
+                      <span className="text-xs font-semibold text-rose-700">Kembalikan / Revisi</span>
                     </label>
                   </div>
                 </div>
 
                 <div>
-                  <label className="text-xs font-semibold text-slate-700 block mb-1">
-                    Catatan Verifikator (Wajib jika ditolak)
-                  </label>
+                  <label className="label">Catatan Verifikator {decision === 'DITOLAK' ? '(Wajib)' : '(Opsional)'}</label>
                   <textarea
                     rows={3}
                     value={catatan}
                     onChange={(e) => setCatatan(e.target.value)}
-                    placeholder="Masukkan alasan atau catatan keabsahan bukti..."
-                    className="input-field resize-none text-xs"
+                    placeholder="Tuliskan catatan pemeriksaan bukti LoA, DOI, atau prosiding..."
+                    className="textarea-field text-sm"
                     required={decision === 'DITOLAK'}
                   />
                 </div>
               </>
             )}
 
-            <div className="flex justify-end gap-2 pt-2 border-t border-slate-100">
-              <button
-                type="button"
-                onClick={() => setSelectedItem(null)}
-                className="btn-secondary text-xs px-4 py-2"
-              >
-                Tutup
-              </button>
-              {selectedItem.status === 'MENUNGGU' && (
-                <button type="submit" className="btn-primary text-xs px-4 py-2">
-                  Simpan Keputusan
+            {errorMsg && (
+              <div className="p-3 rounded-xl bg-rose-50 border border-rose-200 text-xs font-medium text-rose-700">{errorMsg}</div>
+            )}
+
+            <div className="flex justify-end gap-2 pt-2 border-t border-slate-200">
+              <button type="button" onClick={() => setSelectedPub(null)} className="btn-secondary text-sm">Tutup</button>
+              {canDecide && selectedPub.dicatat_oleh !== user.id && selectedPub.status_verifikasi === 'MENUNGGU' && (
+                <button type="submit" disabled={isSubmitting} className="btn-primary text-sm">
+                  {isSubmitting ? 'Menyimpan...' : 'Simpan Keputusan'}
                 </button>
               )}
             </div>

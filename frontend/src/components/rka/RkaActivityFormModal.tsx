@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useEffect, useState } from 'react';
+import React, { useState } from 'react';
 import { AlertCircle, Plus, Trash2 } from 'lucide-react';
 import Modal from '@/components/ui/Modal';
 import { mockProfiles } from '@/lib/mock-data';
@@ -68,47 +68,51 @@ export default function RkaActivityFormModal({
     useState<RkaActivityExecutionStatus>('BELUM_DILAKSANAKAN');
   const [budgetItems, setBudgetItems] = useState<RkaBudgetItem[]>([]);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
+  const [syncKey, setSyncKey] = useState<string>('');
 
-  useEffect(() => {
-    if (!open) return;
-    setErrorMsg(null);
-    if (initialActivity) {
-      setKodeKegiatan(initialActivity.kode_kegiatan);
-      setNamaKegiatan(initialActivity.nama_kegiatan);
-      setIndikatorKinerja(initialActivity.indikator_kinerja);
-      setTargetIndikator(initialActivity.target_indikator || '');
-      const qs =
-        initialActivity.jadwal_triwulan && initialActivity.jadwal_triwulan.length > 0
-          ? initialActivity.jadwal_triwulan
-          : (['TW1'] as RkaQuarter[]);
-      setQuarters(qs);
-      const range = quartersToDateRange(tahun, qs);
-      setJadwalMulai(initialActivity.jadwal_mulai || range.start);
-      setJadwalSelesai(initialActivity.jadwal_selesai || range.end);
-      setPicId(initialActivity.penanggung_jawab_id || 'u-kaprodi');
-      setStatusPelaksanaan(initialActivity.status_pelaksanaan || 'BELUM_DILAKSANAKAN');
-      setBudgetItems(
-        (initialActivity.budget_items || []).length > 0
-          ? JSON.parse(JSON.stringify(initialActivity.budget_items))
-          : [createEmptyBudgetItem(initialActivity.id, initialActivity.kode_kegiatan, 1)]
-      );
-    } else {
-      const actId = `act-${Date.now()}`;
-      const defaultCode = `KG-${String(nextIndex).padStart(2, '0')}`;
-      const defaultQs: RkaQuarter[] = ['TW1', 'TW2'];
-      const range = quartersToDateRange(tahun, defaultQs);
-      setKodeKegiatan(defaultCode);
-      setNamaKegiatan('');
-      setIndikatorKinerja('');
-      setTargetIndikator('');
-      setQuarters(defaultQs);
-      setJadwalMulai(range.start);
-      setJadwalSelesai(range.end);
-      setPicId('u-kaprodi');
-      setStatusPelaksanaan('BELUM_DILAKSANAKAN');
-      setBudgetItems([createEmptyBudgetItem(actId, defaultCode, 1)]);
+  const nextSyncKey = open ? `${initialActivity?.id || 'new'}-${nextIndex}-${tahun}` : 'closed';
+  if (nextSyncKey !== syncKey) {
+    setSyncKey(nextSyncKey);
+    if (open) {
+      setErrorMsg(null);
+      if (initialActivity) {
+        setKodeKegiatan(initialActivity.kode_kegiatan);
+        setNamaKegiatan(initialActivity.nama_kegiatan);
+        setIndikatorKinerja(initialActivity.indikator_kinerja);
+        setTargetIndikator(initialActivity.target_indikator || '');
+        const qs =
+          initialActivity.jadwal_triwulan && initialActivity.jadwal_triwulan.length > 0
+            ? initialActivity.jadwal_triwulan
+            : (['TW1'] as RkaQuarter[]);
+        setQuarters(qs);
+        const range = quartersToDateRange(tahun, qs);
+        setJadwalMulai(initialActivity.jadwal_mulai || range.start);
+        setJadwalSelesai(initialActivity.jadwal_selesai || range.end);
+        setPicId(initialActivity.penanggung_jawab_id || 'u-kaprodi');
+        setStatusPelaksanaan(initialActivity.status_pelaksanaan || 'BELUM_DILAKSANAKAN');
+        setBudgetItems(
+          (initialActivity.budget_items || []).length > 0
+            ? JSON.parse(JSON.stringify(initialActivity.budget_items))
+            : [createEmptyBudgetItem(initialActivity.id, initialActivity.kode_kegiatan, 1)]
+        );
+      } else {
+        const actId = `act-${nextIndex}`;
+        const defaultCode = `KG-${String(nextIndex).padStart(2, '0')}`;
+        const defaultQs: RkaQuarter[] = ['TW1', 'TW2'];
+        const range = quartersToDateRange(tahun, defaultQs);
+        setKodeKegiatan(defaultCode);
+        setNamaKegiatan('');
+        setIndikatorKinerja('');
+        setTargetIndikator('');
+        setQuarters(defaultQs);
+        setJadwalMulai(range.start);
+        setJadwalSelesai(range.end);
+        setPicId('u-kaprodi');
+        setStatusPelaksanaan('BELUM_DILAKSANAKAN');
+        setBudgetItems([createEmptyBudgetItem(actId, defaultCode, 1)]);
+      }
     }
-  }, [open, initialActivity, nextIndex, tahun]);
+  }
 
   const toggleQuarter = (q: RkaQuarter) => {
     setQuarters((prev) => {

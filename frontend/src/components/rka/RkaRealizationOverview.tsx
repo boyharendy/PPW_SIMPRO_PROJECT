@@ -1,7 +1,7 @@
 import React from 'react';
 import Link from 'next/link';
 import { ExternalLink, FileText, Paperclip, Plane, Receipt, Upload } from 'lucide-react';
-import { StatCard } from '@/components/ui/StatCard';
+import { SrmsStatCard } from '@/components/srms/SrmsComponents';
 import type { DataTableColumn } from '@/components/ui/DataTable';
 import { formatFileSize } from '@/lib/rka-utils';
 import type { RkaActivity, RkaBudgetItem, RkaRealization } from '@/lib/types';
@@ -31,37 +31,37 @@ export function RkaRealizationSummaryCards({
 }: RkaRealizationSummaryCardsProps) {
   return (
     <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
-      <StatCard
-        animationIndex={0}
-        title="Total Pagu RKA"
+      <SrmsStatCard
+        index={0}
+        label="Total Pagu RKA"
         value={formatRupiah(totalPagu)}
-        subtitle="Pagu aktif terhitung otomatis"
-        icon={<FileText size={16} />}
-        color="blue"
+        sublabel="Pagu aktif terhitung otomatis"
+        tone="blue"
+        icon={<FileText size={21} />}
       />
-      <StatCard
-        animationIndex={1}
-        title="Total Realisasi Terbukukan"
+      <SrmsStatCard
+        index={1}
+        label="Total Realisasi Terbukukan"
         value={formatRupiah(totalRealisasi)}
-        subtitle={`${realizationCount} transaksi aktif`}
-        icon={<Receipt size={16} />}
-        color="emerald"
+        sublabel={`${realizationCount} transaksi aktif`}
+        tone="emerald"
+        icon={<Receipt size={21} />}
       />
-      <StatCard
-        animationIndex={2}
-        title="Realisasi Input Manual"
+      <SrmsStatCard
+        index={2}
+        label="Realisasi Input Manual"
         value={formatRupiah(totalManual)}
-        subtitle={`${manualCount} pencatatan langsung`}
-        icon={<Upload size={16} />}
-        color="slate"
+        sublabel={`${manualCount} pencatatan langsung`}
+        tone="amber"
+        icon={<Upload size={21} />}
       />
-      <StatCard
-        animationIndex={3}
-        title="Tertaut Perjalanan Dinas"
+      <SrmsStatCard
+        index={3}
+        label="Tertaut Perjalanan Dinas"
         value={formatRupiah(totalTrip)}
-        subtitle={`${tripCount} perjalanan dinas selesai`}
-        icon={<Plane size={16} />}
-        color="blue"
+        sublabel={`${tripCount} perjalanan dinas selesai`}
+        tone="violet"
+        icon={<Plane size={21} />}
       />
     </div>
   );

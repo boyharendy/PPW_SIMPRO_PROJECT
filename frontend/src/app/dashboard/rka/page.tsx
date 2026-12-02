@@ -2,8 +2,9 @@
 
 import { useCallback, useEffect, useState } from 'react';
 import { useRouter } from 'next/navigation';
-import { Plus, FileText, Eye, AlertCircle, Lock } from 'lucide-react';
+import { Plus, FileText, Eye, AlertCircle, Lock, Wallet, CheckCircle2, PieChart } from 'lucide-react';
 import PageHeader from '@/components/ui/PageHeader';
+import { SrmsStatCard } from '@/components/srms/SrmsComponents';
 import { DataTable, DataTableColumn } from '@/components/ui/DataTable';
 import { StatusBadge } from '@/components/ui/StatusBadge';
 import Modal from '@/components/ui/Modal';
@@ -158,41 +159,51 @@ export default function Page() {
     {
       key: 'aksi',
       header: 'Aksi',
+      className: 'text-right',
       render: (row) => (
         <button
+          type="button"
           onClick={() => router.push(`/dashboard/rka/${row.tahun_anggaran}`)}
-          className="btn-secondary text-xs px-2.5 py-1 inline-flex items-center gap-1.5"
+          className="btn-secondary text-xs px-3 py-1.5"
         >
-          <Eye size={13} /> Detail
+          <Eye size={14} aria-hidden="true" /> Buka Rincian
         </button>
       ),
     },
   ];
 
   return (
-    <div className="space-y-5">
+    <div className="space-y-5 sm:space-y-6">
       <PageHeader
         title="Rencana Kerja & Anggaran (RKA)"
         description="Kelola rencana kerja dan anggaran program studi per tahun anggaran. Total pagu dihitung otomatis dari rincian pos anggaran kegiatan."
         actions={
           isKaprodi ? (
             <button
+              type="button"
               onClick={handleOpenCreateModal}
-              className="bg-blue-600 text-white rounded-xl px-4 py-2 text-sm font-semibold flex items-center gap-2 hover:bg-blue-700 transition-colors cursor-pointer"
+              className="btn-primary text-sm w-full sm:w-auto"
             >
-              <Plus size={16} /> Buat RKA Tahun Baru
+              <Plus size={16} aria-hidden="true" /> Buat RKA Tahun Baru
             </button>
           ) : (
-            <span className="inline-flex items-center gap-1.5 text-xs font-medium text-slate-500 bg-slate-100 border border-slate-200 rounded-xl px-3 py-2">
-              <Lock size={13} /> Mode Lihat (Admin Prodi)
+            <span className="inline-flex items-center gap-1.5 text-xs font-semibold text-slate-600 bg-slate-100 border border-slate-200 rounded-xl px-3 py-2">
+              <Lock size={13} aria-hidden="true" /> Mode Pantau &amp; Realisasi (Admin Prodi)
             </span>
           )
         }
       />
 
-      <MotionCard index={0} interactive={false} className="bg-white rounded-2xl border border-slate-200 shadow-sm overflow-hidden">
+      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+        <SrmsStatCard index={0} label="Dokumen RKA" value={`${docs.length} Tahun`} sublabel="Arsip & tahun berjalan" tone="blue" icon={<FileText size={21} />} />
+        <SrmsStatCard index={1} label="Pagu Tahun Aktif" value={formatRupiah(docs[0]?.total_anggaran ?? 0)} sublabel="Kalkulasi pos kegiatan" tone="emerald" icon={<Wallet size={21} />} />
+        <SrmsStatCard index={2} label="Realisasi Tercatat" value={formatRupiah(docs[0]?.total_realisasi ?? 0)} sublabel="Pembukuan terverifikasi" tone="violet" icon={<CheckCircle2 size={21} />} />
+        <SrmsStatCard index={3} label="Tingkat Serapan" value={`${docs[0]?.persentase_serapan ?? 0}%`} sublabel="Terhadap total pagu" tone="amber" icon={<PieChart size={21} />} />
+      </div>
+
+      <MotionCard index={0} interactive={false} className="card">
         {isLoading ? (
-          <div className="p-8 text-center text-sm text-slate-400">Memuat daftar dokumen RKA...</div>
+          <div className="p-8 text-center text-sm text-slate-400">Memuat daftar dokumen RKA…</div>
         ) : (
           <DataTable columns={columns} data={docs} emptyMessage="Belum ada dokumen RKA" />
         )}
@@ -218,7 +229,7 @@ export default function Page() {
             </div>
 
             <div>
-              <label className="block text-sm font-medium text-slate-700 mb-1.5">
+              <label className="label">
                 Tahun Anggaran <span className="text-rose-500">*</span>
               </label>
               <input
@@ -234,13 +245,13 @@ export default function Page() {
                   }
                 }}
                 placeholder="Contoh: 2026"
-                className="w-full bg-slate-50 border border-slate-200 rounded-xl px-4 py-2.5 text-sm"
+                className="input-field tabular-nums"
                 required
               />
             </div>
 
             <div>
-              <label className="block text-sm font-medium text-slate-700 mb-1.5">
+              <label className="label">
                 Judul RKA <span className="text-rose-500">*</span>
               </label>
               <input
@@ -248,25 +259,25 @@ export default function Page() {
                 value={judulBaru}
                 onChange={(e) => setJudulBaru(e.target.value)}
                 placeholder="Contoh: RKA Program Studi Informatika TA 2026"
-                className="w-full bg-slate-50 border border-slate-200 rounded-xl px-4 py-2.5 text-sm"
+                className="input-field"
                 required
               />
             </div>
 
-            <div className="flex justify-end gap-2 pt-2">
+            <div className="flex flex-col-reverse sm:flex-row justify-end gap-2 pt-2 border-t border-slate-100">
               <button
                 type="button"
                 onClick={() => setShowModal(false)}
-                className="bg-white text-slate-700 border border-slate-200 rounded-xl px-4 py-2 text-sm font-medium"
+                className="btn-secondary text-sm"
               >
                 Batal
               </button>
               <button
                 type="submit"
                 disabled={isSubmitting}
-                className="bg-blue-600 text-white rounded-xl px-4 py-2 text-sm font-semibold hover:bg-blue-700 transition-colors disabled:opacity-50"
+                className="btn-primary text-sm"
               >
-                {isSubmitting ? 'Menyimpan...' : 'Buat Draf & Susun Kegiatan'}
+                {isSubmitting ? 'Menyimpan…' : 'Buat Draf & Susun Kegiatan'}
               </button>
             </div>
           </form>

@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useMemo, useState } from 'react';
 import Link from 'next/link';
 import { useParams, useRouter } from 'next/navigation';
 import {
@@ -8,6 +8,7 @@ import {
   AlertTriangle,
   ArrowLeft,
   CheckCircle2,
+  Clock,
   Paperclip,
   Send,
   Upload,
@@ -16,6 +17,7 @@ import PageHeader from '@/components/ui/PageHeader';
 import { tripService } from '@/lib/api';
 import { apiClient } from '@/lib/api/client';
 import { useBusinessTrips } from '@/lib/use-business-trips';
+import { isTripLateReport } from '@/lib/trip-utils';
 import type { BusinessTripCost, TripCostComponent } from '@/lib/types';
 import { formatDateShort, formatRupiah, getStatusLabel } from '@/lib/utils';
 import MotionCard from '@/components/motion/MotionCard';
@@ -35,17 +37,17 @@ export default function LaporanPerjalananDinasPage() {
 
   const trip = useMemo(() => trips.find((t) => t.id === id), [trips, id]);
 
-  const [uploads,setUploads]=useState<Record<string,File>>({});
-  const [photo,setPhoto]=useState<File | null>(null);
+  const [uploads, setUploads] = useState<Record<string, File>>({});
+  const [photo, setPhoto] = useState<File | null>(null);
+  const [reportFile, setReportFile] = useState<File | null>(null);
   const [costRows, setCostRows] = useState<BusinessTripCost[]>([]);
   const [laporanHasil, setLaporanHasil] = useState('');
   const [initializedId, setInitializedId] = useState<string | null>(null);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [isSubmitting, setIsSubmitting] = useState(false);
 
-  useEffect(() => {
-    if (!trip || initializedId === trip.id) return;
-
+  if (trip && initializedId !== trip.id) {
+    setInitializedId(trip.id);
     const initialRows: BusinessTripCost[] =
       trip.costs && trip.costs.length > 0
         ? trip.costs.map((c) => ({
@@ -64,8 +66,7 @@ export default function LaporanPerjalananDinasPage() {
 
     setCostRows(initialRows);
     setLaporanHasil(trip.laporan_hasil || '');
-    setInitializedId(trip.id);
-  }, [trip, initializedId]);
+  }
 
   const totalEstimasi = useMemo(
     () => costRows.reduce((sum, c) => sum + (c.estimasi_biaya || 0), 0),
@@ -86,7 +87,7 @@ export default function LaporanPerjalananDinasPage() {
 
   if (!trip) {
     return (
-      <div className="space-y-4">
+      <div className="w-full space-y-4">
         <Link
           href="/dashboard/perjalanan-dinas"
           className="text-xs text-slate-500 hover:text-slate-800 inline-flex items-center gap-1 font-medium"
@@ -112,6 +113,10 @@ export default function LaporanPerjalananDinasPage() {
     );
   };
 
+  const hasExistingPhoto = Boolean(trip.proofs?.some((p) => p.kategori === 'FOTO_KEGIATAN'));
+  const existingReportDoc = trip.proofs?.find((p) => p.kategori === 'LAPORAN');
+  const isOverdueDeadline = isTripLateReport(trip);
+
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     setErrorMsg(null);
@@ -121,37 +126,59 @@ export default function LaporanPerjalananDinasPage() {
       return;
     }
 
-    if (costRows.some(c => c.realisasi_biaya === undefined || c.realisasi_biaya < 0)) {
+    if (costRows.some((c) => c.realisasi_biaya === undefined || c.realisasi_biaya < 0)) {
       setErrorMsg('Isi realisasi setiap komponen. Masukkan 0 bila tidak ada biaya.');
       return;
     }
+
+    if (!photo && !hasExistingPhoto) {
+      setErrorMsg('Foto kegiatan (JPG/PNG) wajib diunggah sebagai bukti pelaksanaan perjalanan dinas.');
+      return;
+    }
+
     setIsSubmitting(true);
     try {
-      const sendProof = async (file:File,kategori:string) => {
-        const data=new FormData();data.set('file',file);data.set('kategori',kategori);
-        await apiClient.upload('/trips/'+trip.id+'/proofs',data);
+      const sendProof = async (file: File, kategori: string) => {
+        const data = new FormData();
+        data.set('file', file);
+        data.set('kategori', kategori);
+        await apiClient.upload('/trips/' + trip.id + '/proofs', data);
       };
       for (const row of costRows) {
-        if(uploads[row.id]) {
-          await sendProof(uploads[row.id],row.komponen==='TRANSPORTASI'?'TIKET':row.komponen==='AKOMODASI'?'BUKTI_PENGINAPAN':'KUITANSI');
-          setUploads(prev=>{const next={...prev};delete next[row.id];return next;});
+        if (uploads[row.id]) {
+          await sendProof(
+            uploads[row.id],
+            row.komponen === 'TRANSPORTASI' ? 'TIKET' : row.komponen === 'AKOMODASI' ? 'BUKTI_PENGINAPAN' : 'KUITANSI'
+          );
+          setUploads((prev) => {
+            const next = { ...prev };
+            delete next[row.id];
+            return next;
+          });
         }
       }
-      if(photo){await sendProof(photo,'FOTO_KEGIATAN');setPhoto(null);}
+      if (photo) {
+        await sendProof(photo, 'FOTO_KEGIATAN');
+        setPhoto(null);
+      }
+      if (reportFile) {
+        await sendProof(reportFile, 'LAPORAN');
+        setReportFile(null);
+      }
       await tripService.submitReport(trip.id, {
         ringkasan_hasil: laporanHasil.trim(),
         biaya_realisasi: totalRealisasi,
         costs: costRows,
       });
       router.push(`/dashboard/perjalanan-dinas/${trip.id}`);
-    } catch {
-      setErrorMsg('Gagal mengirim laporan realisasi perjalanan dinas.');
+    } catch (err) {
+      setErrorMsg(err instanceof Error && err.message ? err.message : 'Gagal mengirim laporan realisasi perjalanan dinas.');
       setIsSubmitting(false);
     }
   };
 
   return (
-    <div className="space-y-6 max-w-4xl">
+    <div className="w-full space-y-6">
       <div className="flex items-center gap-2">
         <Link
           href={`/dashboard/perjalanan-dinas/${trip.id}`}
@@ -166,6 +193,20 @@ export default function LaporanPerjalananDinasPage() {
         description={`No. Surat Tugas: ${trip.nomor_surat_tugas || '-'} • Jadwal: ${formatDateShort(
           trip.tanggal_berangkat
         )} – ${formatDateShort(trip.tanggal_kembali)}`}
+        badge={
+          trip.batas_laporan ? (
+            <span
+              className={`inline-flex items-center gap-1.5 rounded-full border px-3 py-1 text-xs font-semibold ${
+                isOverdueDeadline
+                  ? 'border-rose-200 bg-rose-50 text-rose-700'
+                  : 'border-amber-200 bg-amber-50 text-amber-800'
+              }`}
+            >
+              <Clock size={12} /> Tenggat Pelaporan: {formatDateShort(trip.batas_laporan)}
+              {isOverdueDeadline ? ' (Terlambat)' : ''}
+            </span>
+          ) : undefined
+        }
       />
 
       {trip.is_belum_lengkap && trip.catatan_kelengkapan && (
@@ -185,9 +226,9 @@ export default function LaporanPerjalananDinasPage() {
         </div>
       )}
 
-      <form onSubmit={handleSubmit} className="space-y-6">
+      <form onSubmit={handleSubmit} className="grid grid-cols-1 xl:grid-cols-12 gap-6 items-start">
         {/* 1. Realisasi Biaya & Unggah Bukti Per Komponen */}
-        <MotionCard index={0} interactive={false} className="card space-y-4">
+        <MotionCard index={0} interactive={false} className="card space-y-4 xl:col-span-7">
           <div className="flex flex-wrap items-center justify-between gap-2">
             <WordRevealHeading as="h3" text="1. Realisasi Biaya Riil & Bukti Pengeluaran" className="text-sm font-bold text-slate-800 uppercase tracking-wider" />
             <div className="text-xs text-slate-500">
@@ -254,39 +295,72 @@ export default function LaporanPerjalananDinasPage() {
           </div>
         </MotionCard>
 
-        {/* 2. Laporan Naratif Hasil */}
-        <MotionCard index={1} interactive={false} className="card space-y-3">
+        {/* 2. Laporan Naratif Hasil & Dokumentasi */}
+        <MotionCard index={1} interactive={false} className="card space-y-4 xl:col-span-5">
           <WordRevealHeading as="h3" text="2. Uraian Laporan Hasil Perjalanan" className="text-sm font-bold text-slate-800 uppercase tracking-wider" />
           <textarea
-            rows={4}
+            rows={6}
             value={laporanHasil}
             onChange={(e) => setLaporanHasil(e.target.value)}
             placeholder="Jelaskan ringkasan jalannya kegiatan, capaian output, serta tindak lanjut yang diperlukan..."
             className="input-field resize-none text-xs leading-relaxed"
             required
           />
-        </MotionCard>
 
-        {/* Action Buttons */}
-        <label className="block text-sm">Foto kegiatan<input type="file" accept=".png,.jpg,.jpeg" className="input-field" onChange={e=>setPhoto(e.target.files?.[0] || null)} /></label>
-        <div className="flex items-center justify-end gap-3 pt-2">
-          <button
-            type="button"
-            disabled={isSubmitting}
-            onClick={() => router.back()}
-            className="btn-secondary text-xs px-4 py-2"
-          >
-            Batal
-          </button>
-          <button
-            type="submit"
-            disabled={isSubmitting}
-            className="btn-primary text-xs px-5 py-2 flex items-center gap-1.5 disabled:opacity-50"
-          >
-            {isSubmitting ? <CheckCircle2 size={14} /> : <Send size={14} />}
-            {isSubmitting ? 'Menyimpan...' : 'Kirim Laporan Realisasi'}
-          </button>
-        </div>
+          <div className="space-y-1.5 pt-1">
+            <label className="text-xs font-semibold uppercase tracking-wide text-slate-600 block">
+              Foto Kegiatan (Wajib — PNG/JPG)
+            </label>
+            <input
+              type="file"
+              accept=".png,.jpg,.jpeg"
+              className="input-field text-xs"
+              onChange={(e) => setPhoto(e.target.files?.[0] || null)}
+            />
+            {hasExistingPhoto && !photo && (
+              <p className="text-[11px] text-emerald-700 font-medium inline-flex items-center gap-1">
+                <CheckCircle2 size={12} /> Foto kegiatan sudah terunggah sebelumnya.
+              </p>
+            )}
+          </div>
+
+          <div className="space-y-1.5 pt-1">
+            <label className="text-xs font-semibold uppercase tracking-wide text-slate-500 block">
+              Berkas Laporan Hasil (Opsional — PDF/DOCX)
+            </label>
+            <input
+              type="file"
+              accept=".pdf,.docx"
+              className="input-field text-xs"
+              onChange={(e) => setReportFile(e.target.files?.[0] || null)}
+            />
+            {existingReportDoc && !reportFile && (
+              <p className="text-[11px] text-emerald-700 font-medium inline-flex items-center gap-1">
+                <Paperclip size={12} /> {existingReportDoc.file_name}
+              </p>
+            )}
+          </div>
+
+          {/* Action Buttons */}
+          <div className="flex items-center justify-end gap-3 pt-3 border-t border-slate-100">
+            <button
+              type="button"
+              disabled={isSubmitting}
+              onClick={() => router.back()}
+              className="btn-secondary text-xs px-4 py-2"
+            >
+              Batal
+            </button>
+            <button
+              type="submit"
+              disabled={isSubmitting}
+              className="btn-primary text-xs px-5 py-2 flex items-center gap-1.5 disabled:opacity-50"
+            >
+              {isSubmitting ? <CheckCircle2 size={14} /> : <Send size={14} />}
+              {isSubmitting ? 'Menyimpan...' : 'Kirim Laporan Realisasi'}
+            </button>
+          </div>
+        </MotionCard>
       </form>
     </div>
   );

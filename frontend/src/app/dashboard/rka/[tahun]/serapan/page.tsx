@@ -14,7 +14,7 @@ import {
   Wallet,
 } from 'lucide-react';
 import PageHeader from '@/components/ui/PageHeader';
-import { StatCard } from '@/components/ui/StatCard';
+import { SrmsStatCard } from '@/components/srms/SrmsComponents';
 import { ExportMenu } from '@/components/ui/ExportMenu';
 import { StatusBadge } from '@/components/ui/StatusBadge';
 import RkaSerapanTable, {
@@ -340,34 +340,39 @@ export default function Page() {
 
       {/* 3 StatCards */}
       <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
-        <StatCard
-          animationIndex={0}
-          title={filterTW === 'ALL' ? 'Total Pagu Aktif' : `Pagu Terjadwal (${filterTW})`}
+        <SrmsStatCard
+          index={0}
+          label={filterTW === 'ALL' ? 'Total Pagu Aktif' : `Pagu Terjadwal (${filterTW})`}
           value={formatRupiah(totalPagu)}
-          subtitle={`${filteredActivities.length} kegiatan ditampilkan`}
-          badgeTone="blue"
-          icon={<Wallet size={16} />}
+          sublabel={`${filteredActivities.length} kegiatan ditampilkan`}
+          tone="blue"
+          icon={<Wallet size={21} />}
         />
-        <StatCard
-          animationIndex={1}
-          title="Total Realisasi Belanja"
+        <SrmsStatCard
+          index={1}
+          label="Total Realisasi Belanja"
           value={formatRupiah(totalRealisasi)}
-          subtitle={
+          sublabel={
             totalPagu >= totalRealisasi
               ? `Sisa pagu: ${formatRupiah(totalPagu - totalRealisasi)}`
               : `Melebihi pagu: ${formatRupiah(totalRealisasi - totalPagu)}`
           }
-          badgeTone={totalRealisasi > totalPagu ? 'rose' : 'emerald'}
-          icon={<PieChart size={16} />}
+          tone={totalRealisasi > totalPagu ? 'rose' : 'emerald'}
+          icon={<PieChart size={21} />}
         />
-        <StatCard
-          animationIndex={2}
-          title="Persentase Serapan Pagu"
+        <SrmsStatCard
+          index={2}
+          label="Persentase Serapan Pagu"
           value={`${pctTotal}%`}
-          subtitle="Kalkulasi aktual tanpa clamping"
-          badgeTone={pctTotal > 100 ? 'rose' : pctTotal >= 50 ? 'emerald' : 'amber'}
-          badgeText={pctTotal > 100 ? 'Over-Pagu' : pctTotal >= 50 ? 'Baik' : 'Perlu Dorongan'}
-          icon={<TrendingUp size={16} />}
+          sublabel={
+            pctTotal > 100
+              ? 'Over-Pagu • Kalkulasi aktual'
+              : pctTotal >= 50
+              ? 'Baik • Kalkulasi aktual'
+              : 'Perlu Dorongan • Kalkulasi aktual'
+          }
+          tone={pctTotal > 100 ? 'rose' : pctTotal >= 50 ? 'emerald' : 'amber'}
+          icon={<TrendingUp size={21} />}
         />
       </div>
 

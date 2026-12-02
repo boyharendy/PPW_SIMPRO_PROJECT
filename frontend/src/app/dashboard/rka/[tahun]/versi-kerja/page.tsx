@@ -3,23 +3,13 @@
 import React, { useCallback, useEffect, useState } from 'react';
 import Link from 'next/link';
 import { useParams, useRouter } from 'next/navigation';
-import { AlertCircle, ArrowLeft, CheckCircle2, Lock, Plus, Trash2 } from 'lucide-react';
+import { AlertCircle, ArrowLeft, CheckCircle2, Lock, Plus } from 'lucide-react';
 import PageHeader from '@/components/ui/PageHeader';
+import RkaWorkingActivityCard from '@/components/rka/RkaWorkingActivityCard';
 import { rkaService } from '@/lib/api';
 import { useUser } from '@/lib/context';
-import {
-  computeActivityTotal,
-  computeDocumentTotalPagu,
-  RKA_CATEGORY_OPTIONS,
-  RKA_SOURCE_OPTIONS,
-} from '@/lib/rka-utils';
-import type {
-  RkaActivity,
-  RkaBudgetCategory,
-  RkaBudgetItem,
-  RkaBudgetSource,
-  RkaDocument,
-} from '@/lib/types';
+import { computeDocumentTotalPagu, validateRkaForApproval } from '@/lib/rka-utils';
+import type { RkaActivity, RkaBudgetItem, RkaDocument } from '@/lib/types';
 import { formatRupiah } from '@/lib/utils';
 import MotionCard from '@/components/motion/MotionCard';
 
@@ -56,10 +46,52 @@ export default function Page() {
   }, [tahun]);
 
   useEffect(() => {
-    loadData();
+    void loadData();
   }, [loadData]);
 
   const totalPagu = computeDocumentTotalPagu(kegiatan);
+
+  const handleAddKegiatan = () => {
+    const nextIdx = kegiatan.length + 1;
+    const actId = `keg-${Date.now()}-${nextIdx}`;
+    const newAct: RkaActivity = {
+      id: actId,
+      rka_id: doc?.id || `rka-${tahun || '2025'}`,
+      kode_kegiatan: `KEG-0${nextIdx}`,
+      nama_kegiatan: 'Kegiatan Program Studi Baru',
+      indikator_kinerja: 'Terlaksananya kegiatan sesuai target mutu',
+      target_indikator: '100%',
+      jadwal_mulai: `${tahun || '2025'}-03-01`,
+      jadwal_selesai: `${tahun || '2025'}-11-30`,
+      penanggung_jawab_id: user.id,
+      status_pelaksanaan: 'BELUM_DILAKSANAKAN',
+      is_active: true,
+      budget_items: [
+        {
+          id: `pos-${Date.now()}-1`,
+          activity_id: actId,
+          kode_pos: `POS-0${nextIdx}-01`,
+          nama_pos: 'Pos Anggaran Utama',
+          kategori_pos: 'BELANJA_BARANG',
+          volume: 1,
+          satuan: 'Paket',
+          harga_satuan: 0,
+          nominal_anggaran: 0,
+          sumber_dana: 'DANA_RUTIN_PRODI',
+          is_active: true,
+        },
+      ],
+    };
+    setKegiatan((prev) => [...prev, newAct]);
+  };
+
+  const handleUpdateKegiatan = (kegId: string, patch: Partial<RkaActivity>) => {
+    setKegiatan((prev) => prev.map((k) => (k.id === kegId ? { ...k, ...patch } : k)));
+  };
+
+  const handleDeleteKegiatan = (kegId: string) => {
+    setKegiatan((prev) => prev.filter((k) => k.id !== kegId));
+  };
 
   const handleAddPos = (kegId: string) => {
     setKegiatan((prev) =>
@@ -83,11 +115,7 @@ export default function Page() {
     );
   };
 
-  const handleUpdatePos = (
-    kegId: string,
-    posId: string,
-    patch: Partial<RkaBudgetItem>
-  ) => {
+  const handleUpdatePos = (kegId: string, posId: string, patch: Partial<RkaBudgetItem>) => {
     setKegiatan((prev) =>
       prev.map((k) => {
         if (k.id !== kegId) return k;
@@ -120,6 +148,14 @@ export default function Page() {
   const handleSaveAndRatify = async (approveImmediately: boolean) => {
     if (!doc || !isKaprodi) return;
     setErrorMsg(null);
+
+    if (approveImmediately) {
+      const check = validateRkaForApproval(kegiatan);
+      if (!check.valid) {
+        setErrorMsg(check.errors[0] || 'Rincian pos anggaran wajib lengkap dengan nominal >= 0 sebelum disahkan.');
+        return;
+      }
+    }
 
     if (doc.status === 'AKTIF' && !doc.versi_kerja_id) {
       const rev = await rkaService.startRevision(
@@ -193,10 +229,15 @@ export default function Page() {
         title={`Penyusunan Versi Kerja RKA ${tahun || '2025'}`}
         description="Penyusunan dan pengeditan draf pagu RKA. Total pagu dihitung otomatis dari seluruh pos anggaran."
         actions={
-          <span className="text-xs text-slate-500">
-            Total Pagu Otomatis:{' '}
-            <strong className="text-blue-700 font-mono text-sm">{formatRupiah(totalPagu)}</strong>
-          </span>
+          <div className="flex items-center gap-3 flex-wrap">
+            <span className="text-xs text-slate-500">
+              Total Pagu Otomatis:{' '}
+              <strong className="text-blue-700 font-mono text-sm">{formatRupiah(totalPagu)}</strong>
+            </span>
+            <button type="button" onClick={handleAddKegiatan} className="btn-primary text-xs px-3.5 py-2">
+              <Plus size={14} /> Tambah Butir Kegiatan
+            </button>
+          </div>
         }
       />
 
@@ -221,175 +262,45 @@ export default function Page() {
       </MotionCard>
 
       <div className="space-y-4">
-        {kegiatan.map((k, idx) => {
-          const subtotal = computeActivityTotal(k);
-          return (
-            <MotionCard key={k.id} index={idx} interactive={false} className="card p-5 space-y-4">
-              <div className="flex flex-col sm:flex-row sm:items-center justify-between pb-3 border-b border-slate-100 gap-2">
-                <div className="flex items-center gap-2.5">
-                  <span className="px-2 py-0.5 rounded text-xs font-mono font-bold bg-blue-50 text-blue-700 border border-blue-100">
-                    {k.kode_kegiatan}
-                  </span>
-                  <div>
-                    <h3 className="text-sm font-bold text-slate-800">{k.nama_kegiatan}</h3>
-                    <p className="text-xs text-slate-400 mt-0.5">Indikator: {k.indikator_kinerja}</p>
-                  </div>
-                </div>
-                <div className="text-right">
-                  <span className="text-[11px] text-slate-400 block">Subtotal Kegiatan</span>
-                  <span className="text-sm font-bold text-slate-900 font-mono">
-                    {formatRupiah(subtotal)}
-                  </span>
-                </div>
-              </div>
+        {kegiatan.length === 0 && (
+          <div className="card p-8 text-center space-y-3">
+            <p className="text-sm text-slate-500">Belum ada butir kegiatan pada draf RKA ini.</p>
+            <button type="button" onClick={handleAddKegiatan} className="btn-primary text-xs px-4 py-2 mx-auto">
+              <Plus size={14} /> Tambah Butir Kegiatan Pertama
+            </button>
+          </div>
+        )}
 
-              <div className="overflow-x-auto">
-                <table className="w-full text-xs">
-                  <thead>
-                    <tr className="border-b border-slate-100 text-left text-slate-400 font-semibold uppercase">
-                      <th className="py-2 px-2">Kode Pos</th>
-                      <th className="py-2 px-2">Nama Pos</th>
-                      <th className="py-2 px-2">Kategori</th>
-                      <th className="py-2 px-2">Sumber Dana</th>
-                      <th className="py-2 px-2 w-16">Vol</th>
-                      <th className="py-2 px-2 w-20">Satuan</th>
-                      <th className="py-2 px-2 w-28">Harga (Rp)</th>
-                      <th className="py-2 px-2 text-right">Nominal</th>
-                      <th className="py-2 px-2 w-8"></th>
-                    </tr>
-                  </thead>
-                  <tbody className="divide-y divide-slate-100">
-                    {(k.budget_items || []).map((p) => (
-                      <tr key={p.id}>
-                        <td className="py-2 px-2">
-                          <input
-                            type="text"
-                            value={p.kode_pos}
-                            onChange={(e) => handleUpdatePos(k.id, p.id, { kode_pos: e.target.value })}
-                            className="input-field py-1 px-2 text-xs font-mono"
-                          />
-                        </td>
-                        <td className="py-2 px-2">
-                          <input
-                            type="text"
-                            value={p.nama_pos}
-                            onChange={(e) => handleUpdatePos(k.id, p.id, { nama_pos: e.target.value })}
-                            className="input-field py-1 px-2 text-xs"
-                          />
-                        </td>
-                        <td className="py-2 px-2">
-                          <select
-                            value={p.kategori_pos}
-                            onChange={(e) =>
-                              handleUpdatePos(k.id, p.id, {
-                                kategori_pos: e.target.value as RkaBudgetCategory,
-                              })
-                            }
-                            className="select-field py-1 px-2 text-xs"
-                          >
-                            {RKA_CATEGORY_OPTIONS.map((o) => (
-                              <option key={o.value} value={o.value}>
-                                {o.label}
-                              </option>
-                            ))}
-                          </select>
-                        </td>
-                        <td className="py-2 px-2">
-                          <select
-                            value={p.sumber_dana}
-                            onChange={(e) =>
-                              handleUpdatePos(k.id, p.id, {
-                                sumber_dana: e.target.value as RkaBudgetSource,
-                              })
-                            }
-                            className="select-field py-1 px-2 text-xs"
-                          >
-                            {RKA_SOURCE_OPTIONS.map((o) => (
-                              <option key={o.value} value={o.value}>
-                                {o.label}
-                              </option>
-                            ))}
-                          </select>
-                        </td>
-                        <td className="py-2 px-2">
-                          <input
-                            type="number"
-                            min={1}
-                            value={p.volume}
-                            onChange={(e) =>
-                              handleUpdatePos(k.id, p.id, { volume: Number(e.target.value) })
-                            }
-                            className="input-field py-1 px-2 text-xs text-center"
-                          />
-                        </td>
-                        <td className="py-2 px-2">
-                          <input
-                            type="text"
-                            value={p.satuan}
-                            onChange={(e) => handleUpdatePos(k.id, p.id, { satuan: e.target.value })}
-                            className="input-field py-1 px-2 text-xs"
-                          />
-                        </td>
-                        <td className="py-2 px-2">
-                          <input
-                            type="number"
-                            min={0}
-                            step={50000}
-                            value={p.harga_satuan}
-                            onChange={(e) =>
-                              handleUpdatePos(k.id, p.id, { harga_satuan: Number(e.target.value) })
-                            }
-                            className="input-field py-1 px-2 text-xs font-mono text-right"
-                          />
-                        </td>
-                        <td className="py-2 px-2 text-right font-mono font-bold text-slate-800">
-                          {formatRupiah(p.nominal_anggaran)}
-                        </td>
-                        <td className="py-2 px-2 text-center">
-                          <button
-                            type="button"
-                            onClick={() => handleDeletePos(k.id, p.id)}
-                            className="p-1 text-slate-400 hover:text-rose-600"
-                          >
-                            <Trash2 size={13} />
-                          </button>
-                        </td>
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
-              </div>
-
-              <button
-                type="button"
-                onClick={() => handleAddPos(k.id)}
-                className="btn-secondary text-xs px-3 py-1.5 inline-flex items-center gap-1.5"
-              >
-                <Plus size={13} /> Tambah Pos Anggaran
-              </button>
-            </MotionCard>
-          );
-        })}
+        {kegiatan.map((k, idx) => (
+          <RkaWorkingActivityCard
+            key={k.id}
+            activity={k}
+            index={idx}
+            onUpdateActivity={(patch) => handleUpdateKegiatan(k.id, patch)}
+            onDeleteActivity={() => handleDeleteKegiatan(k.id)}
+            onAddPos={() => handleAddPos(k.id)}
+            onUpdatePos={(posId, patch) => handleUpdatePos(k.id, posId, patch)}
+            onDeletePos={(posId) => handleDeletePos(k.id, posId)}
+          />
+        ))}
       </div>
 
       <MotionCard index={1} interactive={false} className="card p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3 bg-slate-50">
         <div>
           <div className="text-xs text-slate-500">Total Akumulasi Pagu RKA (Otomatis):</div>
-          <div className="text-xl font-bold text-blue-700 font-mono">
-            {formatRupiah(totalPagu)}
-          </div>
+          <div className="text-xl font-bold text-blue-700 font-mono">{formatRupiah(totalPagu)}</div>
         </div>
         <div className="flex gap-2">
           <button
             type="button"
-            onClick={() => handleSaveAndRatify(false)}
+            onClick={() => void handleSaveAndRatify(false)}
             className="btn-secondary text-xs px-4 py-2"
           >
             Simpan Sebagai Draf
           </button>
           <button
             type="button"
-            onClick={() => handleSaveAndRatify(true)}
+            onClick={() => void handleSaveAndRatify(true)}
             className="btn-primary text-xs px-4 py-2 inline-flex items-center gap-1.5"
           >
             <CheckCircle2 size={14} /> Sahkan &amp; Aktifkan Versi

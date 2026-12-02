@@ -40,14 +40,18 @@ export default function TripCompletenessModal({
   const [catatan, setCatatan] = useState('');
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [isSubmitting, setIsSubmitting] = useState(false);
+  const [syncKey, setSyncKey] = useState<string>('');
   const errorRef = useRef<HTMLDivElement>(null);
 
-  useEffect(() => {
-    if (!trip || !open) return;
-    setCatatan(trip.catatan_kelengkapan || '');
-    setErrorMsg(null);
-    setIsSubmitting(false);
-  }, [trip, open]);
+  const nextSyncKey = open && trip ? `${trip.id}:open` : 'closed';
+  if (nextSyncKey !== syncKey) {
+    setSyncKey(nextSyncKey);
+    if (open && trip) {
+      setCatatan(trip.catatan_kelengkapan || '');
+      setErrorMsg(null);
+      setIsSubmitting(false);
+    }
+  }
 
   useEffect(() => {
     if (errorMsg) {
@@ -69,6 +73,7 @@ export default function TripCompletenessModal({
   const missingProofCount = (trip.costs || []).filter(
     (c) => (c.realisasi_biaya ?? 0) > 0 && !c.nama_berkas_bukti?.trim()
   ).length;
+  const hasPhoto = Boolean(trip.proofs?.some((p) => p.kategori === 'FOTO_KEGIATAN'));
 
   const handleConfirm = async (lengkap: boolean) => {
     setErrorMsg(null);
@@ -88,8 +93,8 @@ export default function TripCompletenessModal({
         dikonfirmasi_oleh: user.id || 'u-admin',
       });
       onConfirmed(res.data || trip, lengkap);
-    } catch {
-      setErrorMsg('Gagal menyimpan verifikasi kelengkapan perjalanan dinas.');
+    } catch (err) {
+      setErrorMsg(err instanceof Error && err.message ? err.message : 'Gagal menyimpan verifikasi kelengkapan perjalanan dinas.');
     } finally {
       setIsSubmitting(false);
     }
@@ -196,12 +201,19 @@ export default function TripCompletenessModal({
           </p>
         </div>
 
-        {missingProofCount > 0 && (
+        {(missingProofCount > 0 || !hasPhoto) && (
           <div className="rounded-xl border border-amber-200 bg-amber-50 p-3 flex items-start gap-2 text-amber-800">
             <AlertTriangle size={15} className="text-amber-600 shrink-0 mt-0.5" />
-            <span>
-              Terdapat <strong>{missingProofCount} komponen biaya</strong> dengan nominal realisasi yang belum melampirkan nama/berkas bukti.
-            </span>
+            <div className="space-y-0.5">
+              {!hasPhoto && (
+                <p><strong>Foto Kegiatan (FOTO_KEGIATAN)</strong> belum diunggah oleh pelaksana.</p>
+              )}
+              {missingProofCount > 0 && (
+                <p>
+                  Terdapat <strong>{missingProofCount} komponen biaya</strong> dengan nominal realisasi yang belum melampirkan berkas bukti.
+                </p>
+              )}
+            </div>
           </div>
         )}
 
@@ -219,8 +231,8 @@ export default function TripCompletenessModal({
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-100">
-                {(trip.costs || []).map((c) => (
-                  <tr key={c.id} className="hover:bg-slate-50/60">
+                {(trip.costs || []).map((c, idx) => (
+                  <tr key={c.id || `${c.komponen}-${idx}`} className="hover:bg-slate-50/60">
                     <td className="px-3 py-2 font-medium text-slate-800">
                       {getStatusLabel(c.komponen)}
                     </td>

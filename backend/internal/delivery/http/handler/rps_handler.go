@@ -76,6 +76,24 @@ func (h *RpsHandler) CreateSubmission(c *gin.Context) {
 	response.Success(c, http.StatusCreated, "Pengajuan RPS berhasil dibuat", created)
 }
 
+func (h *RpsHandler) UpdateSubmission(c *gin.Context) {
+	if !h.permit(c, false) {
+		return
+	}
+	id := c.Param("id")
+	var req model.RpsSubmission
+	if err := c.ShouldBindJSON(&req); err != nil {
+		response.BadRequest(c, "Format data pembaruan RPS tidak valid", err.Error())
+		return
+	}
+	updated, err := h.usecase.UpdateSubmission(id, &req)
+	if err != nil {
+		response.BadRequest(c, err.Error(), nil)
+		return
+	}
+	response.Success(c, http.StatusOK, "Dokumen RPS berhasil diperbarui", updated)
+}
+
 func (h *RpsHandler) SubmitForReview(c *gin.Context) {
 	if !h.permit(c, false) {
 		return

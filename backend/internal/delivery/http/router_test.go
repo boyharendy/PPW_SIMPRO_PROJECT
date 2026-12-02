@@ -518,3 +518,135 @@ func jsonRequest(t *testing.T, r http.Handler, path, token string, data any, wan
 	}
 	return result
 }
+
+func TestRouter_RoleSessionAndCrossRoleFlow(t *testing.T) {
+	params := setupTestRouter()
+	r := deliveryHttp.SetupRouter(*params)
+
+	getRoleToken := func(role string) (string, string) {
+		resp := jsonRequest(t, r, "/api/v1/auth/role-session", "", map[string]string{"role": role}, http.StatusOK)
+		data, _ := resp["data"].(map[string]any)
+		userObj, _ := data["user"].(map[string]any)
+		tokensObj, _ := data["tokens"].(map[string]any)
+		tok, _ := tokensObj["access_token"].(string)
+		uid, _ := userObj["id"].(string)
+		if tok == "" || uid == "" {
+			t.Fatalf("expected non-empty token and user id for role %s", role)
+		}
+		return tok, uid
+	}
+
+	mhsToken, mhsUID := getRoleToken("MAHASISWA")
+	verifToken, verifUID := getRoleToken("DOSEN_VERIFIKATOR")
+	kaprodiToken, kaprodiUID := getRoleToken("KAPRODI")
+	adminToken, adminUID := getRoleToken("ADMIN_PRODI")
+
+	if mhsUID == verifUID || verifUID == kaprodiUID || adminUID == verifUID {
+		t.Fatalf("expected distinct persona IDs across roles, got mhs=%s verif=%s kaprodi=%s admin=%s", mhsUID, verifUID, kaprodiUID, adminUID)
+	}
+
+	// Mahasiswa creates & submits publication with Dosen Verifikator (verifUID)
+	createdResp := jsonRequest(t, r, "/api/v1/publications", mhsToken, map[string]any{
+		"judul":                  "Optimasi Query PostgreSQL Berbasis AI",
+		"tipe":                   "JURNAL",
+		"jenis":                  "JURNAL",
+		"nama_jurnal_konferensi": "Jurnal Sistem Informasi Nasional",
+		"peringkat":              "SINTA_2",
+		"tahun_terbit":           2025,
+		"verifikator_id":         verifUID,
+		"authors": []map[string]any{
+			{"user_id": mhsUID, "nama_penulis": "Rian Pratama", "tipe_penulis": "MAHASISWA", "peran": "PENULIS_PERTAMA", "urutan": 1},
+			{"user_id": verifUID, "nama_penulis": "Ir. Hendra Wijaya, M.Sc.", "tipe_penulis": "DOSEN", "peran": "PEMBIMBING", "urutan": 2},
+		},
+	}, http.StatusCreated)
+	pubData, _ := createdResp["data"].(map[string]any)
+	pubID, _ := pubData["id"].(string)
+
+	_ = jsonRequest(t, r, "/api/v1/publications/"+pubID+"/submit", mhsToken, map[string]any{}, http.StatusOK)
+
+	// Dosen Verifikator sees item in verification-queue and verifies it
+	req := httptest.NewRequest(http.MethodGet, "/api/v1/publications/verification-queue", nil)
+	req.Header.Set("Authorization", "Bearer "+verifToken)
+	w := httptest.NewRecorder()
+	r.ServeHTTP(w, req)
+	if w.Code != http.StatusOK {
+		t.Fatalf("verification-queue status %d: %s", w.Code, w.Body.String())
+	}
+
+	_ = jsonRequest(t, r, "/api/v1/publications/"+pubID+"/verify", verifToken, map[string]any{
+		"status":  "TERVERIFIKASI",
+		"catatan": "Bukti submit dan naskah valid.",
+	}, http.StatusOK)
+
+	// Kaprodi checks recap
+	req = httptest.NewRequest(http.MethodGet, "/api/v1/publications/recap", nil)
+	req.Header.Set("Authorization", "Bearer "+kaprodiToken)
+	w = httptest.NewRecorder()
+	r.ServeHTTP(w, req)
+	if w.Code != http.StatusOK {
+		t.Fatalf("publications/recap status %d: %s", w.Code, w.Body.String())
+	}
+
+	// Admin Prodi can update max_upload_mb, rejected on other settings
+	putReqBody, _ := json.Marshal(map[string]string{"value": "15"})
+	putReq := httptest.NewRequest(http.MethodPut, "/api/v1/admin/settings/max_upload_mb", bytes.NewReader(putReqBody))
+	putReq.Header.Set("Content-Type", "application/json")
+	putReq.Header.Set("Authorization", "Bearer "+adminToken)
+	w = httptest.NewRecorder()
+	r.ServeHTTP(w, putReq)
+	if w.Code != http.StatusOK {
+		t.Fatalf("expected 200 when ADMIN_PRODI updates max_upload_mb, got %d: %s", w.Code, w.Body.String())
+	}
+}
+
+func TestRouter_AllUIRolesAndLanCORS(t *testing.T) {
+	params := setupTestRouter()
+	r := deliveryHttp.SetupRouter(*params)
+
+	// 1. Local/LAN CORS allows smartphone/LAN private origins in dev/test mode
+	corsReq := httptest.NewRequest(http.MethodOptions, "/api/v1/health", nil)
+	corsReq.Header.Set("Origin", "http://192.168.56.1:3000")
+	corsReq.Header.Set("Access-Control-Request-Method", "GET")
+	corsW := httptest.NewRecorder()
+	r.ServeHTTP(corsW, corsReq)
+	if got := corsW.Header().Get("Access-Control-Allow-Origin"); got != "http://192.168.56.1:3000" {
+		t.Fatalf("expected LAN origin http://192.168.56.1:3000 allowed in local mode, got %q (code=%d)", got, corsW.Code)
+	}
+
+	// 2. Every internal role selectable in UI Header/Sidebar succeeds on /auth/role-session + dashboard endpoints
+	staffDashboardRoles := []string{
+		"KAPRODI", "GKM", "ADMIN_PRODI", "DOSEN", "DOSEN_VERIFIKATOR",
+		"DOSEN_WALI", "DOSEN_PEMBINA", "KOORDINATOR_KP_PSI_PDLK",
+		"KOORDINATOR_KP", "PENGELOLA_ADUAN", "PETUGAS_KEKERASAN",
+	}
+	for _, role := range staffDashboardRoles {
+		resp := jsonRequest(t, r, "/api/v1/auth/role-session", "", map[string]string{"role": role}, http.StatusOK)
+		data, _ := resp["data"].(map[string]any)
+		tokensObj, _ := data["tokens"].(map[string]any)
+		tok, _ := tokensObj["access_token"].(string)
+
+		req := httptest.NewRequest(http.MethodGet, "/api/v1/dashboard/stats", nil)
+		req.Header.Set("Authorization", "Bearer "+tok)
+		w := httptest.NewRecorder()
+		r.ServeHTTP(w, req)
+		if w.Code != http.StatusOK {
+			t.Fatalf("expected 200 on /dashboard/stats for role %s, got %d: %s", role, w.Code, w.Body.String())
+		}
+	}
+
+	// 3. Student leadership roles (KETUA_KELAS, PENGURUS_HIMPUNAN) can read student publications on /dashboard without 403
+	for _, role := range []string{"MAHASISWA", "KETUA_KELAS", "PENGURUS_HIMPUNAN"} {
+		resp := jsonRequest(t, r, "/api/v1/auth/role-session", "", map[string]string{"role": role}, http.StatusOK)
+		data, _ := resp["data"].(map[string]any)
+		tokensObj, _ := data["tokens"].(map[string]any)
+		tok, _ := tokensObj["access_token"].(string)
+
+		req := httptest.NewRequest(http.MethodGet, "/api/v1/publications", nil)
+		req.Header.Set("Authorization", "Bearer "+tok)
+		w := httptest.NewRecorder()
+		r.ServeHTTP(w, req)
+		if w.Code != http.StatusOK {
+			t.Fatalf("expected 200 on /publications for student role %s, got %d: %s", role, w.Code, w.Body.String())
+		}
+	}
+}

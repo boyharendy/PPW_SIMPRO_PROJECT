@@ -9,7 +9,11 @@ const privateHeaders = { 'Cache-Control': 'no-store', 'Referrer-Policy': 'no-ref
 export async function POST(request: Request, context: { params: Promise<{ action: string }> }) {
   const path = routes.get((await context.params).action);
   if (path === undefined) return new Response(null, { status: 404, headers: privateHeaders });
-  const base = process.env.SIMPRO_BACKEND_URL || process.env.NEXT_PUBLIC_API_URL || 'http://localhost:8080/api/v1';
+  const configured = (process.env.SIMPRO_BACKEND_URL || process.env.NEXT_PUBLIC_API_URL || '').trim();
+  const base =
+    configured && /^https?:\/\//i.test(configured)
+      ? configured
+      : `${(process.env.BACKEND_INTERNAL_URL || 'http://127.0.0.1:8080').replace(/\/$/, '')}/api/v1`;
   const headers = new Headers();
   headers.set('Content-Type', request.headers.get('content-type') || 'application/json');
   try {

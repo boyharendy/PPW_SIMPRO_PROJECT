@@ -1,7 +1,7 @@
 'use client';
 
 import React from 'react';
-import { CheckCircle2 } from 'lucide-react';
+import { CheckCircle2, Plus } from 'lucide-react';
 import MotionCard from '@/components/motion/MotionCard';
 import WordRevealHeading from '@/components/motion/WordRevealHeading';
 import type { TripFundingSource } from '@/lib/types';
@@ -32,6 +32,7 @@ interface TripInfoSectionProps {
   pelaksanaId: string;
   anggotaIds: string[];
   tujuan: string;
+  nomorSuratTugas: string;
   maksud: string;
   tglBerangkat: string;
   tglKembali: string;
@@ -42,11 +43,13 @@ interface TripInfoSectionProps {
   onChangePelaksana: (val: string) => void;
   onToggleAnggota: (id: string) => void;
   onChangeTujuan: (val: string) => void;
+  onChangeNomorSuratTugas: (val: string) => void;
   onChangeMaksud: (val: string) => void;
   onChangeTglBerangkat: (val: string) => void;
   onChangeTglKembali: (val: string) => void;
   onChangeSumberDana: (val: TripFundingSource | '') => void;
   onChangePosRka: (val: string) => void;
+  onAddLecturer?: () => void;
 }
 
 /**
@@ -58,6 +61,7 @@ export default function TripInfoSection({
   pelaksanaId,
   anggotaIds,
   tujuan,
+  nomorSuratTugas,
   maksud,
   tglBerangkat,
   tglKembali,
@@ -68,11 +72,13 @@ export default function TripInfoSection({
   onChangePelaksana,
   onToggleAnggota,
   onChangeTujuan,
+  onChangeNomorSuratTugas,
   onChangeMaksud,
   onChangeTglBerangkat,
   onChangeTglKembali,
   onChangeSumberDana,
   onChangePosRka,
+  onAddLecturer,
 }: TripInfoSectionProps) {
   return (
     <MotionCard
@@ -80,14 +86,25 @@ export default function TripInfoSection({
       interactive={false}
       className="bg-white rounded-2xl border border-slate-200 shadow-sm p-5 space-y-5"
     >
-      <WordRevealHeading
-        as="h2"
-        text="Informasi Perjalanan"
-        className="text-lg font-semibold text-slate-800"
-      />
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <WordRevealHeading
+          as="h2"
+          text="Informasi Perjalanan"
+          className="text-lg font-semibold text-slate-800"
+        />
+        {onAddLecturer && (
+          <button
+            type="button"
+            onClick={onAddLecturer}
+            className="text-xs font-semibold text-blue-600 hover:text-blue-700 inline-flex items-center gap-1"
+          >
+            <Plus size={13} /> Tambah Dosen / Pelaksana Baru
+          </button>
+        )}
+      </div>
 
       <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-        <div className="space-y-1.5 sm:col-span-2">
+        <div className="space-y-1.5">
           <label className="text-xs font-medium text-slate-500 uppercase tracking-wider">
             Pelaksana Utama (Ketua Rombongan)
           </label>
@@ -103,6 +120,18 @@ export default function TripInfoSection({
               </option>
             ))}
           </select>
+        </div>
+
+        <div className="space-y-1.5">
+          <label className="text-xs font-medium text-slate-500 uppercase tracking-wider">
+            Tujuan
+          </label>
+          <input
+            value={tujuan}
+            onChange={(e) => onChangeTujuan(e.target.value)}
+            placeholder="Kota / Instansi tujuan"
+            className={inputCls}
+          />
         </div>
 
         <div className="space-y-1.5 sm:col-span-2">
@@ -135,12 +164,12 @@ export default function TripInfoSection({
 
         <div className="space-y-1.5 sm:col-span-2">
           <label className="text-xs font-medium text-slate-500 uppercase tracking-wider">
-            Tujuan
+            Nomor Surat Tugas (Opsional saat pengajuan, dapat dilengkapi Kaprodi)
           </label>
           <input
-            value={tujuan}
-            onChange={(e) => onChangeTujuan(e.target.value)}
-            placeholder="Kota / Instansi tujuan"
+            value={nomorSuratTugas}
+            onChange={(e) => onChangeNomorSuratTugas(e.target.value)}
+            placeholder="Contoh: ST/045/FTIK/2026"
             className={inputCls}
           />
         </div>
@@ -152,7 +181,7 @@ export default function TripInfoSection({
           <textarea
             value={maksud}
             onChange={(e) => onChangeMaksud(e.target.value)}
-            rows={3}
+            rows={4}
             placeholder="Jelaskan maksud perjalanan dinas…"
             className={inputCls + ' resize-none'}
           />
@@ -182,7 +211,7 @@ export default function TripInfoSection({
           />
         </div>
 
-        <div className="space-y-1.5">
+        <div className={`space-y-1.5 ${showPosRka ? '' : 'sm:col-span-2'}`}>
           <label className="text-xs font-medium text-slate-500 uppercase tracking-wider">
             Sumber Dana
           </label>

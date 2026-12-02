@@ -132,6 +132,9 @@ func run() error {
 	var local *storage.Memory
 	if cfg.Local() {
 		r = memory()
+		if cfg.ServerEnv == "development" {
+			seedDemoData(r, cfg.TicketPepper)
+		}
 		app.auth = handler.NewAuthHandler(usecase.NewAuthUsecase(r.users, cfg))
 		app.permits = permit.NewPermitManager(cfg.PermitSecret)
 		local = storage.NewMemory(cfg.APIPrefix)

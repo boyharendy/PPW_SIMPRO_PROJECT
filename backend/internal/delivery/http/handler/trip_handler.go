@@ -198,7 +198,7 @@ func (h *TripHandler) SubmitReport(c *gin.Context) {
 }
 
 func (h *TripHandler) AddProof(c *gin.Context) {
-	if !h.permit(c, "report") {
+	if !h.permit(c, "proof") {
 		return
 	}
 	id := c.Param("id")
@@ -381,6 +381,8 @@ func (h *TripHandler) permit(c *gin.Context, action string) bool {
 		ok = t.DiajukanOleh == id && t.Draft()
 	case "report":
 		ok = t.Participant(id) && t.Approved()
+	case "proof":
+		ok = t.Participant(id) && (t.Draft() || t.Approved())
 	case "approve":
 		ok = role == model.RoleKaprodi && t.Status == model.TripStatusDiajukan && !t.Participant(id)
 	case "confirm":
@@ -394,7 +396,7 @@ func (h *TripHandler) permit(c *gin.Context, action string) bool {
 
 func validProofCategory(category string) bool {
 	switch category {
-	case "FOTO_KEGIATAN", "TIKET", "BUKTI_PENGINAPAN", "KUITANSI", "LAPORAN", "SURAT_TUGAS":
+	case "FOTO_KEGIATAN", "TIKET", "BUKTI_PENGINAPAN", "KUITANSI", "LAPORAN", "SURAT_TUGAS", "SURAT_UNDANGAN", "DOKUMEN_PENDUKUNG":
 		return true
 	}
 	return false

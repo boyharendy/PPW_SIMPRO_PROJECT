@@ -54,8 +54,8 @@ export function buildTripTableColumns({
       render: (row) => {
         const isOwner = isTripOwnedByUser(row, userId);
         const warnings = isKaprodi ? getTripPolicyWarnings(row, rkaDocs) : [];
-        const incompleteFlag = (isAdminProdi || isOwner) && isTripIncomplete(row);
-        const lateFlag = (isAdminProdi || isOwner) && isTripLateReport(row);
+        const incompleteFlag = (isAdminProdi || isKaprodi || isOwner) && isTripIncomplete(row);
+        const lateFlag = (isAdminProdi || isKaprodi || isOwner) && isTripLateReport(row);
 
         return (
           <div className="min-w-0 max-w-md">

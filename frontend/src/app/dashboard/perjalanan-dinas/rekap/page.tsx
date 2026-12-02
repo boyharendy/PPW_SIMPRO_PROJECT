@@ -13,13 +13,15 @@ import {
   Wallet,
 } from 'lucide-react';
 import PageHeader from '@/components/ui/PageHeader';
-import { StatCard } from '@/components/ui/StatCard';
+import { SrmsStatCard } from '@/components/srms/SrmsComponents';
+import TripRecapBreakdowns from '@/components/perjalanan-dinas/TripRecapBreakdowns';
 import { ExportMenu } from '@/components/ui/ExportMenu';
 import { DataTable, DataTableColumn } from '@/components/ui/DataTable';
 import { StatusBadge } from '@/components/ui/StatusBadge';
 import { useBusinessTrips } from '@/lib/use-business-trips';
 import {
   getTripLeadName,
+  getTripParticipantsDisplay,
   getTripTotalEstimasi,
   getTripTotalRealisasi,
   isTripIncomplete,
@@ -32,13 +34,15 @@ import MotionCard from '@/components/motion/MotionCard';
 import MorphingTabBar from '@/components/motion/MorphingTabBar';
 import MorphingTabContent from '@/components/motion/MorphingTabContent';
 
-type RecapFilter = 'ALL' | 'ATTENTION' | 'OVER_ESTIMATE' | 'COMPLETE';
-const RECAP_FILTER_KEYS: readonly RecapFilter[] = ['ALL', 'ATTENTION', 'OVER_ESTIMATE', 'COMPLETE'];
+type RecapFilter = 'ALL' | 'ATTENTION' | 'OVER_ESTIMATE' | 'COMPLETE' | 'COMPONENTS';
+const RECAP_FILTER_KEYS: readonly RecapFilter[] = ['ALL', 'ATTENTION', 'OVER_ESTIMATE', 'COMPLETE', 'COMPONENTS'];
 
 export default function RekapPerjalananDinasPage() {
   const { trips } = useBusinessTrips();
   const [filterFlag, setFilterFlag] = useState<RecapFilter>('ALL');
   const [selectedYear, setSelectedYear] = useState<string>('ALL');
+  const [selectedQuarter, setSelectedQuarter] = useState<string>('ALL');
+  const [selectedPelaksana, setSelectedPelaksana] = useState<string>('ALL');
 
   // Rekapitulasi fokus pada perjalanan yang disetujui, dilaporkan, atau selesai
   const recapBaseTrips = useMemo(
@@ -60,12 +64,32 @@ export default function RekapPerjalananDinasPage() {
     return Array.from(set).sort((a, b) => b.localeCompare(a));
   }, [recapBaseTrips]);
 
+  const pelaksanaOptions = useMemo(() => {
+    const set = new Set<string>();
+    for (const t of recapBaseTrips) {
+      for (const p of getTripParticipantsDisplay(t)) set.add(p.nama);
+    }
+    return Array.from(set).sort((a, b) => a.localeCompare(b));
+  }, [recapBaseTrips]);
+
   const yearFiltered = useMemo(
     () =>
-      selectedYear === 'ALL'
-        ? recapBaseTrips
-        : recapBaseTrips.filter((t) => t.tanggal_berangkat?.startsWith(selectedYear)),
-    [recapBaseTrips, selectedYear]
+      recapBaseTrips.filter((t) => {
+        if (selectedYear !== 'ALL' && !t.tanggal_berangkat?.startsWith(selectedYear)) return false;
+        if (selectedQuarter !== 'ALL' && t.tanggal_berangkat) {
+          const month = Number(t.tanggal_berangkat.slice(5, 7));
+          const q = `TW${Math.floor((month - 1) / 3) + 1}`;
+          if (q !== selectedQuarter) return false;
+        }
+        if (
+          selectedPelaksana !== 'ALL' &&
+          !getTripParticipantsDisplay(t).some((p) => p.nama === selectedPelaksana)
+        ) {
+          return false;
+        }
+        return true;
+      }),
+    [recapBaseTrips, selectedYear, selectedQuarter, selectedPelaksana]
   );
 
   const filteredTrips = useMemo(() => {
@@ -222,48 +246,31 @@ export default function RekapPerjalananDinasPage() {
       <PageHeader
         title="Rekapitulasi Perjalanan Dinas"
         description="Rekapitulasi pelaksanaan, perbandingan estimasi vs realisasi biaya, dan penandaan kelengkapan bukti perjalanan dinas."
-        actions={<ExportMenu filename="rekap-perjalanan-dinas" />}
+        actions={<ExportMenu filename="rekap-perjalanan-dinas" exportEndpoint="/trips/recap" />}
       />
 
-      {/* 4 StatCards */}
       <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
-        <StatCard
-          animationIndex={0}
-          title="Total Perjalanan"
-          value={`${summary.totalCount} Perjalanan`}
-          subtitle="Disetujui, dilaporkan & selesai"
-          badgeTone="blue"
-          icon={<Plane size={16} />}
-        />
-        <StatCard
-          animationIndex={1}
-          title="Total Estimasi Pagu"
-          value={formatRupiah(summary.totalEstimasi)}
-          subtitle="Alokasi pagu usulan"
-          badgeTone="slate"
-          icon={<Wallet size={16} />}
-        />
-        <StatCard
-          animationIndex={2}
-          title="Total Realisasi Riil"
+        <SrmsStatCard index={0} label="Total Perjalanan" value={`${summary.totalCount} Tugas`} sublabel="Disetujui, dilaporkan & selesai" tone="blue" icon={<Plane size={21} />} />
+        <SrmsStatCard index={1} label="Total Estimasi Pagu" value={formatRupiah(summary.totalEstimasi)} sublabel="Alokasi pagu usulan" tone="violet" icon={<Wallet size={21} />} />
+        <SrmsStatCard
+          index={2}
+          label="Total Realisasi Riil"
           value={formatRupiah(summary.totalRealisasi)}
-          subtitle={
+          sublabel={
             summary.totalRealisasi > 0
-              ? `Efisiensi ${summary.efficiencyPct}% • ${
-                  summary.diff >= 0 ? 'Hemat' : 'Lebih'
-                } ${formatRupiah(Math.abs(summary.diff))}`
-              : 'Belum ada realisasi tercatat'
+              ? `Efisiensi ${summary.efficiencyPct}% • ${summary.diff >= 0 ? 'Hemat' : 'Lebih'} ${formatRupiah(Math.abs(summary.diff))}`
+              : 'Belum ada realisasi'
           }
-          badgeTone="emerald"
-          icon={<TrendingDown size={16} />}
+          tone="emerald"
+          icon={<TrendingDown size={21} />}
         />
-        <StatCard
-          animationIndex={3}
-          title="Perlu Perhatian"
+        <SrmsStatCard
+          index={3}
+          label="Perlu Perhatian"
           value={summary.attentionCount}
-          subtitle="Belum lengkap / terlambat / over"
-          badgeTone={summary.attentionCount > 0 ? 'amber' : 'emerald'}
-          icon={<AlertTriangle size={16} />}
+          sublabel="Belum lengkap / terlambat / over"
+          tone={summary.attentionCount > 0 ? 'amber' : 'emerald'}
+          icon={<AlertTriangle size={21} />}
         />
       </div>
 
@@ -283,30 +290,65 @@ export default function RekapPerjalananDinasPage() {
             { value: 'ATTENTION', label: 'Belum Lengkap / Terlambat' },
             { value: 'OVER_ESTIMATE', label: 'Melebihi Estimasi' },
             { value: 'COMPLETE', label: 'Lengkap & Selesai' },
+            { value: 'COMPONENTS', label: 'Per Komponen Biaya' },
           ]}
         />
 
-        <select
-          value={selectedYear}
-          onChange={(e) => setSelectedYear(e.target.value)}
-          className="bg-white border border-slate-200 rounded-xl px-3.5 py-2 text-xs font-semibold text-slate-700 w-fit"
-        >
-          <option value="ALL">Semua Periode / Tahun</option>
-          {years.map((y) => (
-            <option key={y} value={y}>
-              Tahun {y}
-            </option>
-          ))}
-        </select>
+        <div className="flex flex-wrap items-center gap-2">
+          <select
+            aria-label="Filter Pelaksana"
+            value={selectedPelaksana}
+            onChange={(e) => setSelectedPelaksana(e.target.value)}
+            className="bg-white border border-slate-200 rounded-xl px-3 py-2 text-xs font-semibold text-slate-700"
+          >
+            <option value="ALL">Semua Pelaksana</option>
+            {pelaksanaOptions.map((nama) => (
+              <option key={nama} value={nama}>
+                {nama}
+              </option>
+            ))}
+          </select>
+
+          <select
+            aria-label="Filter Triwulan"
+            value={selectedQuarter}
+            onChange={(e) => setSelectedQuarter(e.target.value)}
+            className="bg-white border border-slate-200 rounded-xl px-3 py-2 text-xs font-semibold text-slate-700"
+          >
+            <option value="ALL">Semua Triwulan</option>
+            <option value="TW1">Triwulan I (Jan–Mar)</option>
+            <option value="TW2">Triwulan II (Apr–Jun)</option>
+            <option value="TW3">Triwulan III (Jul–Sep)</option>
+            <option value="TW4">Triwulan IV (Okt–Des)</option>
+          </select>
+
+          <select
+            aria-label="Filter Tahun"
+            value={selectedYear}
+            onChange={(e) => setSelectedYear(e.target.value)}
+            className="bg-white border border-slate-200 rounded-xl px-3 py-2 text-xs font-semibold text-slate-700"
+          >
+            <option value="ALL">Semua Tahun</option>
+            {years.map((y) => (
+              <option key={y} value={y}>
+                Tahun {y}
+              </option>
+            ))}
+          </select>
+        </div>
       </div>
 
       <MotionCard index={0} interactive={false} className="card">
         <MorphingTabContent activeKey={filterFlag} orderedKeys={RECAP_FILTER_KEYS}>
-          <DataTable
-            columns={columns}
-            data={filteredTrips}
-            emptyMessage="Belum ada data rekap perjalanan dinas untuk filter ini."
-          />
+          {filterFlag === 'COMPONENTS' ? (
+            <TripRecapBreakdowns trips={yearFiltered} />
+          ) : (
+            <DataTable
+              columns={columns}
+              data={filteredTrips}
+              emptyMessage="Belum ada data rekap perjalanan dinas untuk filter ini."
+            />
+          )}
         </MorphingTabContent>
       </MotionCard>
     </div>

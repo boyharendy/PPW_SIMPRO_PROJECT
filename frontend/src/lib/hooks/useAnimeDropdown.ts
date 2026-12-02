@@ -1,6 +1,6 @@
 'use client';
 
-import { useState, useRef, useEffect, useLayoutEffect, useCallback } from 'react';
+import { useState, useRef, useEffect } from 'react';
 import { animate, remove, stagger } from 'animejs';
 
 export interface UseAnimeDropdownOptions {
@@ -23,98 +23,93 @@ export function useAnimeDropdown({
   triggerRef,
   animateItems = true,
   itemSelector = '.anime-dropdown-item',
-  duration = 240,
-  exitDuration = 150,
+  duration = 200,
+  exitDuration = 130,
   closeOnEsc = true,
   closeOnClickOutside = true,
-  ease = 'outBack(1.2)',
+  ease = 'outCubic',
   exitEase = 'outQuad',
 }: UseAnimeDropdownOptions) {
-  const [mounted, setMounted] = useState<boolean>(open);
+  const [prevOpen, setPrevOpen] = useState<boolean>(open);
+  const [isExiting, setIsExiting] = useState<boolean>(false);
   const menuRef = useRef<HTMLDivElement | null>(null);
-  const isExitingRef = useRef<boolean>(false);
-  const prevOpenRef = useRef<boolean>(open);
 
-  // Sync mounted state when open changes
-  useEffect(() => {
+  if (open !== prevOpen) {
+    setPrevOpen(open);
     if (open) {
-      isExitingRef.current = false;
-      setMounted(true);
-    } else if (prevOpenRef.current && !open && mounted) {
-      // Transitioning from open to closed -> trigger exit animation
-      if (menuRef.current) {
-        isExitingRef.current = true;
-        remove(menuRef.current);
+      setIsExiting(false);
+    } else {
+      setIsExiting(true);
+    }
+  }
 
-        const anim = animate(menuRef.current, {
-          opacity: [1, 0],
-          scale: [1, 0.96],
-          translateY: [0, -6],
-          duration: exitDuration,
-          ease: exitEase,
-          onComplete: () => {
-            isExitingRef.current = false;
-            setMounted(false);
-          },
+  const mounted = open || isExiting;
+
+  useEffect(() => {
+    if (!isExiting || open) return;
+
+    const el = menuRef.current;
+    if (!el) {
+      const immediate = setTimeout(() => setIsExiting(false), 0);
+      return () => clearTimeout(immediate);
+    }
+
+    remove(el);
+    animate(el, {
+      opacity: [1, 0],
+      scale: [1, 0.97],
+      translateY: [0, -4],
+      duration: exitDuration,
+      ease: exitEase,
+      onComplete: () => {
+        setIsExiting(false);
+      },
+    });
+
+    const safetyTimer = setTimeout(() => {
+      setIsExiting(false);
+    }, exitDuration + 50);
+
+    return () => clearTimeout(safetyTimer);
+  }, [isExiting, open, exitDuration, exitEase]);
+
+  useEffect(() => {
+    if (!open || isExiting || !menuRef.current) return;
+
+    const el = menuRef.current;
+    remove(el);
+
+    el.style.opacity = '0';
+    el.style.transform = 'translateY(-6px) scale(0.97)';
+
+    animate(el, {
+      opacity: [0, 1],
+      scale: [0.97, 1],
+      translateY: [-6, 0],
+      duration,
+      ease,
+    });
+
+    if (animateItems) {
+      const items = el.querySelectorAll(itemSelector);
+      if (items.length > 0) {
+        remove(items);
+        items.forEach((item) => {
+          (item as HTMLElement).style.opacity = '0';
+          (item as HTMLElement).style.transform = 'translateY(-3px)';
         });
 
-        // Fallback safety timeout if onComplete is delayed
-        const timer = setTimeout(() => {
-          if (isExitingRef.current) {
-            isExitingRef.current = false;
-            setMounted(false);
-          }
-        }, exitDuration + 60);
-
-        return () => clearTimeout(timer);
-      } else {
-        setMounted(false);
+        animate(items, {
+          opacity: [0, 1],
+          translateY: [-3, 0],
+          delay: stagger(14, { start: 20 }),
+          duration: 180,
+          ease: 'outCubic',
+        });
       }
     }
-    prevOpenRef.current = open;
-  }, [open, exitDuration, exitEase, mounted]);
+  }, [open, isExiting, animateItems, itemSelector, duration, ease]);
 
-  // Run enter animation whenever mounted becomes true and open is true
-  useEffect(() => {
-    if (mounted && open && !isExitingRef.current && menuRef.current) {
-      const el = menuRef.current;
-      remove(el);
-
-      // Reset initial styles and animate container
-      el.style.opacity = '0';
-      el.style.transform = 'translateY(-8px) scale(0.95)';
-
-      animate(el, {
-        opacity: [0, 1],
-        scale: [0.95, 1],
-        translateY: [-8, 0],
-        duration,
-        ease,
-      });
-
-      // Stagger items if enabled
-      if (animateItems) {
-        const items = el.querySelectorAll(itemSelector);
-        if (items.length > 0) {
-          remove(items);
-          items.forEach((item) => {
-            (item as HTMLElement).style.opacity = '0';
-            (item as HTMLElement).style.transform = 'translateY(-4px)';
-          });
-
-          animate(items, {
-            opacity: [0, 1],
-            translateY: [-4, 0],
-            delay: stagger(18, { start: 30 }),
-            duration: 200,
-            ease: 'outCubic',
-          });
-        }
-      }
-    }
-  }, [mounted, open, animateItems, itemSelector, duration, ease]);
-
-  // Click outside and ESC key handlers
   useEffect(() => {
     if (!open) return;
 
@@ -122,12 +117,10 @@ export function useAnimeDropdown({
       if (!closeOnClickOutside) return;
       const target = e.target as Node;
 
-      // Ignore click if it originated from the trigger element
       if (triggerRef?.current && triggerRef.current.contains(target)) {
         return;
       }
 
-      // If clicked outside the dropdown menu container, close it
       if (menuRef.current && !menuRef.current.contains(target)) {
         onClose?.();
       }
@@ -151,7 +144,6 @@ export function useAnimeDropdown({
   return {
     mounted,
     menuRef,
-    isExiting: isExitingRef.current,
+    isExiting,
   };
 }
-

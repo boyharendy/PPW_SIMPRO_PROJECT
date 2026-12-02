@@ -38,8 +38,8 @@ func SetupRouter(params RouterParams) *gin.Engine {
 	r := gin.New()
 	r.Use(middleware.PrivateRecovery())
 
-	// Apply CORS
-	r.Use(middleware.CORSMiddleware(params.Config.FrontendURL))
+	// Apply CORS (supports LAN/smartphone private IPs automatically in local dev/test mode)
+	r.Use(middleware.CORSMiddlewareWithLocal(params.Config.FrontendURL, params.Config.Local()))
 
 	allow := middleware.RequireRole
 
@@ -84,6 +84,9 @@ func SetupRouter(params RouterParams) *gin.Engine {
 			auth.POST("/login", params.AuthHandler.Login)
 			auth.POST("/register", params.AuthHandler.Register)
 			auth.POST("/refresh", params.AuthHandler.RefreshToken)
+			if params.Config.Local() {
+				auth.POST("/role-session", params.AuthHandler.RoleSession)
+			}
 			auth.POST("/logout", middleware.AuthMiddleware(params.AuthHandler.Authenticate), params.AuthHandler.Logout)
 
 			// Protected Auth Routes
@@ -113,34 +116,41 @@ func SetupRouter(params RouterParams) *gin.Engine {
 			ref.Use(middleware.AuthMiddleware(params.AuthHandler.Authenticate))
 			{
 				ref.GET("/academic-periods", params.serve(func(p *RouterParams) gin.HandlerFunc { return p.ReferenceHandler.GetAcademicPeriods }))
-				ref.GET("/lecturers", allow(model.RoleMahasiswa, model.RoleDosen, model.RoleKaprodi, model.RoleAdminProdi, model.RoleGKM), params.serve(func(p *RouterParams) gin.HandlerFunc { return p.ReferenceHandler.Lecturers }))
+				ref.POST("/academic-periods", params.serve(func(p *RouterParams) gin.HandlerFunc { return p.ReferenceHandler.CreateAcademicPeriod }))
+				ref.GET("/lecturers", params.serve(func(p *RouterParams) gin.HandlerFunc { return p.ReferenceHandler.Lecturers }))
+				ref.POST("/lecturers", params.serve(func(p *RouterParams) gin.HandlerFunc { return p.ReferenceHandler.CreateLecturer }))
 				ref.GET("/courses", params.serve(func(p *RouterParams) gin.HandlerFunc { return p.ReferenceHandler.GetCourses }))
+				ref.POST("/courses", params.serve(func(p *RouterParams) gin.HandlerFunc { return p.ReferenceHandler.CreateCourse }))
 				ref.GET("/course-classes", params.serve(func(p *RouterParams) gin.HandlerFunc { return p.ReferenceHandler.GetCourseClasses }))
+				ref.POST("/course-classes", params.serve(func(p *RouterParams) gin.HandlerFunc { return p.ReferenceHandler.CreateCourseClass }))
 				ref.GET("/partners", params.serve(func(p *RouterParams) gin.HandlerFunc { return p.ReferenceHandler.GetPartners }))
+				ref.POST("/partners", params.serve(func(p *RouterParams) gin.HandlerFunc { return p.ReferenceHandler.CreatePartner }))
 			}
 		}
 
 		// Modul 7: Kepuasan Mitra (Protected)
 		if params.SurveyHandler != nil {
+			koordRoles := []model.Role{model.RoleKoordKP_PSI_PDLK, model.RoleKoordKP, model.RoleKoordPSI, model.RoleKoordPDLK}
+			koordAndKaprodi := append([]model.Role{model.RoleKaprodi}, koordRoles...)
 			registerSurveyRoutes := func(grp *gin.RouterGroup) {
-				grp.GET("", allow(model.RoleKoordKP_PSI_PDLK, model.RoleKaprodi), params.serve(func(p *RouterParams) gin.HandlerFunc { return p.SurveyHandler.GetSurveys }))
-				grp.POST("", allow(model.RoleKoordKP_PSI_PDLK), params.serve(func(p *RouterParams) gin.HandlerFunc { return p.SurveyHandler.CreateSurvey }))
-				grp.POST("/templates/:id/activate", allow(model.RoleKoordKP_PSI_PDLK), params.serve(func(p *RouterParams) gin.HandlerFunc { return p.SurveyHandler.ActivateTemplate }))
-				grp.POST("/templates/:id/duplicate", allow(model.RoleKoordKP_PSI_PDLK), params.serve(func(p *RouterParams) gin.HandlerFunc { return p.SurveyHandler.DuplicateTemplate }))
-				grp.POST("/templates/:id/archive", allow(model.RoleKoordKP_PSI_PDLK), params.serve(func(p *RouterParams) gin.HandlerFunc { return p.SurveyHandler.ArchiveTemplate }))
-				grp.GET("/invitations", allow(model.RoleKoordKP_PSI_PDLK, model.RoleKaprodi), params.serve(func(p *RouterParams) gin.HandlerFunc { return p.SurveyHandler.GetInvitations }))
-				grp.POST("/invitations", allow(model.RoleKoordKP_PSI_PDLK), params.serve(func(p *RouterParams) gin.HandlerFunc { return p.SurveyHandler.CreateInvitation }))
-				grp.POST("/invitations/:id/send", allow(model.RoleKoordKP_PSI_PDLK), params.serve(func(p *RouterParams) gin.HandlerFunc { return p.SurveyHandler.SendInvitation }))
-				grp.POST("/invitations/:id/remind", allow(model.RoleKoordKP_PSI_PDLK), params.serve(func(p *RouterParams) gin.HandlerFunc { return p.SurveyHandler.RemindInvitation }))
-				grp.POST("/invitations/:id/resend", allow(model.RoleKoordKP_PSI_PDLK), params.serve(func(p *RouterParams) gin.HandlerFunc { return p.SurveyHandler.ResendInvitation }))
-				grp.POST("/invitations/:id/cancel", allow(model.RoleKoordKP_PSI_PDLK), params.serve(func(p *RouterParams) gin.HandlerFunc { return p.SurveyHandler.CancelInvitation }))
-				grp.GET("/placements", allow(model.RoleKoordKP_PSI_PDLK, model.RoleKaprodi), params.serve(func(p *RouterParams) gin.HandlerFunc { return p.SurveyHandler.GetPlacements }))
-				grp.POST("/responses/:id/void", allow(model.RoleKoordKP_PSI_PDLK), params.serve(func(p *RouterParams) gin.HandlerFunc { return p.SurveyHandler.VoidResponse }))
-				grp.POST("/manual-responses", allow(model.RoleKoordKP_PSI_PDLK), params.serve(func(p *RouterParams) gin.HandlerFunc { return p.SurveyHandler.SubmitManualResponse }))
-				grp.GET("/:id", allow(model.RoleKoordKP_PSI_PDLK, model.RoleKaprodi), params.serve(func(p *RouterParams) gin.HandlerFunc { return p.SurveyHandler.GetSurveyByID }))
-				grp.PUT("/:id", allow(model.RoleKoordKP_PSI_PDLK), params.serve(func(p *RouterParams) gin.HandlerFunc { return p.SurveyHandler.UpdateSurvey }))
-				grp.DELETE("/:id", allow(model.RoleKoordKP_PSI_PDLK), params.serve(func(p *RouterParams) gin.HandlerFunc { return p.SurveyHandler.DeleteSurvey }))
-				grp.GET("/:id/recap", allow(model.RoleKoordKP_PSI_PDLK, model.RoleKaprodi), params.serve(func(p *RouterParams) gin.HandlerFunc { return p.SurveyHandler.GetRecap }))
+				grp.GET("", allow(koordAndKaprodi...), params.serve(func(p *RouterParams) gin.HandlerFunc { return p.SurveyHandler.GetSurveys }))
+				grp.POST("", allow(koordRoles...), params.serve(func(p *RouterParams) gin.HandlerFunc { return p.SurveyHandler.CreateSurvey }))
+				grp.POST("/templates/:id/activate", allow(koordRoles...), params.serve(func(p *RouterParams) gin.HandlerFunc { return p.SurveyHandler.ActivateTemplate }))
+				grp.POST("/templates/:id/duplicate", allow(koordRoles...), params.serve(func(p *RouterParams) gin.HandlerFunc { return p.SurveyHandler.DuplicateTemplate }))
+				grp.POST("/templates/:id/archive", allow(koordRoles...), params.serve(func(p *RouterParams) gin.HandlerFunc { return p.SurveyHandler.ArchiveTemplate }))
+				grp.GET("/invitations", allow(koordAndKaprodi...), params.serve(func(p *RouterParams) gin.HandlerFunc { return p.SurveyHandler.GetInvitations }))
+				grp.POST("/invitations", allow(koordRoles...), params.serve(func(p *RouterParams) gin.HandlerFunc { return p.SurveyHandler.CreateInvitation }))
+				grp.POST("/invitations/:id/send", allow(koordRoles...), params.serve(func(p *RouterParams) gin.HandlerFunc { return p.SurveyHandler.SendInvitation }))
+				grp.POST("/invitations/:id/remind", allow(koordRoles...), params.serve(func(p *RouterParams) gin.HandlerFunc { return p.SurveyHandler.RemindInvitation }))
+				grp.POST("/invitations/:id/resend", allow(koordRoles...), params.serve(func(p *RouterParams) gin.HandlerFunc { return p.SurveyHandler.ResendInvitation }))
+				grp.POST("/invitations/:id/cancel", allow(koordRoles...), params.serve(func(p *RouterParams) gin.HandlerFunc { return p.SurveyHandler.CancelInvitation }))
+				grp.GET("/placements", allow(koordAndKaprodi...), params.serve(func(p *RouterParams) gin.HandlerFunc { return p.SurveyHandler.GetPlacements }))
+				grp.POST("/responses/:id/void", allow(koordRoles...), params.serve(func(p *RouterParams) gin.HandlerFunc { return p.SurveyHandler.VoidResponse }))
+				grp.POST("/manual-responses", allow(koordRoles...), params.serve(func(p *RouterParams) gin.HandlerFunc { return p.SurveyHandler.SubmitManualResponse }))
+				grp.GET("/:id", allow(koordAndKaprodi...), params.serve(func(p *RouterParams) gin.HandlerFunc { return p.SurveyHandler.GetSurveyByID }))
+				grp.PUT("/:id", allow(koordRoles...), params.serve(func(p *RouterParams) gin.HandlerFunc { return p.SurveyHandler.UpdateSurvey }))
+				grp.DELETE("/:id", allow(koordRoles...), params.serve(func(p *RouterParams) gin.HandlerFunc { return p.SurveyHandler.DeleteSurvey }))
+				grp.GET("/:id/recap", allow(koordAndKaprodi...), params.serve(func(p *RouterParams) gin.HandlerFunc { return p.SurveyHandler.GetRecap }))
 			}
 
 			surveys := api.Group("/surveys")
@@ -154,20 +164,22 @@ func SetupRouter(params RouterParams) *gin.Engine {
 
 		// Modul 13: Layanan Aduan (Protected)
 		if params.ComplaintHandler != nil {
+			aduanManagers := []model.Role{model.RolePengelolaAduan, model.RolePetugasKekerasan, model.RoleKaprodi}
+			aduanAssignees := []model.Role{model.RoleKaprodi, model.RoleGKM, model.RoleAdminProdi, model.RoleDosen, model.RoleDosenWali, model.RoleDosenPembina, model.RolePengelolaAduan, model.RolePetugasKekerasan}
 			registerComplaintRoutes := func(grp *gin.RouterGroup) {
-				grp.POST("/permit", allow(model.RoleMahasiswa), params.serve(func(p *RouterParams) gin.HandlerFunc { return p.ComplaintHandler.IssuePermit }))
-				grp.GET("", allow(model.RolePengelolaAduan, model.RoleKaprodi), params.serve(func(p *RouterParams) gin.HandlerFunc { return p.ComplaintHandler.GetComplaints }))
-				grp.GET("/recap", allow(model.RolePengelolaAduan, model.RoleKaprodi), params.serve(func(p *RouterParams) gin.HandlerFunc { return p.ComplaintHandler.GetRecap }))
-				grp.GET("/escalations", allow(model.RolePengelolaAduan, model.RoleKaprodi), params.serve(func(p *RouterParams) gin.HandlerFunc { return p.ComplaintHandler.GetEscalations }))
-				grp.GET("/my-dispositions", allow(model.RoleKaprodi, model.RoleGKM, model.RoleAdminProdi, model.RoleDosen, model.RolePengelolaAduan), params.serve(func(p *RouterParams) gin.HandlerFunc { return p.ComplaintHandler.GetMyDispositions }))
-				grp.GET("/:id", allow(model.RolePengelolaAduan, model.RoleKaprodi, model.RoleDosen, model.RoleAdminProdi, model.RoleGKM), params.serve(func(p *RouterParams) gin.HandlerFunc { return p.ComplaintHandler.GetComplaintByID }))
-				grp.PATCH("/:id/status", allow(model.RolePengelolaAduan, model.RoleKaprodi), params.serve(func(p *RouterParams) gin.HandlerFunc { return p.ComplaintHandler.UpdateStatus }))
-				grp.POST("/:id/verify", allow(model.RolePengelolaAduan, model.RoleKaprodi), params.serve(func(p *RouterParams) gin.HandlerFunc { return p.ComplaintHandler.Verify }))
-				grp.POST("/:id/resolve", allow(model.RoleKaprodi, model.RoleGKM, model.RoleAdminProdi, model.RoleDosen, model.RolePengelolaAduan), params.serve(func(p *RouterParams) gin.HandlerFunc { return p.ComplaintHandler.Resolve }))
-				grp.POST("/:id/close", allow(model.RolePengelolaAduan, model.RoleKaprodi), params.serve(func(p *RouterParams) gin.HandlerFunc { return p.ComplaintHandler.Close }))
-				grp.POST("/:id/messages", allow(model.RoleKaprodi, model.RoleGKM, model.RoleAdminProdi, model.RoleDosen, model.RolePengelolaAduan), params.serve(func(p *RouterParams) gin.HandlerFunc { return p.ComplaintHandler.AddInternalMessage }))
-				grp.POST("/:id/dispositions", allow(model.RolePengelolaAduan, model.RoleKaprodi), params.serve(func(p *RouterParams) gin.HandlerFunc { return p.ComplaintHandler.AddDisposition }))
-				grp.POST("/:id/forward-satgas", allow(model.RolePengelolaAduan, model.RoleKaprodi), params.serve(func(p *RouterParams) gin.HandlerFunc { return p.ComplaintHandler.ForwardToSatgas }))
+				grp.POST("/permit", allow(model.RoleMahasiswa, model.RoleKetuaKelas, model.RolePengurusHimpunan, model.RoleHimpunan), params.serve(func(p *RouterParams) gin.HandlerFunc { return p.ComplaintHandler.IssuePermit }))
+				grp.GET("", allow(aduanManagers...), params.serve(func(p *RouterParams) gin.HandlerFunc { return p.ComplaintHandler.GetComplaints }))
+				grp.GET("/recap", allow(aduanManagers...), params.serve(func(p *RouterParams) gin.HandlerFunc { return p.ComplaintHandler.GetRecap }))
+				grp.GET("/escalations", allow(aduanManagers...), params.serve(func(p *RouterParams) gin.HandlerFunc { return p.ComplaintHandler.GetEscalations }))
+				grp.GET("/my-dispositions", allow(aduanAssignees...), params.serve(func(p *RouterParams) gin.HandlerFunc { return p.ComplaintHandler.GetMyDispositions }))
+				grp.GET("/:id", allow(aduanAssignees...), params.serve(func(p *RouterParams) gin.HandlerFunc { return p.ComplaintHandler.GetComplaintByID }))
+				grp.PATCH("/:id/status", allow(aduanManagers...), params.serve(func(p *RouterParams) gin.HandlerFunc { return p.ComplaintHandler.UpdateStatus }))
+				grp.POST("/:id/verify", allow(aduanManagers...), params.serve(func(p *RouterParams) gin.HandlerFunc { return p.ComplaintHandler.Verify }))
+				grp.POST("/:id/resolve", allow(aduanAssignees...), params.serve(func(p *RouterParams) gin.HandlerFunc { return p.ComplaintHandler.Resolve }))
+				grp.POST("/:id/close", allow(aduanManagers...), params.serve(func(p *RouterParams) gin.HandlerFunc { return p.ComplaintHandler.Close }))
+				grp.POST("/:id/messages", allow(aduanAssignees...), params.serve(func(p *RouterParams) gin.HandlerFunc { return p.ComplaintHandler.AddInternalMessage }))
+				grp.POST("/:id/dispositions", allow(aduanManagers...), params.serve(func(p *RouterParams) gin.HandlerFunc { return p.ComplaintHandler.AddDisposition }))
+				grp.POST("/:id/forward-satgas", allow(aduanManagers...), params.serve(func(p *RouterParams) gin.HandlerFunc { return p.ComplaintHandler.ForwardToSatgas }))
 			}
 
 			complaints := api.Group("/complaints")
@@ -181,22 +193,24 @@ func SetupRouter(params RouterParams) *gin.Engine {
 
 		// Modul 8: Publikasi Ilmiah (Protected)
 		if params.PublicationHandler != nil {
+			pubViewRoles := []model.Role{model.RoleDosen, model.RoleDosenVerifikator, model.RoleDosenWali, model.RoleDosenPembina, model.RoleMahasiswa, model.RoleKetuaKelas, model.RolePengurusHimpunan, model.RoleHimpunan, model.RoleKaprodi}
+			pubWriteRoles := []model.Role{model.RoleDosen, model.RoleDosenVerifikator, model.RoleDosenWali, model.RoleDosenPembina, model.RoleMahasiswa, model.RoleKetuaKelas, model.RolePengurusHimpunan, model.RoleHimpunan}
 			pubs := api.Group("/publications")
 			pubs.Use(middleware.AuthMiddleware(params.AuthHandler.Authenticate))
 			{
-				pubs.GET("", allow(model.RoleDosen, model.RoleDosenVerifikator, model.RoleMahasiswa, model.RoleKaprodi), params.serve(func(p *RouterParams) gin.HandlerFunc { return p.PublicationHandler.GetPublications }))
-				pubs.POST("", allow(model.RoleDosen, model.RoleMahasiswa), params.serve(func(p *RouterParams) gin.HandlerFunc { return p.PublicationHandler.CreatePublication }))
-				pubs.GET("/recap", allow(model.RoleKaprodi), params.serve(func(p *RouterParams) gin.HandlerFunc { return p.PublicationHandler.GetRecap }))
+				pubs.GET("", allow(pubViewRoles...), params.serve(func(p *RouterParams) gin.HandlerFunc { return p.PublicationHandler.GetPublications }))
+				pubs.POST("", allow(pubWriteRoles...), params.serve(func(p *RouterParams) gin.HandlerFunc { return p.PublicationHandler.CreatePublication }))
+				pubs.GET("/recap", allow(model.RoleKaprodi, model.RoleDosen, model.RoleDosenVerifikator), params.serve(func(p *RouterParams) gin.HandlerFunc { return p.PublicationHandler.GetRecap }))
 				pubs.GET("/reviews", allow(model.RoleDosen, model.RoleKaprodi), params.serve(func(p *RouterParams) gin.HandlerFunc { return p.PublicationHandler.GetReviews }))
-				pubs.GET("/verification-queue", allow(model.RoleDosenVerifikator, model.RoleDosen), params.serve(func(p *RouterParams) gin.HandlerFunc { return p.PublicationHandler.GetVerificationQueue }))
-				pubs.GET("/:id", allow(model.RoleDosen, model.RoleDosenVerifikator, model.RoleMahasiswa, model.RoleKaprodi), params.serve(func(p *RouterParams) gin.HandlerFunc { return p.PublicationHandler.GetPublicationByID }))
-				pubs.PUT("/:id", allow(model.RoleDosen, model.RoleMahasiswa), params.serve(func(p *RouterParams) gin.HandlerFunc { return p.PublicationHandler.UpdatePublication }))
-				pubs.PATCH("/:id/status", allow(model.RoleDosen, model.RoleMahasiswa), params.serve(func(p *RouterParams) gin.HandlerFunc { return p.PublicationHandler.UpdatePublicationStatus }))
-				pubs.DELETE("/:id", allow(model.RoleDosen, model.RoleMahasiswa), params.serve(func(p *RouterParams) gin.HandlerFunc { return p.PublicationHandler.DeletePublication }))
-				pubs.PUT("/:id/authors", allow(model.RoleDosen, model.RoleMahasiswa), params.serve(func(p *RouterParams) gin.HandlerFunc { return p.PublicationHandler.UpdateAuthors }))
-				pubs.PUT("/:id/verifier", allow(model.RoleKaprodi, model.RoleDosen, model.RoleMahasiswa, model.RoleDosenVerifikator), params.serve(func(p *RouterParams) gin.HandlerFunc { return p.PublicationHandler.AssignVerifier }))
-				pubs.POST("/:id/submit", allow(model.RoleDosen, model.RoleMahasiswa), params.serve(func(p *RouterParams) gin.HandlerFunc { return p.PublicationHandler.SubmitPublication }))
-				pubs.POST("/:id/stages", allow(model.RoleDosen, model.RoleMahasiswa), params.serve(func(p *RouterParams) gin.HandlerFunc { return p.PublicationHandler.AddStageLog }))
+				pubs.GET("/verification-queue", allow(model.RoleDosenVerifikator, model.RoleDosen, model.RoleKaprodi), params.serve(func(p *RouterParams) gin.HandlerFunc { return p.PublicationHandler.GetVerificationQueue }))
+				pubs.GET("/:id", allow(pubViewRoles...), params.serve(func(p *RouterParams) gin.HandlerFunc { return p.PublicationHandler.GetPublicationByID }))
+				pubs.PUT("/:id", allow(pubWriteRoles...), params.serve(func(p *RouterParams) gin.HandlerFunc { return p.PublicationHandler.UpdatePublication }))
+				pubs.PATCH("/:id/status", allow(pubWriteRoles...), params.serve(func(p *RouterParams) gin.HandlerFunc { return p.PublicationHandler.UpdatePublicationStatus }))
+				pubs.DELETE("/:id", allow(pubWriteRoles...), params.serve(func(p *RouterParams) gin.HandlerFunc { return p.PublicationHandler.DeletePublication }))
+				pubs.PUT("/:id/authors", allow(pubWriteRoles...), params.serve(func(p *RouterParams) gin.HandlerFunc { return p.PublicationHandler.UpdateAuthors }))
+				pubs.PUT("/:id/verifier", allow(append([]model.Role{model.RoleKaprodi}, pubWriteRoles...)...), params.serve(func(p *RouterParams) gin.HandlerFunc { return p.PublicationHandler.AssignVerifier }))
+				pubs.POST("/:id/submit", allow(pubWriteRoles...), params.serve(func(p *RouterParams) gin.HandlerFunc { return p.PublicationHandler.SubmitPublication }))
+				pubs.POST("/:id/stages", allow(pubWriteRoles...), params.serve(func(p *RouterParams) gin.HandlerFunc { return p.PublicationHandler.AddStageLog }))
 				pubs.POST("/stages/:stageId/verify", allow(model.RoleDosenVerifikator, model.RoleDosen), params.serve(func(p *RouterParams) gin.HandlerFunc { return p.PublicationHandler.VerifyStage }))
 				pubs.POST("/:id/verify", allow(model.RoleDosenVerifikator, model.RoleDosen), params.serve(func(p *RouterParams) gin.HandlerFunc { return p.PublicationHandler.VerifyPublication }))
 				pubs.POST("/:id/reviews", allow(model.RoleDosen, model.RoleKaprodi), params.serve(func(p *RouterParams) gin.HandlerFunc { return p.PublicationHandler.AddReview }))
@@ -212,7 +226,7 @@ func SetupRouter(params RouterParams) *gin.Engine {
 				trips.GET("", allow(model.RoleDosen, model.RoleAdminProdi, model.RoleKaprodi), params.serve(func(p *RouterParams) gin.HandlerFunc { return p.TripHandler.GetTrips }))
 				trips.GET("/budget-options", allow(model.RoleDosen, model.RoleAdminProdi, model.RoleKaprodi), params.serve(func(p *RouterParams) gin.HandlerFunc { return p.TripHandler.BudgetOptions }))
 				trips.POST("", allow(model.RoleDosen, model.RoleAdminProdi), params.serve(func(p *RouterParams) gin.HandlerFunc { return p.TripHandler.CreateTrip }))
-				trips.GET("/recap", allow(model.RoleAdminProdi, model.RoleKaprodi), params.serve(func(p *RouterParams) gin.HandlerFunc { return p.TripHandler.GetRecap }))
+				trips.GET("/recap", allow(model.RoleAdminProdi, model.RoleKaprodi, model.RoleDosen), params.serve(func(p *RouterParams) gin.HandlerFunc { return p.TripHandler.GetRecap }))
 				trips.GET("/flags", allow(model.RoleAdminProdi, model.RoleKaprodi), params.serve(func(p *RouterParams) gin.HandlerFunc { return p.TripHandler.GetFlags }))
 				trips.GET("/:id", allow(model.RoleDosen, model.RoleAdminProdi, model.RoleKaprodi), params.serve(func(p *RouterParams) gin.HandlerFunc { return p.TripHandler.GetTripByID }))
 				trips.PUT("/:id", allow(model.RoleDosen, model.RoleAdminProdi), params.serve(func(p *RouterParams) gin.HandlerFunc { return p.TripHandler.UpdateTrip }))
@@ -234,14 +248,14 @@ func SetupRouter(params RouterParams) *gin.Engine {
 			rka.Use(middleware.AuthMiddleware(params.AuthHandler.Authenticate))
 			{
 				rka.GET("", allow(model.RoleAdminProdi, model.RoleKaprodi), params.serve(func(p *RouterParams) gin.HandlerFunc { return p.RkaHandler.GetRkaList }))
-				rka.POST("", allow(model.RoleKaprodi), params.serve(func(p *RouterParams) gin.HandlerFunc { return p.RkaHandler.CreateRka }))
+				rka.POST("", allow(model.RoleAdminProdi, model.RoleKaprodi), params.serve(func(p *RouterParams) gin.HandlerFunc { return p.RkaHandler.CreateRka }))
 				rka.GET("/:id", allow(model.RoleAdminProdi, model.RoleKaprodi), params.serve(func(p *RouterParams) gin.HandlerFunc { return p.RkaHandler.GetRkaByYear }))
-				rka.PUT("/:id", allow(model.RoleKaprodi), params.serve(func(p *RouterParams) gin.HandlerFunc { return p.RkaHandler.UpdateRka }))
+				rka.PUT("/:id", allow(model.RoleAdminProdi, model.RoleKaprodi), params.serve(func(p *RouterParams) gin.HandlerFunc { return p.RkaHandler.UpdateRka }))
 				rka.POST("/:id/realizations", allow(model.RoleAdminProdi, model.RoleKaprodi), params.serve(func(p *RouterParams) gin.HandlerFunc { return p.RkaHandler.AddRealization }))
 				rka.GET("/:id/serapan", allow(model.RoleAdminProdi, model.RoleKaprodi), params.serve(func(p *RouterParams) gin.HandlerFunc { return p.RkaHandler.GetSerapan }))
 				rka.GET("/:id/working-version", allow(model.RoleAdminProdi, model.RoleKaprodi), params.serve(func(p *RouterParams) gin.HandlerFunc { return p.RkaHandler.GetWorkingVersion }))
-				rka.PUT("/:id/working-version", allow(model.RoleKaprodi), params.serve(func(p *RouterParams) gin.HandlerFunc { return p.RkaHandler.UpdateWorkingVersion }))
-				rka.POST("/:id/working-version/submit", allow(model.RoleKaprodi), params.serve(func(p *RouterParams) gin.HandlerFunc { return p.RkaHandler.SubmitWorkingVersion }))
+				rka.PUT("/:id/working-version", allow(model.RoleAdminProdi, model.RoleKaprodi), params.serve(func(p *RouterParams) gin.HandlerFunc { return p.RkaHandler.UpdateWorkingVersion }))
+				rka.POST("/:id/working-version/submit", allow(model.RoleAdminProdi, model.RoleKaprodi), params.serve(func(p *RouterParams) gin.HandlerFunc { return p.RkaHandler.SubmitWorkingVersion }))
 				rka.GET("/:id/versions/:nomor/diff", allow(model.RoleAdminProdi, model.RoleKaprodi), params.serve(func(p *RouterParams) gin.HandlerFunc { return p.RkaHandler.GetVersionDiff }))
 				rka.POST("/:id/versions/:nomor/decision", allow(model.RoleKaprodi), params.serve(func(p *RouterParams) gin.HandlerFunc { return p.RkaHandler.DecideVersion }))
 				rka.POST("/:id/close", allow(model.RoleKaprodi), params.serve(func(p *RouterParams) gin.HandlerFunc { return p.RkaHandler.CloseRka }))
@@ -255,14 +269,15 @@ func SetupRouter(params RouterParams) *gin.Engine {
 			{
 				rps.GET("", allow(model.RoleDosen, model.RoleGKM, model.RoleKaprodi), params.serve(func(p *RouterParams) gin.HandlerFunc { return p.RpsHandler.GetSubmissions }))
 				rps.POST("", allow(model.RoleDosen), params.serve(func(p *RouterParams) gin.HandlerFunc { return p.RpsHandler.CreateSubmission }))
-				rps.GET("/recap", allow(model.RoleGKM, model.RoleKaprodi), params.serve(func(p *RouterParams) gin.HandlerFunc { return p.RpsHandler.GetRecap }))
+				rps.GET("/recap", allow(model.RoleGKM, model.RoleKaprodi, model.RoleDosen), params.serve(func(p *RouterParams) gin.HandlerFunc { return p.RpsHandler.GetRecap }))
 				rps.GET("/:id", allow(model.RoleDosen, model.RoleGKM, model.RoleKaprodi), params.serve(func(p *RouterParams) gin.HandlerFunc { return p.RpsHandler.GetSubmissionByID }))
+				rps.PUT("/:id", allow(model.RoleDosen), params.serve(func(p *RouterParams) gin.HandlerFunc { return p.RpsHandler.UpdateSubmission }))
 				rps.POST("/:id/submit", allow(model.RoleDosen), params.serve(func(p *RouterParams) gin.HandlerFunc { return p.RpsHandler.SubmitForReview }))
 				rps.POST("/:id/assign-reviewer", allow(model.RoleGKM, model.RoleKaprodi), params.serve(func(p *RouterParams) gin.HandlerFunc { return p.RpsHandler.AssignReviewer }))
 				rps.POST("/submissions/:id/assign-reviewers", allow(model.RoleGKM, model.RoleKaprodi), params.serve(func(p *RouterParams) gin.HandlerFunc { return p.RpsHandler.AssignReviewer }))
-				rps.POST("/:id/review", allow(model.RoleDosen), params.serve(func(p *RouterParams) gin.HandlerFunc { return p.RpsHandler.ReviewSubmission }))
-				rps.PUT("/reviews/:reviewId/items", allow(model.RoleDosen), params.serve(func(p *RouterParams) gin.HandlerFunc { return p.RpsHandler.UpdateReviewItems }))
-				rps.POST("/reviews/:reviewId/complete", allow(model.RoleDosen), params.serve(func(p *RouterParams) gin.HandlerFunc { return p.RpsHandler.CompleteReview }))
+				rps.POST("/:id/review", allow(model.RoleDosen, model.RoleGKM), params.serve(func(p *RouterParams) gin.HandlerFunc { return p.RpsHandler.ReviewSubmission }))
+				rps.PUT("/reviews/:reviewId/items", allow(model.RoleDosen, model.RoleGKM), params.serve(func(p *RouterParams) gin.HandlerFunc { return p.RpsHandler.UpdateReviewItems }))
+				rps.POST("/reviews/:reviewId/complete", allow(model.RoleDosen, model.RoleGKM), params.serve(func(p *RouterParams) gin.HandlerFunc { return p.RpsHandler.CompleteReview }))
 				rps.PUT("/submissions/:id/improvement-plans", allow(model.RoleDosen), params.serve(func(p *RouterParams) gin.HandlerFunc { return p.RpsHandler.UpdateImprovementPlans }))
 				rps.POST("/:id/ratify", allow(model.RoleKaprodi), params.serve(func(p *RouterParams) gin.HandlerFunc { return p.RpsHandler.RatifySubmission }))
 			}
@@ -291,7 +306,21 @@ func SetupRouter(params RouterParams) *gin.Engine {
 			dash := api.Group("/dashboard")
 			dash.Use(middleware.AuthMiddleware(params.AuthHandler.Authenticate))
 			{
-				dash.GET("/stats", allow(model.RoleKaprodi), params.serve(func(p *RouterParams) gin.HandlerFunc { return p.DashboardHandler.GetDashboardStats }))
+				dash.GET("/stats", allow(
+					model.RoleKaprodi,
+					model.RoleGKM,
+					model.RoleAdminProdi,
+					model.RoleDosen,
+					model.RoleDosenVerifikator,
+					model.RoleDosenWali,
+					model.RoleDosenPembina,
+					model.RoleKoordKP_PSI_PDLK,
+					model.RoleKoordKP,
+					model.RoleKoordPSI,
+					model.RoleKoordPDLK,
+					model.RolePengelolaAduan,
+					model.RolePetugasKekerasan,
+				), params.serve(func(p *RouterParams) gin.HandlerFunc { return p.DashboardHandler.GetDashboardStats }))
 			}
 
 			notifs := api.Group("/notifications")

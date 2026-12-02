@@ -11,7 +11,7 @@ import {
   UploadCloud,
   Wallet,
 } from 'lucide-react';
-import { StatCard } from '@/components/ui/StatCard';
+import { SrmsStatCard } from '@/components/srms/SrmsComponents';
 import { formatRupiah } from '@/lib/utils';
 
 export interface TripRoleStatsData {
@@ -41,38 +41,10 @@ export default function TripRoleStats({
   if (isKaprodi) {
     return (
       <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
-        <StatCard
-          animationIndex={0}
-          title="Menunggu Persetujuan"
-          value={roleStats.pendingCount}
-          subtitle="Perlu keputusan Kaprodi"
-          badgeTone="amber"
-          icon={<Clock size={16} />}
-        />
-        <StatCard
-          animationIndex={1}
-          title="Disetujui / Berjalan"
-          value={roleStats.approvedCount + roleStats.reportedCount}
-          subtitle="Sedang berjalan & dilaporkan"
-          badgeTone="emerald"
-          icon={<Plane size={16} />}
-        />
-        <StatCard
-          animationIndex={2}
-          title="Revisi / Ditolak"
-          value={roleStats.revisionCount + roleStats.rejectedCount}
-          subtitle="Perlu perbaikan atau ditolak"
-          badgeTone="rose"
-          icon={<RotateCcw size={16} />}
-        />
-        <StatCard
-          animationIndex={3}
-          title="Estimasi Antrean"
-          value={formatRupiah(roleStats.pendingBudget)}
-          subtitle="Total usulan berstatus Diajukan"
-          badgeTone="blue"
-          icon={<Wallet size={16} />}
-        />
+        <SrmsStatCard index={0} label="Menunggu Persetujuan" value={roleStats.pendingCount} sublabel="Perlu keputusan Kaprodi" tone="amber" icon={<Clock size={21} />} />
+        <SrmsStatCard index={1} label="Disetujui / Berjalan" value={roleStats.approvedCount + roleStats.reportedCount} sublabel="Berjalan & dilaporkan" tone="emerald" icon={<Plane size={21} />} />
+        <SrmsStatCard index={2} label="Revisi / Ditolak" value={roleStats.revisionCount + roleStats.rejectedCount} sublabel="Perlu perbaikan / ditolak" tone="rose" icon={<RotateCcw size={21} />} />
+        <SrmsStatCard index={3} label="Estimasi Antrean" value={formatRupiah(roleStats.pendingBudget)} sublabel="Usulan berstatus Diajukan" tone="blue" icon={<Wallet size={21} />} />
       </div>
     );
   }
@@ -80,38 +52,10 @@ export default function TripRoleStats({
   if (isAdminProdi) {
     return (
       <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
-        <StatCard
-          animationIndex={0}
-          title="Perlu Verifikasi Berkas"
-          value={roleStats.reportedCount}
-          subtitle="Menunggu konfirmasi Admin Prodi"
-          badgeTone="amber"
-          icon={<FileCheck size={16} />}
-        />
-        <StatCard
-          animationIndex={1}
-          title="Berjalan / Belum Lapor"
-          value={roleStats.approvedCount}
-          subtitle="Disetujui, menanti laporan hasil"
-          badgeTone="blue"
-          icon={<Plane size={16} />}
-        />
-        <StatCard
-          animationIndex={2}
-          title="Menunggu Kaprodi"
-          value={roleStats.pendingCount}
-          subtitle="Sedang dalam antrean persetujuan"
-          badgeTone="slate"
-          icon={<Clock size={16} />}
-        />
-        <StatCard
-          animationIndex={3}
-          title="Selesai"
-          value={roleStats.completedCount}
-          subtitle="Berkas lengkap & terverifikasi"
-          badgeTone="emerald"
-          icon={<CheckCircle2 size={16} />}
-        />
+        <SrmsStatCard index={0} label="Verifikasi Berkas" value={roleStats.reportedCount} sublabel="Menunggu Admin Prodi" tone="amber" icon={<FileCheck size={21} />} />
+        <SrmsStatCard index={1} label="Berjalan / Belum Lapor" value={roleStats.approvedCount} sublabel="Menanti laporan hasil" tone="blue" icon={<Plane size={21} />} />
+        <SrmsStatCard index={2} label="Menunggu Kaprodi" value={roleStats.pendingCount} sublabel="Dalam antrean persetujuan" tone="violet" icon={<Clock size={21} />} />
+        <SrmsStatCard index={3} label="Selesai" value={roleStats.completedCount} sublabel="Berkas lengkap & tuntas" tone="emerald" icon={<CheckCircle2 size={21} />} />
       </div>
     );
   }
@@ -119,38 +63,10 @@ export default function TripRoleStats({
   if (isDosen) {
     return (
       <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
-        <StatCard
-          animationIndex={0}
-          title="Draf & Perlu Revisi"
-          value={roleStats.draftCount + roleStats.revisionCount}
-          subtitle="Perlu dilengkapi atau diajukan"
-          badgeTone="amber"
-          icon={<Edit3 size={16} />}
-        />
-        <StatCard
-          animationIndex={1}
-          title="Menunggu Kaprodi"
-          value={roleStats.pendingCount}
-          subtitle="Usulan sedang ditinjau"
-          badgeTone="blue"
-          icon={<Clock size={16} />}
-        />
-        <StatCard
-          animationIndex={2}
-          title="Perlu Laporan Hasil"
-          value={roleStats.approvedCount}
-          subtitle="Siap unggah bukti & realisasi"
-          badgeTone="indigo"
-          icon={<UploadCloud size={16} />}
-        />
-        <StatCard
-          animationIndex={3}
-          title="Dilaporkan & Selesai"
-          value={roleStats.reportedCount + roleStats.completedCount}
-          subtitle="Telah dilaporkan / tuntas"
-          badgeTone="emerald"
-          icon={<CheckCircle2 size={16} />}
-        />
+        <SrmsStatCard index={0} label="Draf & Perlu Revisi" value={roleStats.draftCount + roleStats.revisionCount} sublabel="Perlu dilengkapi / diajukan" tone="amber" icon={<Edit3 size={21} />} />
+        <SrmsStatCard index={1} label="Menunggu Kaprodi" value={roleStats.pendingCount} sublabel="Usulan sedang ditinjau" tone="blue" icon={<Clock size={21} />} />
+        <SrmsStatCard index={2} label="Perlu Laporan Hasil" value={roleStats.approvedCount} sublabel="Siap unggah bukti riil" tone="violet" icon={<UploadCloud size={21} />} />
+        <SrmsStatCard index={3} label="Dilaporkan & Selesai" value={roleStats.reportedCount + roleStats.completedCount} sublabel="Telah dilaporkan / tuntas" tone="emerald" icon={<CheckCircle2 size={21} />} />
       </div>
     );
   }

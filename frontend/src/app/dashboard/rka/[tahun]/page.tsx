@@ -310,16 +310,16 @@ export default function Page() {
             <button
               type="button"
               onClick={() => router.push(`/dashboard/rka/${doc.tahun_anggaran}/serapan`)}
-              className="btn-secondary text-xs px-3 py-2 inline-flex items-center gap-1.5"
+              className="btn-secondary text-xs px-3 py-2"
             >
-              <BarChart3 size={14} /> Monitoring Serapan
+              <BarChart3 size={14} aria-hidden="true" /> Pantau Serapan
             </button>
             <button
               type="button"
               onClick={() => router.push(`/dashboard/rka/${doc.tahun_anggaran}/realisasi`)}
-              className="bg-emerald-600 text-white rounded-xl px-3.5 py-2 text-xs font-semibold inline-flex items-center gap-1.5 hover:bg-emerald-700 transition-colors"
+              className="btn-success text-xs px-3.5 py-2"
             >
-              <Receipt size={14} /> Realisasi Anggaran
+              <Receipt size={14} aria-hidden="true" /> Catat Realisasi
             </button>
           </div>
         }

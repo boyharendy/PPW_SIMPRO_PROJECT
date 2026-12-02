@@ -1,4 +1,3 @@
-import SessionGate from '@/components/layout/SessionGate';
 import Sidebar from '@/components/layout/Sidebar';
 import Header from '@/components/layout/Header';
 import RoleGuard from '@/components/layout/RoleGuard';
@@ -7,11 +6,11 @@ import MorphingPageTransition from '@/components/motion/MorphingPageTransition';
 
 export default function DashboardLayout({ children }: { children: React.ReactNode }) {
   return (
-    <SessionGate><div className="flex h-dvh lg:h-screen overflow-hidden bg-slate-50">
+    <div className="flex h-dvh lg:h-screen overflow-hidden bg-[#F5F7FB]">
       <Sidebar />
       <div className="flex-1 flex flex-col min-w-0 h-dvh lg:h-screen overflow-x-clip">
         <Header />
-        <SmoothScrollProvider mode="container" className="flex-1 p-4 overflow-y-auto overflow-x-hidden custom-scrollbar">
+        <SmoothScrollProvider mode="container" className="flex-1 p-4 sm:p-6 overflow-y-auto overflow-x-hidden custom-scrollbar">
           <RoleGuard>
             <MorphingPageTransition>
               {children}
@@ -19,6 +18,6 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
           </RoleGuard>
         </SmoothScrollProvider>
       </div>
-    </div></SessionGate>
+    </div>
   );
 }

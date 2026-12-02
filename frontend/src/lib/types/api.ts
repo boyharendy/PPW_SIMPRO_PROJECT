@@ -107,12 +107,26 @@ export interface AuthResponse {
 // Modul 7–13 Recap & Aggregation Types
 // ============================================================
 
+export interface SurveyTrendPoint {
+  periode: string;
+  skor_rata_rata: number;
+  responden: number;
+}
+
 export interface SurveyRecap {
-  template_id: string;
+  template_id?: string;
+  survey_id?: string;
+  judul?: string;
+  total_undangan?: number;
   total_responden: number;
+  response_rate?: number;
   rata_rata_skor: number;
+  skor_rata_rata?: number;
   skala_maks: number;
   skor_per_aspek: Record<string, number>;
+  skor_per_program?: Record<string, number>;
+  skor_per_mitra?: Record<string, number>;
+  tren_periode?: SurveyTrendPoint[];
 }
 
 export interface PublicationRecap {
@@ -122,6 +136,8 @@ export interface PublicationRecap {
   perlu_revisi: number;
   ditolak: number;
   kategori_distribusi: Record<string, number>;
+  peringkat_distribusi?: Record<string, number>;
+  status_distribusi?: Record<string, number>;
 }
 
 export interface TripRecap {
@@ -142,17 +158,30 @@ export interface RkaSerapan {
 
 export interface RpsRecap {
   total_rps: number;
+  total_mata_kuliah?: number;
+  total_pengajuan?: number;
+  total_disetujui?: number;
+  belum_mengumpulkan?: number;
+  belum_selesai_revisi?: number;
   disahkan: number;
   direview: number;
   draf: number;
   persentase_kepatuhan: number;
+  status_distribusi?: Record<string, number>;
 }
 
 export interface EvaluationRecap {
   total_evaluasi: number;
+  total_kelas?: number;
+  sudah_mengisi?: number;
+  belum_mengisi?: number;
   selesai: number;
   draf: number;
   rata_rata_cpmk: number;
+  rata_rata_kelulusan?: number;
+  rata_rata_kepuasan?: number;
+  persentase_cpmk_tercapai?: number;
+  persentase_submitted?: number;
 }
 
 export interface ComplaintRecap {

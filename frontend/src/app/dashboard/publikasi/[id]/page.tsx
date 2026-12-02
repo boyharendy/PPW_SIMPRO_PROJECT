@@ -20,16 +20,9 @@ import { formatDateShort } from '@/lib/utils';
 import { useUser } from '@/lib/context';
 import { publicationService } from '@/lib/api/services/publication.service';
 import type { Publication, PublicationReview } from '@/lib/types';
-import {
-  AssignReviewerModal,
-  CompleteReviewModal,
-  UpdateStageModal,
-  VerifyStudentPubModal,
-} from './PublicationActionModals';
+import { AssignReviewerModal, CompleteReviewModal, UpdateStageModal, VerifyStudentPubModal } from './PublicationActionModals';
 import MotionCard from '@/components/motion/MotionCard';
 import WordRevealHeading from '@/components/motion/WordRevealHeading';
-
-
 
 export default function Page() {
   const { id } = useParams<{ id: string }>();
@@ -40,8 +33,11 @@ export default function Page() {
   const [loadError,setLoadError]=useState(false);
   const [stageModal, setStageModal] = useState(false);
   const [newTahap, setNewTahap] = useState<string>('DIAJUKAN');
+  const [tanggalTahap, setTanggalTahap] = useState<string>(() => new Date().toISOString().split('T')[0]);
+  const [jenisBukti, setJenisBukti] = useState<string>('BUKTI_SUBMIT');
   const [newBukti, setNewBukti] = useState('');
   const [newCatatan, setNewCatatan] = useState('');
+  const [kinerjaSyncedAt, setKinerjaSyncedAt] = useState<string | null>(null);
 
   const [assignRevModal, setAssignRevModal] = useState(false);
   const [selectedReviewerId, setSelectedReviewerId] = useState('');
@@ -61,6 +57,9 @@ export default function Page() {
     publicationService.getPublicationById(id).then((res) => {
       if (active && res.data) {
         setPub(res.data);
+        setKinerjaSyncedAt(
+          typeof window !== 'undefined' ? window.localStorage.getItem(`simpro_pub_kinerja_sync_${id}`) : null
+        );
       }
     }).catch(() => { if(active) {setPub(null);setLoadError(true);} });
     return () => {
@@ -68,7 +67,13 @@ export default function Page() {
     };
   }, [id]);
 
-  if (!pub || pub.id!==id) return <p role="status">{loadError ? "Publikasi tidak tersedia." : "Memuat publikasi?"}</p>;
+  if (!pub || pub.id !== id) {
+    return (
+      <div role="status" className="card py-12 text-center text-sm text-slate-500">
+        {loadError ? 'Publikasi tidak tersedia.' : 'Memuat detail publikasi…'}
+      </div>
+    );
+  }
 
   const isKaprodi = currentRole === 'KAPRODI';
   const publisherType =
@@ -99,6 +104,8 @@ export default function Page() {
     e.preventDefault();
     await publicationService.updateStatus(pub.id, {
       status: newTahap,
+      tanggal_tahap: tanggalTahap,
+      jenis_bukti: jenisBukti,
       bukti: newBukti.trim() || undefined,
       catatan: newCatatan.trim() || undefined,
     });
@@ -106,6 +113,14 @@ export default function Page() {
     setNewBukti('');
     setNewCatatan('');
     setStageModal(false);
+  };
+
+  const handleForwardKinerjaDosen = () => {
+    const nowLabel = new Date().toISOString().split('T')[0];
+    setKinerjaSyncedAt(nowLabel);
+    if (typeof window !== 'undefined') {
+      window.localStorage.setItem(`simpro_pub_kinerja_sync_${pub.id}`, nowLabel);
+    }
   };
 
   const handleAssignReviewer = async (e: React.FormEvent) => {
@@ -181,11 +196,27 @@ export default function Page() {
                     setNewTahap(pub.status === 'DRAF' ? 'DIAJUKAN' : pub.status);
                     setStageModal(true);
                   }}
-                  className="btn-primary text-xs px-3 py-1.5 flex items-center gap-1.5"
+                  disabled={publisherType === 'MAHASISWA' && pub.status_verifikasi === 'TERVERIFIKASI'}
+                  className="btn-primary text-xs px-3 py-1.5 flex items-center gap-1.5 disabled:opacity-50"
                 >
                   <Plus size={14} /> Perbarui Status Publikasi
                 </button>
               </>
+            )}
+            {(isKaprodi || currentRole === 'DOSEN') && pub.authors?.some((a) => a.tipe_penulis === 'DOSEN') && (
+              kinerjaSyncedAt ? (
+                <span className="inline-flex items-center gap-1.5 text-xs font-semibold px-3 py-1.5 rounded-xl bg-emerald-50 text-emerald-700 border border-emerald-200">
+                  <CheckCircle2 size={13} /> Diteruskan ke Data Kinerja Dosen ({formatDateShort(kinerjaSyncedAt)})
+                </span>
+              ) : (
+                <button
+                  type="button"
+                  onClick={handleForwardKinerjaDosen}
+                  className="btn-secondary text-xs px-3 py-1.5 flex items-center gap-1.5"
+                >
+                  <ExternalLink size={13} /> Teruskan ke Kinerja Dosen
+                </button>
+              )
             )}
             {canVerifyStudentPub && (
               <button
@@ -366,45 +397,10 @@ export default function Page() {
         </div>
       </MotionCard>
 
-      <UpdateStageModal
-        open={stageModal}
-        onClose={() => setStageModal(false)}
-        newTahap={newTahap}
-        setNewTahap={setNewTahap}
-        newBukti={newBukti}
-        setNewBukti={setNewBukti}
-        newCatatan={newCatatan}
-        setNewCatatan={setNewCatatan}
-        onSubmit={handleUpdateStage}
-      />
-      <AssignReviewerModal
-        open={assignRevModal}
-        onClose={() => setAssignRevModal(false)}
-        eligibleReviewers={eligibleReviewers}
-        selectedReviewerId={selectedReviewerId}
-        setSelectedReviewerId={setSelectedReviewerId}
-        tenggatReview={tenggatReview}
-        setTenggatReview={setTenggatReview}
-        onSubmit={handleAssignReviewer}
-      />
-      <CompleteReviewModal
-        review={completeRevModal}
-        onClose={() => setCompleteRevModal(null)}
-        rekomendasi={rekomendasi}
-        setRekomendasi={setRekomendasi}
-        catatanReview={catatanReview}
-        setCatatanReview={setCatatanReview}
-        onSubmit={handleCompleteReview}
-      />
-      <VerifyStudentPubModal
-        open={verifyModal}
-        onClose={() => setVerifyModal(false)}
-        verifyDecision={verifyDecision}
-        setVerifyDecision={setVerifyDecision}
-        verifyCatatan={verifyCatatan}
-        setVerifyCatatan={setVerifyCatatan}
-        onSubmit={handleVerifySubmit}
-      />
+      <UpdateStageModal open={stageModal} onClose={() => setStageModal(false)} newTahap={newTahap} setNewTahap={setNewTahap} tanggalTahap={tanggalTahap} setTanggalTahap={setTanggalTahap} jenisBukti={jenisBukti} setJenisBukti={setJenisBukti} newBukti={newBukti} setNewBukti={setNewBukti} newCatatan={newCatatan} setNewCatatan={setNewCatatan} onSubmit={handleUpdateStage} />
+      <AssignReviewerModal open={assignRevModal} onClose={() => setAssignRevModal(false)} eligibleReviewers={eligibleReviewers} selectedReviewerId={selectedReviewerId} setSelectedReviewerId={setSelectedReviewerId} tenggatReview={tenggatReview} setTenggatReview={setTenggatReview} onSubmit={handleAssignReviewer} />
+      <CompleteReviewModal review={completeRevModal} onClose={() => setCompleteRevModal(null)} rekomendasi={rekomendasi} setRekomendasi={setRekomendasi} catatanReview={catatanReview} setCatatanReview={setCatatanReview} onSubmit={handleCompleteReview} />
+      <VerifyStudentPubModal open={verifyModal} onClose={() => setVerifyModal(false)} verifyDecision={verifyDecision} setVerifyDecision={setVerifyDecision} verifyCatatan={verifyCatatan} setVerifyCatatan={setVerifyCatatan} onSubmit={handleVerifySubmit} />
     </div>
   );
 }

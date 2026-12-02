@@ -4,8 +4,10 @@ import React, { Suspense, useEffect, useMemo, useState } from 'react';
 import Link from 'next/link';
 import { useRouter, useSearchParams } from 'next/navigation';
 import PageHeader from '@/components/ui/PageHeader';
+import { AddLecturerModal } from '@/components/srms/QuickReferenceModals';
 import TripInfoSection from '@/components/perjalanan-dinas/TripInfoSection';
 import TripCostEstimateSection, { TRIP_COST_LABELS } from '@/components/perjalanan-dinas/TripCostEstimateSection';
+import TripDocumentUploadSection, { type QueuedTripDocument } from '@/components/perjalanan-dinas/TripDocumentUploadSection';
 import { tripService } from '@/lib/api';
 import { useUser } from '@/lib/context';
 import { useLecturers } from '@/lib/hooks/useLecturers';
@@ -25,6 +27,7 @@ function TripFormContent() {
   const { trips } = useBusinessTrips(editId);
 
   const dosenProfiles = useLecturers();
+  const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [rkaBudgetItems, setRkaBudgetItems] = useState<{ id: string; kode_pos: string; nama_pos: string; sisa_anggaran: number }[]>([]);
   useEffect(() => {
     let active = true;
@@ -42,6 +45,7 @@ function TripFormContent() {
   const [pelaksanaId, setPelaksanaId] = useState('');
   const [anggotaIds, setAnggotaIds] = useState<string[]>([]);
   const [tujuan, setTujuan] = useState('');
+  const [nomorSuratTugas, setNomorSuratTugas] = useState('');
   const [maksud, setMaksud] = useState('');
   const [tglBerangkat, setTglBerangkat] = useState('');
   const [tglKembali, setTglKembali] = useState('');
@@ -56,22 +60,21 @@ function TripFormContent() {
   });
 
   const [initializedEditId, setInitializedEditId] = useState<string | null>(null);
-  const [errorMsg, setErrorMsg] = useState<string | null>(null);
+  const [defaultLeadApplied, setDefaultLeadApplied] = useState(false);
   const [isSubmitting, setIsSubmitting] = useState(false);
+  const [addLecturerOpen, setAddLecturerOpen] = useState(false);
+  const [pendingDocs, setPendingDocs] = useState<QueuedTripDocument[]>([]);
 
-  // Default pelaksana untuk mode Dosen saat membuat pengajuan baru
-  useEffect(() => {
-    if (editId) return;
-    if (!pelaksanaId && currentRole === 'DOSEN') {
-      const matched = dosenProfiles.find((p) => p.id === user.id);
-      if (matched) setPelaksanaId(matched.id);
+  if (!editId && !defaultLeadApplied && !pelaksanaId && currentRole === 'DOSEN' && dosenProfiles.length > 0) {
+    const matched = dosenProfiles.find((p) => p.id === user.id) || dosenProfiles[0];
+    if (matched) {
+      setDefaultLeadApplied(true);
+      setPelaksanaId(matched.id);
     }
-  }, [editId, currentRole, user.id, dosenProfiles, pelaksanaId]);
+  }
 
-  // Isi form saat mode edit Draf / Perlu Revisi
-  useEffect(() => {
-    if (!editingTrip || initializedEditId === editingTrip.id) return;
-
+  if (editingTrip && initializedEditId !== editingTrip.id) {
+    setInitializedEditId(editingTrip.id);
     const lead = editingTrip.participants?.find((p) => p.peran === 'KETUA_ROMBONGAN');
     setPelaksanaId(lead?.user_id || editingTrip.diajukan_oleh || '');
     setAnggotaIds(
@@ -80,6 +83,7 @@ function TripFormContent() {
         .map((p) => p.user_id)
     );
     setTujuan(editingTrip.tujuan || '');
+    setNomorSuratTugas(editingTrip.nomor_surat_tugas || '');
     setMaksud(editingTrip.maksud_kegiatan || '');
     setTglBerangkat(editingTrip.tanggal_berangkat || '');
     setTglKembali(editingTrip.tanggal_kembali || '');
@@ -99,8 +103,7 @@ function TripFormContent() {
     }
     setBiaya(nextBiaya);
     setKeteranganBiaya(nextKet);
-    setInitializedEditId(editingTrip.id);
-  }, [editingTrip, initializedEditId]);
+  }
 
   const totalBiaya = useMemo(
     () => Object.values(biaya).reduce<number>((sum, value) => sum + (value ?? 0), 0),
@@ -160,8 +163,8 @@ function TripFormContent() {
         setErrorMsg('Pos RKA wajib dipilih jika sumber dana berasal dari RKA Prodi.');
         return;
       }
-      if (COST_LABELS.some(({ key }) => key !== 'LAINNYA' && biaya[key] === undefined)) {
-        setErrorMsg('Isi setiap komponen biaya wajib. Masukkan 0 bila tidak ada biaya.');
+      if (COST_LABELS.some(({ key }) => biaya[key] === undefined || (biaya[key] ?? -1) < 0)) {
+        setErrorMsg('Isi seluruh 4 komponen biaya wajib (Transportasi, Akomodasi, Uang Harian, Lain-lain). Masukkan 0 bila tidak ada biaya.');
         return;
       }
     }
@@ -198,6 +201,7 @@ function TripFormContent() {
     try {
       const payload = {
         diajukan_oleh: leadId,
+        nomor_surat_tugas: nomorSuratTugas.trim() || undefined,
         tujuan: tujuan.trim(),
         maksud_kegiatan: maksud.trim(),
         tanggal_berangkat: tglBerangkat,
@@ -210,15 +214,16 @@ function TripFormContent() {
         updated_at: new Date().toISOString(),
       };
 
+      const docsToUpload = pendingDocs.map(({ file, kategori }) => ({ file, kategori }));
       if (editingTrip) {
-        await tripService.updateTrip(editingTrip.id, payload);
+        await tripService.updateTrip(editingTrip.id, payload, docsToUpload);
       } else {
-        await tripService.createTrip({ id: tripId, ...payload });
+        await tripService.createTrip({ id: tripId, ...payload }, docsToUpload);
       }
 
       router.push('/dashboard/perjalanan-dinas');
-    } catch {
-      setErrorMsg('Gagal menyimpan rencana perjalanan dinas.');
+    } catch (err) {
+      setErrorMsg(err instanceof Error && err.message ? err.message : 'Gagal menyimpan rencana perjalanan dinas.');
     } finally {
       setIsSubmitting(false);
     }
@@ -228,7 +233,7 @@ function TripFormContent() {
     'w-full bg-slate-50 border border-slate-200 rounded-xl px-4 py-2.5 text-sm focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-blue-500';
 
   return (
-    <div className="space-y-6 max-w-3xl">
+    <div className="w-full space-y-6">
       <div>
         <Link
           href="/dashboard/perjalanan-dinas"
@@ -264,71 +269,99 @@ function TripFormContent() {
         </div>
       )}
 
-      <TripInfoSection
-        inputCls={inputCls}
-        dosenProfiles={dosenProfiles}
-        pelaksanaId={pelaksanaId}
-        anggotaIds={anggotaIds}
-        tujuan={tujuan}
-        maksud={maksud}
-        tglBerangkat={tglBerangkat}
-        tglKembali={tglKembali}
-        sumberDana={sumberDana}
-        showPosRka={showPosRka}
-        posRkaId={posRkaId}
-        rkaBudgetItems={rkaBudgetItems}
-        onChangePelaksana={setPelaksanaId}
-        onToggleAnggota={toggleAnggota}
-        onChangeTujuan={setTujuan}
-        onChangeMaksud={setMaksud}
-        onChangeTglBerangkat={setTglBerangkat}
-        onChangeTglKembali={setTglKembali}
-        onChangeSumberDana={setSumberDana}
-        onChangePosRka={setPosRkaId}
-      />
+      <div className="grid grid-cols-1 xl:grid-cols-12 gap-6 items-start">
+        <div className="xl:col-span-7 space-y-5">
+          <TripInfoSection
+            inputCls={inputCls}
+            dosenProfiles={dosenProfiles}
+            pelaksanaId={pelaksanaId}
+            anggotaIds={anggotaIds}
+            tujuan={tujuan}
+            nomorSuratTugas={nomorSuratTugas}
+            maksud={maksud}
+            tglBerangkat={tglBerangkat}
+            tglKembali={tglKembali}
+            sumberDana={sumberDana}
+            showPosRka={showPosRka}
+            posRkaId={posRkaId}
+            rkaBudgetItems={rkaBudgetItems}
+            onChangePelaksana={setPelaksanaId}
+            onToggleAnggota={toggleAnggota}
+            onChangeTujuan={setTujuan}
+            onChangeNomorSuratTugas={setNomorSuratTugas}
+            onChangeMaksud={setMaksud}
+            onChangeTglBerangkat={setTglBerangkat}
+            onChangeTglKembali={setTglKembali}
+            onChangeSumberDana={setSumberDana}
+            onChangePosRka={setPosRkaId}
+            onAddLecturer={() => setAddLecturerOpen(true)}
+          />
 
-      <TripCostEstimateSection
-        biaya={biaya}
-        keteranganBiaya={keteranganBiaya}
-        onChangeBiaya={(key, val) => setBiaya((prev) => ({ ...prev, [key]: val }))}
-        onChangeKeterangan={(key, val) =>
-          setKeteranganBiaya((prev) => ({ ...prev, [key]: val }))
-        }
-        totalBiaya={totalBiaya}
-        showPosRka={showPosRka}
-        selectedBudgetItem={selectedBudgetItem}
-        sisaAnggaran={sisaAnggaran}
-        overBudget={overBudget}
-        tooSoon={tooSoon}
-      />
+          <TripDocumentUploadSection
+            pendingDocs={pendingDocs}
+            existingProofs={editingTrip?.proofs}
+            onAddDocs={(docs) => setPendingDocs((prev) => [...prev, ...docs])}
+            onRemoveDoc={(docId) => setPendingDocs((prev) => prev.filter((d) => d.id !== docId))}
+            onChangeDocCategory={(docId, kategori) =>
+              setPendingDocs((prev) => prev.map((d) => (d.id === docId ? { ...d, kategori } : d)))
+            }
+          />
+        </div>
 
-      {/* Actions */}
-      <div className="flex flex-wrap items-center gap-3">
-        <button
-          type="button"
-          disabled={isSubmitting}
-          onClick={() => router.back()}
-          className="btn-secondary text-sm px-4 py-2"
-        >
-          Batal
-        </button>
-        <button
-          type="button"
-          disabled={isSubmitting}
-          onClick={() => handleSave('DRAF')}
-          className="btn-secondary text-sm px-4 py-2 inline-flex items-center gap-2"
-        >
-          <Save size={14} /> Simpan Draf
-        </button>
-        <button
-          type="button"
-          disabled={isSubmitting}
-          onClick={() => handleSave('DIAJUKAN')}
-          className="btn-primary text-sm px-5 py-2 inline-flex items-center gap-2"
-        >
-          <Send size={14} /> Ajukan ke Kaprodi
-        </button>
+        <div className="xl:col-span-5 space-y-5">
+          <TripCostEstimateSection
+            biaya={biaya}
+            keteranganBiaya={keteranganBiaya}
+            onChangeBiaya={(key, val) => setBiaya((prev) => ({ ...prev, [key]: val }))}
+            onChangeKeterangan={(key, val) =>
+              setKeteranganBiaya((prev) => ({ ...prev, [key]: val }))
+            }
+            totalBiaya={totalBiaya}
+            showPosRka={showPosRka}
+            selectedBudgetItem={selectedBudgetItem}
+            sisaAnggaran={sisaAnggaran}
+            overBudget={overBudget}
+            tooSoon={tooSoon}
+          />
+
+          {/* Actions */}
+          <div className="bg-white rounded-2xl border border-slate-200 shadow-sm p-4 flex flex-wrap items-center justify-end gap-2.5">
+            <button
+              type="button"
+              disabled={isSubmitting}
+              onClick={() => router.back()}
+              className="btn-secondary text-sm px-4 py-2"
+            >
+              Batal
+            </button>
+            <button
+              type="button"
+              disabled={isSubmitting}
+              onClick={() => handleSave('DRAF')}
+              className="btn-secondary text-sm px-4 py-2 inline-flex items-center gap-2"
+            >
+              <Save size={14} /> Simpan Draf
+            </button>
+            <button
+              type="button"
+              disabled={isSubmitting}
+              onClick={() => handleSave('DIAJUKAN')}
+              className="btn-primary text-sm px-5 py-2 inline-flex items-center gap-2"
+            >
+              <Send size={14} /> Ajukan ke Kaprodi
+            </button>
+          </div>
+        </div>
       </div>
+
+      <AddLecturerModal
+        open={addLecturerOpen}
+        onClose={() => setAddLecturerOpen(false)}
+        title="Tambah Dosen / Pelaksana Perjalanan Dinas"
+        onCreated={(lec) => {
+          if (!pelaksanaId) setPelaksanaId(lec.id);
+        }}
+      />
     </div>
   );
 }

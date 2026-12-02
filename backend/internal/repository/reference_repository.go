@@ -1,7 +1,12 @@
 package repository
 
 import (
+	"errors"
 	"fmt"
+	"strings"
+	"sync"
+
+	"github.com/google/uuid"
 	"simpro-backend/internal/database"
 	"simpro-backend/internal/model"
 )
@@ -12,6 +17,12 @@ type ReferenceRepository interface {
 	GetCourses() ([]*model.Course, error)
 	GetCourseClasses() ([]*model.CourseClass, error)
 	GetPartners() ([]*model.PartnerInstitution, error)
+
+	CreateAcademicPeriod(p *model.AcademicPeriod) (*model.AcademicPeriod, error)
+	CreateCourse(c *model.Course) (*model.Course, error)
+	CreateCourseClass(cc *model.CourseClass) (*model.CourseClass, error)
+	CreatePartner(p *model.PartnerInstitution) (*model.PartnerInstitution, error)
+	CreateLecturer(l *model.Lecturer) (*model.Lecturer, error)
 }
 
 // ------------------------------------------------------------
@@ -70,85 +81,423 @@ func (r *supabaseReferenceRepository) GetPartners() ([]*model.PartnerInstitution
 	return partners, nil
 }
 
-// ------------------------------------------------------------
-// In-Memory Implementation (Fallback & Testing)
-// ------------------------------------------------------------
-
-type memoryReferenceRepository struct{}
-
-func NewMemoryReferenceRepository() ReferenceRepository {
-	return &memoryReferenceRepository{}
-}
-
-func (r *memoryReferenceRepository) GetAcademicPeriods() ([]*model.AcademicPeriod, error) {
-	return []*model.AcademicPeriod{
-		{
-			ID:             "b0000000-0000-0000-0000-000000000001",
-			TahunAkademik:  "2024/2025",
-			Semester:       "GANJIL",
-			TanggalMulai:   "2024-09-01",
-			TanggalSelesai: "2025-01-31",
-			IsActive:       true,
-		},
-	}, nil
-}
-
-func (r *memoryReferenceRepository) GetCourses() ([]*model.Course, error) {
-	return []*model.Course{
-		{
-			ID:       "c0000000-0000-0000-0000-000000000001",
-			KodeMK:   "IF3110",
-			NamaMK:   "Pengembangan Aplikasi Web",
-			SKS:      3,
-			IsActive: true,
-		},
-		{
-			ID:       "c0000000-0000-0000-0000-000000000002",
-			KodeMK:   "IF3120",
-			NamaMK:   "Basis Data Lanjut",
-			SKS:      3,
-			IsActive: true,
-		},
-	}, nil
-}
-
-func (r *memoryReferenceRepository) GetCourseClasses() ([]*model.CourseClass, error) {
-	return []*model.CourseClass{
-		{
-			ID:               "cc000000-0000-0000-0000-000000000001",
-			CourseID:         "c0000000-0000-0000-0000-000000000001",
-			AcademicPeriodID: "b0000000-0000-0000-0000-000000000001",
-			KodeKelas:        "K1",
-			DosenPengampuID:  "a0000000-0000-0000-0000-000000000004",
-			JumlahMahasiswa:  35,
-		},
-	}, nil
-}
-
-func (r *memoryReferenceRepository) GetPartners() ([]*model.PartnerInstitution, error) {
-	return []*model.PartnerInstitution{
-		{
-			ID:           "p0000000-0000-0000-0000-000000000001",
-			NamaInstansi: "PT Telekomunikasi Indonesia",
-			NamaKontak:   "Ir. Joko Susanto",
-			EmailKontak:  "hrd@telkom.co.id",
-			NoTelepon:    "021-5215123",
-			Alamat:       "Jl. Japati No. 1 Bandung",
-		},
-	}, nil
-}
-
 func (r *supabaseReferenceRepository) Lecturers() ([]model.Lecturer, error) {
 	var rows []model.Lecturer
 	err := r.client.Select("simpro_lecturers", map[string]string{"order": "nama_lengkap.asc"}, &rows)
 	return rows, err
 }
+
+func (r *supabaseReferenceRepository) CreateAcademicPeriod(p *model.AcademicPeriod) (*model.AcademicPeriod, error) {
+	if strings.TrimSpace(p.TahunAkademik) == "" {
+		return nil, errors.New("tahun akademik wajib diisi")
+	}
+	if p.ID == "" {
+		p.ID = uuid.New().String()
+	}
+	if p.Semester == "" {
+		p.Semester = "GANJIL"
+	}
+	payload := map[string]interface{}{
+		"id":              p.ID,
+		"tahun_akademik":  strings.TrimSpace(p.TahunAkademik),
+		"semester":        strings.ToUpper(strings.TrimSpace(p.Semester)),
+		"tanggal_mulai":   p.TanggalMulai,
+		"tanggal_selesai": p.TanggalSelesai,
+		"is_active":       p.IsActive,
+	}
+	var inserted []*model.AcademicPeriod
+	if err := r.client.Insert("academic_periods", payload, &inserted); err != nil {
+		return nil, fmt.Errorf("gagal menambahkan periode akademik: %w", err)
+	}
+	if len(inserted) > 0 {
+		return inserted[0], nil
+	}
+	return p, nil
+}
+
+func (r *supabaseReferenceRepository) CreateCourse(c *model.Course) (*model.Course, error) {
+	if strings.TrimSpace(c.KodeMK) == "" || strings.TrimSpace(c.NamaMK) == "" {
+		return nil, errors.New("kode mata kuliah dan nama mata kuliah wajib diisi")
+	}
+	if c.ID == "" {
+		c.ID = uuid.New().String()
+	}
+	if c.SKS <= 0 {
+		c.SKS = 3
+	}
+	c.IsActive = true
+	payload := map[string]interface{}{
+		"id":        c.ID,
+		"kode_mk":   strings.ToUpper(strings.TrimSpace(c.KodeMK)),
+		"nama_mk":   strings.TrimSpace(c.NamaMK),
+		"sks":       c.SKS,
+		"is_active": true,
+	}
+	var inserted []*model.Course
+	if err := r.client.Insert("courses", payload, &inserted); err != nil {
+		return nil, fmt.Errorf("gagal menambahkan mata kuliah: %w", err)
+	}
+	if len(inserted) > 0 {
+		return inserted[0], nil
+	}
+	return c, nil
+}
+
+func (r *supabaseReferenceRepository) CreateCourseClass(cc *model.CourseClass) (*model.CourseClass, error) {
+	if strings.TrimSpace(cc.CourseID) == "" {
+		return nil, errors.New("mata kuliah wajib dipilih")
+	}
+	if cc.ID == "" {
+		cc.ID = uuid.New().String()
+	}
+	if strings.TrimSpace(cc.KodeKelas) == "" {
+		cc.KodeKelas = "A"
+	}
+	if cc.JumlahMahasiswa <= 0 {
+		cc.JumlahMahasiswa = 30
+	}
+	payload := map[string]interface{}{
+		"id":                 cc.ID,
+		"course_id":          cc.CourseID,
+		"academic_period_id": cc.AcademicPeriodID,
+		"kode_kelas":         strings.ToUpper(strings.TrimSpace(cc.KodeKelas)),
+		"dosen_pengampu_id":  cc.DosenPengampuID,
+		"jumlah_mahasiswa":   cc.JumlahMahasiswa,
+	}
+	var inserted []*model.CourseClass
+	if err := r.client.Insert("course_classes", payload, &inserted); err != nil {
+		return nil, fmt.Errorf("gagal menambahkan kelas perkuliahan: %w", err)
+	}
+	if len(inserted) > 0 {
+		return inserted[0], nil
+	}
+	return cc, nil
+}
+
+func (r *supabaseReferenceRepository) CreatePartner(p *model.PartnerInstitution) (*model.PartnerInstitution, error) {
+	if strings.TrimSpace(p.NamaInstansi) == "" {
+		return nil, errors.New("nama instansi mitra wajib diisi")
+	}
+	if p.ID == "" {
+		p.ID = uuid.New().String()
+	}
+	payload := map[string]interface{}{
+		"id":            p.ID,
+		"nama_instansi": strings.TrimSpace(p.NamaInstansi),
+		"nama_kontak":   strings.TrimSpace(p.NamaKontak),
+		"email_kontak":  strings.TrimSpace(p.EmailKontak),
+		"no_telepon":    strings.TrimSpace(p.NoTelepon),
+		"alamat":        strings.TrimSpace(p.Alamat),
+	}
+	var inserted []*model.PartnerInstitution
+	if err := r.client.Insert("partner_institutions", payload, &inserted); err != nil {
+		return nil, fmt.Errorf("gagal menambahkan mitra institusi: %w", err)
+	}
+	if len(inserted) > 0 {
+		return inserted[0], nil
+	}
+	return p, nil
+}
+
+func (r *supabaseReferenceRepository) CreateLecturer(l *model.Lecturer) (*model.Lecturer, error) {
+	if strings.TrimSpace(l.Nama) == "" {
+		return nil, errors.New("nama lengkap dosen wajib diisi")
+	}
+	if l.ID == "" {
+		l.ID = uuid.New().String()
+	}
+	l.Nama = strings.TrimSpace(l.Nama)
+	userPayload := map[string]interface{}{
+		"id":            l.ID,
+		"nama_lengkap":  l.Nama,
+		"email":         fmt.Sprintf("dosen.%s@univ.ac.id", l.ID[:8]),
+		"tipe_pengguna": "DOSEN",
+		"is_active":     true,
+	}
+	_ = r.client.Insert("users", userPayload, nil)
+	return l, nil
+}
+
+// ------------------------------------------------------------
+// In-Memory Implementation (Fallback & Testing)
+// ------------------------------------------------------------
+
+type memoryReferenceRepository struct {
+	mu        sync.RWMutex
+	periods   []*model.AcademicPeriod
+	courses   []*model.Course
+	classes   []*model.CourseClass
+	partners  []*model.PartnerInstitution
+	lecturers []model.Lecturer
+}
+
+func NewMemoryReferenceRepository() ReferenceRepository {
+	return &memoryReferenceRepository{
+		periods: []*model.AcademicPeriod{
+			{
+				ID:             "period-2024-ganjil",
+				TahunAkademik:  "2024/2025",
+				Semester:       "GANJIL",
+				TanggalMulai:   "2024-09-01",
+				TanggalSelesai: "2025-01-31",
+				IsActive:       true,
+			},
+			{
+				ID:             "period-2024-genap",
+				TahunAkademik:  "2024/2025",
+				Semester:       "GENAP",
+				TanggalMulai:   "2025-02-10",
+				TanggalSelesai: "2025-06-30",
+				IsActive:       false,
+			},
+		},
+		courses: []*model.Course{
+			{
+				ID:       "course-si201",
+				KodeMK:   "SI201",
+				NamaMK:   "Basis Data & SQL",
+				SKS:      3,
+				IsActive: true,
+			},
+			{
+				ID:       "course-si301",
+				KodeMK:   "SI301",
+				NamaMK:   "Rekayasa Perangkat Lunak Berorientasi Objek",
+				SKS:      3,
+				IsActive: true,
+			},
+			{
+				ID:       "course-si302",
+				KodeMK:   "SI302",
+				NamaMK:   "Arsitektur & Integrasi Sistem Enterprise",
+				SKS:      3,
+				IsActive: true,
+			},
+		},
+		classes: []*model.CourseClass{
+			{
+				ID:               "class-si201-a",
+				CourseID:         "course-si201",
+				AcademicPeriodID: "period-2024-ganjil",
+				KodeKelas:        "A",
+				DosenPengampuID:  "a0000000-0000-0000-0000-000000000004",
+				JumlahMahasiswa:  32,
+			},
+			{
+				ID:               "class-si301-a",
+				CourseID:         "course-si301",
+				AcademicPeriodID: "period-2024-ganjil",
+				KodeKelas:        "A",
+				DosenPengampuID:  "a0000000-0000-0000-0000-000000000002",
+				JumlahMahasiswa:  35,
+			},
+		},
+		partners: []*model.PartnerInstitution{
+			{
+				ID:           "p0000000-0000-0000-0000-000000000001",
+				NamaInstansi: "PT Telekomunikasi Indonesia",
+				NamaKontak:   "Ir. Joko Susanto",
+				EmailKontak:  "hrd@telkom.co.id",
+				NoTelepon:    "6281223456789",
+				Alamat:       "Jl. Japati No. 1 Bandung",
+			},
+			{
+				ID:           "p0000000-0000-0000-0000-000000000002",
+				NamaInstansi: "PT Bank Mandiri (Persero) Tbk",
+				NamaKontak:   "Dewi Kartika, S.E.",
+				EmailKontak:  "campus.hiring@bankmandiri.co.id",
+				NoTelepon:    "6281398765432",
+				Alamat:       "Plaza Mandiri, Jl. Jend. Gatot Subroto Kav. 36-38 Jakarta",
+			},
+		},
+		lecturers: []model.Lecturer{
+			{ID: "a0000000-0000-0000-0000-000000000001", Nama: "Dr. Ahmad Fauzi, M.T."},
+			{ID: "a0000000-0000-0000-0000-000000000002", Nama: "Dr. Siti Nurhaliza, M.Kom."},
+			{ID: "a0000000-0000-0000-0000-000000000004", Nama: "Ir. Hendra Wijaya, M.Sc."},
+			{ID: "a0000000-0000-0000-0000-000000000006", Nama: "Dr. Rina Fitriani, M.Kom."},
+		},
+	}
+}
+
+func (r *memoryReferenceRepository) GetAcademicPeriods() ([]*model.AcademicPeriod, error) {
+	r.mu.RLock()
+	defer r.mu.RUnlock()
+	out := make([]*model.AcademicPeriod, len(r.periods))
+	copy(out, r.periods)
+	return out, nil
+}
+
+func (r *memoryReferenceRepository) GetCourses() ([]*model.Course, error) {
+	r.mu.RLock()
+	defer r.mu.RUnlock()
+	out := make([]*model.Course, len(r.courses))
+	copy(out, r.courses)
+	return out, nil
+}
+
+func (r *memoryReferenceRepository) GetCourseClasses() ([]*model.CourseClass, error) {
+	r.mu.RLock()
+	defer r.mu.RUnlock()
+	out := make([]*model.CourseClass, len(r.classes))
+	copy(out, r.classes)
+	return out, nil
+}
+
+func (r *memoryReferenceRepository) GetPartners() ([]*model.PartnerInstitution, error) {
+	r.mu.RLock()
+	defer r.mu.RUnlock()
+	out := make([]*model.PartnerInstitution, len(r.partners))
+	copy(out, r.partners)
+	return out, nil
+}
+
 func (r *memoryReferenceRepository) Lecturers() ([]model.Lecturer, error) {
-	return []model.Lecturer{
-		{ID: "u1", Nama: "Dr. Eng. Dosen Kaprodi, S.T., M.Eng."},
-		{ID: "a0000000-0000-0000-0000-000000000004", Nama: "Ir. Hendra Wijaya, M.Sc."},
-		{ID: "a0000000-0000-0000-0000-000000000002", Nama: "Dr. Siti Nurhaliza, M.Kom."},
-		{ID: "u-verif-1", Nama: "Budi Hartono, M.Kom."},
-		{ID: "u-verif-2", Nama: "Dr. Rina Fitriani, M.Kom."},
-	}, nil
+	r.mu.RLock()
+	defer r.mu.RUnlock()
+	out := make([]model.Lecturer, len(r.lecturers))
+	copy(out, r.lecturers)
+	return out, nil
+}
+
+func (r *memoryReferenceRepository) CreateAcademicPeriod(p *model.AcademicPeriod) (*model.AcademicPeriod, error) {
+	if p == nil || strings.TrimSpace(p.TahunAkademik) == "" {
+		return nil, errors.New("tahun akademik wajib diisi")
+	}
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	sem := strings.ToUpper(strings.TrimSpace(p.Semester))
+	if sem == "" {
+		sem = "GANJIL"
+	}
+	id := p.ID
+	if id == "" {
+		id = fmt.Sprintf("period-%s-%s", strings.ReplaceAll(strings.TrimSpace(p.TahunAkademik), "/", "-"), strings.ToLower(sem))
+	}
+	for _, existing := range r.periods {
+		if existing.ID == id {
+			return existing, nil
+		}
+	}
+	created := &model.AcademicPeriod{
+		ID:             id,
+		TahunAkademik:  strings.TrimSpace(p.TahunAkademik),
+		Semester:       sem,
+		TanggalMulai:   p.TanggalMulai,
+		TanggalSelesai: p.TanggalSelesai,
+		IsActive:       p.IsActive,
+	}
+	r.periods = append([]*model.AcademicPeriod{created}, r.periods...)
+	return created, nil
+}
+
+func (r *memoryReferenceRepository) CreateCourse(c *model.Course) (*model.Course, error) {
+	if c == nil || strings.TrimSpace(c.KodeMK) == "" || strings.TrimSpace(c.NamaMK) == "" {
+		return nil, errors.New("kode mata kuliah dan nama mata kuliah wajib diisi")
+	}
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	kode := strings.ToUpper(strings.TrimSpace(c.KodeMK))
+	id := c.ID
+	if id == "" {
+		id = fmt.Sprintf("course-%s", strings.ToLower(kode))
+	}
+	for _, existing := range r.courses {
+		if strings.EqualFold(existing.KodeMK, kode) || existing.ID == id {
+			return existing, nil
+		}
+	}
+	sks := c.SKS
+	if sks <= 0 {
+		sks = 3
+	}
+	created := &model.Course{
+		ID:       id,
+		KodeMK:   kode,
+		NamaMK:   strings.TrimSpace(c.NamaMK),
+		SKS:      sks,
+		IsActive: true,
+	}
+	r.courses = append(r.courses, created)
+	return created, nil
+}
+
+func (r *memoryReferenceRepository) CreateCourseClass(cc *model.CourseClass) (*model.CourseClass, error) {
+	if cc == nil || strings.TrimSpace(cc.CourseID) == "" {
+		return nil, errors.New("mata kuliah wajib dipilih")
+	}
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	kodeKelas := strings.ToUpper(strings.TrimSpace(cc.KodeKelas))
+	if kodeKelas == "" {
+		kodeKelas = "A"
+	}
+	id := cc.ID
+	if id == "" {
+		id = fmt.Sprintf("class-%s-%s-%s", cc.CourseID, strings.ToLower(kodeKelas), uuid.New().String()[:6])
+	}
+	peserta := cc.JumlahMahasiswa
+	if peserta <= 0 {
+		peserta = 30
+	}
+	created := &model.CourseClass{
+		ID:               id,
+		CourseID:         cc.CourseID,
+		AcademicPeriodID: cc.AcademicPeriodID,
+		KodeKelas:        kodeKelas,
+		DosenPengampuID:  cc.DosenPengampuID,
+		JumlahMahasiswa:  peserta,
+	}
+	r.classes = append(r.classes, created)
+	return created, nil
+}
+
+func (r *memoryReferenceRepository) CreatePartner(p *model.PartnerInstitution) (*model.PartnerInstitution, error) {
+	if p == nil || strings.TrimSpace(p.NamaInstansi) == "" {
+		return nil, errors.New("nama instansi mitra wajib diisi")
+	}
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	for _, existing := range r.partners {
+		if strings.EqualFold(existing.NamaInstansi, strings.TrimSpace(p.NamaInstansi)) {
+			return existing, nil
+		}
+	}
+	id := p.ID
+	if id == "" {
+		id = uuid.New().String()
+	}
+	created := &model.PartnerInstitution{
+		ID:           id,
+		NamaInstansi: strings.TrimSpace(p.NamaInstansi),
+		NamaKontak:   strings.TrimSpace(p.NamaKontak),
+		EmailKontak:  strings.TrimSpace(p.EmailKontak),
+		NoTelepon:    strings.TrimSpace(p.NoTelepon),
+		Alamat:       strings.TrimSpace(p.Alamat),
+	}
+	r.partners = append(r.partners, created)
+	return created, nil
+}
+
+func (r *memoryReferenceRepository) CreateLecturer(l *model.Lecturer) (*model.Lecturer, error) {
+	if l == nil || strings.TrimSpace(l.Nama) == "" {
+		return nil, errors.New("nama lengkap dosen wajib diisi")
+	}
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	nama := strings.TrimSpace(l.Nama)
+	for _, existing := range r.lecturers {
+		if strings.EqualFold(existing.Nama, nama) {
+			return &existing, nil
+		}
+	}
+	id := l.ID
+	if id == "" {
+		id = uuid.New().String()
+	}
+	created := model.Lecturer{
+		ID:   id,
+		Nama: nama,
+	}
+	r.lecturers = append(r.lecturers, created)
+	return &created, nil
 }

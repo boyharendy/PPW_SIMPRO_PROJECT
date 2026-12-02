@@ -1,8 +1,9 @@
 'use client';
 
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import Modal from '@/components/ui/Modal';
-import type { PartnerSurveyTemplate, PartnerSurveyInvitation } from '@/lib/types';
+import { referenceService } from '@/lib/api';
+import type { Partner, PartnerSurveyTemplate, PartnerSurveyInvitation } from '@/lib/types';
 
 interface Props {
   open: boolean;
@@ -12,17 +13,53 @@ interface Props {
 }
 
 export default function CreateInvitationModal({ open, onClose, templates, onCreated }: Props) {
+  const [partners, setPartners] = useState<Partner[]>([]);
+  const [selectedPartnerId, setSelectedPartnerId] = useState('');
   const [program, setProgram] = useState<'KP' | 'PSI' | 'PDLK'>('KP');
   const [templateId, setTemplateId] = useState(templates[0]?.id || '');
   const [mitra, setMitra] = useState('');
   const [mahasiswa, setMahasiswa] = useState('');
   const [nim, setNim] = useState('');
   const [pic, setPic] = useState('');
+  const [emailPic, setEmailPic] = useState('');
   const [telepon, setTelepon] = useState('');
 
-  const handleSubmit = (e: React.FormEvent) => {
+  useEffect(() => {
+    if (!open) return;
+    let active = true;
+    referenceService.getPartners().then((res) => {
+      if (active) setPartners(res.data || []);
+    });
+    return () => {
+      active = false;
+    };
+  }, [open]);
+
+  const handleSelectSavedPartner = (pid: string) => {
+    setSelectedPartnerId(pid);
+    const found = partners.find((p) => p.id === pid);
+    if (found) {
+      setMitra(found.nama_mitra);
+      setPic(found.nama_kontak || '');
+      setEmailPic(found.email_kontak || '');
+      setTelepon(found.telepon_kontak || '');
+    }
+  };
+
+  const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!mitra.trim() || !mahasiswa.trim()) return;
+
+    let partnerId = selectedPartnerId || `partner-${Date.now()}`;
+    if (!selectedPartnerId) {
+      const createdPartner = await referenceService.createPartner({
+        nama_mitra: mitra.trim(),
+        nama_kontak: pic.trim() || undefined,
+        email_kontak: emailPic.trim() || undefined,
+        telepon_kontak: telepon.trim() || undefined,
+      });
+      if (createdPartner.data?.id) partnerId = createdPartner.data.id;
+    }
 
     const assignedTmpl = templates.find((t) => t.id === templateId) || templates[0];
     const invId = `inv-${Date.now()}`;
@@ -41,14 +78,15 @@ export default function CreateInvitationModal({ open, onClose, templates, onCrea
       created_at: new Date().toISOString().split('T')[0],
       placement: {
         id: `place-${Date.now()}`,
-        partner_id: `partner-${Date.now()}`,
+        partner_id: partnerId,
         student_id: `student-${Date.now()}`,
         academic_period_id: 'period-2025-ganjil',
         program,
         partner: {
-          id: `partner-${Date.now()}`,
+          id: partnerId,
           nama_mitra: mitra.trim(),
           nama_kontak: pic.trim() || 'Pembimbing Lapangan',
+          email_kontak: emailPic.trim() || undefined,
           telepon_kontak: telepon.trim() || '6281234567890',
           is_active: true,
         },
@@ -66,17 +104,19 @@ export default function CreateInvitationModal({ open, onClose, templates, onCrea
     };
 
     onCreated(newInv);
+    setSelectedPartnerId('');
     setMitra('');
     setMahasiswa('');
     setNim('');
     setPic('');
+    setEmailPic('');
     setTelepon('');
     onClose();
   };
 
   return (
     <Modal open={open} onClose={onClose} title="Tambah Penempatan Mitra & Buat Undangan" size="md">
-      <form onSubmit={handleSubmit} className="space-y-3.5">
+      <form onSubmit={(e) => void handleSubmit(e)} className="space-y-3.5">
         <div className="grid grid-cols-2 gap-3">
           <div>
             <label className="text-xs font-semibold text-slate-700 block mb-1">Program</label>
@@ -106,12 +146,35 @@ export default function CreateInvitationModal({ open, onClose, templates, onCrea
           </div>
         </div>
 
+        {partners.length > 0 && (
+          <div>
+            <label className="text-xs font-semibold text-slate-700 block mb-1">
+              Isi Cepat dari Direktori Mitra (Opsional)
+            </label>
+            <select
+              value={selectedPartnerId}
+              onChange={(e) => handleSelectSavedPartner(e.target.value)}
+              className="select-field text-xs"
+            >
+              <option value="">— Ketik Perusahaan / Mitra Baru di Bawah —</option>
+              {partners.map((p) => (
+                <option key={p.id} value={p.id}>
+                  {p.nama_mitra} {p.nama_kontak ? `(${p.nama_kontak})` : ''}
+                </option>
+              ))}
+            </select>
+          </div>
+        )}
+
         <div>
           <label className="text-xs font-semibold text-slate-700 block mb-1">Perusahaan / Mitra Industri</label>
           <input
             type="text"
             value={mitra}
-            onChange={(e) => setMitra(e.target.value)}
+            onChange={(e) => {
+              setMitra(e.target.value);
+              setSelectedPartnerId('');
+            }}
             placeholder="Contoh: PT GoTo Gojek Tokopedia"
             className="input-field"
             required
@@ -142,7 +205,7 @@ export default function CreateInvitationModal({ open, onClose, templates, onCrea
           </div>
         </div>
 
-        <div className="grid grid-cols-2 gap-3">
+        <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
           <div>
             <label className="text-xs font-semibold text-slate-700 block mb-1">Nama PIC Mitra</label>
             <input
@@ -150,6 +213,16 @@ export default function CreateInvitationModal({ open, onClose, templates, onCrea
               value={pic}
               onChange={(e) => setPic(e.target.value)}
               placeholder="Nama pembimbing"
+              className="input-field"
+            />
+          </div>
+          <div>
+            <label className="text-xs font-semibold text-slate-700 block mb-1">Email PIC</label>
+            <input
+              type="email"
+              value={emailPic}
+              onChange={(e) => setEmailPic(e.target.value)}
+              placeholder="pic@mitra.co.id"
               className="input-field"
             />
           </div>
@@ -170,7 +243,7 @@ export default function CreateInvitationModal({ open, onClose, templates, onCrea
             Batal
           </button>
           <button type="submit" className="btn-primary text-xs px-4 py-2">
-            Simpan & Buat Tautan
+            Simpan &amp; Buat Tautan
           </button>
         </div>
       </form>

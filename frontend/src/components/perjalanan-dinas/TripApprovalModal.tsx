@@ -49,15 +49,19 @@ export default function TripApprovalModal({
   const [catatan, setCatatan] = useState('');
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [isSubmitting, setIsSubmitting] = useState(false);
+  const [syncKey, setSyncKey] = useState<string>('');
   const errorRef = useRef<HTMLDivElement>(null);
 
-  useEffect(() => {
-    if (!trip || !open) return;
-    setNoSuratTugas(suggestSuratTugasNumber(trip));
-    setCatatan(trip.catatan_keputusan || '');
-    setErrorMsg(null);
-    setIsSubmitting(false);
-  }, [trip, open]);
+  const nextSyncKey = open && trip ? `${trip.id}:open` : 'closed';
+  if (nextSyncKey !== syncKey) {
+    setSyncKey(nextSyncKey);
+    if (open && trip) {
+      setNoSuratTugas(suggestSuratTugasNumber(trip));
+      setCatatan(trip.catatan_keputusan || '');
+      setErrorMsg(null);
+      setIsSubmitting(false);
+    }
+  }
 
   useEffect(() => {
     if (errorMsg) {
@@ -121,8 +125,8 @@ export default function TripApprovalModal({
       };
 
       onDecided(updatedTrip, decision);
-    } catch {
-      setErrorMsg('Terjadi kesalahan saat menyimpan keputusan persetujuan.');
+    } catch (err) {
+      setErrorMsg(err instanceof Error && err.message ? err.message : 'Terjadi kesalahan saat menyimpan keputusan persetujuan.');
     } finally {
       setIsSubmitting(false);
     }
@@ -309,7 +313,7 @@ export default function TripApprovalModal({
           </div>
         )}
 
-        {/* Rincian Estimasi Biaya per Komponen (FR-33) */}
+        {/* Rincian Estimasi Biaya per Komponen */}
         <div>
           <h4 className="font-bold text-slate-800 mb-2">Rincian Estimasi Biaya per Komponen</h4>
           <div className="overflow-x-auto rounded-xl border border-slate-200">

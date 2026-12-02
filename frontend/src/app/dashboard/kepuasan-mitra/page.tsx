@@ -2,366 +2,348 @@
 
 import React, { useState, useEffect, useMemo } from 'react';
 import Link from 'next/link';
-import { Eye, FileText, Send, Star, CheckCircle2, Building2 } from 'lucide-react';
+import { Eye, FileText, Send, Star, CheckCircle2, Building2, Layers, ShieldAlert } from 'lucide-react';
 import PageHeader from '@/components/ui/PageHeader';
+import { SrmsStatCard } from '@/components/srms/SrmsComponents';
 import { DataTable, DataTableColumn } from '@/components/ui/DataTable';
+import { StatusBadge } from '@/components/ui/StatusBadge';
 import { ExportMenu } from '@/components/ui/ExportMenu';
 import Modal from '@/components/ui/Modal';
 import { formatDateShort } from '@/lib/utils';
-import { storageSync, STORAGE_KEYS } from '@/lib/storage-sync';
+import { useApp } from '@/lib/context';
+import { surveyService } from '@/lib/api';
+import type { SurveyRecap } from '@/lib/types/api';
+import type { PartnerSurveyResponse, PartnerSurveyInvitation, PartnerSurveyTemplate, SurveyProgram } from '@/lib/types';
 import MotionCard from '@/components/motion/MotionCard';
 import WordRevealHeading from '@/components/motion/WordRevealHeading';
 import MorphingTabBar from '@/components/motion/MorphingTabBar';
 import MorphingTabContent from '@/components/motion/MorphingTabContent';
-import { mockSurveyResponses, mockSurveyInvitations, mockSurveyTemplates } from '@/lib/mock-data';
-import type {
-  PartnerSurveyResponse,
-  PartnerSurveyInvitation,
-  PartnerSurveyTemplate,
-} from '@/lib/types';
 
-interface ResponseViewItem {
+type EnrichedInvitation = PartnerSurveyInvitation & {
+  nama_mitra?: string;
+  nama_mahasiswa?: string;
+  nama_pembimbing?: string;
+  program?: SurveyProgram;
+};
+
+interface OverviewRow {
   id: string;
   mitra: string;
-  program: 'KP' | 'PSI' | 'PDLK';
+  program: SurveyProgram;
   mahasiswa: string;
   penilai: string;
   jabatan: string;
-  skor: number;
+  status: string;
+  skor: number | null;
+  skalaMaks: number;
   tanggal: string;
-  aspekScores: { aspek: string; skor: number; bobot: string }[];
-  catatan?: string;
   sumber: string;
+  catatan?: string;
+  aspekScores: { aspek: string; skor: number; bobot: number }[];
 }
 
-const PROGRAM_KEYS = ['ALL', 'KP', 'PSI', 'PDLK'] as const;
+const PROGRAM_KEYS = ['SEMUA', 'KP', 'PSI', 'PDLK'] as const;
+type ProgramFilter = (typeof PROGRAM_KEYS)[number];
+const KOORDINATOR_ROLES = new Set(['KOORDINATOR_KP_PSI_PDLK', 'KOORDINATOR_KP', 'KOORDINATOR_PSI', 'KOORDINATOR_PDLK']);
 
 export default function Page() {
-  const [responses, setResponses] = useState<PartnerSurveyResponse[]>([]);
-  const [invitations, setInvitations] = useState<PartnerSurveyInvitation[]>([]);
+  const { user } = useApp();
+  const isKoordinator = KOORDINATOR_ROLES.has(user.activeRole);
+  const isKaprodi = user.activeRole === 'KAPRODI';
+  const canAccess = isKoordinator || isKaprodi;
+
   const [templates, setTemplates] = useState<PartnerSurveyTemplate[]>([]);
-  const [selectedProgram, setSelectedProgram] = useState<'ALL' | 'KP' | 'PSI' | 'PDLK'>('ALL');
-  const [detailModal, setDetailModal] = useState<ResponseViewItem | null>(null);
+  const [invitations, setInvitations] = useState<EnrichedInvitation[]>([]);
+  const [responses, setResponses] = useState<PartnerSurveyResponse[]>([]);
+  const [selectedId, setSelectedId] = useState<string>('');
+  const [recap, setRecap] = useState<SurveyRecap | null>(null);
+  const [selectedProgram, setSelectedProgram] = useState<ProgramFilter>('SEMUA');
+  const [detailRow, setDetailRow] = useState<OverviewRow | null>(null);
 
   useEffect(() => {
-    const loadedResponses = storageSync.get<PartnerSurveyResponse[]>(
-      STORAGE_KEYS.SURVEY_RESPONSES,
-      mockSurveyResponses
-    );
-    const loadedInvitations = storageSync.get<PartnerSurveyInvitation[]>(
-      STORAGE_KEYS.SURVEY_INVITATIONS,
-      mockSurveyInvitations
-    );
-    const loadedTemplates = storageSync.get<PartnerSurveyTemplate[]>(
-      STORAGE_KEYS.SURVEYS,
-      mockSurveyTemplates
-    );
+    let active = true;
+    async function loadInitial() {
+      const [srvRes, invRes] = await Promise.all([surveyService.getSurveys(), surveyService.getInvitations()]);
+      if (!active) return;
+      const srvList = Array.isArray(srvRes.data) ? srvRes.data : [];
+      const invList = Array.isArray(invRes.data) ? invRes.data : [];
+      setTemplates(srvList);
+      setInvitations(invList);
+      setResponses(surveyService.getResponses());
+      const preferred = srvList.find((t) => t.status === 'AKTIF') || srvList[0];
+      setSelectedId((prev) => (prev && srvList.some((t) => t.id === prev) ? prev : preferred?.id || ''));
+    }
+    void loadInitial();
+    return () => {
+      active = false;
+    };
+  }, [user.activeRole]);
 
-    setResponses(loadedResponses);
-    setInvitations(loadedInvitations);
-    setTemplates(loadedTemplates);
-  }, []);
+  useEffect(() => {
+    if (!selectedId) return;
+    let active = true;
+    surveyService.getRecap(selectedId).then((res) => {
+      if (active && res.data) setRecap(res.data);
+    });
+    return () => {
+      active = false;
+    };
+  }, [selectedId, user.activeRole]);
 
-  // Map raw responses to display items with calculated scores
-  const viewItems: ResponseViewItem[] = useMemo(() => {
-    return responses
-      .filter((r) => r.status !== 'VOID')
-      .map((r) => {
-        const tmpl = templates.find((t) => t.id === r.template_id);
-        const aspekMap = new Map((tmpl?.aspek || []).map((a) => [a.id, a]));
+  const overviewRows: OverviewRow[] = useMemo(() => {
+    const validResponses = responses.filter((r) => r.status !== 'VOID');
+    const respByInv = new Map<string, PartnerSurveyResponse>();
+    validResponses.forEach((r) => {
+      if (r.invitation_id) respByInv.set(r.invitation_id, r);
+    });
 
-        let totalWeighted = 0;
-        let totalBobot = 0;
-
-        const aspekScores = (r.answers || []).map((ans) => {
-          const asp = aspekMap.get(ans.aspect_id);
-          const namaAspek = asp?.nama_aspek || ans.aspect?.nama_aspek || 'Aspek Penilaian';
-          const bobotNum = asp?.bobot || 25;
-          totalWeighted += ans.skor * bobotNum;
-          totalBobot += bobotNum;
-          return {
-            aspek: namaAspek,
-            skor: ans.skor,
-            bobot: `${bobotNum}%`,
-          };
-        });
-
-        const finalScore = totalBobot > 0
-          ? Number((totalWeighted / totalBobot).toFixed(1))
-          : (r.answers && r.answers.length > 0
-              ? Number((r.answers.reduce((acc, a) => acc + a.skor, 0) / r.answers.length).toFixed(1))
-              : 4.5);
-
+    const computeRow = (
+      id: string,
+      tmpl: PartnerSurveyTemplate | undefined,
+      mitra: string,
+      program: SurveyProgram,
+      mahasiswa: string,
+      penilai: string,
+      jabatan: string,
+      status: string,
+      tanggal: string,
+      sumber: string,
+      resp?: PartnerSurveyResponse
+    ): OverviewRow => {
+      const skalaMaks = tmpl?.skala_maks || 5;
+      const aspekMap = new Map((tmpl?.aspek || []).map((a) => [a.id, a]));
+      const aspekScores = (resp?.answers || []).map((ans) => {
+        const asp = aspekMap.get(ans.aspect_id);
         return {
-          id: r.id,
-          mitra: r.placement?.partner?.nama_mitra || 'Mitra Industri',
-          program: (r.placement?.program as 'KP' | 'PSI' | 'PDLK') || 'KP',
-          mahasiswa: r.placement?.student?.nama_lengkap || 'Mahasiswa',
-          penilai: r.nama_pengisi,
-          jabatan: r.jabatan_pengisi || 'Pembimbing Lapangan',
-          skor: finalScore,
-          tanggal: r.submitted_at ? r.submitted_at.split('T')[0] : '2025-08-28',
-          aspekScores,
-          catatan: r.komentar,
-          sumber: r.sumber,
+          aspek: asp?.nama_aspek || ans.aspect?.nama_aspek || 'Aspek Penilaian',
+          skor: ans.skor,
+          bobot: asp?.bobot || 25,
         };
       });
-  }, [responses, templates]);
+      const weighted = aspekScores.reduce((s, a) => s + a.skor * a.bobot, 0);
+      const totalB = aspekScores.reduce((s, a) => s + a.bobot, 0);
+      return {
+        id,
+        mitra,
+        program,
+        mahasiswa,
+        penilai,
+        jabatan,
+        status,
+        skor: totalB > 0 ? Number((weighted / totalB).toFixed(2)) : null,
+        skalaMaks,
+        tanggal: tanggal.split('T')[0],
+        sumber,
+        catatan: resp?.komentar,
+        aspekScores,
+      };
+    };
 
-  const filteredResponses = useMemo(() => {
-    if (selectedProgram === 'ALL') return viewItems;
-    return viewItems.filter((r) => r.program === selectedProgram);
-  }, [viewItems, selectedProgram]);
+    const rowsFromInv = invitations.map((inv) => {
+      const tmpl = templates.find((t) => t.id === inv.template_id);
+      const matched = respByInv.get(inv.id);
+      return computeRow(
+        inv.id,
+        tmpl,
+        inv.nama_mitra || inv.placement?.partner?.nama_mitra || 'Mitra Industri',
+        inv.program || inv.placement?.program || tmpl?.program || 'KP',
+        inv.nama_mahasiswa || inv.placement?.student?.nama_lengkap || 'Mahasiswa',
+        matched?.nama_pengisi || inv.nama_pembimbing || inv.placement?.partner?.nama_kontak || 'Pembimbing Mitra',
+        matched?.jabatan_pengisi || 'Pembimbing Lapangan',
+        matched ? 'DIISI' : inv.status,
+        matched?.submitted_at || inv.dikirim_at || inv.created_at || '',
+        matched?.sumber || inv.dikirim_via || 'EMAIL',
+        matched
+      );
+    });
 
-  // Statistics
-  const overallAvgScore = useMemo(() => {
-    if (viewItems.length === 0) return 0;
-    const sum = viewItems.reduce((acc, item) => acc + item.skor, 0);
-    return Number((sum / viewItems.length).toFixed(2));
-  }, [viewItems]);
+    const standalone = validResponses
+      .filter((r) => !r.invitation_id || !invitations.some((i) => i.id === r.invitation_id))
+      .map((r) => {
+        const tmpl = templates.find((t) => t.id === r.template_id);
+        return computeRow(
+          r.id,
+          tmpl,
+          r.placement?.partner?.nama_mitra || 'Mitra Industri',
+          r.placement?.program || tmpl?.program || 'KP',
+          r.placement?.student?.nama_lengkap || 'Mahasiswa',
+          r.nama_pengisi,
+          r.jabatan_pengisi || 'Pembimbing Lapangan',
+          'DIISI',
+          r.submitted_at || '',
+          r.sumber,
+          r
+        );
+      });
 
-  const responseRate = useMemo(() => {
-    if (invitations.length === 0) return 0;
-    const diisiCount = invitations.filter((i) => i.status === 'DIISI').length;
-    return Math.round((diisiCount / invitations.length) * 100);
-  }, [invitations]);
+    return [...standalone, ...rowsFromInv];
+  }, [invitations, responses, templates]);
 
-  const diisiTotal = useMemo(() => {
-    return invitations.filter((i) => i.status === 'DIISI').length;
-  }, [invitations]);
+  const filteredRows = selectedProgram === 'SEMUA' ? overviewRows : overviewRows.filter((r) => r.program === selectedProgram);
+  const activeTemplatesCount = templates.filter((t) => t.status === 'AKTIF').length;
+  const maxScale = recap?.skala_maks || templates.find((t) => t.id === selectedId)?.skala_maks || 5;
+  const avgScore = recap?.rata_rata_skor || 0;
+  const filledInvCount = invitations.filter((i) => i.status === 'DIISI').length;
+  const totalRespondents = recap?.total_responden || Math.max(filledInvCount, responses.filter((r) => r.status !== 'VOID').length);
+  const totalInvitations = recap?.total_undangan || invitations.length;
+  const responseRate = recap?.response_rate
+    ? Math.round(recap.response_rate)
+    : totalInvitations > 0
+      ? Math.round((filledInvCount / totalInvitations) * 100)
+      : 0;
 
-  const columns: DataTableColumn<ResponseViewItem>[] = [
+  const columns: DataTableColumn<OverviewRow>[] = [
     {
       key: 'mitra',
       header: 'Mitra & Mahasiswa',
       render: (r) => (
         <div>
-          <div className="font-semibold text-slate-800 text-sm flex items-center gap-2">
-            {r.mitra}
-            <span className="px-2 py-0.5 rounded-md text-xs font-semibold bg-blue-50 text-blue-700 border border-blue-100">
-              {r.program}
-            </span>
+          <div className="font-semibold text-slate-900 text-sm flex items-center gap-2">
+            <span>{r.mitra}</span>
+            <span className="px-2 py-0.5 rounded-md text-xs font-semibold bg-blue-50 text-blue-700 border border-blue-200">{r.program}</span>
           </div>
-          <div className="text-xs text-slate-500 mt-1">{r.mahasiswa}</div>
+          <div className="text-xs text-slate-500 mt-0.5">{r.mahasiswa}</div>
         </div>
       ),
     },
     {
       key: 'penilai',
-      header: 'Penilai Lapangan',
+      header: 'Pembimbing Lapangan',
       render: (r) => (
         <div>
           <div className="text-sm text-slate-800 font-medium">{r.penilai}</div>
-          <div className="text-xs text-slate-500 mt-0.5">{r.jabatan}</div>
+          <div className="text-xs text-slate-500">{r.jabatan}</div>
         </div>
       ),
     },
     {
-      key: 'skor',
-      header: 'Indeks Skor',
+      key: 'status',
+      header: 'Status & Skor',
       render: (r) => (
-        <span className="inline-flex items-center gap-1.5 text-sm font-bold text-blue-700 bg-blue-50 px-2.5 py-1 rounded-lg border border-blue-100">
-          <Star size={14} className="fill-blue-600 text-blue-600" />
-          {r.skor.toFixed(1)} <span className="text-xs text-slate-400 font-normal">/ 5.0</span>
-        </span>
+        <div className="flex items-center gap-2 flex-wrap">
+          <StatusBadge status={r.status} size="sm" />
+          {r.skor !== null && (
+            <span className="inline-flex items-center gap-1 text-xs font-bold text-blue-700 bg-blue-50 px-2 py-0.5 rounded-md border border-blue-200">
+              <Star size={12} className="fill-blue-600 text-blue-600" />
+              {r.skor.toFixed(2)} / {r.skalaMaks}.0
+            </span>
+          )}
+        </div>
       ),
     },
     {
       key: 'tanggal',
-      header: 'Waktu Pengisian',
+      header: 'Tanggal',
       render: (r) => <span className="text-xs text-slate-500">{formatDateShort(r.tanggal)}</span>,
     },
     {
       key: 'aksi',
       header: 'Aksi',
-      className: 'text-right min-w-[120px] whitespace-nowrap',
+      className: 'text-right',
       render: (r) => (
-        <button
-          onClick={() => setDetailModal(r)}
-          className="h-8 px-3 text-xs font-medium rounded-full border border-slate-200 bg-white text-slate-700 hover:bg-slate-50 hover:text-slate-900 inline-flex items-center justify-center gap-1.5 whitespace-nowrap transition-all shadow-2xs"
-        >
-          <Eye size={13} />
-          Detail
+        <button type="button" onClick={() => setDetailRow(r)} className="btn-secondary text-xs px-3 py-1.5">
+          <Eye size={13} /> Detail
         </button>
       ),
     },
   ];
 
+  if (!canAccess) {
+    return (
+      <div className="space-y-6">
+        <PageHeader title="Kepuasan Mitra" description="Pemantauan indeks kepuasan dan evaluasi mitra industri terhadap mahasiswa." />
+        <div className="card flex items-start gap-3 p-6">
+          <ShieldAlert size={20} className="text-amber-600 shrink-0 mt-0.5" />
+          <div>
+            <h2 className="text-base font-semibold text-slate-900">Akses Terbatas</h2>
+            <p className="text-sm text-slate-600 mt-1">Halaman ini hanya tersedia bagi Koordinator KP/PSI/PDLK dan Ketua Program Studi.</p>
+          </div>
+        </div>
+      </div>
+    );
+  }
+
   return (
     <div className="space-y-6">
       <PageHeader
         title="Kepuasan Mitra"
-        description="Pemantauan indeks kepuasan dan hasil evaluasi mitra industri terhadap mahasiswa."
+        description="Pemantauan indeks kepuasan dan hasil evaluasi mitra industri untuk program KP, PSI, dan PDLK."
         actions={
-          <div className="flex items-center gap-2">
-            <Link
-              href="/dashboard/kepuasan-mitra/instrumen"
-              className="btn-secondary text-sm flex items-center gap-1.5"
-            >
-              <FileText size={15} /> Instrumen
-            </Link>
-            <Link
-              href="/dashboard/kepuasan-mitra/pengiriman"
-              className="btn-primary text-sm flex items-center gap-1.5"
-            >
-              <Send size={15} /> Kirim Tautan
-            </Link>
-            <ExportMenu filename="rekap-kepuasan-mitra" />
+          <div className="flex items-center gap-2 flex-wrap">
+            {isKaprodi ? (
+              <span className="inline-flex items-center gap-1.5 text-xs font-semibold px-3 py-2 rounded-lg bg-slate-100 text-slate-700 border border-slate-200">
+                <Eye size={14} /> Mode Pantau Kaprodi
+              </span>
+            ) : (
+              <>
+                <Link href="/dashboard/kepuasan-mitra/instrumen" className="btn-secondary text-sm">
+                  <FileText size={15} /> Instrumen
+                </Link>
+                <Link href="/dashboard/kepuasan-mitra/pengiriman" className="btn-primary text-sm">
+                  <Send size={15} /> Pengiriman &amp; Input
+                </Link>
+              </>
+            )}
+            <ExportMenu exportEndpoint={selectedId ? `/surveys/${selectedId}/recap` : undefined} filename="rekap-kepuasan-mitra" />
           </div>
         }
       />
 
-      {/* 3 Ringkasan Metrik Akreditasi (Komposisi Seragam & Selaras) */}
-      <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
-        <MotionCard index={0} interactive className="card p-4 sm:p-5 flex flex-col justify-between bg-white shadow-xs">
-          <div className="flex items-start justify-between text-slate-500 mb-2">
-            <span className="text-xs font-semibold text-slate-500 uppercase tracking-wider">Indeks Kepuasan</span>
-            <div className="p-1.5 rounded-lg border border-amber-200 bg-amber-50 text-amber-600">
-              <Star size={16} className="fill-amber-400" />
-            </div>
-          </div>
-          <div>
-            <div className="text-2xl font-bold text-slate-900 tracking-tight">
-              {overallAvgScore > 0 ? overallAvgScore.toFixed(2) : '4.50'}
-              <span className="text-sm text-slate-400 font-normal ml-1">/ 5.0</span>
-            </div>
-            <div className="text-xs font-medium text-emerald-600 mt-1">Sangat Baik (90% Skala Maksimum)</div>
-          </div>
-        </MotionCard>
-
-        <MotionCard index={1} interactive className="card p-4 sm:p-5 flex flex-col justify-between bg-white shadow-xs">
-          <div className="flex items-start justify-between text-slate-500 mb-2">
-            <span className="text-xs font-semibold text-slate-500 uppercase tracking-wider">Tingkat Respons</span>
-            <div className="p-1.5 rounded-lg border border-blue-200 bg-blue-50 text-blue-600">
-              <CheckCircle2 size={16} />
-            </div>
-          </div>
-          <div>
-            <div className="text-2xl font-bold text-slate-900 tracking-tight">
-              {responseRate || 75}%
-            </div>
-            <div className="text-xs font-medium text-slate-500 mt-1">{diisiTotal} dari {invitations.length || 4} survei terisi</div>
-          </div>
-        </MotionCard>
-
-        <MotionCard index={2} interactive className="card p-4 sm:p-5 flex flex-col justify-between bg-white shadow-xs">
-          <div className="flex items-start justify-between text-slate-500 mb-2">
-            <span className="text-xs font-semibold text-slate-500 uppercase tracking-wider">Mitra Responden</span>
-            <div className="p-1.5 rounded-lg border border-indigo-200 bg-indigo-50 text-indigo-600">
-              <Building2 size={16} />
-            </div>
-          </div>
-          <div>
-            <div className="text-2xl font-bold text-slate-900 tracking-tight">
-              {viewItems.length || diisiTotal || 1}
-              <span className="text-sm text-slate-400 font-normal ml-1">Mitra</span>
-            </div>
-            <div className="text-xs font-medium text-slate-500 mt-1">Program KP, PSI, dan PDLK</div>
-          </div>
-        </MotionCard>
+      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+        <SrmsStatCard index={0} label="Rata-Rata Kepuasan" value={`${avgScore.toFixed(2)} / ${maxScale}.0`} sublabel="Indeks instrumen terpilih" tone="amber" icon={<Star size={21} />} />
+        <SrmsStatCard index={1} label="Total Responden" value={`${totalRespondents} Mitra`} sublabel="Evaluasi mitra masuk" tone="blue" icon={<Building2 size={21} />} />
+        <SrmsStatCard index={2} label="Tingkat Respons" value={`${responseRate}%`} sublabel={`${filledInvCount} dari ${totalInvitations} undangan`} tone="emerald" icon={<CheckCircle2 size={21} />} />
+        <SrmsStatCard index={3} label="Instrumen Aktif" value={`${activeTemplatesCount} Template`} sublabel={`Total ${templates.length} kuesioner`} tone="violet" icon={<Layers size={21} />} />
       </div>
 
-      {/* Tabel Respons Mitra */}
-      <MotionCard index={3} interactive={false} className="card">
-        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 mb-4">
+      <MotionCard index={0} interactive={false} className="card space-y-4">
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
           <div>
-            <WordRevealHeading as="h2" text="Daftar Respons Evaluasi Mitra" className="text-base font-bold text-slate-900" />
-            <p className="text-xs text-slate-500 mt-0.5">
-              Ulasan dan nilai objektif kinerja mahasiswa dari pembimbing lapangan
-            </p>
+            <WordRevealHeading as="h2" text="Ikhtisar Undangan & Respons Mitra" className="text-base font-semibold text-slate-900" />
+            <p className="text-xs text-slate-500 mt-0.5">Daftar status pengisian dan evaluasi kinerja mahasiswa per program penempatan</p>
           </div>
-
           <MorphingTabBar
             layoutId="kepuasan-mitra-program"
             value={selectedProgram}
             onChange={setSelectedProgram}
-            containerClassName="inline-flex rounded-lg border border-slate-200 p-0.5 bg-slate-50 self-start sm:self-auto"
-            options={PROGRAM_KEYS.map((prog) => ({
-              value: prog,
-              label: prog === 'ALL' ? 'Semua Program' : prog,
-            }))}
+            options={PROGRAM_KEYS.map((prog) => ({ value: prog, label: prog === 'SEMUA' ? 'Semua Program' : prog }))}
           />
         </div>
 
         <MorphingTabContent activeKey={selectedProgram} orderedKeys={PROGRAM_KEYS}>
-          <DataTable
-            columns={columns}
-            data={filteredResponses}
-            emptyMessage="Belum ada data evaluasi untuk program ini"
-          />
+          <DataTable columns={columns} data={filteredRows} emptyMessage="Belum ada data undangan atau respons evaluasi untuk program ini." />
         </MorphingTabContent>
       </MotionCard>
 
-      {/* Modal Detail Respons */}
-      <Modal
-        open={Boolean(detailModal)}
-        onClose={() => setDetailModal(null)}
-        title="Detail Respons Kuesioner Mitra"
-        size="md"
-      >
-        {detailModal && (
+      <Modal open={Boolean(detailRow)} onClose={() => setDetailRow(null)} title="Detail Evaluasi & Undangan Mitra" size="md">
+        {detailRow && (
           <div className="space-y-4">
             <div className="p-3.5 rounded-xl bg-slate-50 border border-slate-200 space-y-1.5 text-xs text-slate-600">
-              <div className="flex justify-between">
-                <span className="text-slate-400">Mitra Perusahaan:</span>
-                <span className="font-semibold text-slate-800">{detailModal.mitra}</span>
-              </div>
-              <div className="flex justify-between">
-                <span className="text-slate-400">Mahasiswa & Program:</span>
-                <span className="font-semibold text-slate-800">
-                  {detailModal.mahasiswa} ({detailModal.program})
-                </span>
-              </div>
-              <div className="flex justify-between">
-                <span className="text-slate-400">Penilai / Jabatan:</span>
-                <span className="font-semibold text-slate-800">
-                  {detailModal.penilai} — {detailModal.jabatan}
-                </span>
-              </div>
-              <div className="flex justify-between">
-                <span className="text-slate-400">Waktu Pengisian:</span>
-                <span className="font-semibold text-slate-800">
-                  {formatDateShort(detailModal.tanggal)}
-                </span>
-              </div>
-              <div className="flex justify-between">
-                <span className="text-slate-400">Sumber Pengisian:</span>
-                <span className="font-mono text-blue-700 bg-blue-50 px-1.5 py-0.5 rounded text-[11px]">
-                  {detailModal.sumber}
-                </span>
-              </div>
+              <div className="flex justify-between gap-2"><span>Mitra Industri:</span><span className="font-semibold text-slate-900">{detailRow.mitra}</span></div>
+              <div className="flex justify-between gap-2"><span>Mahasiswa &amp; Program:</span><span className="font-semibold text-slate-900">{detailRow.mahasiswa} ({detailRow.program})</span></div>
+              <div className="flex justify-between gap-2"><span>Penilai:</span><span className="font-semibold text-slate-900">{detailRow.penilai} — {detailRow.jabatan}</span></div>
+              <div className="flex justify-between gap-2"><span>Status &amp; Sumber:</span><span className="font-semibold text-slate-900">{detailRow.status} ({detailRow.sumber})</span></div>
             </div>
-
-            <div>
-              <h4 className="text-xs font-bold text-slate-700 uppercase tracking-wider mb-2">
-                Penilaian per Aspek
-              </h4>
+            {detailRow.aspekScores.length > 0 && (
               <div className="space-y-2">
-                {detailModal.aspekScores.map((a, i) => (
-                  <div
-                    key={i}
-                    className="flex items-center justify-between p-2.5 rounded-lg border border-slate-100 bg-white text-xs"
-                  >
+                <h4 className="text-xs font-semibold text-slate-700 uppercase tracking-wider">Rincian Skor Aspek</h4>
+                {detailRow.aspekScores.map((a, idx) => (
+                  <div key={idx} className="flex items-center justify-between p-2.5 rounded-lg border border-slate-200 bg-white text-sm">
                     <div>
-                      <div className="font-medium text-slate-800 text-sm">{a.aspek}</div>
-                      <div className="text-xs text-slate-500">Bobot {a.bobot}</div>
+                      <div className="font-medium text-slate-800">{a.aspek}</div>
+                      <div className="text-xs text-slate-500">Bobot {a.bobot}%</div>
                     </div>
-                    <span className="font-bold text-blue-700 bg-blue-50 px-2.5 py-1 rounded-md text-xs border border-blue-100">
-                      {a.skor.toFixed(1)} / 5.0
+                    <span className="font-semibold text-blue-700 bg-blue-50 px-2.5 py-0.5 rounded-md text-xs border border-blue-200">
+                      {a.skor.toFixed(1)} / {detailRow.skalaMaks}.0
                     </span>
                   </div>
                 ))}
               </div>
-            </div>
-
-            {detailModal.catatan && (
-              <div className="p-3 rounded-lg border border-slate-200 bg-white">
-                <div className="text-xs font-semibold text-slate-700 mb-1">
-                  Komentar & Catatan Mitra:
-                </div>
-                <p className="text-xs text-slate-600 italic leading-relaxed">
-                  "{detailModal.catatan}"
-                </p>
+            )}
+            {detailRow.catatan && (
+              <div className="p-3 rounded-xl border border-slate-200 bg-white">
+                <div className="text-xs font-semibold text-slate-700 mb-1">Masukan Pembimbing Mitra</div>
+                <p className="text-sm text-slate-600 leading-relaxed">&ldquo;{detailRow.catatan}&rdquo;</p>
               </div>
             )}
           </div>

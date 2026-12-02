@@ -1,130 +1,168 @@
 'use client';
 
-import React, { useState } from 'react';
+import React, { useState, useEffect, useMemo } from 'react';
 import Link from 'next/link';
-import { Eye, Edit3, BarChart3, Users, CheckCircle2, FileText } from 'lucide-react';
+import { Eye, Edit3, BarChart3, Users, CheckCircle2, Clock, Award, Plus } from 'lucide-react';
 import PageHeader from '@/components/ui/PageHeader';
+import { SrmsStatCard } from '@/components/srms/SrmsComponents';
+import { AddCourseClassModal } from '@/components/srms/QuickReferenceModals';
 import { DataTable, DataTableColumn } from '@/components/ui/DataTable';
 import { StatusBadge } from '@/components/ui/StatusBadge';
+import { useApp } from '@/lib/context';
+import { evaluationService, referenceService } from '@/lib/api';
+import type { CourseEvaluation, CourseClass, Course, AcademicPeriod } from '@/lib/types';
+import type { EligibleLecturerOption } from '@/lib/publication-verifiers';
 import MotionCard from '@/components/motion/MotionCard';
 import MorphingTabBar from '@/components/motion/MorphingTabBar';
 import MorphingTabContent from '@/components/motion/MorphingTabContent';
 
 const EVAL_STATUS_KEYS = ['ALL', 'BELUM', 'DRAF', 'TERKIRIM', 'DITINJAU'] as const;
 
-interface KelasEvaluasi {
+const EVAL_TAB_LABELS: Record<string, string> = {
+  ALL: 'Semua Kelas',
+  BELUM: 'Belum Diisi',
+  DRAF: 'Draf',
+  TERKIRIM: 'Sudah Dilaporkan',
+  DITINJAU: 'Selesai Ditinjau',
+};
+
+interface KelasEvalRow {
   id: string;
   kodeMk: string;
   namaMk: string;
   kelas: string;
   dosen: string;
+  dosenId: string;
   peserta: number;
   cpmkTercapai: string;
   status: 'BELUM' | 'DRAF' | 'TERKIRIM' | 'DITINJAU';
 }
 
-const MOCK_KELAS: KelasEvaluasi[] = [
-  {
-    id: 'kls-01',
-    kodeMk: 'SI-301',
-    namaMk: 'Rekayasa Perangkat Lunak Berorientasi Objek',
-    kelas: 'Kelas A',
-    dosen: 'Dr. Rina Fitriani, M.Kom.',
-    peserta: 38,
-    cpmkTercapai: '4 / 4 (100%)',
-    status: 'DITINJAU',
-  },
-  {
-    id: 'kls-02',
-    kodeMk: 'SI-302',
-    namaMk: 'Manajemen Basis Data Enterprise',
-    kelas: 'Kelas B',
-    dosen: 'Siti Aminah, S.Kom., M.T.',
-    peserta: 35,
-    cpmkTercapai: '3 / 4 (75%)',
-    status: 'TERKIRIM',
-  },
-  {
-    id: 'kls-03',
-    kodeMk: 'SI-204',
-    namaMk: 'Algoritma & Struktur Data Lanjut',
-    kelas: 'Kelas A',
-    dosen: 'Agus Prasetyo, M.T.',
-    peserta: 42,
-    cpmkTercapai: '2 / 4 (50%)',
-    status: 'DRAF',
-  },
-  {
-    id: 'kls-04',
-    kodeMk: 'SI-405',
-    namaMk: 'Audit Sistem Informasi & Tata Kelola IT',
-    kelas: 'Kelas A',
-    dosen: 'Dewi Kartika, M.Sc.',
-    peserta: 28,
-    cpmkTercapai: '-',
-    status: 'BELUM',
-  },
-];
-
 export default function Page() {
-  const [filterStatus, setFilterStatus] = useState('ALL');
+  const { user } = useApp();
+  const isDosen = user.activeRole === 'DOSEN' || user.activeRole === 'DOSEN_VERIFIKATOR';
+  const isGkmOrKaprodi = user.activeRole === 'GKM' || user.activeRole === 'KAPRODI';
 
-  const filtered = filterStatus === 'ALL'
-    ? MOCK_KELAS
-    : MOCK_KELAS.filter((k) => k.status === filterStatus);
+  const [evaluations, setEvaluations] = useState<CourseEvaluation[]>([]);
+  const [classes, setClasses] = useState<CourseClass[]>([]);
+  const [courses, setCourses] = useState<Course[]>([]);
+  const [periods, setPeriods] = useState<AcademicPeriod[]>([]);
+  const [lecturers, setLecturers] = useState<EligibleLecturerOption[]>([]);
+  const [filterStatus, setFilterStatus] = useState<string>('ALL');
+  const [isLoading, setIsLoading] = useState(true);
+  const [addClassOpen, setAddClassOpen] = useState(false);
 
-  const columns: DataTableColumn<KelasEvaluasi>[] = [
+  useEffect(() => {
+    let active = true;
+    Promise.all([
+      evaluationService.getEvaluations(),
+      referenceService.getCourseClasses(),
+      referenceService.getCourses(),
+      referenceService.getAcademicPeriods(),
+      referenceService.getLecturers(),
+    ]).then(([evalRes, classRes, courseRes, periodRes, lecRes]) => {
+      if (!active) return;
+      setEvaluations(evalRes.data || []);
+      setClasses(classRes.data || []);
+      setCourses(courseRes.data || []);
+      setPeriods(periodRes.data || []);
+      setLecturers(lecRes.data || []);
+      setIsLoading(false);
+    });
+    return () => {
+      active = false;
+    };
+  }, [user.activeRole]);
+
+  const rows: KelasEvalRow[] = useMemo(() => {
+    const courseMap = new Map(courses.map((c) => [c.id, c]));
+    const lecMap = new Map(lecturers.map((l) => [l.id, l.nama_lengkap || l.nama]));
+    const evalByClass = new Map(evaluations.map((e) => [e.course_class_id, e]));
+
+    const mappedFromClasses: KelasEvalRow[] = classes.map((cls) => {
+      const ev = evalByClass.get(cls.id);
+      const c = cls.course || courseMap.get(cls.course_id);
+      const cpmkList = ev?.cpmk_list || [];
+      const achieved = cpmkList.filter((cp) => {
+        const raw = cp as unknown as { capaian_persen?: number; target_persen?: number; realisasi_ketercapaian?: number; target_ketercapaian?: number };
+        const cap = raw.capaian_persen ?? raw.realisasi_ketercapaian ?? 0;
+        const tgt = raw.target_persen ?? raw.target_ketercapaian ?? 70;
+        return cap >= tgt;
+      }).length;
+
+      const normStatus: KelasEvalRow['status'] = !ev
+        ? 'BELUM'
+        : ev.status === 'DITINJAU'
+          ? 'DITINJAU'
+          : ev.status === 'TERKIRIM' || (ev.status as string) === 'SUBMITTED'
+            ? 'TERKIRIM'
+            : 'DRAF';
+
+      return {
+        id: cls.id,
+        kodeMk: c?.kode_mk || cls.course_id.replace('course-', '').toUpperCase(),
+        namaMk: c?.nama_mk || 'Mata Kuliah Program Studi',
+        kelas: cls.kode_kelas || 'A',
+        dosen: cls.dosen_pengampu?.nama_lengkap || lecMap.get(cls.dosen_pengampu_id) || 'Dosen Pengampu',
+        dosenId: cls.dosen_pengampu_id,
+        peserta: cls.jumlah_mahasiswa || 35,
+        cpmkTercapai: cpmkList.length > 0 ? `${achieved} / ${cpmkList.length} CPMK` : '-',
+        status: normStatus,
+      };
+    });
+
+    if (isDosen) {
+      const mine = mappedFromClasses.filter((r) => r.dosenId === user.id);
+      return mine.length > 0 ? mine : mappedFromClasses;
+    }
+    return mappedFromClasses;
+  }, [classes, courses, evaluations, isDosen, lecturers, user.id]);
+
+  const filtered = filterStatus === 'ALL' ? rows : rows.filter((k) => k.status === filterStatus);
+
+  const columns: DataTableColumn<KelasEvalRow>[] = [
     {
       key: 'mk',
       header: 'Mata Kuliah & Kelas',
       render: (r) => (
         <div>
           <div className="flex items-center gap-2">
-            <span className="font-mono text-xs font-bold text-blue-600">{r.kodeMk}</span>
-            <span className="font-semibold text-slate-800 text-sm">{r.namaMk}</span>
+            <span className="font-mono text-xs font-bold text-blue-700">{r.kodeMk}</span>
+            <span className="font-semibold text-slate-900 text-sm">{r.namaMk}</span>
           </div>
-          <span className="inline-block mt-0.5 px-2 py-0.5 rounded text-[10px] font-bold bg-slate-100 text-slate-700">
-            {r.kelas} • {r.peserta} Mahasiswa
+          <span className="inline-block mt-0.5 px-2 py-0.5 rounded-md text-xs font-medium bg-slate-100 text-slate-700">
+            Kelas {r.kelas} • {r.peserta} Mahasiswa
           </span>
         </div>
       ),
     },
-    {
-      key: 'dosen',
-      header: 'Dosen Pengampu',
-      render: (r) => <span className="text-sm font-medium text-slate-700">{r.dosen}</span>,
-    },
+    { key: 'dosen', header: 'Dosen Pengampu', render: (r) => <span className="text-sm font-medium text-slate-700">{r.dosen}</span> },
     {
       key: 'cpmk',
       header: 'Ketercapaian CPMK',
       render: (r) => (
-        <span className="font-semibold text-xs text-slate-800 bg-slate-50 px-2.5 py-1 rounded-md border border-slate-100">
+        <span className="font-semibold text-xs text-slate-800 bg-slate-50 px-2.5 py-1 rounded-md border border-slate-200">
           {r.cpmkTercapai}
         </span>
       ),
     },
-    {
-      key: 'status',
-      header: 'Status Pengisian',
-      render: (r) => <StatusBadge status={r.status} size="sm" />,
-    },
+    { key: 'status', header: 'Status Evaluasi', render: (r) => <StatusBadge status={r.status} size="sm" /> },
     {
       key: 'aksi',
       header: 'Aksi',
       className: 'text-right',
-      render: (r) => (
-        <Link
-          href={`/dashboard/evaluasi-perkuliahan/${r.id}`}
-          className={
-            r.status === 'BELUM' || r.status === 'DRAF'
-              ? 'btn-primary text-xs px-3 py-1 inline-flex items-center gap-1.5'
-              : 'btn-secondary text-xs px-2.5 py-1 inline-flex items-center gap-1.5'
-          }
-        >
-          {r.status === 'BELUM' || r.status === 'DRAF' ? <Edit3 size={12} /> : <Eye size={13} />}
-          {r.status === 'BELUM' || r.status === 'DRAF' ? 'Isi Form' : 'Detail'}
-        </Link>
-      ),
+      render: (r) => {
+        const editable = isDosen && (r.status === 'BELUM' || r.status === 'DRAF');
+        return (
+          <Link
+            href={`/dashboard/evaluasi-perkuliahan/${r.id}`}
+            className={editable ? 'btn-primary text-xs px-3 py-1.5' : 'btn-secondary text-xs px-3 py-1.5'}
+          >
+            {editable ? <Edit3 size={13} /> : <Eye size={13} />}
+            {editable ? 'Isi Evaluasi' : 'Buka Detail'}
+          </Link>
+        );
+      },
     },
   ];
 
@@ -132,39 +170,64 @@ export default function Page() {
     <div className="space-y-6">
       <PageHeader
         title="Evaluasi Perkuliahan"
-        description="Monitoring kepatuhan dan status evaluasi proses perkuliahan semester berjalan."
+        description="Pelaporan ketercapaian CPMK, distribusi nilai akhir, dan rencana perbaikan berkelanjutan per kelas perkuliahan."
         actions={
-          <Link
-            href="/dashboard/evaluasi-perkuliahan/rekap"
-            className="btn-secondary text-sm flex items-center gap-1.5"
-          >
-            <BarChart3 size={15} /> Rekap CPMK & Evaluasi
-          </Link>
+          <div className="flex items-center gap-2 flex-wrap">
+            {isGkmOrKaprodi && (
+              <Link href="/dashboard/evaluasi-perkuliahan/rekap" className="btn-secondary text-sm">
+                <BarChart3 size={15} /> Rekap CPMK &amp; Evaluasi
+              </Link>
+            )}
+            {(isDosen || isGkmOrKaprodi) && (
+              <button type="button" onClick={() => setAddClassOpen(true)} className="btn-primary text-sm">
+                <Plus size={16} /> Tambah Kelas Perkuliahan
+              </button>
+            )}
+          </div>
         }
       />
 
-      <MotionCard index={0} interactive={false} className="card">
-        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 mb-4">
+      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+        <SrmsStatCard index={0} label="Total Kelas" value={`${rows.length} Kelas`} sublabel="Semester Berjalan" tone="blue" icon={<Users size={21} />} />
+        <SrmsStatCard index={1} label="Sudah Dilaporkan" value={`${rows.filter((r) => r.status === 'TERKIRIM' || r.status === 'DITINJAU').length} Kelas`} sublabel="Evaluasi CPMK masuk" tone="emerald" icon={<CheckCircle2 size={21} />} />
+        <SrmsStatCard index={2} label="Selesai Ditinjau" value={`${rows.filter((r) => r.status === 'DITINJAU').length} Kelas`} sublabel="Telah direview GKM" tone="violet" icon={<Award size={21} />} />
+        <SrmsStatCard index={3} label="Draf / Belum Diisi" value={`${rows.filter((r) => r.status === 'BELUM' || r.status === 'DRAF').length} Kelas`} sublabel="Menunggu dosen pengampu" tone="amber" icon={<Clock size={21} />} />
+      </div>
+
+      <MotionCard index={0} interactive={false} className="card space-y-4">
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
           <MorphingTabBar
             layoutId="evaluasi-status-filter"
             value={filterStatus}
             onChange={setFilterStatus}
-            buttonClassName="px-3 py-1 text-xs font-semibold rounded-md"
             options={EVAL_STATUS_KEYS.map((st) => ({
               value: st,
-              label: st === 'ALL' ? 'Semua Kelas' : st.replace('_', ' '),
+              label: EVAL_TAB_LABELS[st] || st,
             }))}
           />
-
-          <span className="text-xs text-slate-400">
-            Semester Ganjil 2024/2025
-          </span>
+          <span className="text-xs text-slate-500 font-medium">Menampilkan {filtered.length} kelas</span>
         </div>
 
         <MorphingTabContent activeKey={filterStatus} orderedKeys={EVAL_STATUS_KEYS}>
-          <DataTable columns={columns} data={filtered} emptyMessage="Tidak ada kelas untuk filter ini." />
+          {isLoading ? (
+            <div className="py-12 text-center text-sm text-slate-500">Memuat daftar kelas perkuliahan...</div>
+          ) : (
+            <DataTable columns={columns} data={filtered} emptyMessage="Tidak ada kelas perkuliahan untuk filter ini." />
+          )}
         </MorphingTabContent>
       </MotionCard>
+
+      <AddCourseClassModal
+        open={addClassOpen}
+        onClose={() => setAddClassOpen(false)}
+        courses={courses}
+        periods={periods}
+        lecturers={lecturers}
+        defaultDosenId={isDosen ? user.id : lecturers[0]?.id}
+        onCourseCreated={(c) => setCourses((prev) => [...prev.filter((x) => x.id !== c.id), c])}
+        onLecturerCreated={(l) => setLecturers((prev) => [...prev.filter((x) => x.id !== l.id), l])}
+        onCreated={(cls) => setClasses((prev) => [cls, ...prev])}
+      />
     </div>
   );
 }

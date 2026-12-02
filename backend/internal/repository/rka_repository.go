@@ -591,10 +591,42 @@ func (r *memoryRkaRepository) Update(tahun string, doc *model.RkaDocument) (*mod
 	if !ok {
 		return nil, errors.New("dokumen RKA tidak ditemukan")
 	}
+	if doc.Judul != "" {
+		existing.Judul = doc.Judul
+	}
 	existing.PaguTotal = doc.PaguTotal
 	existing.Status = doc.Status
 	if len(doc.BudgetItems) > 0 {
+		prevUsedByID := make(map[string]float64, len(existing.BudgetItems))
+		for _, old := range existing.BudgetItems {
+			prevUsedByID[old.ID] = old.AnggaranTerpakai
+		}
+		var sumPagu, sumUsed float64
+		for _, item := range doc.BudgetItems {
+			if item.ID == "" {
+				item.ID = uuid.New().String()
+			}
+			item.RkaID = existing.ID
+			if item.AnggaranTerpakai == 0 && prevUsedByID[item.ID] > 0 {
+				item.AnggaranTerpakai = prevUsedByID[item.ID]
+			}
+			item.SisaAnggaran = item.AnggaranAlokasi - item.AnggaranTerpakai
+			if item.IsActive {
+				sumPagu += item.AnggaranAlokasi
+				sumUsed += item.AnggaranTerpakai
+			}
+		}
 		existing.BudgetItems = doc.BudgetItems
+		if sumPagu > 0 {
+			existing.PaguTotal = sumPagu
+		}
+		existing.TotalTerpakai = sumUsed
+		existing.SisaAnggaran = existing.PaguTotal - existing.TotalTerpakai
+		if existing.PaguTotal > 0 {
+			existing.PersentaseSerapan = (existing.TotalTerpakai / existing.PaguTotal) * 100
+		} else {
+			existing.PersentaseSerapan = 0
+		}
 	}
 	if len(doc.Activities) > 0 {
 		existing.Activities = doc.Activities

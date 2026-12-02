@@ -18,9 +18,17 @@ export function AnimatedCollapse({
   className = '',
   animateItems = true,
 }: AnimatedCollapseProps) {
+  const [prevOpen, setPrevOpen] = useState<boolean>(open);
   const [mounted, setMounted] = useState<boolean>(open);
   const containerRef = useRef<HTMLDivElement>(null);
   const isFirstRender = useRef<boolean>(true);
+
+  if (open !== prevOpen) {
+    setPrevOpen(open);
+    if (open) {
+      setMounted(true);
+    }
+  }
 
   useEffect(() => {
     if (isFirstRender.current) {
@@ -30,12 +38,10 @@ export function AnimatedCollapse({
 
     const el = containerRef.current;
     if (!el) {
-      if (open) setMounted(true);
       return;
     }
 
     if (open) {
-      setMounted(true);
       remove(el);
 
       el.style.display = 'block';
@@ -106,4 +112,3 @@ export function AnimatedCollapse({
 }
 
 export default AnimatedCollapse;
-

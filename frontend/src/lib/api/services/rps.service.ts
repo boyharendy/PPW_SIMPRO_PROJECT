@@ -1,63 +1,468 @@
 import { apiRequest } from '../client';
 import { API_ENDPOINTS } from '../endpoints';
+import { mockRpsSubmissions } from '@/lib/mock-data';
 import type { ApiResponse, RpsRecap } from '@/lib/types/api';
-import type { RpsSubmission, RpsReview } from '@/lib/types';
+import type {
+  RpsSubmission,
+  RpsReview,
+  RpsReviewItem,
+  RpsReviewComponent,
+  RpsItemResult,
+  RpsVersion,
+  CourseImprovementPlan,
+} from '@/lib/types';
+
+export interface EnrichedRpsSubmission extends RpsSubmission {
+  course_name?: string;
+  tahun_akademik?: string;
+  dosen_penyusun_id?: string;
+  dosen_pengampu_nama?: string;
+  gkm_reviewer_id?: string;
+  reviewer_ids?: string[];
+  dokumen_url?: string;
+  nomor_versi?: number;
+  reviews?: RpsReview[];
+}
+
+interface RawRpsReviewItem {
+  id?: string;
+  review_id?: string;
+  rps_review_id?: string;
+  komponen: string;
+  hasil?: string;
+  catatan?: string;
+}
+
+interface RawRpsReview {
+  id: string;
+  version_id?: string;
+  rps_submission_id?: string;
+  reviewer_id: string;
+  reviewer_name?: string;
+  ditetapkan_oleh?: string;
+  status?: string;
+  tenggat_review?: string;
+  rekomendasi?: string;
+  catatan_umum?: string;
+  komentar?: string;
+  ditugaskan_at?: string;
+  created_at?: string;
+  selesai_at?: string;
+  reviewer?: RpsReview['reviewer'];
+  items?: RawRpsReviewItem[];
+}
+
+interface RawRpsVersion {
+  id: string;
+  submission_id?: string;
+  rps_submission_id?: string;
+  nomor_versi: number;
+  catatan_perubahan?: string;
+  catatan_revisi?: string;
+  diunggah_oleh?: string;
+  file_path?: string;
+  dokumen_url?: string;
+  file_name?: string;
+  file_size?: number;
+  created_at: string;
+  reviews?: RawRpsReview[];
+}
+
+interface RawRpsSubmission {
+  id: string;
+  course_id: string;
+  course_name?: string;
+  academic_period_id: string;
+  tahun_akademik?: string;
+  dosen_pengampu_id?: string;
+  dosen_penyusun_id?: string;
+  dosen_pengampu_nama?: string;
+  gkm_reviewer_id?: string;
+  reviewer_ids?: string[];
+  status: string;
+  versi_terbaru?: number;
+  nomor_versi?: number;
+  dokumen_url?: string;
+  diajukan_at?: string;
+  disahkan_oleh?: string;
+  disahkan_at?: string;
+  catatan_pengesahan?: string;
+  created_at: string;
+  updated_at: string;
+  course?: RpsSubmission['course'];
+  academic_period?: RpsSubmission['academic_period'];
+  dosen_pengampu?: RpsSubmission['dosen_pengampu'];
+  versions?: RawRpsVersion[];
+  reviews?: RawRpsReview[];
+  improvement_plans?: CourseImprovementPlan[];
+}
+
+function normalizeStatus(status?: string): RpsSubmission['status'] {
+  if (status === 'DRAFT' || status === 'DRAF') return 'DRAF';
+  if (status === 'DIAJUKAN') return 'DIAJUKAN';
+  if (status === 'DIREVIEW' || status === 'SEDANG_DIREVIEW' || status === 'DALAM_REVIEW') return 'DIREVIEW';
+  if (status === 'PERLU_REVISI' || status === 'REVISI') return 'PERLU_REVISI';
+  if (status === 'DISETUJUI' || status === 'DISETUJUI_GKM') return 'DISETUJUI';
+  if (status === 'DISAHKAN' || status === 'DISAHKAN_KAPRODI') return 'DISAHKAN';
+  return 'DRAF';
+}
+
+function normalizeReview(rev: RawRpsReview, fallbackVersionId: string): RpsReview {
+  const status: RpsReview['status'] =
+    rev.status === 'SELESAI' || rev.status === 'SELESAI_REVIEW'
+      ? 'SELESAI'
+      : rev.status === 'DIBATALKAN'
+        ? 'DIBATALKAN'
+        : 'DITUGASKAN';
+
+  const rekomendasi: RpsReview['rekomendasi'] =
+    rev.rekomendasi === 'DISETUJUI' || rev.rekomendasi === 'DISETUJUI_GKM'
+      ? 'DISETUJUI'
+      : rev.rekomendasi === 'PERLU_REVISI'
+        ? 'PERLU_REVISI'
+        : undefined;
+
+  const items: RpsReviewItem[] = Array.isArray(rev.items)
+    ? rev.items.map((it, idx) => ({
+        id: it.id || `item-${rev.id}-${idx + 1}`,
+        review_id: it.review_id || it.rps_review_id || rev.id,
+        komponen: (it.komponen || 'KESELARASAN_CPL_CPMK') as RpsReviewComponent,
+        hasil: (it.hasil === 'PERLU_PERBAIKAN' || it.hasil === 'TIDAK_SESUAI' ? it.hasil : 'SESUAI') as RpsItemResult,
+        catatan: it.catatan,
+      }))
+    : [];
+
+  return {
+    id: rev.id,
+    version_id: rev.version_id || fallbackVersionId,
+    reviewer_id: rev.reviewer_id,
+    ditetapkan_oleh: rev.ditetapkan_oleh || 'a0000000-0000-0000-0000-000000000002',
+    status,
+    tenggat_review: rev.tenggat_review || new Date(Date.now() + 7 * 86400000).toISOString(),
+    rekomendasi,
+    catatan_umum: rev.catatan_umum || rev.komentar || '',
+    ditugaskan_at: rev.ditugaskan_at || rev.created_at || new Date().toISOString(),
+    selesai_at: rev.selesai_at,
+    reviewer: rev.reviewer || (rev.reviewer_name
+      ? {
+          id: rev.reviewer_id,
+          nama_lengkap: rev.reviewer_name,
+          email: '',
+          tipe_pengguna: 'DOSEN',
+          is_active: true,
+          created_at: rev.created_at || new Date().toISOString(),
+          updated_at: rev.created_at || new Date().toISOString(),
+        }
+      : undefined),
+    items,
+  };
+}
+
+function normalizeSubmission(raw: RawRpsSubmission): EnrichedRpsSubmission {
+  const dosenId = raw.dosen_pengampu_id || raw.dosen_penyusun_id || 'a0000000-0000-0000-0000-000000000004';
+  const latestVer = raw.versi_terbaru || raw.nomor_versi || 1;
+  const defaultVersionId = raw.versions?.[0]?.id || `ver-${raw.id}-${latestVer}`;
+
+  const topLevelReviews: RpsReview[] = Array.isArray(raw.reviews)
+    ? raw.reviews.map((r) => normalizeReview(r, defaultVersionId))
+    : [];
+
+  const versions: RpsVersion[] =
+    Array.isArray(raw.versions) && raw.versions.length > 0
+      ? raw.versions.map((v, idx) => {
+          const verReviews = Array.isArray(v.reviews)
+            ? v.reviews.map((r) => normalizeReview(r, v.id))
+            : idx === 0
+              ? topLevelReviews
+              : [];
+          const filePath = v.file_path || v.dokumen_url || raw.dokumen_url || `/uploads/rps/${raw.id}.pdf`;
+          return {
+            id: v.id,
+            submission_id: v.submission_id || v.rps_submission_id || raw.id,
+            nomor_versi: v.nomor_versi || idx + 1,
+            catatan_perubahan: v.catatan_perubahan || v.catatan_revisi,
+            diunggah_oleh: v.diunggah_oleh || dosenId,
+            file_path: filePath,
+            file_name: v.file_name || filePath.split('/').pop() || `RPS_v${v.nomor_versi || 1}.pdf`,
+            file_size: v.file_size,
+            created_at: v.created_at || raw.created_at,
+            reviews: verReviews,
+          };
+        })
+      : [
+          {
+            id: defaultVersionId,
+            submission_id: raw.id,
+            nomor_versi: latestVer,
+            diunggah_oleh: dosenId,
+            file_path: raw.dokumen_url || `/uploads/rps/${raw.id}.pdf`,
+            file_name: raw.dokumen_url?.split('/').pop() || `RPS_v${latestVer}.pdf`,
+            created_at: raw.created_at || new Date().toISOString(),
+            reviews: topLevelReviews,
+          },
+        ];
+
+  const mergedReviews =
+    topLevelReviews.length > 0
+      ? topLevelReviews
+      : versions.flatMap((v) => v.reviews || []);
+
+  return {
+    id: raw.id,
+    course_id: raw.course_id,
+    course_name: raw.course_name || raw.course?.nama_mk,
+    academic_period_id: raw.academic_period_id,
+    tahun_akademik: raw.tahun_akademik || raw.academic_period?.tahun_ajaran,
+    dosen_pengampu_id: dosenId,
+    dosen_penyusun_id: dosenId,
+    dosen_pengampu_nama: raw.dosen_pengampu_nama || raw.dosen_pengampu?.nama_lengkap,
+    gkm_reviewer_id: raw.gkm_reviewer_id,
+    reviewer_ids: raw.reviewer_ids,
+    status: normalizeStatus(raw.status),
+    versi_terbaru: latestVer,
+    nomor_versi: latestVer,
+    dokumen_url: raw.dokumen_url || versions[versions.length - 1]?.file_path,
+    diajukan_at: raw.diajukan_at,
+    disahkan_oleh: raw.disahkan_oleh,
+    disahkan_at: raw.disahkan_at,
+    catatan_pengesahan: raw.catatan_pengesahan,
+    created_at: raw.created_at || new Date().toISOString(),
+    updated_at: raw.updated_at || new Date().toISOString(),
+    course:
+      raw.course ||
+      (raw.course_name
+        ? {
+            id: raw.course_id,
+            kode_mk: raw.course_id.replace('course-', '').toUpperCase(),
+            nama_mk: raw.course_name,
+            sks: 3,
+            is_active: true,
+          }
+        : undefined),
+    academic_period:
+      raw.academic_period ||
+      (raw.tahun_akademik
+        ? {
+            id: raw.academic_period_id,
+            tahun_ajaran: raw.tahun_akademik,
+            semester: raw.academic_period_id.includes('genap') ? 'GENAP' : 'GANJIL',
+            tanggal_mulai: '2024-09-01',
+            tanggal_selesai: '2025-01-31',
+            is_aktif: true,
+          }
+        : undefined),
+    dosen_pengampu:
+      raw.dosen_pengampu ||
+      (raw.dosen_pengampu_nama
+        ? {
+            id: dosenId,
+            nama_lengkap: raw.dosen_pengampu_nama,
+            email: '',
+            tipe_pengguna: 'DOSEN',
+            is_active: true,
+            created_at: raw.created_at || new Date().toISOString(),
+            updated_at: raw.updated_at || new Date().toISOString(),
+          }
+        : undefined),
+    versions,
+    reviews: mergedReviews,
+    improvement_plans: raw.improvement_plans,
+  };
+}
 
 export const rpsService = {
-  // Ambil daftar pengajuan RPS mata kuliah
-  getSubmissions: async (params?: Record<string, unknown>): Promise<ApiResponse<RpsSubmission[]>> => {
-    return apiRequest<RpsSubmission[]>(API_ENDPOINTS.RPS.LIST, { params });
+  getSubmissions: async (params?: Record<string, unknown>): Promise<ApiResponse<EnrichedRpsSubmission[]>> => {
+    try {
+      const res = await apiRequest<RawRpsSubmission[]>(API_ENDPOINTS.RPS.LIST, { params });
+      if (Array.isArray(res.data)) {
+        return { ...res, data: res.data.map(normalizeSubmission) };
+      }
+    } catch {
+      // Fallback ke mock jika backend offline
+    }
+    return {
+      success: true,
+      message: 'OK',
+      data: mockRpsSubmissions.map((m) => normalizeSubmission(m as unknown as RawRpsSubmission)),
+    };
   },
 
-  getSubmissionById: async (id: string): Promise<ApiResponse<RpsSubmission>> => {
-    return apiRequest<RpsSubmission>(API_ENDPOINTS.RPS.DETAIL(id));
+  getSubmissionById: async (id: string): Promise<ApiResponse<EnrichedRpsSubmission>> => {
+    try {
+      const res = await apiRequest<RawRpsSubmission>(API_ENDPOINTS.RPS.DETAIL(id));
+      if (res.data) {
+        return { ...res, data: normalizeSubmission(res.data) };
+      }
+    } catch {
+      // Fallback
+    }
+    const found = mockRpsSubmissions.find((s) => s.id === id) || mockRpsSubmissions[0];
+    return {
+      success: true,
+      message: 'OK',
+      data: normalizeSubmission(found as unknown as RawRpsSubmission),
+    };
   },
 
-  createSubmission: async (data: Partial<RpsSubmission>): Promise<ApiResponse<RpsSubmission>> => {
-    return apiRequest<RpsSubmission>(API_ENDPOINTS.RPS.CREATE, {
-        method: 'POST',
-        body: data,
-      });
+  createSubmission: async (data: {
+    course_id: string;
+    academic_period_id: string;
+    dokumen_url?: string;
+    nama_berkas?: string;
+    catatan_pengaju?: string;
+    submit_immediately?: boolean;
+  }): Promise<ApiResponse<EnrichedRpsSubmission>> => {
+    const created = await apiRequest<RawRpsSubmission>(API_ENDPOINTS.RPS.CREATE, {
+      method: 'POST',
+      body: {
+        course_id: data.course_id,
+        academic_period_id: data.academic_period_id,
+        dokumen_url: data.dokumen_url || `/uploads/rps/${data.nama_berkas || 'RPS.pdf'}`,
+        catatan_pengaju: data.catatan_pengaju,
+      },
+    });
+    if (data.submit_immediately && created.data?.id) {
+      try {
+        const submitted = await apiRequest<RawRpsSubmission>(API_ENDPOINTS.RPS.SUBMIT(created.data.id), {
+          method: 'POST',
+        });
+        if (submitted.data) {
+          return { ...submitted, data: normalizeSubmission(submitted.data) };
+        }
+      } catch {
+        // Tetap kembalikan draf jika gagal submit otomatis
+      }
+    }
+    return { ...created, data: normalizeSubmission(created.data) };
   },
 
-  assignReviewer: async (id: string, reviewerId: string): Promise<ApiResponse<RpsSubmission>> => {
-    return apiRequest<RpsSubmission>(API_ENDPOINTS.RPS.DETAIL(id)+'/assign-reviewer', {
-        method: 'POST',
-        body: { reviewer_id: reviewerId },
-      });
+  updateSubmission: async (
+    id: string,
+    data: {
+      dokumen_url?: string;
+      nama_berkas?: string;
+      catatan_pengesahan?: string;
+    }
+  ): Promise<ApiResponse<EnrichedRpsSubmission>> => {
+    const res = await apiRequest<RawRpsSubmission>(API_ENDPOINTS.RPS.UPDATE(id), {
+      method: 'PUT',
+      body: {
+        dokumen_url: data.dokumen_url || `/uploads/rps/${data.nama_berkas || 'RPS_Revisi.pdf'}`,
+        catatan_pengesahan: data.catatan_pengesahan,
+      },
+    });
+    return { ...res, data: res.data ? normalizeSubmission(res.data) : ({} as EnrichedRpsSubmission) };
   },
 
-  submitForReview: async (id: string): Promise<ApiResponse<RpsSubmission>> => {
-    return apiRequest<RpsSubmission>(API_ENDPOINTS.RPS.SUBMIT(id), {
-        method: 'POST',
-      });
+  assignReviewer: async (id: string, reviewerId: string): Promise<ApiResponse<EnrichedRpsSubmission>> => {
+    const res = await apiRequest<RawRpsSubmission>(API_ENDPOINTS.RPS.ASSIGN_REVIEWER(id), {
+      method: 'POST',
+      body: { reviewer_id: reviewerId },
+    });
+    return { ...res, data: res.data ? normalizeSubmission(res.data) : ({} as EnrichedRpsSubmission) };
   },
 
-  reviewSubmission: async (id: string, data: Partial<RpsReview>): Promise<ApiResponse<RpsSubmission>> => {
-    return apiRequest<RpsSubmission>(API_ENDPOINTS.RPS.REVIEW(id), {
-        method: 'POST',
-        body: data,
-      });
+  submitForReview: async (id: string): Promise<ApiResponse<EnrichedRpsSubmission>> => {
+    const res = await apiRequest<RawRpsSubmission>(API_ENDPOINTS.RPS.SUBMIT(id), {
+      method: 'POST',
+    });
+    return { ...res, data: res.data ? normalizeSubmission(res.data) : ({} as EnrichedRpsSubmission) };
   },
 
-  ratifySubmission: async (id: string): Promise<ApiResponse<RpsSubmission>> => {
-    return apiRequest<RpsSubmission>(API_ENDPOINTS.RPS.RATIFY(id), {
-        method: 'POST',
-      });
+  reviewSubmission: async (
+    id: string,
+    data: {
+      rekomendasi: 'DISETUJUI' | 'PERLU_REVISI';
+      komentar: string;
+      items?: Array<{ komponen: string; hasil: 'SESUAI' | 'PERLU_PERBAIKAN'; catatan?: string }>;
+    }
+  ): Promise<ApiResponse<EnrichedRpsSubmission>> => {
+    const res = await apiRequest<RawRpsSubmission>(API_ENDPOINTS.RPS.REVIEW(id), {
+      method: 'POST',
+      body: data,
+    });
+    return { ...res, data: res.data ? normalizeSubmission(res.data) : ({} as EnrichedRpsSubmission) };
   },
 
-  approveSubmission: async (id: string, catatan?: string): Promise<ApiResponse<RpsSubmission>> => {
-    return apiRequest<RpsSubmission>(API_ENDPOINTS.RPS.RATIFY(id), {
-        method: 'POST',
-        body: { catatan },
-      });
+  updateReviewItems: async (
+    reviewId: string,
+    items: Array<{ komponen: string; hasil: 'SESUAI' | 'PERLU_PERBAIKAN'; catatan?: string }>
+  ): Promise<ApiResponse<void>> => {
+    return apiRequest<void>(API_ENDPOINTS.RPS.REVIEW_ITEMS(reviewId), {
+      method: 'PUT',
+      body: { items },
+    });
+  },
+
+  completeReview: async (
+    reviewId: string,
+    data: { rekomendasi: 'DISETUJUI' | 'PERLU_REVISI'; komentar: string }
+  ): Promise<ApiResponse<void>> => {
+    return apiRequest<void>(API_ENDPOINTS.RPS.COMPLETE_REVIEW(reviewId), {
+      method: 'POST',
+      body: data,
+    });
+  },
+
+  updateImprovementPlans: async (
+    submissionId: string,
+    plans: Array<{ id: string; status_penerapan: string; catatan_penerapan?: string }>
+  ): Promise<ApiResponse<void>> => {
+    return apiRequest<void>(API_ENDPOINTS.RPS.IMPROVEMENT_PLANS(submissionId), {
+      method: 'PUT',
+      body: { plans },
+    });
+  },
+
+  ratifySubmission: async (id: string, catatan?: string): Promise<ApiResponse<EnrichedRpsSubmission>> => {
+    const res = await apiRequest<RawRpsSubmission>(API_ENDPOINTS.RPS.RATIFY(id), {
+      method: 'POST',
+      body: catatan ? { catatan } : {},
+    });
+    return { ...res, data: res.data ? normalizeSubmission(res.data) : ({} as EnrichedRpsSubmission) };
+  },
+
+  approveSubmission: async (id: string, catatan?: string): Promise<ApiResponse<EnrichedRpsSubmission>> => {
+    return rpsService.ratifySubmission(id, catatan);
   },
 
   getRecap: async (): Promise<ApiResponse<RpsRecap>> => {
-    return apiRequest<RpsRecap>(API_ENDPOINTS.RPS.RECAP);
+    try {
+      const res = await apiRequest<RpsRecap>(API_ENDPOINTS.RPS.RECAP);
+      if (res.data) {
+        const d = res.data;
+        return {
+          ...res,
+          data: {
+            ...d,
+            total_rps: d.total_rps ?? d.total_pengajuan ?? d.total_mata_kuliah ?? 0,
+            disahkan: d.disahkan ?? d.total_disetujui ?? d.status_distribusi?.DISAHKAN ?? 0,
+            direview: d.direview ?? d.status_distribusi?.DIREVIEW ?? d.status_distribusi?.DIAJUKAN ?? 0,
+            draf: d.draf ?? d.belum_mengumpulkan ?? d.status_distribusi?.DRAF ?? 0,
+            persentase_kepatuhan: d.persentase_kepatuhan ?? 0,
+          },
+        };
+      }
+    } catch {
+      // Fallback
+    }
+    return {
+      success: true,
+      message: 'OK',
+      data: {
+        total_rps: 3,
+        total_mata_kuliah: 3,
+        total_pengajuan: 3,
+        total_disetujui: 1,
+        belum_mengumpulkan: 0,
+        belum_selesai_revisi: 1,
+        disahkan: 1,
+        direview: 1,
+        draf: 1,
+        persentase_kepatuhan: 66.7,
+      },
+    };
   },
-
-
 };
 
 export default rpsService;

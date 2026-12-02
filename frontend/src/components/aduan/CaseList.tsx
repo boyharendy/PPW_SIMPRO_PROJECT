@@ -2,48 +2,229 @@
 
 import Link from 'next/link';
 import { useEffect, useState } from 'react';
+import { Clock, Eye, Lock, ShieldAlert } from 'lucide-react';
 import { apiClient } from '@/lib/api/client';
+import { useApp } from '@/lib/context';
+import { DataTable, DataTableColumn } from '@/components/ui/DataTable';
+import { StatusBadge } from '@/components/ui/StatusBadge';
+import { formatDateShort } from '@/lib/utils';
 import MotionCard from '@/components/motion/MotionCard';
 
 export interface CaseRow {
-  id: string; nomor_aduan: string; kategori: string; status: string; is_sensitif: boolean;
-  judul?: string; isi_aduan?: string; tanggal_pengaduan: string; lampiran_url?: string;
-  messages?: { id: string; pesan: string; sender_type: string; is_catatan_internal: boolean; lampiran_url?: string }[];
+  id: string;
+  nomor_aduan: string;
+  kategori: string;
+  status: string;
+  is_sensitif: boolean;
+  judul?: string;
+  isi_aduan?: string;
+  uraian?: string;
+  tanggal_pengaduan?: string;
+  tanggal_diterima?: string;
+  lampiran_url?: string;
+  diteruskan_ke_satgas_tanggal?: string;
+  nomor_referensi_satgas?: string;
+  umur_hari?: number;
+  dispositions?: {
+    id: string;
+    tenggat: string;
+    status: string;
+    catatan?: string;
+  }[];
+  messages?: {
+    id: string;
+    pesan: string;
+    isi?: string;
+    sender_type: string;
+    pengirim?: string;
+    is_catatan_internal: boolean;
+    lampiran_url?: string;
+  }[];
 }
 
+function isDispositionOverdue(tenggat?: string, status?: string): boolean {
+  if (!tenggat || status === 'SELESAI') return false;
+  const deadline = new Date(tenggat).getTime();
+  return !Number.isNaN(deadline) && deadline < Date.now();
+}
+
+export function isCaseEscalatedToKaprodi(c: CaseRow): boolean {
+  if (c.status === 'SELESAI' || c.status === 'DITUTUP') return false;
+  if (c.dispositions?.some((d) => d.status === 'DIESKALASI' || isDispositionOverdue(d.tenggat, d.status))) {
+    return true;
+  }
+  const entered = c.tanggal_pengaduan || c.tanggal_diterima;
+  if (!entered) return false;
+  const ageDays = (Date.now() - new Date(entered).getTime()) / (1000 * 60 * 60 * 24);
+  return ageDays > 14;
+}
+
+const STATUS_OPTIONS = [
+  { value: '', label: 'Semua Status' },
+  { value: 'DITERIMA', label: 'Diterima' },
+  { value: 'DIVERIFIKASI', label: 'Diverifikasi' },
+  { value: 'DIDISPOSISIKAN', label: 'Didisposisikan' },
+  { value: 'DITINDAKLANJUTI', label: 'Ditindaklanjuti' },
+  { value: 'SELESAI', label: 'Selesai' },
+  { value: 'DITUTUP', label: 'Ditutup' },
+];
+
 export function useCaseData<T>(path: string) {
-  const [result, setResult] = useState<{ path: string; data?: T; error?: string }>();
+  const { user } = useApp();
+  const [result, setResult] = useState<{ key: string; data?: T; error?: string }>();
   const [version, setVersion] = useState(0);
+  const requestKey = `${user.activeRole}:${user.id}:${path}:${version}`;
+
   useEffect(() => {
     const controller = new AbortController();
     let active = true;
-    apiClient.get<T>(path, { cache: 'no-store', signal: controller.signal }).then(res => {
-      if (active) setResult({ path, data: res.data ?? undefined });
-    }).catch(() => { if (active) setResult({ path, error: 'Data tidak tersedia atau akses Anda telah berubah.' }); });
-    return () => { active = false; controller.abort(); };
-  }, [path, version]);
-  return { ...(result?.path === path ? result : {}), reload: () => setVersion(v => v + 1) };
+    apiClient
+      .get<T>(path, { cache: 'no-store', signal: controller.signal })
+      .then((res) => {
+        if (active) setResult({ key: requestKey, data: res.data ?? undefined });
+      })
+      .catch(() => {
+        if (active) {
+          setResult({ key: requestKey, error: 'Data belum tersedia atau hak akses peran Anda membatasi tampilan ini.' });
+        }
+      });
+    return () => {
+      active = false;
+      controller.abort();
+    };
+  }, [path, requestKey]);
+
+  return {
+    ...(result?.key === requestKey ? { data: result.data, error: result.error } : {}),
+    reload: () => setVersion((v) => v + 1),
+  };
 }
 
 export default function CaseList({ assigned = false, sensitive = false }: { assigned?: boolean; sensitive?: boolean }) {
+  const { user } = useApp();
   const [page, setPage] = useState(1);
   const [status, setStatus] = useState('');
-  const query = new URLSearchParams({ page: String(page), limit: '20', status });
+
+  const isKaprodi = user.activeRole === 'KAPRODI';
+  const isPglK =
+    (user.activeRole === 'PENGELOLA_ADUAN' && Boolean(user.penanganan_kekerasan)) ||
+    user.activeRole === 'PETUGAS_KEKERASAN';
+
+  const query = new URLSearchParams({ page: String(page), limit: '20' });
+  if (status) query.set('status', status);
   if (sensitive) query.set('is_sensitif', 'true');
-  const { data, error } = useCaseData<CaseRow[]>(assigned ? '/aduan/my-dispositions' : '/aduan?' + query);
-  const rows = (data || []).filter(row => (!sensitive || row.is_sensitif) && (!status || row.status === status));
-  return <MotionCard as="section" index={0} interactive={false} className="card space-y-4">
-    <label className="block text-sm">Status<select className="input-field" value={status} onChange={e => { setStatus(e.target.value); setPage(1); }}>
-      <option value="">Semua status</option>{['DITERIMA','DIVERIFIKASI','DIDISPOSISIKAN','DITINDAKLANJUTI','SELESAI','DITUTUP'].map(v => <option key={v}>{v}</option>)}
-    </select></label>
-    {error ? <p role="alert">{error}</p> : !data ? <p>Memuat aduan...</p> : !rows.length ? <p>Tidak ada aduan dalam daftar ini.</p> :
-      <ul className="divide-y">{rows.map(c => <li key={c.id} className="py-3">
-        <Link href={'/dashboard/kelola/aduan/' + c.id} className="font-semibold text-blue-700">{c.judul || c.nomor_aduan}</Link>
-        <p className="text-sm">{c.kategori.replaceAll('_',' ')} &middot; {c.status} &middot; {c.tanggal_pengaduan}</p>
-      </li>)}</ul>}
-    {!assigned && <div className="flex gap-2">
-      <button className="btn-secondary" disabled={page===1} onClick={() => setPage(p => p-1)}>Sebelumnya</button>
-      <button className="btn-secondary" disabled={(data?.length || 0)<20} onClick={() => setPage(p => p+1)}>Berikutnya</button>
-    </div>}
-  </MotionCard>;
+
+  const { data, error } = useCaseData<CaseRow[]>(assigned ? '/aduan/my-dispositions' : `/aduan?${query.toString()}`);
+  const rows = (data || []).filter((row) => (!sensitive || row.is_sensitif) && (!status || row.status === status));
+
+  const columns: DataTableColumn<CaseRow>[] = [
+    {
+      key: 'nomor',
+      header: 'Nomor & Subjek Aduan',
+      render: (c) => {
+        const hideSensitiveSubject = c.is_sensitif && !isPglK;
+        const escalated = isCaseEscalatedToKaprodi(c);
+        return (
+          <div>
+            <div className="flex items-center gap-2 flex-wrap">
+              <span className="font-mono text-xs font-bold text-blue-700">{c.nomor_aduan}</span>
+              {c.is_sensitif && (
+                <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-[11px] font-semibold bg-rose-50 text-rose-700 border border-rose-200">
+                  <ShieldAlert size={11} /> Sensitif
+                </span>
+              )}
+              {escalated && (
+                <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-[11px] font-semibold bg-amber-50 text-amber-800 border border-amber-200">
+                  <Clock size={11} /> Eskalasi Kaprodi
+                </span>
+              )}
+            </div>
+            <div className="text-sm font-medium text-slate-900 mt-0.5">
+              {hideSensitiveSubject ? (
+                <span className="inline-flex items-center gap-1 text-slate-500 italic text-xs">
+                  <Lock size={12} /> Konten dirahasiakan (Khusus Petugas PGL-K)
+                </span>
+              ) : (
+                c.judul || 'Laporan Aduan Mahasiswa'
+              )}
+            </div>
+          </div>
+        );
+      },
+    },
+    {
+      key: 'kategori',
+      header: 'Kategori',
+      render: (c) => <span className="text-xs font-medium text-slate-700">{c.kategori.replaceAll('_', ' ')}</span>,
+    },
+    {
+      key: 'tanggal',
+      header: 'Tanggal Masuk',
+      render: (c) => (
+        <span className="text-xs text-slate-500">
+          {formatDateShort(c.tanggal_pengaduan || c.tanggal_diterima || '')}
+        </span>
+      ),
+    },
+    {
+      key: 'status',
+      header: 'Status',
+      render: (c) => <StatusBadge status={c.status} size="sm" />,
+    },
+    {
+      key: 'aksi',
+      header: 'Aksi',
+      className: 'text-right',
+      render: (c) => (
+        <Link href={`/dashboard/kelola/aduan/${c.id}`} className="btn-secondary text-xs px-3 py-1.5">
+          <Eye size={13} /> {isKaprodi ? 'Pantau' : 'Kelola'}
+        </Link>
+      ),
+    },
+  ];
+
+  return (
+    <MotionCard as="section" index={0} interactive={false} className="card space-y-4">
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+        <div className="flex items-center gap-2">
+          <span className="text-xs font-semibold text-slate-600">Filter Status:</span>
+          <select
+            className="select-compact w-48"
+            value={status}
+            onChange={(e) => {
+              setStatus(e.target.value);
+              setPage(1);
+            }}
+          >
+            {STATUS_OPTIONS.map((opt) => (
+              <option key={opt.value} value={opt.value}>{opt.label}</option>
+            ))}
+          </select>
+        </div>
+        <span className="text-xs text-slate-500 font-medium">Menampilkan {rows.length} tiket aduan</span>
+      </div>
+
+      {error ? (
+        <div role="alert" className="p-4 rounded-xl bg-amber-50 border border-amber-200 text-xs text-amber-800">
+          {error}
+        </div>
+      ) : !data ? (
+        <div className="py-12 text-center text-sm text-slate-500">Memuat daftar tiket aduan...</div>
+      ) : (
+        <DataTable columns={columns} data={rows} emptyMessage="Tidak ada tiket aduan untuk filter ini." />
+      )}
+
+      {!assigned && (data?.length || 0) > 0 && (
+        <div className="flex items-center justify-end gap-2 pt-2">
+          <button type="button" className="btn-secondary text-xs px-3 py-1.5" disabled={page === 1} onClick={() => setPage((p) => p - 1)}>
+            Sebelumnya
+          </button>
+          <span className="text-xs text-slate-500 px-2">Halaman {page}</span>
+          <button type="button" className="btn-secondary text-xs px-3 py-1.5" disabled={(data?.length || 0) < 20} onClick={() => setPage((p) => p + 1)}>
+            Berikutnya
+          </button>
+        </div>
+      )}
+    </MotionCard>
+  );
 }
