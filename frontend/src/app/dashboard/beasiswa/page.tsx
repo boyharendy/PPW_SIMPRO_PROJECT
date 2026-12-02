@@ -27,10 +27,18 @@ import {
   User,
   ShieldCheck,
   ExternalLink,
+  Lock,
+  ArrowLeft,
 } from 'lucide-react';
 
 export default function BeasiswaListPage() {
   const { currentRole } = useUser();
+  const canAccessPage =
+    currentRole === 'ADMIN_PRODI' ||
+    currentRole === 'KAPRODI' ||
+    currentRole === 'DOSEN_VERIFIKATOR';
+  const canVerify = currentRole === 'DOSEN_VERIFIKATOR' || currentRole === 'KAPRODI';
+  const canManageRecipients = currentRole === 'ADMIN_PRODI' || currentRole === 'KAPRODI';
   const [recipients, setRecipients] = useState<ScholarshipRecipient[]>([]);
   const [loading, setLoading] = useState(true);
   const [selectedRecipient, setSelectedRecipient] = useState<ScholarshipRecipient | null>(null);
@@ -197,6 +205,37 @@ export default function BeasiswaListPage() {
     },
   ];
 
+  if (!canAccessPage) {
+    return (
+      <div className="p-8 rounded-xl border border-rose-200 bg-rose-50 text-center max-w-2xl mx-auto my-12 space-y-4">
+        <Lock className="h-12 w-12 text-rose-500 mx-auto" />
+        <h3 className="text-lg font-bold text-rose-900">Akses Dibatasi — Khusus Pengelola &amp; Verifikator Beasiswa</h3>
+        <p className="text-xs sm:text-sm text-rose-700 leading-relaxed">
+          Daftar seluruh mahasiswa penerima beasiswa hanya dapat diakses oleh <strong>Admin Prodi</strong>,{' '}
+          <strong>Kaprodi</strong>, dan <strong>Dosen Verifikator</strong>.
+        </p>
+        <div className="pt-2 flex items-center justify-center gap-2.5 flex-wrap">
+          {currentRole === 'MAHASISWA' && (
+            <Link
+              href="/dashboard/beasiswa/jam-karya"
+              className="inline-flex items-center gap-2 rounded-lg bg-blue-600 px-4 py-2 text-xs font-semibold text-white hover:bg-blue-700 transition-colors"
+            >
+              <Clock className="h-4 w-4" />
+              <span>Buka Pencatatan Jam Karya Saya</span>
+            </Link>
+          )}
+          <Link
+            href="/dashboard"
+            className="inline-flex items-center gap-2 rounded-lg border border-slate-300 bg-white px-4 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-50 transition-colors"
+          >
+            <ArrowLeft className="h-4 w-4" />
+            <span>Kembali ke Dashboard Utama</span>
+          </Link>
+        </div>
+      </div>
+    );
+  }
+
   return (
     <div className="space-y-6">
       <PageHeader
@@ -211,23 +250,16 @@ export default function BeasiswaListPage() {
               <PieChart className="h-4 w-4 text-blue-600" />
               <span>Rekap Pemenuhan Jam</span>
             </Link>
-            <Link
-              href="/dashboard/beasiswa/verifikasi"
-              className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-3.5 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-50 shadow-xs transition-colors"
-            >
-              <FileCheck className="h-4 w-4 text-emerald-600" />
-              <span>Verifikasi Jam Karya</span>
-            </Link>
-            {(currentRole === 'MAHASISWA' || currentRole === 'KAPRODI') && (
+            {canVerify && (
               <Link
-                href="/dashboard/beasiswa/jam-karya"
-                className="inline-flex items-center gap-1.5 rounded-lg border border-blue-200 bg-blue-50 px-3.5 py-2 text-xs font-semibold text-blue-700 hover:bg-blue-100 shadow-xs transition-colors"
+                href="/dashboard/beasiswa/verifikasi"
+                className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-3.5 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-50 shadow-xs transition-colors"
               >
-                <Clock className="h-4 w-4 text-blue-600" />
-                <span>Pencatatan Mandiri</span>
+                <FileCheck className="h-4 w-4 text-emerald-600" />
+                <span>Verifikasi Jam Karya</span>
               </Link>
             )}
-            {(currentRole === 'ADMIN_PRODI' || currentRole === 'KAPRODI') && (
+            {canManageRecipients && (
               <button
                 onClick={() => setShowAddModal(true)}
                 className="inline-flex items-center gap-1.5 rounded-lg bg-blue-600 px-4 py-2 text-xs font-semibold text-white hover:bg-blue-700 shadow-xs transition-colors"

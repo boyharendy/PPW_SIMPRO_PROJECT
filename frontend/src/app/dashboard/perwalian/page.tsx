@@ -37,6 +37,9 @@ import {
   CheckCircle,
   HelpCircle,
   AlertCircle,
+  Lock,
+  ArrowLeft,
+  Pencil,
 } from 'lucide-react';
 
 interface ReminderLog {
@@ -49,8 +52,20 @@ interface ReminderLog {
 }
 
 export default function LaporanPerwalianPage() {
-  const { currentRole } = useUser();
+  const { user, currentRole } = useUser();
   const [activeTab, setActiveTab] = useState<'KELAS' | 'SESI_DOSEN' | 'STATUS_MONITORING'>('KELAS');
+
+  const canAccessPage =
+    currentRole === 'KETUA_KELAS' ||
+    currentRole === 'DOSEN_WALI' ||
+    currentRole === 'KAPRODI' ||
+    currentRole === 'ADMIN_PRODI';
+  const isKetuaKelas = currentRole === 'KETUA_KELAS';
+  const isDosenWali = currentRole === 'DOSEN_WALI';
+  const canViewRecap =
+    currentRole === 'KAPRODI' || currentRole === 'DOSEN_WALI' || currentRole === 'ADMIN_PRODI';
+  const canManageMonitoring =
+    currentRole === 'KAPRODI' || currentRole === 'ADMIN_PRODI' || currentRole === 'DOSEN_WALI';
 
   // Filter state
   const [selectedSemester, setSelectedSemester] = useState<string>('2024/2025 GANJIL');
@@ -86,6 +101,7 @@ export default function LaporanPerwalianPage() {
 
   // Modal forms
   const [showCreateClassModal, setShowCreateClassModal] = useState(false);
+  const [editingReportId, setEditingReportId] = useState<string | null>(null);
   const [showCreateSessionModal, setShowCreateSessionModal] = useState(false);
   const [showVerifyModal, setShowVerifyModal] = useState(false);
   const [verifyNotes, setVerifyNotes] = useState('');
@@ -192,29 +208,68 @@ export default function LaporanPerwalianPage() {
     return matchAngkatan && matchStatus;
   });
 
+  const handleOpenNewClassReport = () => {
+    setEditingReportId(null);
+    setFormKelas('IF-2022-A');
+    setFormAngkatan('2022');
+    setFormKondisiUmum('');
+    setFormKendalaAkademik('');
+    setFormKendalaNonAkademik('');
+    setFormAspirasi('');
+    setAttentionList([{ nim: '', nama: '', isu: '', persentase_kehadiran: 70, catatan: '' }]);
+    setShowCreateClassModal(true);
+  };
+
+  const handleOpenEditClassReport = (report: ClassPerwalianReport) => {
+    if (report.status === 'TERVERIFIKASI') return;
+    setEditingReportId(report.id);
+    setFormKelas(report.kelas);
+    setFormAngkatan(String(report.angkatan));
+    setFormKondisiUmum(report.kondisi_umum);
+    setFormKendalaAkademik(report.kendala_akademik);
+    setFormKendalaNonAkademik(report.kendala_non_akademik);
+    setFormAspirasi(report.aspirasi_mahasiswa);
+    setAttentionList(
+      report.mahasiswa_perhatian.length > 0
+        ? report.mahasiswa_perhatian
+        : [{ nim: '', nama: '', isu: '', persentase_kehadiran: 70, catatan: '' }]
+    );
+    setShowCreateClassModal(true);
+  };
+
   // Handle submit Ketua Kelas
   const handleSaveClassReport = async (statusToSave: PerwalianStatus) => {
+    if (!isKetuaKelas) return;
     const validAttentionStudents = attentionList.filter((s) => s.nim.trim() !== '');
+    const payload = {
+      kelas: formKelas,
+      angkatan: parseInt(formAngkatan) || 2024,
+      kondisi_umum: formKondisiUmum || 'Perkuliahan berjalan lancar dan mahasiswa aktif mengikuti sesi perkuliahan.',
+      kendala_akademik: formKendalaAkademik || 'Tidak ada kendala akademik mayor.',
+      kendala_non_akademik: formKendalaNonAkademik || 'Tidak ada kendala sarana prasarana.',
+      aspirasi_mahasiswa: formAspirasi || 'Mohon materi kuliah tetap diunggah ke portal tepat waktu.',
+      mahasiswa_perhatian: validAttentionStudents,
+      status: statusToSave,
+    };
 
     try {
-      const saved = await supabasePerwalian.createLaporan({
-        kelas: formKelas,
-        angkatan: parseInt(formAngkatan) || 2024,
-        semester: 'GANJIL',
-        tahun_akademik: '2024/2025',
-        ketua_kelas_nim: '220101001',
-        ketua_kelas_nama: 'Muhammad Farel (Ketua Kelas)',
-        dosen_wali_nama: 'Dr. Ahmad Fauzi, M.T.',
-        kondisi_umum: formKondisiUmum || 'Perkuliahan berjalan lancar dan mahasiswa aktif mengikuti sesi perkuliahan.',
-        kendala_akademik: formKendalaAkademik || 'Tidak ada kendala akademik mayor.',
-        kendala_non_akademik: formKendalaNonAkademik || 'Tidak ada kendala sarana prasarana.',
-        aspirasi_mahasiswa: formAspirasi || 'Mohon materi kuliah tetap diunggah ke portal tepat waktu.',
-        mahasiswa_perhatian: validAttentionStudents,
-        status: statusToSave,
-      });
+      if (editingReportId) {
+        const updated = await supabasePerwalian.updateLaporan(editingReportId, payload);
+        setClassReports((prev) => prev.map((r) => (r.id === updated.id ? updated : r)));
+      } else {
+        const saved = await supabasePerwalian.createLaporan({
+          ...payload,
+          semester: 'GANJIL',
+          tahun_akademik: '2024/2025',
+          ketua_kelas_nim: '220101001',
+          ketua_kelas_nama: user?.nama_lengkap || 'Muhammad Rizky Pratama',
+          dosen_wali_nama: 'Dr. Eng. Hendra Wijaya, M.Sc.',
+        });
+        setClassReports((prev) => [saved, ...prev]);
+      }
 
-      setClassReports((prev) => [saved, ...prev]);
       setShowCreateClassModal(false);
+      setEditingReportId(null);
 
       // Reset Form
       setFormKondisiUmum('');
@@ -236,11 +291,12 @@ export default function LaporanPerwalianPage() {
 
   // Handle submit Dosen Wali Session
   const handleSaveSession = async () => {
+    if (!isDosenWali) return;
     const validNotes = sessionStudentNotes.filter((s) => s.nim.trim() !== '');
 
     try {
       const saved = await supabasePerwalian.createSesi({
-        dosen_wali_nama: 'Dr. Ahmad Fauzi, M.T.',
+        dosen_wali_nama: user?.nama_lengkap || 'Dr. Eng. Hendra Wijaya, M.Sc.',
         kelas: formSessKelas,
         angkatan: 2022,
         semester: 'GANJIL',
@@ -374,7 +430,7 @@ export default function LaporanPerwalianPage() {
       key: 'aksi',
       header: 'Aksi',
       render: (row: ClassPerwalianReport) => (
-        <div className="flex items-center gap-1.5">
+        <div className="flex items-center gap-1.5 flex-wrap">
           <button
             onClick={() => setSelectedReport(row)}
             className="p-1.5 rounded-lg border border-slate-200 text-slate-600 hover:bg-slate-50 text-xs font-semibold flex items-center gap-1 transition-colors"
@@ -383,7 +439,17 @@ export default function LaporanPerwalianPage() {
             <Eye className="h-3.5 w-3.5" />
             <span>Detail</span>
           </button>
-          {row.status === 'TERKIRIM' && (currentRole === 'DOSEN' || currentRole === 'DOSEN_WALI' || currentRole === 'KAPRODI') && (
+          {(row.status === 'DRAF' || row.status === 'BELUM') && isKetuaKelas && (
+            <button
+              onClick={() => handleOpenEditClassReport(row)}
+              className="p-1.5 rounded-lg border border-blue-200 bg-blue-50 text-blue-700 hover:bg-blue-100 text-xs font-semibold flex items-center gap-1 transition-colors"
+              title="Lanjutkan atau Kirim Laporan"
+            >
+              <Pencil className="h-3.5 w-3.5" />
+              <span>Edit / Kirim</span>
+            </button>
+          )}
+          {row.status === 'TERKIRIM' && isDosenWali && (
             <button
               onClick={() => {
                 setSelectedReport(row);
@@ -395,6 +461,12 @@ export default function LaporanPerwalianPage() {
               <FileCheck className="h-3.5 w-3.5" />
               <span>Verifikasi</span>
             </button>
+          )}
+          {row.status === 'TERVERIFIKASI' && (
+            <span className="inline-flex items-center gap-1 text-[10px] font-semibold text-emerald-700 bg-emerald-50 border border-emerald-200 px-2 py-1 rounded-lg">
+              <Lock className="h-3 w-3" />
+              Terkunci
+            </span>
           )}
         </div>
       ),
@@ -476,30 +548,57 @@ export default function LaporanPerwalianPage() {
     },
   ];
 
+  if (!canAccessPage) {
+    return (
+      <div className="p-8 rounded-xl border border-rose-200 bg-rose-50 text-center max-w-2xl mx-auto my-12 space-y-4">
+        <Lock className="h-12 w-12 text-rose-500 mx-auto" />
+        <h3 className="text-lg font-bold text-rose-900">Akses Dibatasi — Khusus Peran Perwalian</h3>
+        <p className="text-xs sm:text-sm text-rose-700 leading-relaxed">
+          Halaman <strong>Laporan Perwalian</strong> hanya dapat diakses oleh <strong>Ketua Kelas</strong>,{' '}
+          <strong>Dosen Wali</strong>, <strong>Kaprodi</strong>, dan <strong>Admin Prodi</strong>. Peran Anda saat ini tidak memiliki kewenangan pada layanan ini.
+        </p>
+        <div className="pt-2">
+          <Link
+            href="/dashboard"
+            className="inline-flex items-center gap-2 rounded-lg bg-blue-600 px-4 py-2 text-xs font-semibold text-white hover:bg-blue-700 transition-colors"
+          >
+            <ArrowLeft className="h-4 w-4" />
+            Kembali ke Dashboard Utama
+          </Link>
+        </div>
+      </div>
+    );
+  }
+
+  const effectiveTab =
+    !canViewRecap && activeTab !== 'KELAS' ? 'KELAS' : activeTab;
+
   return (
     <div className="space-y-6">
       <PageHeader
         title="Laporan Perwalian Mahasiswa"
-        description="Pusat pengelolaan dan pelaporan perwalian mahasiswa: pencatatan kondisi kelas oleh Ketua Kelas, notulen sesi bimbingan berkala Dosen Wali, serta pemantauan kepatuhan tenggat pelaporan prodi."
+        description="Pusat pengelolaan dan pelaporan perwalian mahasiswa: pencatatan kondisi kelas oleh Ketua Kelas, verifikasi dan notulen sesi bimbingan oleh Dosen Wali, serta pemantauan kepatuhan tenggat pelaporan prodi."
         actions={
-          <div className="flex items-center gap-2.5">
-            <Link
-              href="/dashboard/perwalian/rekap"
-              className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-3.5 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-50 shadow-xs transition-colors"
-            >
-              <PieChart className="h-4 w-4 text-blue-600" />
-              <span>Rekap & Analisis Isu</span>
-            </Link>
-            {(currentRole === 'KETUA_KELAS' || currentRole === 'MAHASISWA' || currentRole === 'KAPRODI') && (
+          <div className="flex items-center gap-2.5 flex-wrap">
+            {canViewRecap && (
+              <Link
+                href="/dashboard/perwalian/rekap"
+                className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-3.5 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-50 shadow-xs transition-colors"
+              >
+                <PieChart className="h-4 w-4 text-blue-600" />
+                <span>Rekap & Analisis Isu</span>
+              </Link>
+            )}
+            {isKetuaKelas && (
               <button
-                onClick={() => setShowCreateClassModal(true)}
+                onClick={handleOpenNewClassReport}
                 className="inline-flex items-center gap-1.5 rounded-lg bg-blue-600 px-4 py-2 text-xs font-semibold text-white hover:bg-blue-700 shadow-xs transition-colors"
               >
                 <Plus className="h-4 w-4" />
                 <span>Isi Laporan Ketua Kelas</span>
               </button>
             )}
-            {(currentRole === 'DOSEN' || currentRole === 'DOSEN_WALI' || currentRole === 'KAPRODI') && (
+            {isDosenWali && (
               <button
                 onClick={() => setShowCreateSessionModal(true)}
                 className="inline-flex items-center gap-1.5 rounded-lg bg-emerald-600 px-4 py-2 text-xs font-semibold text-white hover:bg-emerald-700 shadow-xs transition-colors"
@@ -557,7 +656,7 @@ export default function LaporanPerwalianPage() {
           <button
             onClick={() => setActiveTab('KELAS')}
             className={`pb-3 text-sm font-semibold border-b-2 transition-colors flex items-center gap-2 ${
-              activeTab === 'KELAS'
+              effectiveTab === 'KELAS'
                 ? 'border-blue-600 text-blue-600'
                 : 'border-transparent text-slate-500 hover:text-slate-800'
             }`}
@@ -567,39 +666,43 @@ export default function LaporanPerwalianPage() {
               {classReports.length}
             </span>
           </button>
-          <button
-            onClick={() => setActiveTab('SESI_DOSEN')}
-            className={`pb-3 text-sm font-semibold border-b-2 transition-colors flex items-center gap-2 ${
-              activeTab === 'SESI_DOSEN'
-                ? 'border-blue-600 text-blue-600'
-                : 'border-transparent text-slate-500 hover:text-slate-800'
-            }`}
-          >
-            <span>Sesi Bimbingan Dosen Wali</span>
-            <span className="text-[11px] px-2 py-0.5 rounded-full bg-slate-100 text-slate-700">
-              {dosenSessions.length}
-            </span>
-          </button>
-          <button
-            onClick={() => setActiveTab('STATUS_MONITORING')}
-            className={`pb-3 text-sm font-semibold border-b-2 transition-colors flex items-center gap-2 ${
-              activeTab === 'STATUS_MONITORING'
-                ? 'border-blue-600 text-blue-600'
-                : 'border-transparent text-slate-500 hover:text-slate-800'
-            }`}
-          >
-            <span>Monitoring Kepatuhan & Tenggat</span>
-            {classReports.filter((r) => r.status !== 'TERVERIFIKASI').length > 0 && (
-              <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-amber-100 text-amber-800 border border-amber-200">
-                {classReports.filter((r) => r.status !== 'TERVERIFIKASI').length} Belum Lengkap
+          {canViewRecap && (
+            <button
+              onClick={() => setActiveTab('SESI_DOSEN')}
+              className={`pb-3 text-sm font-semibold border-b-2 transition-colors flex items-center gap-2 ${
+                effectiveTab === 'SESI_DOSEN'
+                  ? 'border-blue-600 text-blue-600'
+                  : 'border-transparent text-slate-500 hover:text-slate-800'
+              }`}
+            >
+              <span>Sesi Bimbingan Dosen Wali</span>
+              <span className="text-[11px] px-2 py-0.5 rounded-full bg-slate-100 text-slate-700">
+                {dosenSessions.length}
               </span>
-            )}
-          </button>
+            </button>
+          )}
+          {canManageMonitoring && (
+            <button
+              onClick={() => setActiveTab('STATUS_MONITORING')}
+              className={`pb-3 text-sm font-semibold border-b-2 transition-colors flex items-center gap-2 ${
+                effectiveTab === 'STATUS_MONITORING'
+                  ? 'border-blue-600 text-blue-600'
+                  : 'border-transparent text-slate-500 hover:text-slate-800'
+              }`}
+            >
+              <span>Monitoring Kepatuhan & Tenggat</span>
+              {classReports.filter((r) => r.status !== 'TERVERIFIKASI').length > 0 && (
+                <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-amber-100 text-amber-800 border border-amber-200">
+                  {classReports.filter((r) => r.status !== 'TERVERIFIKASI').length} Belum Lengkap
+                </span>
+              )}
+            </button>
+          )}
         </div>
       </div>
 
       {/* TAB 1: Laporan Ketua Kelas */}
-      {activeTab === 'KELAS' && (
+      {effectiveTab === 'KELAS' && (
         <div className="space-y-4">
           <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 bg-white p-4 rounded-xl border border-slate-200">
             <div className="flex items-center gap-2 flex-wrap">
@@ -646,7 +749,7 @@ export default function LaporanPerwalianPage() {
       )}
 
       {/* TAB 2: Sesi Bimbingan Dosen Wali */}
-      {activeTab === 'SESI_DOSEN' && (
+      {effectiveTab === 'SESI_DOSEN' && canViewRecap && (
         <div className="space-y-4">
           <div className="rounded-xl border border-slate-200 bg-white p-4 shadow-xs">
             <DataTable
@@ -660,7 +763,7 @@ export default function LaporanPerwalianPage() {
       )}
 
       {/* TAB 3: Monitoring Kepatuhan & Tenggat */}
-      {activeTab === 'STATUS_MONITORING' && (
+      {effectiveTab === 'STATUS_MONITORING' && canManageMonitoring && (
         <div className="space-y-6">
           {/* Compliance Summary Banner */}
           <div className="rounded-xl border border-blue-200 bg-gradient-to-r from-blue-50 to-indigo-50/40 p-6 shadow-xs">

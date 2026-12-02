@@ -6,6 +6,7 @@ import PageHeader from '@/components/ui/PageHeader';
 import DataTable from '@/components/ui/DataTable';
 import StatusBadge from '@/components/ui/StatusBadge';
 import Modal from '@/components/ui/Modal';
+import { useUser } from '@/lib/context';
 import { supabaseBeasiswa } from '@/lib/supabase';
 import type { ScholarshipRecipient, ScholarshipWorkLog, WorkLogCategory } from '@/lib/types';
 import { formatDate } from '@/lib/utils';
@@ -19,16 +20,26 @@ import {
   Lock,
   Eye,
   CheckCircle,
+  Pencil,
+  AlertCircle,
 } from 'lucide-react';
 
+const ALLOWED_EXTENSIONS = new Set(['pdf', 'jpg', 'jpeg', 'png']);
+const MAX_FILE_BYTES = 5 * 1024 * 1024;
+
 export default function PencatatanJamKaryaPage() {
+  const { currentRole } = useUser();
+  const isMahasiswa = currentRole === 'MAHASISWA';
+
   const [logs, setLogs] = useState<ScholarshipWorkLog[]>([]);
   const [recipient, setRecipient] = useState<ScholarshipRecipient | null>(null);
   const [loading, setLoading] = useState(true);
   const [showLogModal, setShowLogModal] = useState(false);
+  const [editingLogId, setEditingLogId] = useState<string | null>(null);
   const [selectedLogForDetail, setSelectedLogForDetail] = useState<ScholarshipWorkLog | null>(null);
   const [filterStatus, setFilterStatus] = useState<string>('ALL');
   const [notification, setNotification] = useState<string | null>(null);
+  const [formError, setFormError] = useState<string | null>(null);
 
   // Form states
   const [tanggal, setTanggal] = useState('2024-11-03');
@@ -75,40 +86,111 @@ export default function PencatatanJamKaryaPage() {
     }
   };
 
+  const handleOpenNewLog = () => {
+    setEditingLogId(null);
+    setTanggal('2024-11-03');
+    setJamMulai('09:00');
+    setJamSelesai('13:00');
+    setLokasi('');
+    setKategori('ASISTENSI_LAB');
+    setUraian('');
+    setFileName(null);
+    setFileSize(null);
+    setFormError(null);
+    setShowLogModal(true);
+  };
+
+  const handleOpenEditLog = (log: ScholarshipWorkLog) => {
+    if (log.status === 'TERVERIFIKASI') return;
+    setEditingLogId(log.id);
+    setTanggal(log.tanggal_kegiatan || log.tanggal || '2024-11-03');
+    setKategori(log.kategori || log.kategori_kegiatan || 'ASISTENSI_LAB');
+    const rawDesc = log.deskripsi_kegiatan || log.uraian_kegiatan || '';
+    const locMatch = rawDesc.match(/^\[([^\]]+)\]\s*(.*)$/);
+    setLokasi(locMatch ? locMatch[1] : log.lokasi || '');
+    setUraian(locMatch ? locMatch[2] : rawDesc);
+    setFileName(log.bukti_nama_berkas || null);
+    setFileSize(null);
+    setFormError(null);
+    setShowLogModal(true);
+  };
+
+  const handleFileChange = (e: React.ChangeEvent<HTMLInputElement>) => {
+    setFormError(null);
+    const file = e.target.files?.[0];
+    if (!file) return;
+    const ext = file.name.split('.').pop()?.toLowerCase() || '';
+    if (!ALLOWED_EXTENSIONS.has(ext)) {
+      setFileName(null);
+      setFileSize(null);
+      setFormError(`Tipe berkas ".${ext || 'tidak dikenal'}" tidak diizinkan. Gunakan PDF, JPG, JPEG, atau PNG.`);
+      e.target.value = '';
+      return;
+    }
+    if (file.size > MAX_FILE_BYTES) {
+      setFileName(null);
+      setFileSize(null);
+      setFormError('Ukuran berkas melebihi batas maksimal 5 MB.');
+      e.target.value = '';
+      return;
+    }
+    setFileName(file.name);
+    setFileSize(`${(file.size / (1024 * 1024)).toFixed(2)} MB`);
+  };
+
   const handleSaveLog = async () => {
-    if (!lokasi || !uraian) {
-      alert('Mohon lengkapi lokasi dan uraian kegiatan!');
+    if (!isMahasiswa) return;
+    setFormError(null);
+    if (!lokasi.trim() || !uraian.trim()) {
+      setFormError('Mohon lengkapi lokasi dan uraian kegiatan.');
+      return;
+    }
+    if (!fileName) {
+      setFormError('Mohon unggah berkas bukti kegiatan (PDF/JPG/PNG).');
       return;
     }
     if (!recipient) {
-      alert('Data penerima beasiswa tidak ditemukan!');
+      setFormError('Data penerima beasiswa tidak ditemukan.');
       return;
     }
     const durasi = calculateDuration();
 
     try {
-      const newLog = await supabaseBeasiswa.createLog({
-        penerima_id: recipient.id,
-        mahasiswa_nim: recipient.mahasiswa_nim,
-        mahasiswa_nama: recipient.mahasiswa_nama,
-        tanggal_kegiatan: tanggal,
-        kategori,
-        deskripsi_kegiatan: `[${lokasi}] ${uraian}`,
-        jumlah_jam: durasi,
-        bukti_nama_berkas: fileName || 'bukti-jam-karya.pdf',
-      });
+      if (editingLogId) {
+        const updated = await supabaseBeasiswa.updateLog(editingLogId, {
+          tanggal_kegiatan: tanggal,
+          kategori,
+          deskripsi_kegiatan: `[${lokasi.trim()}] ${uraian.trim()}`,
+          jumlah_jam: durasi,
+          bukti_nama_berkas: fileName,
+        });
+        setLogs((prev) => prev.map((l) => (l.id === updated.id ? updated : l)));
+        setNotification(`Perbaikan jam karya (${durasi} Jam) berhasil dikirim ulang dan menunggu verifikasi Dosen Verifikator.`);
+      } else {
+        const newLog = await supabaseBeasiswa.createLog({
+          penerima_id: recipient.id,
+          mahasiswa_nim: recipient.mahasiswa_nim,
+          mahasiswa_nama: recipient.mahasiswa_nama,
+          tanggal_kegiatan: tanggal,
+          kategori,
+          deskripsi_kegiatan: `[${lokasi.trim()}] ${uraian.trim()}`,
+          jumlah_jam: durasi,
+          bukti_nama_berkas: fileName,
+        });
+        setLogs((prev) => [newLog, ...prev]);
+        setNotification(`Entri jam karya (${durasi} Jam) berhasil diajukan dan sedang menunggu verifikasi Dosen Verifikator.`);
+      }
 
-      setLogs((prev) => [newLog, ...prev]);
       setShowLogModal(false);
+      setEditingLogId(null);
       setLokasi('');
       setUraian('');
       setFileName(null);
       setFileSize(null);
-      setNotification(`Entri jam karya (${durasi} Jam) berhasil diajukan dan sedang menunggu verifikasi Dosen Verifikator.`);
       setTimeout(() => setNotification(null), 5000);
     } catch (err) {
       console.error('Gagal menyimpan log jam karya:', err);
-      alert('Gagal menyimpan log jam karya.');
+      setFormError('Gagal menyimpan log jam karya ke database.');
     }
   };
 
@@ -202,25 +284,66 @@ export default function PencatatanJamKaryaPage() {
     },
     {
       key: 'aksi',
-      header: 'Detail',
+      header: 'Aksi',
       render: (row: ScholarshipWorkLog) => (
-        <button
-          onClick={() => setSelectedLogForDetail(row)}
-          className="p-1.5 rounded-lg border border-slate-200 text-slate-600 hover:bg-slate-50 text-xs font-semibold flex items-center gap-1 transition-colors"
-        >
-          <Eye className="h-3.5 w-3.5" />
-          <span>Detail</span>
-        </button>
+        <div className="flex items-center gap-1.5">
+          <button
+            onClick={() => setSelectedLogForDetail(row)}
+            className="p-1.5 rounded-lg border border-slate-200 text-slate-600 hover:bg-slate-50 text-xs font-semibold flex items-center gap-1 transition-colors"
+          >
+            <Eye className="h-3.5 w-3.5" />
+            <span>Detail</span>
+          </button>
+          {row.status === 'DITOLAK' && (
+            <button
+              onClick={() => handleOpenEditLog(row)}
+              className="p-1.5 rounded-lg border border-amber-200 bg-amber-50 text-amber-800 hover:bg-amber-100 text-xs font-semibold flex items-center gap-1 transition-colors"
+              title="Perbaiki dan Ajukan Ulang"
+            >
+              <Pencil className="h-3.5 w-3.5" />
+              <span>Revisi</span>
+            </button>
+          )}
+        </div>
       ),
     },
   ];
 
+  if (!isMahasiswa) {
+    return (
+      <div className="p-8 rounded-xl border border-rose-200 bg-rose-50 text-center max-w-2xl mx-auto my-12 space-y-4">
+        <Lock className="h-12 w-12 text-rose-500 mx-auto" />
+        <h3 className="text-lg font-bold text-rose-900">Akses Dibatasi — Khusus Mahasiswa Penerima Beasiswa</h3>
+        <p className="text-xs sm:text-sm text-rose-700 leading-relaxed">
+          Halaman <strong>Pencatatan Jam Karya Mandiri</strong> hanya digunakan oleh <strong>Mahasiswa</strong> untuk melaporkan kegiatan jam karya.
+        </p>
+        <div className="pt-2 flex items-center justify-center gap-2.5 flex-wrap">
+          {(currentRole === 'DOSEN_VERIFIKATOR' || currentRole === 'KAPRODI') && (
+            <Link
+              href="/dashboard/beasiswa/verifikasi"
+              className="inline-flex items-center gap-2 rounded-lg bg-blue-600 px-4 py-2 text-xs font-semibold text-white hover:bg-blue-700 transition-colors"
+            >
+              <span>Buka Verifikasi Jam Karya</span>
+            </Link>
+          )}
+          <Link
+            href="/dashboard"
+            className="inline-flex items-center gap-2 rounded-lg border border-slate-300 bg-white px-4 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-50 transition-colors"
+          >
+            <ArrowLeft className="h-4 w-4" />
+            <span>Kembali ke Dashboard Utama</span>
+          </Link>
+        </div>
+      </div>
+    );
+  }
+
   return (
     <div className="space-y-6">
       <div className="flex items-center gap-2 text-xs font-semibold text-slate-500">
-        <Link href="/dashboard/beasiswa" className="hover:text-blue-600 flex items-center gap-1 transition-colors">
+        <Link href="/dashboard" className="hover:text-blue-600 flex items-center gap-1 transition-colors">
           <ArrowLeft className="h-3.5 w-3.5" />
-          <span>Kembali ke Daftar Beasiswa</span>
+          <span>Kembali ke Dashboard Utama</span>
         </Link>
       </div>
 
@@ -229,7 +352,7 @@ export default function PencatatanJamKaryaPage() {
         description="Portal pencatatan mandiri kegiatan jam karya bagi mahasiswa penerima beasiswa: isi waktu kegiatan, lokasi, uraian tugas, dan unggah bukti pendukung untuk diverifikasi Dosen Verifikator."
         actions={
           <button
-            onClick={() => setShowLogModal(true)}
+            onClick={handleOpenNewLog}
             className="inline-flex items-center gap-1.5 rounded-lg bg-blue-600 px-4 py-2 text-xs font-semibold text-white hover:bg-blue-700 shadow-xs transition-colors"
           >
             <Plus className="h-4 w-4" />
@@ -353,10 +476,20 @@ export default function PencatatanJamKaryaPage() {
       {/* MODAL: Input Jam Karya */}
       <Modal
         isOpen={showLogModal}
-        onClose={() => setShowLogModal(false)}
-        title="Formulir Pencatatan Jam Karya Mandiri"
+        onClose={() => {
+          setShowLogModal(false);
+          setEditingLogId(null);
+          setFormError(null);
+        }}
+        title={editingLogId ? 'Perbaiki & Ajukan Ulang Jam Karya' : 'Formulir Pencatatan Jam Karya Mandiri'}
       >
         <div className="space-y-4 max-h-[78vh] overflow-y-auto pr-1 text-xs sm:text-sm">
+          {formError && (
+            <div className="p-3 rounded-lg bg-rose-50 border border-rose-200 text-rose-800 text-xs flex items-center gap-2">
+              <AlertCircle className="h-4 w-4 text-rose-600 shrink-0" />
+              <span>{formError}</span>
+            </div>
+          )}
           <div className="p-3 bg-blue-50 border border-blue-200 rounded-lg text-blue-800 text-xs">
             <p className="font-semibold">Ketentuan Pengisian Jam Karya:</p>
             <p className="mt-0.5">
@@ -450,13 +583,7 @@ export default function PencatatanJamKaryaPage() {
                 className="hidden"
                 id="file-jam-karya"
                 accept=".pdf,.png,.jpg,.jpeg"
-                onChange={(e) => {
-                  if (e.target.files && e.target.files[0]) {
-                    const file = e.target.files[0];
-                    setFileName(file.name);
-                    setFileSize(`${(file.size / (1024 * 1024)).toFixed(2)} MB`);
-                  }
-                }}
+                onChange={handleFileChange}
               />
               <label htmlFor="file-jam-karya" className="block mt-2">
                 <span className="px-3.5 py-1.5 bg-white border border-slate-300 text-slate-700 rounded-lg text-xs font-semibold cursor-pointer hover:bg-slate-100 shadow-xs inline-block">

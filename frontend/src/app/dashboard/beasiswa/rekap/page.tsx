@@ -7,6 +7,7 @@ import DataTable from '@/components/ui/DataTable';
 import StatusBadge from '@/components/ui/StatusBadge';
 import StatCard from '@/components/ui/StatCard';
 import Modal from '@/components/ui/Modal';
+import { useUser } from '@/lib/context';
 import { supabaseBeasiswa } from '@/lib/supabase';
 import type { ScholarshipRecipient } from '@/lib/types';
 import {
@@ -23,9 +24,16 @@ import {
   CheckCircle,
   FileText,
   UserCheck,
+  Lock,
 } from 'lucide-react';
 
 export default function RekapBeasiswaPage() {
+  const { currentRole } = useUser();
+  const canAccessRecap =
+    currentRole === 'ADMIN_PRODI' ||
+    currentRole === 'KAPRODI' ||
+    currentRole === 'DOSEN_VERIFIKATOR';
+
   const [recipients, setRecipients] = useState<ScholarshipRecipient[]>([]);
   const [loading, setLoading] = useState(true);
   const [filterRisiko, setFilterRisiko] = useState<string>('ALL');
@@ -184,6 +192,37 @@ export default function RekapBeasiswaPage() {
       ),
     },
   ];
+
+  if (!canAccessRecap) {
+    return (
+      <div className="p-8 rounded-xl border border-rose-200 bg-rose-50 text-center max-w-2xl mx-auto my-12 space-y-4">
+        <Lock className="h-12 w-12 text-rose-500 mx-auto" />
+        <h3 className="text-lg font-bold text-rose-900">Akses Dibatasi — Khusus Pengelola &amp; Verifikator Beasiswa</h3>
+        <p className="text-xs sm:text-sm text-rose-700 leading-relaxed">
+          Halaman <strong>Rekapitulasi Pemenuhan Jam Karya Beasiswa</strong> hanya dapat diakses oleh{' '}
+          <strong>Admin Prodi</strong>, <strong>Kaprodi</strong>, dan <strong>Dosen Verifikator</strong>.
+        </p>
+        <div className="pt-2 flex items-center justify-center gap-2.5 flex-wrap">
+          {currentRole === 'MAHASISWA' && (
+            <Link
+              href="/dashboard/beasiswa/jam-karya"
+              className="inline-flex items-center gap-2 rounded-lg bg-blue-600 px-4 py-2 text-xs font-semibold text-white hover:bg-blue-700 transition-colors"
+            >
+              <Clock className="h-4 w-4" />
+              <span>Buka Pencatatan Jam Karya Saya</span>
+            </Link>
+          )}
+          <Link
+            href="/dashboard"
+            className="inline-flex items-center gap-2 rounded-lg border border-slate-300 bg-white px-4 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-50 transition-colors"
+          >
+            <ArrowLeft className="h-4 w-4" />
+            <span>Kembali ke Dashboard Utama</span>
+          </Link>
+        </div>
+      </div>
+    );
+  }
 
   return (
     <div className="space-y-6">

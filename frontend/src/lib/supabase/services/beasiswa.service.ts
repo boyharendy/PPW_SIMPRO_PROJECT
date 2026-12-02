@@ -178,6 +178,29 @@ export const supabaseBeasiswa = {
     return mapLog(data);
   },
 
+  async updateLog(id: string, payload: {
+    tanggal_kegiatan: string;
+    kategori: WorkLogCategory;
+    deskripsi_kegiatan: string;
+    jumlah_jam: number;
+    bukti_nama_berkas?: string;
+  }): Promise<ScholarshipWorkLog> {
+    const { data, error } = await supabase
+      .from('jam_karya_logs')
+      .update({
+        ...payload,
+        status: 'MENUNGGU',
+        catatan_verifikator: null,
+        diverifikasi_at: null,
+      })
+      .eq('id', id)
+      .neq('status', 'TERVERIFIKASI')
+      .select()
+      .single();
+    if (error) throw error;
+    return mapLog(data);
+  },
+
   async verifikasiLog(id: string, action: {
     status: 'TERVERIFIKASI' | 'DITOLAK';
     dosen_verifikator_nama: string;

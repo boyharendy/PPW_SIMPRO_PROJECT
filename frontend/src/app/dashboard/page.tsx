@@ -62,8 +62,24 @@ export default function DashboardPage() {
   const totalCertificates = mockStudentCertificates.length;
   const pendingCertificates = mockStudentCertificates.filter((c) => c.status === 'MENUNGGU');
 
+  const canAccessPerwalian =
+    currentRole === 'KETUA_KELAS' ||
+    currentRole === 'DOSEN_WALI' ||
+    currentRole === 'KAPRODI' ||
+    currentRole === 'ADMIN_PRODI';
+
+  const canAccessBeasiswaAdmin =
+    currentRole === 'ADMIN_PRODI' ||
+    currentRole === 'KAPRODI' ||
+    currentRole === 'DOSEN_VERIFIKATOR';
+
+  const canAccessBeasiswa = canAccessBeasiswaAdmin || currentRole === 'MAHASISWA';
+
+  const canVerifyBeasiswa =
+    currentRole === 'DOSEN_VERIFIKATOR' || currentRole === 'KAPRODI';
+
   const totalPendingVerifications =
-    pendingWorkLogs.length +
+    (canVerifyBeasiswa ? pendingWorkLogs.length : 0) +
     pendingSanctions.length +
     pendingUkmMemberships.length +
     pendingHimpunanApprovals.length +
@@ -211,10 +227,33 @@ export default function DashboardPage() {
               </>
             )}
 
-            {(currentRole === 'DOSEN' ||
-              currentRole === 'DOSEN_WALI' ||
-              currentRole === 'DOSEN_VERIFIKATOR' ||
-              currentRole === 'DOSEN_PEMBINA') && (
+            {currentRole === 'DOSEN_WALI' && (
+              <>
+                <Link
+                  href="/dashboard/perwalian"
+                  className="rounded-lg bg-blue-600 px-4 py-2.5 text-xs font-semibold text-white hover:bg-blue-700 transition-colors inline-flex items-center gap-1.5 shadow-xs"
+                >
+                  <Users className="h-4 w-4" />
+                  Laporan Perwalian
+                </Link>
+                <Link
+                  href="/dashboard/perwalian/rekap"
+                  className="rounded-lg border border-slate-200 bg-white px-3.5 py-2.5 text-xs font-semibold text-slate-700 hover:bg-slate-50 transition-colors inline-flex items-center gap-1.5"
+                >
+                  <TrendingUp className="h-4 w-4 text-emerald-600" />
+                  Rekap Isu Perwalian
+                </Link>
+                <Link
+                  href="/dashboard/pelanggaran"
+                  className="rounded-lg border border-slate-200 bg-white px-3.5 py-2.5 text-xs font-semibold text-slate-700 hover:bg-slate-50 transition-colors inline-flex items-center gap-1.5"
+                >
+                  <ShieldAlert className="h-4 w-4 text-rose-600" />
+                  Data Pelanggaran
+                </Link>
+              </>
+            )}
+
+            {currentRole === 'DOSEN_VERIFIKATOR' && (
               <>
                 <Link
                   href="/dashboard/beasiswa/verifikasi"
@@ -231,11 +270,49 @@ export default function DashboardPage() {
                   Verifikasi Sertifikat
                 </Link>
                 <Link
-                  href="/dashboard/perwalian"
+                  href="/dashboard/pelanggaran/verifikasi"
                   className="rounded-lg border border-slate-200 bg-white px-3.5 py-2.5 text-xs font-semibold text-slate-700 hover:bg-slate-50 transition-colors inline-flex items-center gap-1.5"
                 >
-                  <Users className="h-4 w-4 text-emerald-600" />
-                  Laporan Perwalian
+                  <ShieldAlert className="h-4 w-4 text-rose-600" />
+                  Verifikasi Sanksi
+                </Link>
+              </>
+            )}
+
+            {currentRole === 'DOSEN_PEMBINA' && (
+              <>
+                <Link
+                  href="/dashboard/ukm"
+                  className="rounded-lg bg-blue-600 px-4 py-2.5 text-xs font-semibold text-white hover:bg-blue-700 transition-colors inline-flex items-center gap-1.5 shadow-xs"
+                >
+                  <Compass className="h-4 w-4" />
+                  Direktori UKM
+                </Link>
+                <Link
+                  href="/dashboard/ukm/keanggotaan"
+                  className="rounded-lg border border-slate-200 bg-white px-3.5 py-2.5 text-xs font-semibold text-slate-700 hover:bg-slate-50 transition-colors inline-flex items-center gap-1.5"
+                >
+                  <Users className="h-4 w-4 text-indigo-600" />
+                  Verifikasi Anggota UKM
+                </Link>
+              </>
+            )}
+
+            {currentRole === 'DOSEN' && (
+              <>
+                <Link
+                  href="/dashboard/pelanggaran"
+                  className="rounded-lg bg-blue-600 px-4 py-2.5 text-xs font-semibold text-white hover:bg-blue-700 transition-colors inline-flex items-center gap-1.5 shadow-xs"
+                >
+                  <ShieldAlert className="h-4 w-4" />
+                  Data Pelanggaran
+                </Link>
+                <Link
+                  href="/dashboard/sertifikat"
+                  className="rounded-lg border border-slate-200 bg-white px-3.5 py-2.5 text-xs font-semibold text-slate-700 hover:bg-slate-50 transition-colors inline-flex items-center gap-1.5"
+                >
+                  <FileBadge className="h-4 w-4 text-sky-600" />
+                  Sertifikat Mahasiswa
                 </Link>
               </>
             )}
@@ -243,53 +320,65 @@ export default function DashboardPage() {
         </div>
       </div>
 
-      {/* KPI Metric Cards — Modul 1 sampai 6 (Symmetrical 3x2 Grid) */}
+      {/* KPI Metric Cards — Symmetrical Grid */}
       <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-5">
-        {/* Metric 1: Modul 1 — Laporan Perwalian */}
-        <Link
-          href="/dashboard/perwalian"
-          className="rounded-xl border border-slate-200 bg-white p-5 shadow-xs hover:border-blue-300 hover:shadow-xs transition-all flex flex-col justify-between"
-        >
-          <div className="flex items-center justify-between">
-            <span className="text-[11px] font-bold text-slate-500 uppercase tracking-wider">Laporan Perwalian</span>
-            <div className="rounded-lg bg-blue-50 p-2 text-blue-600">
-              <Users className="h-4 w-4" />
+        {/* Metric 1: Laporan Perwalian (Hanya untuk Ketua Kelas, Dosen Wali, Kaprodi, Admin Prodi) */}
+        {canAccessPerwalian && (
+          <Link
+            href="/dashboard/perwalian"
+            className="rounded-xl border border-slate-200 bg-white p-5 shadow-xs hover:border-blue-300 hover:shadow-xs transition-all flex flex-col justify-between"
+          >
+            <div className="flex items-center justify-between">
+              <span className="text-[11px] font-bold text-slate-500 uppercase tracking-wider">Laporan Perwalian</span>
+              <div className="rounded-lg bg-blue-50 p-2 text-blue-600">
+                <Users className="h-4 w-4" />
+              </div>
             </div>
-          </div>
-          <div className="my-2">
-            <p className="text-3xl font-bold text-slate-900 tracking-tight flex items-baseline gap-1.5">
-              {verifiedPerwalianReports} / {totalPerwalianReports}
-              <span className="text-sm font-normal text-slate-400">Kelas</span>
-            </p>
-          </div>
-          <div className="flex items-center gap-1.5 text-xs text-emerald-700 font-medium">
-            <CheckCircle2 className="h-3.5 w-3.5 text-emerald-600" />
-            <span>Terverifikasi Lengkap Dosen Wali</span>
-          </div>
-        </Link>
+            <div className="my-2">
+              <p className="text-3xl font-bold text-slate-900 tracking-tight flex items-baseline gap-1.5">
+                {verifiedPerwalianReports} / {totalPerwalianReports}
+                <span className="text-sm font-normal text-slate-400">Kelas</span>
+              </p>
+            </div>
+            <div className="flex items-center gap-1.5 text-xs text-emerald-700 font-medium">
+              <CheckCircle2 className="h-3.5 w-3.5 text-emerald-600" />
+              <span>Terverifikasi Lengkap Dosen Wali</span>
+            </div>
+          </Link>
+        )}
 
-        {/* Metric 2: Modul 2 — Beasiswa & Jam Karya */}
-        <Link
-          href="/dashboard/beasiswa"
-          className="rounded-xl border border-slate-200 bg-white p-5 shadow-xs hover:border-blue-300 hover:shadow-xs transition-all flex flex-col justify-between"
-        >
-          <div className="flex items-center justify-between">
-            <span className="text-[11px] font-bold text-slate-500 uppercase tracking-wider">Beasiswa &amp; Jam Karya</span>
-            <div className="rounded-lg bg-amber-50 p-2 text-amber-600">
-              <Award className="h-4 w-4" />
+        {/* Metric 2: Beasiswa & Jam Karya (Mahasiswa -> Jam Karya Mandiri; Pengelola/Verifikator -> Daftar Penerima) */}
+        {canAccessBeasiswa && (
+          <Link
+            href={currentRole === 'MAHASISWA' ? '/dashboard/beasiswa/jam-karya' : '/dashboard/beasiswa'}
+            className="rounded-xl border border-slate-200 bg-white p-5 shadow-xs hover:border-blue-300 hover:shadow-xs transition-all flex flex-col justify-between"
+          >
+            <div className="flex items-center justify-between">
+              <span className="text-[11px] font-bold text-slate-500 uppercase tracking-wider">
+                {currentRole === 'MAHASISWA' ? 'Jam Karya Beasiswa' : 'Beasiswa & Jam Karya'}
+              </span>
+              <div className="rounded-lg bg-amber-50 p-2 text-amber-600">
+                <Award className="h-4 w-4" />
+              </div>
             </div>
-          </div>
-          <div className="my-2">
-            <p className="text-3xl font-bold text-slate-900 tracking-tight flex items-baseline gap-1.5">
-              {totalScholarshipStudents}
-              <span className="text-sm font-normal text-slate-400">Penerima</span>
-            </p>
-          </div>
-          <div className="flex items-center gap-1.5 text-xs text-blue-700 font-medium">
-            <Clock className="h-3.5 w-3.5 text-blue-600" />
-            <span>{pendingWorkLogs.length} Entri Menunggu Verifikasi</span>
-          </div>
-        </Link>
+            <div className="my-2">
+              <p className="text-3xl font-bold text-slate-900 tracking-tight flex items-baseline gap-1.5">
+                {currentRole === 'MAHASISWA' ? pendingWorkLogs.length : totalScholarshipStudents}
+                <span className="text-sm font-normal text-slate-400">
+                  {currentRole === 'MAHASISWA' ? 'Entri Menunggu' : 'Penerima'}
+                </span>
+              </p>
+            </div>
+            <div className="flex items-center gap-1.5 text-xs text-blue-700 font-medium">
+              <Clock className="h-3.5 w-3.5 text-blue-600" />
+              <span>
+                {currentRole === 'MAHASISWA'
+                  ? 'Catat & pantau jam karya mandiri'
+                  : `${pendingWorkLogs.length} Entri Menunggu Verifikasi`}
+              </span>
+            </div>
+          </Link>
+        )}
 
         {/* Metric 3: Modul 3 — Pelanggaran & Sanksi */}
         <Link
@@ -401,7 +490,7 @@ export default function DashboardPage() {
 
             <div className="space-y-3">
               {/* Beasiswa Work Logs Queue */}
-              {pendingWorkLogs.slice(0, 2).map((log) => (
+              {canVerifyBeasiswa && pendingWorkLogs.slice(0, 2).map((log) => (
                 <div
                   key={log.id}
                   className="rounded-lg border border-slate-200 bg-slate-50/50 p-3.5 text-xs flex items-center justify-between gap-3 hover:bg-slate-50 transition-colors"
@@ -487,23 +576,31 @@ export default function DashboardPage() {
               <span className="text-xs text-blue-600 font-semibold">SIMPRO Kemahasiswaan</span>
             </div>
             <div className="grid grid-cols-2 sm:grid-cols-3 gap-3">
-              <Link
-                href="/dashboard/perwalian"
-                className="rounded-lg border border-slate-200 bg-slate-50/50 p-3.5 text-xs hover:bg-blue-50 hover:border-blue-200 transition-colors"
-              >
-                <Users className="h-4 w-4 text-blue-600 mb-2" />
-                <p className="font-semibold text-slate-800">Perwalian</p>
-                <p className="text-[11px] text-slate-500 mt-0.5">Ketua Kelas &amp; Dosen</p>
-              </Link>
+              {canAccessPerwalian && (
+                <Link
+                  href="/dashboard/perwalian"
+                  className="rounded-lg border border-slate-200 bg-slate-50/50 p-3.5 text-xs hover:bg-blue-50 hover:border-blue-200 transition-colors"
+                >
+                  <Users className="h-4 w-4 text-blue-600 mb-2" />
+                  <p className="font-semibold text-slate-800">Perwalian</p>
+                  <p className="text-[11px] text-slate-500 mt-0.5">Ketua Kelas &amp; Dosen Wali</p>
+                </Link>
+              )}
 
-              <Link
-                href="/dashboard/beasiswa"
-                className="rounded-lg border border-slate-200 bg-slate-50/50 p-3.5 text-xs hover:bg-blue-50 hover:border-blue-200 transition-colors"
-              >
-                <Award className="h-4 w-4 text-amber-600 mb-2" />
-                <p className="font-semibold text-slate-800">Beasiswa</p>
-                <p className="text-[11px] text-slate-500 mt-0.5">Jam Karya Mahasiswa</p>
-              </Link>
+              {canAccessBeasiswa && (
+                <Link
+                  href={currentRole === 'MAHASISWA' ? '/dashboard/beasiswa/jam-karya' : '/dashboard/beasiswa'}
+                  className="rounded-lg border border-slate-200 bg-slate-50/50 p-3.5 text-xs hover:bg-blue-50 hover:border-blue-200 transition-colors"
+                >
+                  <Award className="h-4 w-4 text-amber-600 mb-2" />
+                  <p className="font-semibold text-slate-800">
+                    {currentRole === 'MAHASISWA' ? 'Jam Karya' : 'Beasiswa'}
+                  </p>
+                  <p className="text-[11px] text-slate-500 mt-0.5">
+                    {currentRole === 'MAHASISWA' ? 'Catat Jam Karya Mandiri' : 'Jam Karya Mahasiswa'}
+                  </p>
+                </Link>
+              )}
 
               <Link
                 href="/dashboard/pelanggaran"

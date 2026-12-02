@@ -7,6 +7,7 @@ import DataTable from '@/components/ui/DataTable';
 import StatusBadge from '@/components/ui/StatusBadge';
 import StatCard from '@/components/ui/StatCard';
 import Modal from '@/components/ui/Modal';
+import { useUser } from '@/lib/context';
 import { supabaseBeasiswa } from '@/lib/supabase';
 import type { ScholarshipWorkLog, WorkLogStatus } from '@/lib/types';
 import { formatDate } from '@/lib/utils';
@@ -23,14 +24,20 @@ import {
   CheckSquare,
   Square,
   Sparkles,
+  Lock,
+  AlertCircle,
 } from 'lucide-react';
 
 export default function VerifikasiJamKaryaPage() {
+  const { user, currentRole } = useUser();
+  const canVerify = currentRole === 'DOSEN_VERIFIKATOR' || currentRole === 'KAPRODI';
+
   const [logs, setLogs] = useState<ScholarshipWorkLog[]>([]);
   const [loading, setLoading] = useState(true);
   const [selectedLog, setSelectedLog] = useState<ScholarshipWorkLog | null>(null);
   const [actionType, setActionType] = useState<'APPROVE' | 'REJECT'>('APPROVE');
   const [notes, setNotes] = useState('');
+  const [decisionError, setDecisionError] = useState<string | null>(null);
   const [activeTab, setActiveTab] = useState<'MENUNGGU' | 'TERVERIFIKASI' | 'DITOLAK' | 'ALL'>('MENUNGGU');
   const [selectedIds, setSelectedIds] = useState<string[]>([]);
   const [toastMessage, setToastMessage] = useState<string | null>(null);
@@ -56,15 +63,22 @@ export default function VerifikasiJamKaryaPage() {
   });
 
   const handleDecision = async () => {
-    if (!selectedLog) return;
+    if (!selectedLog || !canVerify) return;
+    setDecisionError(null);
+    if (actionType === 'REJECT' && !notes.trim()) {
+      setDecisionError('Alasan penolakan wajib diisi agar mahasiswa dapat memperbaiki entri.');
+      return;
+    }
     const newStatus: WorkLogStatus = actionType === 'APPROVE' ? 'TERVERIFIKASI' : 'DITOLAK';
+    const verifierName = user?.nama_lengkap || 'Dr. Eng. Hendra Wijaya, M.Sc.';
     try {
       const updated = await supabaseBeasiswa.verifikasiLog(selectedLog.id, {
         status: newStatus,
-        dosen_verifikator_nama: 'Dr. Ahmad Fauzi, M.T.',
-        catatan_verifikator: notes || (actionType === 'APPROVE' ? 'Disetujui dosen verifikator resmi.' : 'Ditolak: bukti kurang lengkap atau uraian tidak sesuai.'),
+        dosen_verifikator_nama: verifierName,
+        catatan_verifikator:
+          notes.trim() || 'Disetujui dosen verifikator resmi.',
       });
-      setLogs((prev) => prev.map((l) => l.id === updated.id ? updated : l));
+      setLogs((prev) => prev.map((l) => (l.id === updated.id ? updated : l)));
       const msg = actionType === 'APPROVE'
         ? `Entri jam karya mahasiswa ${selectedLog.mahasiswa_nama} (${selectedLog.jumlah_jam} Jam) berhasil disetujui.`
         : `Entri jam karya mahasiswa ${selectedLog.mahasiswa_nama} telah ditolak dengan catatan.`;
@@ -79,12 +93,13 @@ export default function VerifikasiJamKaryaPage() {
 
   // Batch Approval
   const handleBatchApprove = async () => {
-    if (selectedIds.length === 0) return;
+    if (selectedIds.length === 0 || !canVerify) return;
+    const verifierName = user?.nama_lengkap || 'Dr. Eng. Hendra Wijaya, M.Sc.';
     try {
       await Promise.all(selectedIds.map((id) =>
         supabaseBeasiswa.verifikasiLog(id, {
           status: 'TERVERIFIKASI',
-          dosen_verifikator_nama: 'Dr. Ahmad Fauzi, M.T.',
+          dosen_verifikator_nama: verifierName,
           catatan_verifikator: 'Disetujui secara kolektif oleh Dosen Verifikator.',
         })
       ));
@@ -208,6 +223,7 @@ export default function VerifikasiJamKaryaPage() {
               onClick={() => {
                 setSelectedLog(row);
                 setActionType('APPROVE');
+                setDecisionError(null);
                 setNotes('Kegiatan terverifikasi valid dan sesuai penugasan prodi.');
               }}
               className="px-2.5 py-1 rounded-lg bg-emerald-600 text-white hover:bg-emerald-700 text-xs font-semibold flex items-center gap-1 shadow-xs transition-colors"
@@ -219,6 +235,7 @@ export default function VerifikasiJamKaryaPage() {
               onClick={() => {
                 setSelectedLog(row);
                 setActionType('REJECT');
+                setDecisionError(null);
                 setNotes('');
               }}
               className="px-2.5 py-1 rounded-lg bg-rose-600 text-white hover:bg-rose-700 text-xs font-semibold flex items-center gap-1 shadow-xs transition-colors"
@@ -242,6 +259,36 @@ export default function VerifikasiJamKaryaPage() {
       ),
     },
   ];
+
+  if (!canVerify) {
+    return (
+      <div className="p-8 rounded-xl border border-rose-200 bg-rose-50 text-center max-w-2xl mx-auto my-12 space-y-4">
+        <Lock className="h-12 w-12 text-rose-500 mx-auto" />
+        <h3 className="text-lg font-bold text-rose-900">Akses Dibatasi — Khusus Dosen Verifikator &amp; Kaprodi</h3>
+        <p className="text-xs sm:text-sm text-rose-700 leading-relaxed">
+          Halaman <strong>Verifikasi Jam Karya Mahasiswa</strong> hanya dapat diakses oleh <strong>Dosen Verifikator</strong> dan{' '}
+          <strong>Kaprodi</strong>.
+        </p>
+        <div className="pt-2 flex items-center justify-center gap-2.5 flex-wrap">
+          {currentRole === 'MAHASISWA' && (
+            <Link
+              href="/dashboard/beasiswa/jam-karya"
+              className="inline-flex items-center gap-2 rounded-lg bg-blue-600 px-4 py-2 text-xs font-semibold text-white hover:bg-blue-700 transition-colors"
+            >
+              <span>Buka Pencatatan Jam Karya Saya</span>
+            </Link>
+          )}
+          <Link
+            href="/dashboard"
+            className="inline-flex items-center gap-2 rounded-lg border border-slate-300 bg-white px-4 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-50 transition-colors"
+          >
+            <ArrowLeft className="h-4 w-4" />
+            <span>Kembali ke Dashboard Utama</span>
+          </Link>
+        </div>
+      </div>
+    );
+  }
 
   return (
     <div className="space-y-6">
@@ -423,6 +470,12 @@ export default function VerifikasiJamKaryaPage() {
             {/* Verification Form (If status is MENUNGGU) */}
             {selectedLog.status === 'MENUNGGU' ? (
               <div className="space-y-3 pt-2 border-t border-slate-100">
+                {decisionError && (
+                  <div className="p-2.5 rounded-lg bg-rose-50 border border-rose-200 text-rose-800 text-xs flex items-center gap-2">
+                    <AlertCircle className="h-4 w-4 text-rose-600 shrink-0" />
+                    <span>{decisionError}</span>
+                  </div>
+                )}
                 <div className="flex items-center gap-4">
                   <span className="font-bold text-slate-700">Keputusan Verifikasi:</span>
                   <div className="flex items-center gap-3">

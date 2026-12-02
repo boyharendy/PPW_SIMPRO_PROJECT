@@ -82,6 +82,30 @@ func TestModul1_PerwalianFlow(t *testing.T) {
 	r, secret := setupModul16Router(t)
 	ketuaToken := makeRoleToken(t, secret, model.RoleKetuaKelas)
 	waliToken := makeRoleToken(t, secret, model.RoleDosenWali)
+	mhsToken := makeRoleToken(t, secret, model.RoleMahasiswa)
+
+	// Mahasiswa MUST NOT access or submit Laporan Perwalian
+	for _, tc := range []struct {
+		method string
+		path   string
+	}{
+		{http.MethodGet, "/api/v1/perwalian/kelas"},
+		{http.MethodPost, "/api/v1/perwalian/kelas"},
+		{http.MethodGet, "/api/v1/perwalian/sesi"},
+		{http.MethodGet, "/api/v1/perwalian/recap"},
+	} {
+		if w := doJSONReq(r, tc.method, tc.path, mhsToken, nil); w.Code != http.StatusForbidden {
+			t.Fatalf("MAHASISWA on %s %s expected 403, got %d", tc.method, tc.path, w.Code)
+		}
+	}
+
+	// Ketua Kelas MUST NOT access recap or verify class reports
+	if w := doJSONReq(r, http.MethodGet, "/api/v1/perwalian/recap", ketuaToken, nil); w.Code != http.StatusForbidden {
+		t.Fatalf("KETUA_KELAS on /perwalian/recap expected 403, got %d", w.Code)
+	}
+	if w := doJSONReq(r, http.MethodPatch, "/api/v1/perwalian/kelas/pw-2/verify", ketuaToken, map[string]string{"catatan": "Self"}); w.Code != http.StatusForbidden {
+		t.Fatalf("KETUA_KELAS on verify expected 403, got %d", w.Code)
+	}
 
 	if w := doJSONReq(r, http.MethodGet, "/api/v1/perwalian/kelas", ketuaToken, nil); w.Code != http.StatusOK {
 		t.Fatalf("GET /perwalian/kelas expected 200, got %d", w.Code)
@@ -112,6 +136,24 @@ func TestModul2_BeasiswaFlow(t *testing.T) {
 	r, secret := setupModul16Router(t)
 	mhsToken := makeRoleToken(t, secret, model.RoleMahasiswa)
 	verifToken := makeRoleToken(t, secret, model.RoleDosenVerifikator)
+	waliToken := makeRoleToken(t, secret, model.RoleDosenWali)
+	adminToken := makeRoleToken(t, secret, model.RoleAdminProdi)
+
+	// Mahasiswa MUST NOT verify work logs, add recipients, or access overall recap
+	if w := doJSONReq(r, http.MethodPost, "/api/v1/beasiswa/logs/jk-1/verify", mhsToken, map[string]string{"status": "TERVERIFIKASI"}); w.Code != http.StatusForbidden {
+		t.Fatalf("MAHASISWA on verify expected 403, got %d", w.Code)
+	}
+	if w := doJSONReq(r, http.MethodGet, "/api/v1/beasiswa/recap", mhsToken, nil); w.Code != http.StatusForbidden {
+		t.Fatalf("MAHASISWA on /beasiswa/recap expected 403, got %d", w.Code)
+	}
+	// Dosen Wali MUST NOT verify jam karya (reserved for Dosen Verifikator / Kaprodi)
+	if w := doJSONReq(r, http.MethodPost, "/api/v1/beasiswa/logs/jk-1/verify", waliToken, map[string]string{"status": "TERVERIFIKASI"}); w.Code != http.StatusForbidden {
+		t.Fatalf("DOSEN_WALI on verify jam karya expected 403, got %d", w.Code)
+	}
+	// Admin Prodi MUST NOT create student work logs
+	if w := doJSONReq(r, http.MethodPost, "/api/v1/beasiswa/logs", adminToken, map[string]interface{}{"penerima_id": "rec-1", "jumlah_jam": 2}); w.Code != http.StatusForbidden {
+		t.Fatalf("ADMIN_PRODI on POST /beasiswa/logs expected 403, got %d", w.Code)
+	}
 
 	if w := doJSONReq(r, http.MethodGet, "/api/v1/beasiswa/recipients", mhsToken, nil); w.Code != http.StatusOK {
 		t.Fatalf("GET /beasiswa/recipients expected 200, got %d", w.Code)

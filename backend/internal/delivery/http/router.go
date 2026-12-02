@@ -110,11 +110,11 @@ func SetupRouter(params RouterParams) *gin.Engine {
 			perwalian := api.Group("/perwalian")
 			perwalian.Use(middleware.AuthMiddleware(params.Config.JWTSecret))
 			{
-				perwalian.GET("/kelas", params.PerwalianHandler.GetClassReports)
-				perwalian.POST("/kelas", middleware.RequireRole(model.RoleKetuaKelas, model.RoleMahasiswa, model.RoleDosenWali, model.RoleKaprodi), params.PerwalianHandler.CreateClassReport)
-				perwalian.PATCH("/kelas/:id/verify", middleware.RequireRole(model.RoleDosenWali, model.RoleKaprodi), params.PerwalianHandler.VerifyClassReport)
-				perwalian.GET("/sesi", params.PerwalianHandler.GetAdvisorSessions)
-				perwalian.POST("/sesi", middleware.RequireRole(model.RoleDosenWali, model.RoleKaprodi), params.PerwalianHandler.CreateAdvisorSession)
+				perwalian.GET("/kelas", middleware.RequireRole(model.RoleKetuaKelas, model.RoleDosenWali, model.RoleKaprodi, model.RoleAdminProdi), params.PerwalianHandler.GetClassReports)
+				perwalian.POST("/kelas", middleware.RequireRole(model.RoleKetuaKelas), params.PerwalianHandler.CreateClassReport)
+				perwalian.PATCH("/kelas/:id/verify", middleware.RequireRole(model.RoleDosenWali), params.PerwalianHandler.VerifyClassReport)
+				perwalian.GET("/sesi", middleware.RequireRole(model.RoleDosenWali, model.RoleKaprodi, model.RoleAdminProdi), params.PerwalianHandler.GetAdvisorSessions)
+				perwalian.POST("/sesi", middleware.RequireRole(model.RoleDosenWali), params.PerwalianHandler.CreateAdvisorSession)
 				perwalian.GET("/recap", middleware.RequireRole(model.RoleKaprodi, model.RoleDosenWali, model.RoleAdminProdi), params.PerwalianHandler.GetRecap)
 			}
 		}
@@ -124,12 +124,12 @@ func SetupRouter(params RouterParams) *gin.Engine {
 			beasiswa := api.Group("/beasiswa")
 			beasiswa.Use(middleware.AuthMiddleware(params.Config.JWTSecret))
 			{
-				beasiswa.GET("/recipients", params.BeasiswaHandler.GetRecipients)
+				beasiswa.GET("/recipients", middleware.RequireRole(model.RoleMahasiswa, model.RoleAdminProdi, model.RoleKaprodi, model.RoleDosenVerifikator), params.BeasiswaHandler.GetRecipients)
 				beasiswa.POST("/recipients", middleware.RequireRole(model.RoleAdminProdi, model.RoleKaprodi), params.BeasiswaHandler.CreateRecipient)
-				beasiswa.GET("/logs", params.BeasiswaHandler.GetWorkLogs)
-				beasiswa.POST("/logs", middleware.RequireRole(model.RoleMahasiswa, model.RoleAdminProdi, model.RoleKaprodi), params.BeasiswaHandler.CreateWorkLog)
-				beasiswa.POST("/logs/:id/verify", middleware.RequireRole(model.RoleDosenVerifikator, model.RoleDosenWali, model.RoleKaprodi), params.BeasiswaHandler.VerifyWorkLog)
-				beasiswa.GET("/recap", params.BeasiswaHandler.GetRecap)
+				beasiswa.GET("/logs", middleware.RequireRole(model.RoleMahasiswa, model.RoleAdminProdi, model.RoleKaprodi, model.RoleDosenVerifikator), params.BeasiswaHandler.GetWorkLogs)
+				beasiswa.POST("/logs", middleware.RequireRole(model.RoleMahasiswa), params.BeasiswaHandler.CreateWorkLog)
+				beasiswa.POST("/logs/:id/verify", middleware.RequireRole(model.RoleDosenVerifikator, model.RoleKaprodi), params.BeasiswaHandler.VerifyWorkLog)
+				beasiswa.GET("/recap", middleware.RequireRole(model.RoleAdminProdi, model.RoleKaprodi, model.RoleDosenVerifikator), params.BeasiswaHandler.GetRecap)
 			}
 		}
 

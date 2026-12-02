@@ -127,6 +127,27 @@ export const supabasePerwalian = {
     return mapLaporan(data);
   },
 
+  async updateLaporan(id: string, updates: {
+    kelas: string;
+    angkatan: number;
+    kondisi_umum: string;
+    kendala_akademik: string;
+    kendala_non_akademik: string;
+    aspirasi_mahasiswa: string;
+    mahasiswa_perhatian: AttentionStudent[];
+    status: PerwalianStatus;
+  }): Promise<ClassPerwalianReport> {
+    const { data, error } = await supabase
+      .from('laporan_perwalian_kelas')
+      .update(updates)
+      .eq('id', id)
+      .neq('status', 'TERVERIFIKASI')
+      .select()
+      .single();
+    if (error) throw error;
+    return mapLaporan(data);
+  },
+
   // --- Sesi Bimbingan Dosen Wali ---
 
   async getSesiAll(filters?: {
