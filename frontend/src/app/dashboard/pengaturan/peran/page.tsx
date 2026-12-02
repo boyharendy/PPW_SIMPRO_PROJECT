@@ -1,21 +1,21 @@
 'use client';
 
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
+import Link from 'next/link';
 import {
-  Users,
-  ShieldCheck,
-  ShieldAlert,
-  UserCheck,
   Edit2,
   CheckCircle2,
   FileText,
   Calendar,
   X,
   Mail,
-  Award,
+  Lock,
+  ArrowLeft,
 } from 'lucide-react';
+import { useUser } from '@/lib/context';
 import { PageHeader } from '@/components/layout/PageHeader';
 import { mockProfiles } from '@/lib/mock-data';
+import { storageSync } from '@/lib/storage-sync';
 import type { Role } from '@/lib/types';
 
 interface RoleAssignment {
@@ -102,7 +102,12 @@ const initialAssignments: RoleAssignment[] = [
   },
 ];
 
+const ROLE_ASSIGNMENTS_KEY = 'simpro_role_assignments_modul1_6';
+const STUDENT_ROLE_KEYS: Role[] = ['KETUA_KELAS', 'PENGURUS_HIMPUNAN', 'MAHASISWA', 'HIMPUNAN'];
+const MODUL_1_6_STAFF_IDS = new Set(['u-kaprodi', 'u-admin', 'u-dosen1', 'u-dosen2']);
+
 export default function PenetapanPeranPage() {
+  const { currentRole } = useUser();
   const [assignments, setAssignments] = useState<RoleAssignment[]>(initialAssignments);
   const [selectedRole, setSelectedRole] = useState<RoleAssignment | null>(null);
   const [editForm, setEditForm] = useState({
@@ -111,6 +116,39 @@ export default function PenetapanPeranPage() {
     periode: '',
   });
   const [toastMessage, setToastMessage] = useState<string | null>(null);
+
+  useEffect(() => {
+    const saved = storageSync.get<RoleAssignment[]>(ROLE_ASSIGNMENTS_KEY, initialAssignments);
+    if (Array.isArray(saved) && saved.length > 0) {
+      setAssignments(saved);
+    }
+  }, []);
+
+  const isAuthorized = currentRole === 'KAPRODI' || currentRole === 'ADMIN_PRODI';
+
+  if (!isAuthorized) {
+    return (
+      <div className="p-8 rounded-xl border border-rose-200 bg-rose-50 text-center max-w-2xl mx-auto my-12 space-y-4">
+        <Lock className="h-12 w-12 text-rose-500 mx-auto" />
+        <h3 className="text-lg font-bold text-rose-900">
+          Akses Dibatasi — Khusus Kaprodi &amp; Admin Prodi
+        </h3>
+        <p className="text-xs sm:text-sm text-rose-700 leading-relaxed">
+          Halaman <strong>Penetapan Peran &amp; Gugus Tugas Prodi</strong> hanya dapat diakses dan diubah oleh{' '}
+          <strong>Kaprodi</strong> dan <strong>Admin Prodi</strong>. Peran Anda saat ini tidak memiliki kewenangan pada halaman ini.
+        </p>
+        <div className="pt-2">
+          <Link
+            href="/dashboard"
+            className="inline-flex items-center gap-2 rounded-lg bg-blue-600 px-4 py-2 text-xs font-semibold text-white hover:bg-blue-700 transition-colors"
+          >
+            <ArrowLeft className="h-4 w-4" />
+            Kembali ke Dashboard Utama
+          </Link>
+        </div>
+      </div>
+    );
+  }
 
   const handleOpenEdit = (item: RoleAssignment) => {
     setSelectedRole(item);
@@ -125,19 +163,20 @@ export default function PenetapanPeranPage() {
     e.preventDefault();
     if (!selectedRole) return;
 
-    setAssignments((prev) =>
-      prev.map((a) => {
-        if (a.id === selectedRole.id) {
-          return {
-            ...a,
-            currentUserId: editForm.userId,
-            skNumber: editForm.skNumber,
-            periode: editForm.periode,
-          };
-        }
-        return a;
-      })
-    );
+    const nextAssignments = assignments.map((a) => {
+      if (a.id === selectedRole.id) {
+        return {
+          ...a,
+          currentUserId: editForm.userId,
+          skNumber: editForm.skNumber,
+          periode: editForm.periode,
+        };
+      }
+      return a;
+    });
+
+    setAssignments(nextAssignments);
+    storageSync.set(ROLE_ASSIGNMENTS_KEY, nextAssignments);
 
     setToastMessage(`Pejabat tugas untuk ${selectedRole.roleTitle} berhasil diperbarui.`);
     setSelectedRole(null);
@@ -148,10 +187,10 @@ export default function PenetapanPeranPage() {
     <div className="space-y-6">
       <PageHeader
         title="Penetapan Peran &amp; Gugus Tugas Prodi"
-        subtitle="Kelola pejabat penjaminan mutu, koordinator kemitraan, pengelola aduan, dan petugas Satgas PPKPT tingkat program studi."
+        subtitle="Kelola pejabat tugas Modul 1–6: Kaprodi, Admin Prodi, Dosen Wali, Dosen Verifikator, Dosen Pembina UKM, Ketua Kelas, dan Pengurus Himpunan."
         badge={
           <span className="rounded-full bg-blue-100 px-3 py-1 text-xs font-semibold text-blue-800">
-            Kewenangan Kaprodi
+            Kewenangan Kaprodi &amp; Admin Prodi
           </span>
         }
       />
@@ -262,7 +301,10 @@ export default function PenetapanPeranPage() {
             <form onSubmit={handleSaveEdit} className="mt-4 space-y-4">
               <div>
                 <label className="block text-xs font-semibold text-slate-700 mb-1">
-                  Pilih Dosen / Tenaga Kependidikan <span className="text-red-500">*</span>
+                  {STUDENT_ROLE_KEYS.includes(selectedRole.roleKey)
+                    ? 'Pilih Mahasiswa'
+                    : 'Pilih Dosen / Admin Prodi'}{' '}
+                  <span className="text-red-500">*</span>
                 </label>
                 <select
                   value={editForm.userId}
@@ -271,10 +313,14 @@ export default function PenetapanPeranPage() {
                   className="w-full rounded-lg border border-slate-200 px-3 py-2 text-sm focus:border-blue-500 focus:outline-none"
                 >
                   {mockProfiles
-                    .filter((p) => p.tipe_pengguna === 'DOSEN' || p.tipe_pengguna === 'TENDIK')
+                    .filter((p) =>
+                      STUDENT_ROLE_KEYS.includes(selectedRole.roleKey)
+                        ? p.tipe_pengguna === 'MAHASISWA'
+                        : MODUL_1_6_STAFF_IDS.has(p.id)
+                    )
                     .map((p) => (
                       <option key={p.id} value={p.id}>
-                        {p.nama_lengkap} — NIP: {p.nomor_induk}
+                        {p.nama_lengkap} — {STUDENT_ROLE_KEYS.includes(selectedRole.roleKey) ? 'NIM' : 'NIP'}: {p.nomor_induk}
                       </option>
                     ))}
                 </select>
