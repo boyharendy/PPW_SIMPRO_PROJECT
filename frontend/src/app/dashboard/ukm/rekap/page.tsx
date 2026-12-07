@@ -9,27 +9,34 @@ import StatCard from '@/components/ui/StatCard';
 import {
   mockUkmParticipationStats,
   mockUkmDirectories,
-  mockUkmMemberships,
 } from '@/lib/mock-data';
 import type { UkmDirectory } from '@/lib/types';
 import {
   ArrowLeft,
   FileDown,
   PieChart,
-  Users,
-  Compass,
-  Trophy,
   CheckCircle2,
   FileText,
   Calendar,
+  Search,
 } from 'lucide-react';
 
 export default function RekapUkmPage() {
   const [exportMessage, setExportMessage] = useState<string | null>(null);
   const [academicYear, setAcademicYear] = useState('2024/2025 - Ganjil');
+  const [searchQuery, setSearchQuery] = useState('');
   const stats = mockUkmParticipationStats;
   const ukms = mockUkmDirectories;
-  const verifiedMembers = mockUkmMemberships.filter((m) => m.status === 'TERVERIFIKASI');
+  const filteredUkms = ukms.filter((u) => {
+    const q = searchQuery.trim().toLowerCase();
+    return (
+      !q ||
+      u.nama_ukm.toLowerCase().includes(q) ||
+      u.kode_ukm.toLowerCase().includes(q) ||
+      u.kategori.toLowerCase().includes(q) ||
+      u.dosen_pembina_nama.toLowerCase().includes(q)
+    );
+  });
 
   const totalMhsAll = stats.reduce((acc, s) => acc + s.total_mahasiswa_angkatan, 0);
   const totalAktifAll = stats.reduce((acc, s) => acc + s.mahasiswa_aktif_ukm, 0);
@@ -101,14 +108,14 @@ export default function RekapUkmPage() {
       </div>
 
       <PageHeader
-        title="Rekap Partisipasi Mahasiswa di UKM (FR-16)"
-        description="Sistem menampilkan rekapitulasi anggota terverifikasi per UKM serta rasio dan persentase keterlibatan mahasiswa prodi yang aktif di UKM per angkatan dan per tahun akademik (sinkronisasi data induk SIAKAD)."
+        title="Rekap Partisipasi Mahasiswa di UKM"
+        description="Rekapitulasi anggota terverifikasi per UKM serta rasio dan persentase keterlibatan mahasiswa program studi yang aktif di UKM per angkatan dan tahun akademik."
         actions={
-          <div className="flex items-center gap-2">
+          <div className="flex items-center gap-2 flex-wrap">
             <button
               onClick={handleExportExcel}
               className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-3.5 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-50 shadow-xs transition-colors"
-              title="Ekspor ke format Spreadsheet Microsoft Excel"
+              title="Ekspor laporan ke format Microsoft Excel"
             >
               <FileDown className="h-4 w-4 text-emerald-600" />
               <span>Ekspor Excel</span>
@@ -116,7 +123,7 @@ export default function RekapUkmPage() {
             <button
               onClick={handleExportPdf}
               className="inline-flex items-center gap-1.5 rounded-lg bg-rose-600 px-3.5 py-2 text-xs font-semibold text-white hover:bg-rose-700 shadow-xs transition-colors"
-              title="Ekspor Laporan Cetak PDF (BPMN Diagram 3)"
+              title="Ekspor laporan cetak PDF"
             >
               <FileText className="h-4 w-4" />
               <span>Ekspor PDF</span>
@@ -135,8 +142,8 @@ export default function RekapUkmPage() {
         </div>
       )}
 
-      {/* Filter Tahun Akademik (FR-16) */}
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 p-4 bg-slate-50 rounded-xl border border-slate-200 text-xs">
+      {/* Filter Tahun Akademik */}
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 p-4 bg-white rounded-xl border border-slate-200 shadow-xs text-xs">
         <div className="flex items-center gap-2">
           <Calendar className="h-4 w-4 text-blue-600" />
           <span className="font-bold text-slate-700">Tahun Akademik:</span>
@@ -151,7 +158,7 @@ export default function RekapUkmPage() {
           </select>
         </div>
         <span className="text-slate-500 font-medium">
-          Data Induk Mahasiswa Terhubung dengan SIAKAD (NF-10, NF-12)
+          Data Induk Mahasiswa Tersinkronisasi dengan SIAKAD
         </span>
       </div>
 
@@ -161,29 +168,33 @@ export default function RekapUkmPage() {
           title="Total Mahasiswa Prodi"
           value={totalMhsAll.toString()}
           description="Seluruh angkatan aktif"
+          color="blue"
           icon="Users"
         />
         <StatCard
           title="Mahasiswa Aktif UKM"
           value={totalAktifAll.toString()}
           description="Terdaftar resmi & terverifikasi"
+          color="emerald"
           icon="CheckCircle2"
         />
         <StatCard
           title="Tingkat Partisipasi Agregat"
           value={`${aggregatePercent}%`}
           description="Rasio mahasiswa berkegiatan"
+          color="amber"
           icon="PieChart"
         />
         <StatCard
           title="Total Organisasi UKM"
           value={ukms.length.toString()}
           description="Unit aktif di lingkungan prodi"
+          color="slate"
           icon="Compass"
         />
       </div>
 
-      {/* Cohort Breakdown (FR-16) */}
+      {/* Cohort Breakdown */}
       <div className="rounded-xl border border-slate-200 bg-white p-6 shadow-xs space-y-4">
         <div className="border-b border-slate-100 pb-3">
           <h3 className="text-base font-bold text-slate-900 flex items-center gap-2">
@@ -218,12 +229,23 @@ export default function RekapUkmPage() {
 
       {/* Table of UKMs with verified count */}
       <div className="rounded-xl border border-slate-200 bg-white p-6 shadow-xs space-y-4">
-        <h3 className="text-sm font-bold text-slate-900">Distribusi Keanggotaan Terverifikasi per UKM</h3>
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+          <h3 className="text-sm font-bold text-slate-900">Distribusi Keanggotaan Terverifikasi per UKM</h3>
+          <div className="relative w-full sm:w-64">
+            <Search className="h-3.5 w-3.5 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
+            <input
+              type="text"
+              value={searchQuery}
+              onChange={(e) => setSearchQuery(e.target.value)}
+              placeholder="Cari UKM, kategori, atau pembina..."
+              className="w-full rounded-lg border border-slate-200 bg-slate-50/60 pl-8 pr-3 py-1.5 text-xs text-slate-700 placeholder:text-slate-400 focus:bg-white focus:border-blue-400 focus:outline-none transition-colors"
+            />
+          </div>
+        </div>
         <DataTable
-          data={ukms}
+          data={filteredUkms}
           columns={columns}
-          searchPlaceholder="Cari UKM atau kategori..."
-          searchKey="nama_ukm"
+          emptyMessage="Tidak ada data UKM yang sesuai dengan pencarian."
         />
       </div>
     </div>

@@ -1,7 +1,8 @@
 'use client';
 
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, Suspense } from 'react';
 import Link from 'next/link';
+import { useSearchParams } from 'next/navigation';
 import PageHeader from '@/components/ui/PageHeader';
 import DataTable from '@/components/ui/DataTable';
 import StatusBadge from '@/components/ui/StatusBadge';
@@ -11,29 +12,41 @@ import { useUser } from '@/lib/context';
 import { ukmService } from '@/lib/api';
 import { mockUkmMemberships, mockUkmDirectories } from '@/lib/mock-data';
 import type { UkmMembership, UkmPosition } from '@/lib/types';
-import { formatDate } from '@/lib/utils';
 import {
   ArrowLeft,
-  Users,
   CheckCircle2,
-  Clock,
   Plus,
-  FileCheck,
   XCircle,
-  Compass,
   Lock,
-  AlertCircle,
-  FileText,
+  Search,
 } from 'lucide-react';
 
-export default function KeanggotaanUkmPage() {
+function KeanggotaanUkmContent() {
   const { currentRole } = useUser();
+  const searchParams = useSearchParams();
+  const activeUkms = mockUkmDirectories.filter((u) => u.status_aktif === 'AKTIF');
+  const ukmIdParam = searchParams.get('ukm_id');
+  const initialUkmId =
+    ukmIdParam && activeUkms.some((u) => u.id === ukmIdParam)
+      ? ukmIdParam
+      : null;
+
   const [memberships, setMemberships] = useState<UkmMembership[]>(mockUkmMemberships);
-  const [showJoinModal, setShowJoinModal] = useState(false);
+  const [showJoinModal, setShowJoinModal] = useState(Boolean(initialUkmId));
   const [rejectModalItem, setRejectModalItem] = useState<UkmMembership | null>(null);
   const [rejectionNotes, setRejectionNotes] = useState('');
   const [toastMessage, setToastMessage] = useState<string | null>(null);
   const [viewFilter, setViewFilter] = useState<'ALL' | 'MY'>('ALL');
+  const [statusFilter, setStatusFilter] = useState<'ALL' | 'MENUNGGU' | 'TERVERIFIKASI' | 'DITOLAK'>('ALL');
+  const [searchQuery, setSearchQuery] = useState('');
+
+  // Form states
+  const [selectedUkmId, setSelectedUkmId] = useState(initialUkmId || activeUkms[0]?.id || mockUkmDirectories[0].id);
+  const [nim, setNim] = useState('220101001');
+  const [nama, setNama] = useState('Budi Darmawan');
+  const [angkatan, setAngkatan] = useState('2022');
+  const [jabatan, setJabatan] = useState<UkmPosition>('ANGGOTA');
+  const [periode, setPeriode] = useState('2024/2025');
 
   useEffect(() => {
     ukmService.getMemberships().then((res) => {
@@ -43,22 +56,22 @@ export default function KeanggotaanUkmPage() {
     });
   }, []);
 
-  // Filter UKM yang berstatus AKTIF (FR-14, NF-01: Mahasiswa memilih UKM berstatus aktif)
-  const activeUkms = mockUkmDirectories.filter((u) => u.status_aktif === 'AKTIF');
-
-  // Form states
-  const [selectedUkmId, setSelectedUkmId] = useState(activeUkms[0]?.id || mockUkmDirectories[0].id);
-  const [nim, setNim] = useState('220101001');
-  const [nama, setNama] = useState('Budi Darmawan');
-  const [angkatan, setAngkatan] = useState('2022');
-  const [jabatan, setJabatan] = useState<UkmPosition>('ANGGOTA');
-  const [periode, setPeriode] = useState('2024/2025');
-
   const isVerifier = currentRole === 'DOSEN_PEMBINA' || currentRole === 'KAPRODI' || currentRole === 'ADMIN_PRODI';
 
-  const visibleMemberships = viewFilter === 'MY' || currentRole === 'MAHASISWA'
+  const scopedMemberships = viewFilter === 'MY' || currentRole === 'MAHASISWA'
     ? memberships.filter((m) => m.mahasiswa_nim === '220101001')
     : memberships;
+
+  const visibleMemberships = scopedMemberships.filter((m) => {
+    const matchesStatus = statusFilter === 'ALL' || m.status === statusFilter;
+    const q = searchQuery.trim().toLowerCase();
+    const matchesSearch =
+      !q ||
+      m.mahasiswa_nama.toLowerCase().includes(q) ||
+      m.mahasiswa_nim.toLowerCase().includes(q) ||
+      m.ukm_nama.toLowerCase().includes(q);
+    return matchesStatus && matchesSearch;
+  });
 
   const pendingMembers = memberships.filter((m) => m.status === 'MENUNGGU');
   const verifiedMembers = memberships.filter((m) => m.status === 'TERVERIFIKASI');
@@ -83,7 +96,7 @@ export default function KeanggotaanUkmPage() {
     setMemberships([newMembership, ...memberships]);
     void ukmService.createMembership(newMembership);
     setShowJoinModal(false);
-    setToastMessage(`Pendaftaran keanggotaan di ${targetUkm.nama_ukm} berhasil disimpan dengan status Menunggu dan diteruskan ke Dosen Pembina UKM (FR-15, NF-06).`);
+    setToastMessage(`Pendaftaran keanggotaan di ${targetUkm.nama_ukm} berhasil dikirim dengan status Menunggu dan diteruskan ke Dosen Pembina UKM.`);
     setTimeout(() => setToastMessage(null), 6000);
   };
 
@@ -106,7 +119,7 @@ export default function KeanggotaanUkmPage() {
       catatan: 'Keanggotaan disahkan resmi.',
       diverifikasi_oleh: 'Dr. Ahmad Fauzi, M.T. (Dosen Pembina UKM)',
     });
-    setToastMessage(`Keanggotaan ${row.mahasiswa_nama} di ${row.ukm_nama} berhasil diverifikasi dan dientri dikunci (NF-06, NF-09). Rekap partisipasi otomatis diperbarui.`);
+    setToastMessage(`Keanggotaan ${row.mahasiswa_nama} di ${row.ukm_nama} berhasil diverifikasi dan entri telah dikunci. Rekap partisipasi otomatis diperbarui.`);
     setTimeout(() => setToastMessage(null), 6000);
   };
 
@@ -133,7 +146,7 @@ export default function KeanggotaanUkmPage() {
       diverifikasi_oleh: 'Dr. Ahmad Fauzi, M.T. (Dosen Pembina UKM)',
     });
 
-    setToastMessage(`Keanggotaan ${rejectModalItem.mahasiswa_nama} ditolak dengan catatan. Notifikasi diteruskan ke mahasiswa dan tidak dihitung ke rekap (BPMN End Event).`);
+    setToastMessage(`Keanggotaan ${rejectModalItem.mahasiswa_nama} ditolak dengan catatan. Notifikasi telah diteruskan ke mahasiswa.`);
     setTimeout(() => setToastMessage(null), 6000);
     setRejectModalItem(null);
     setRejectionNotes('');
@@ -178,7 +191,7 @@ export default function KeanggotaanUkmPage() {
           {row.status === 'TERVERIFIKASI' && (
             <span className="flex items-center gap-1 text-[10px] text-emerald-700 font-bold bg-emerald-50 px-1.5 py-0.5 rounded border border-emerald-200 w-fit">
               <Lock className="h-3 w-3" />
-              <span>Terkunci (NF-06)</span>
+              <span>Terkunci</span>
             </span>
           )}
           {row.status === 'DITOLAK' && row.catatan && (
@@ -191,7 +204,7 @@ export default function KeanggotaanUkmPage() {
     },
     {
       key: 'aksi',
-      header: 'Aksi Verifikasi Pembina (FR-15)',
+      header: 'Aksi Pembina',
       render: (row: UkmMembership) => {
         if (row.status === 'MENUNGGU') {
           if (isVerifier) {
@@ -200,7 +213,7 @@ export default function KeanggotaanUkmPage() {
                 <button
                   onClick={() => handleApprove(row)}
                   className="p-1.5 rounded-lg bg-emerald-600 text-white hover:bg-emerald-700 text-xs font-semibold flex items-center gap-1 shadow-xs"
-                  title="Setuju & Kunci Entri (BPMN Service Task)"
+                  title="Setujui & Kunci Entri"
                 >
                   <CheckCircle2 className="h-3.5 w-3.5" />
                   <span>Setujui</span>
@@ -211,7 +224,7 @@ export default function KeanggotaanUkmPage() {
                     setRejectionNotes('');
                   }}
                   className="p-1.5 rounded-lg bg-rose-600 text-white hover:bg-rose-700 text-xs font-semibold flex items-center gap-1 shadow-xs"
-                  title="Tolak Keanggotaan dengan Catatan (BPMN Service Task)"
+                  title="Tolak Keanggotaan dengan Catatan"
                 >
                   <XCircle className="h-3.5 w-3.5" />
                   <span>Tolak</span>
@@ -251,8 +264,8 @@ export default function KeanggotaanUkmPage() {
       </div>
 
       <PageHeader
-        title="Keanggotaan & Kepengurusan UKM (FR-15)"
-        description="Mahasiswa mendaftarkan keanggotaan dan kepengurusan pada UKM prodi. Keanggotaan baru resmi tercatat setelah diverifikasi oleh dosen pembina UKM terkait."
+        title="Keanggotaan & Kepengurusan UKM"
+        description="Mahasiswa mendaftarkan keanggotaan dan kepengurusan pada UKM program studi. Keanggotaan baru resmi tercatat setelah diverifikasi oleh Dosen Pembina UKM terkait."
         actions={
           <button
             onClick={() => setShowJoinModal(true)}
@@ -280,18 +293,21 @@ export default function KeanggotaanUkmPage() {
           title="Anggota Terverifikasi"
           value={verifiedMembers.length.toString()}
           description="Tercatat aktif di rekap prodi"
+          color="emerald"
           icon="CheckCircle2"
         />
         <StatCard
           title="Menunggu Verifikasi"
           value={pendingMembers.length.toString()}
           description="Diteruskan ke Dosen Pembina"
+          color="amber"
           icon="Clock"
         />
         <StatCard
           title="Total Registrasi"
-          value={visibleMemberships.length.toString()}
+          value={scopedMemberships.length.toString()}
           description="Periode 2024/2025"
+          color="blue"
           icon="Users"
         />
       </div>
@@ -300,45 +316,80 @@ export default function KeanggotaanUkmPage() {
       <div className="rounded-xl border border-slate-200 bg-white p-6 shadow-xs space-y-4">
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 border-b border-slate-100 pb-3">
           <h3 className="text-sm font-bold text-slate-900">
-            {currentRole === 'MAHASISWA' ? 'Riwayat Pendaftaran Keanggotaan Saya (FR-15)' : 'Daftar Pengajuan & Riwayat Keanggotaan Mahasiswa'}
+            {currentRole === 'MAHASISWA' ? 'Riwayat Pendaftaran Keanggotaan Saya' : 'Daftar Pengajuan & Riwayat Keanggotaan Mahasiswa'}
           </h3>
-          <div className="flex items-center gap-1 text-xs">
-            <button
-              onClick={() => setViewFilter('ALL')}
-              className={`px-3 py-1 rounded-md font-semibold transition-colors ${
-                viewFilter === 'ALL' ? 'bg-blue-50 text-blue-700 border border-blue-200' : 'text-slate-600 hover:bg-slate-50'
-              }`}
-            >
-              Semua Pendaftaran
-            </button>
-            <button
-              onClick={() => setViewFilter('MY')}
-              className={`px-3 py-1 rounded-md font-semibold transition-colors ${
-                viewFilter === 'MY' ? 'bg-blue-50 text-blue-700 border border-blue-200' : 'text-slate-600 hover:bg-slate-50'
-              }`}
-            >
-              Pendaftaran Saya
-            </button>
+          {currentRole !== 'MAHASISWA' && (
+            <div className="flex items-center gap-1 text-xs">
+              <button
+                onClick={() => setViewFilter('ALL')}
+                className={`px-3 py-1 rounded-md font-semibold transition-colors ${
+                  viewFilter === 'ALL' ? 'bg-blue-50 text-blue-700 border border-blue-200' : 'text-slate-600 hover:bg-slate-50'
+                }`}
+              >
+                Semua Pendaftaran
+              </button>
+              <button
+                onClick={() => setViewFilter('MY')}
+                className={`px-3 py-1 rounded-md font-semibold transition-colors ${
+                  viewFilter === 'MY' ? 'bg-blue-50 text-blue-700 border border-blue-200' : 'text-slate-600 hover:bg-slate-50'
+                }`}
+              >
+                Pendaftaran Saya
+              </button>
+            </div>
+          )}
+        </div>
+
+        {/* Search & Status Filter */}
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+          <div className="relative flex-1 max-w-sm">
+            <Search className="h-3.5 w-3.5 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
+            <input
+              type="text"
+              value={searchQuery}
+              onChange={(e) => setSearchQuery(e.target.value)}
+              placeholder="Cari nama mahasiswa, NIM, atau UKM..."
+              className="w-full rounded-lg border border-slate-200 bg-slate-50/60 pl-8 pr-3 py-1.5 text-xs text-slate-700 placeholder:text-slate-400 focus:bg-white focus:border-blue-400 focus:outline-none transition-colors"
+            />
+          </div>
+          <div className="flex items-center gap-1.5 flex-wrap">
+            {[
+              { key: 'ALL', label: 'Semua' },
+              { key: 'MENUNGGU', label: 'Menunggu' },
+              { key: 'TERVERIFIKASI', label: 'Terverifikasi' },
+              { key: 'DITOLAK', label: 'Ditolak' },
+            ].map((item) => (
+              <button
+                key={item.key}
+                onClick={() => setStatusFilter(item.key as typeof statusFilter)}
+                className={`px-3 py-1.5 rounded-lg text-xs font-semibold transition-colors ${
+                  statusFilter === item.key
+                    ? 'bg-slate-900 text-white shadow-xs'
+                    : 'bg-slate-100 text-slate-600 hover:bg-slate-200/70'
+                }`}
+              >
+                {item.label}
+              </button>
+            ))}
           </div>
         </div>
 
         <DataTable
           data={visibleMemberships}
           columns={columns}
-          searchPlaceholder="Cari mahasiswa atau UKM..."
-          searchKey="mahasiswa_nama"
+          emptyMessage="Tidak ada data keanggotaan UKM yang sesuai dengan filter."
         />
       </div>
 
-      {/* MODAL: Daftar UKM (FR-15) */}
+      {/* MODAL: Daftar UKM */}
       <Modal
         isOpen={showJoinModal}
         onClose={() => setShowJoinModal(false)}
-        title="Formulir Pendaftaran Keanggotaan UKM (FR-15)"
+        title="Formulir Pendaftaran Keanggotaan UKM"
       >
         <div className="space-y-4 text-xs sm:text-sm">
           <p className="text-slate-600 text-xs">
-            Pilih unit kegiatan mahasiswa berstatus aktif (NF-01) yang ingin Anda ikuti beserta posisi jabatan kepengurusan. Pendaftaran akan dikirimkan ke Dosen Pembina UKM untuk diverifikasi.
+            Pilih unit kegiatan mahasiswa berstatus aktif yang ingin Anda ikuti beserta posisi jabatan kepengurusan. Pendaftaran akan dikirimkan ke Dosen Pembina UKM untuk diverifikasi.
           </p>
 
           <div>
@@ -356,7 +407,7 @@ export default function KeanggotaanUkmPage() {
             </select>
           </div>
 
-          <div className="grid grid-cols-2 gap-3">
+          <div className="grid grid-cols-3 gap-3">
             <div>
               <label className="block text-xs font-bold text-slate-700 mb-1">NIM Mahasiswa</label>
               <input
@@ -372,6 +423,15 @@ export default function KeanggotaanUkmPage() {
                 type="text"
                 value={nama}
                 onChange={(e) => setNama(e.target.value)}
+                className="w-full rounded-lg border border-slate-300 p-2 text-xs"
+              />
+            </div>
+            <div>
+              <label className="block text-xs font-bold text-slate-700 mb-1">Angkatan</label>
+              <input
+                type="number"
+                value={angkatan}
+                onChange={(e) => setAngkatan(e.target.value)}
                 className="w-full rounded-lg border border-slate-300 p-2 text-xs"
               />
             </div>
@@ -421,7 +481,7 @@ export default function KeanggotaanUkmPage() {
         </div>
       </Modal>
 
-      {/* MODAL: Tolak Keanggotaan dengan Catatan (FR-15, NF-09) */}
+      {/* MODAL: Tolak Keanggotaan dengan Catatan */}
       {rejectModalItem && (
         <Modal
           isOpen={!!rejectModalItem}
@@ -430,7 +490,7 @@ export default function KeanggotaanUkmPage() {
         >
           <div className="space-y-4 text-xs sm:text-sm">
             <p className="text-slate-600 text-xs">
-              Sesuai alur BPMN Modul 4, Dosen Pembina wajib memberikan <strong>catatan alasan penolakan</strong> agar mahasiswa menerima notifikasi penjelasan dan keanggotaan tidak dimasukkan ke dalam rekapitulasi.
+              Dosen Pembina wajib memberikan <strong>catatan alasan penolakan</strong> agar mahasiswa menerima penjelasan dan pengajuan tidak dihitung ke dalam rekapitulasi.
             </p>
 
             <div className="p-3 bg-slate-50 border border-slate-200 rounded-lg space-y-1 text-xs">
@@ -468,5 +528,13 @@ export default function KeanggotaanUkmPage() {
         </Modal>
       )}
     </div>
+  );
+}
+
+export default function KeanggotaanUkmPage() {
+  return (
+    <Suspense fallback={<div className="p-6 text-xs text-slate-500">Memuat data keanggotaan UKM...</div>}>
+      <KeanggotaanUkmContent />
+    </Suspense>
   );
 }

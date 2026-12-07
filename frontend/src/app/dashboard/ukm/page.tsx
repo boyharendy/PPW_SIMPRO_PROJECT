@@ -14,18 +14,16 @@ import type { UkmDirectory, UkmCategory } from '@/lib/types';
 import {
   Compass,
   Users,
-  Trophy,
   Plus,
   Mail,
   Phone,
   Globe,
   Calendar,
-  CheckCircle2,
   PieChart,
   UserCheck,
   Eye,
   Pencil,
-  ShieldCheck,
+  Search,
 } from 'lucide-react';
 
 export default function UkmListPage() {
@@ -35,8 +33,9 @@ export default function UkmListPage() {
   const [editingUkm, setEditingUkm] = useState<UkmDirectory | null>(null);
   const [selectedUkm, setSelectedUkm] = useState<UkmDirectory | null>(null);
   const [selectedCategory, setSelectedCategory] = useState<string>('ALL');
+  const [searchQuery, setSearchQuery] = useState('');
 
-  // Form states (FR-14: Input atau ubah data direktori UKM)
+  // Form states: Input atau ubah data direktori UKM
   const [nama, setNama] = useState('');
   const [kode, setKode] = useState('');
   const [kategori, setKategori] = useState<UkmCategory>('PENALARAN');
@@ -59,7 +58,15 @@ export default function UkmListPage() {
   }, []);
 
   const filteredUkms = ukms.filter((u) => {
-    return selectedCategory === 'ALL' || u.kategori === selectedCategory;
+    const matchesCategory = selectedCategory === 'ALL' || u.kategori === selectedCategory;
+    const q = searchQuery.trim().toLowerCase();
+    const matchesSearch =
+      !q ||
+      u.nama_ukm.toLowerCase().includes(q) ||
+      u.kode_ukm.toLowerCase().includes(q) ||
+      u.dosen_pembina_nama.toLowerCase().includes(q) ||
+      u.ketua_nama.toLowerCase().includes(q);
+    return matchesCategory && matchesSearch;
   });
 
   const handleOpenAdd = () => {
@@ -100,7 +107,7 @@ export default function UkmListPage() {
     if (!nama || !ketuaNama) return;
 
     if (editingUkm) {
-      // Ubah data direktori UKM (FR-14)
+      // Ubah data direktori UKM
       const patch: Partial<UkmDirectory> = {
         nama_ukm: nama,
         kode_ukm: kode || editingUkm.kode_ukm,
@@ -118,7 +125,7 @@ export default function UkmListPage() {
       setUkms(ukms.map((u) => (u.id === editingUkm.id ? { ...u, ...patch } : u)));
       void ukmService.updateDirectory(editingUkm.id, patch);
     } else {
-      // Input data direktori UKM baru (FR-14)
+      // Input data direktori UKM baru
       const newUkm: UkmDirectory = {
         id: `ukm-${Date.now()}`,
         kode_ukm: kode || `UKM-${kategori.substring(0, 3)}-${Date.now().toString().slice(-2)}`,
@@ -211,7 +218,7 @@ export default function UkmListPage() {
             <button
               onClick={() => handleOpenEdit(row)}
               className="p-1.5 rounded-lg border border-amber-200 bg-amber-50 text-amber-800 hover:bg-amber-100 text-xs font-semibold flex items-center gap-1"
-              title="Ubah Data Direktori UKM (FR-14)"
+              title="Ubah Data Direktori UKM"
             >
               <Pencil className="h-3.5 w-3.5" />
               <span>Ubah</span>
@@ -222,23 +229,32 @@ export default function UkmListPage() {
     },
   ];
 
+  const activeCount = ukms.filter((u) => u.status_aktif === 'AKTIF').length;
+  const activePercent = ukms.length > 0 ? Math.round((activeCount / ukms.length) * 100) : 0;
+
   return (
     <div className="space-y-6">
       <PageHeader
-        title="Modul 4: Unit Kegiatan Mahasiswa (UKM)"
-        description="Direktori resmi UKM prodi (FR-14), pendaftaran dan verifikasi keanggotaan mahasiswa (FR-15), serta rekapitulasi partisipasi per angkatan (FR-16)."
+        title="Unit Kegiatan Mahasiswa (UKM)"
+        description="Direktori resmi UKM program studi, pendaftaran dan verifikasi keanggotaan mahasiswa, serta rekapitulasi partisipasi per angkatan."
+        badge={
+          <span className="rounded-full bg-blue-50 px-3 py-1 text-xs font-semibold text-blue-700 border border-blue-200 inline-flex items-center gap-1.5">
+            <Compass size={12} />
+            Direktori Resmi Prodi
+          </span>
+        }
         actions={
-          <div className="flex items-center gap-2">
+          <div className="flex items-center gap-2 flex-wrap">
             <Link
               href="/dashboard/ukm/keanggotaan"
-              className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-3.5 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-50 shadow-xs"
+              className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-3.5 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-50 shadow-xs transition-colors"
             >
               <Users className="h-4 w-4 text-blue-600" />
               <span>Keanggotaan UKM</span>
             </Link>
             <Link
               href="/dashboard/ukm/rekap"
-              className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-3.5 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-50 shadow-xs"
+              className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-3.5 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-50 shadow-xs transition-colors"
             >
               <PieChart className="h-4 w-4 text-emerald-600" />
               <span>Rekap Partisipasi</span>
@@ -261,36 +277,40 @@ export default function UkmListPage() {
         <StatCard
           title="Total UKM Terdaftar"
           value={ukms.length.toString()}
-          description="Direktori aktif prodi"
+          description="Direktori organisasi prodi"
+          color="blue"
           icon="Compass"
         />
         <StatCard
           title="Total Anggota Aktif"
           value={ukms.reduce((acc, u) => acc + u.jumlah_anggota_aktif, 0).toString()}
           description="Mahasiswa terlibat kegiatan"
+          color="emerald"
           icon="Users"
         />
         <StatCard
           title="Kategori Penalaran"
           value={ukms.filter((u) => u.kategori === 'PENALARAN').length.toString()}
-          description="Fokus riset & kompetisi IT"
+          description="Fokus riset & kompetisi"
+          color="amber"
           icon="Trophy"
         />
         <StatCard
           title="Status Keaktifan"
-          value="100% Aktif"
-          description="Berjalan di semester ini"
+          value={`${activePercent}% Aktif`}
+          description={`${activeCount} dari ${ukms.length} unit aktif`}
+          color="slate"
           icon="CheckCircle2"
         />
       </div>
 
       {/* Filter and Table */}
       <div className="rounded-xl border border-slate-200 bg-white p-6 shadow-xs space-y-4">
-        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 border-b border-slate-100 pb-4">
-          <div className="flex items-center gap-2">
+        <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-3 border-b border-slate-100 pb-4">
+          <div className="flex items-center gap-2 flex-wrap">
             <span className="text-xs font-semibold text-slate-500">Kategori:</span>
-            <div className="flex flex-wrap items-center gap-1.5 bg-slate-100 p-1 rounded-lg">
-              {['ALL', 'PENALARAN', 'OLAHRAGA', 'SENI', 'KEAGAMAAN'].map((kat) => (
+            <div className="flex flex-wrap items-center gap-1 bg-slate-100 p-1 rounded-lg">
+              {['ALL', 'PENALARAN', 'OLAHRAGA', 'SENI', 'KEAGAMAAN', 'SOSIAL'].map((kat) => (
                 <button
                   key={kat}
                   onClick={() => setSelectedCategory(kat)}
@@ -300,26 +320,36 @@ export default function UkmListPage() {
                       : 'text-slate-600 hover:text-slate-900'
                   }`}
                 >
-                  {kat === 'ALL' ? 'Semua' : kat}
+                  {kat === 'ALL' ? 'Semua' : kat.charAt(0) + kat.slice(1).toLowerCase()}
                 </button>
               ))}
             </div>
+          </div>
+
+          <div className="relative w-full lg:w-72">
+            <Search className="h-3.5 w-3.5 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
+            <input
+              type="text"
+              value={searchQuery}
+              onChange={(e) => setSearchQuery(e.target.value)}
+              placeholder="Cari UKM, kode, pembina, atau ketua..."
+              className="w-full rounded-lg border border-slate-200 bg-slate-50/60 pl-8 pr-3 py-1.5 text-xs text-slate-700 placeholder:text-slate-400 focus:bg-white focus:border-blue-400 focus:outline-none transition-colors"
+            />
           </div>
         </div>
 
         <DataTable
           data={filteredUkms}
           columns={columns}
-          searchPlaceholder="Cari UKM, pembina, atau ketua..."
-          searchKey="nama_ukm"
+          emptyMessage="Tidak ada direktori UKM yang sesuai dengan pencarian atau filter."
         />
       </div>
 
-      {/* MODAL: Tambah / Ubah UKM (FR-14) */}
+      {/* MODAL: Tambah / Ubah UKM */}
       <Modal
         isOpen={showAddModal}
         onClose={() => setShowAddModal(false)}
-        title={editingUkm ? 'Ubah Data Direktori UKM (FR-14)' : 'Registrasi Direktori UKM Baru (FR-14)'}
+        title={editingUkm ? 'Ubah Data Direktori UKM' : 'Registrasi Direktori UKM Baru'}
       >
         <div className="space-y-4 text-xs sm:text-sm">
           <p className="text-slate-600 text-xs">
@@ -544,7 +574,7 @@ export default function UkmListPage() {
                   className="px-3.5 py-2 rounded-lg bg-blue-600 text-white text-xs font-semibold hover:bg-blue-700 flex items-center gap-1.5 shadow-xs"
                 >
                   <UserCheck className="h-4 w-4" />
-                  <span>Daftar Jadi Anggota (FR-15)</span>
+                  <span>Daftar Jadi Anggota</span>
                 </Link>
               )}
               <button
