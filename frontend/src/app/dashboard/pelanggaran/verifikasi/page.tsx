@@ -13,12 +13,9 @@ import type { SanctionActivityLog } from '@/lib/types';
 import { formatDate } from '@/lib/utils';
 import {
   ArrowLeft,
-  FileCheck,
   CheckCircle2,
   XCircle,
-  Clock,
   FileText,
-  AlertTriangle,
 } from 'lucide-react';
 
 export default function VerifikasiSanksiPage() {
@@ -27,6 +24,7 @@ export default function VerifikasiSanksiPage() {
   const [actionType, setActionType] = useState<'APPROVE' | 'REJECT'>('APPROVE');
   const [notes, setNotes] = useState('');
   const [toastMessage, setToastMessage] = useState<string | null>(null);
+  const [statusFilter, setStatusFilter] = useState<'ALL' | 'MENUNGGU' | 'TERVERIFIKASI' | 'DITOLAK'>('ALL');
 
   useEffect(() => {
     pelanggaranService
@@ -39,6 +37,7 @@ export default function VerifikasiSanksiPage() {
 
   const pending = logs.filter((l) => l.status === 'MENUNGGU');
   const verified = logs.filter((l) => l.status === 'TERVERIFIKASI');
+  const filteredLogs = statusFilter === 'ALL' ? logs : logs.filter((l) => l.status === statusFilter);
 
   const handleDecision = () => {
     if (!selectedLog) return;
@@ -67,9 +66,9 @@ export default function VerifikasiSanksiPage() {
     });
 
     if (isApprove) {
-      setToastMessage(`Entri sanksi sosial (${selectedLog.durasi_jam} jam) atas nama ${selectedLog.mahasiswa_nama} berhasil diverifikasi. Sistem otomatis menghitung akumulasi jam sanksi terverifikasi & sisa jam sanksi (BPMN Service Task).`);
+      setToastMessage(`Entri sanksi sosial (${selectedLog.durasi_jam} jam) atas nama ${selectedLog.mahasiswa_nama} berhasil diverifikasi. Akumulasi jam terverifikasi dan sisa jam sanksi telah diperbarui secara otomatis.`);
     } else {
-      setToastMessage(`Entri sanksi sosial ditolak dengan catatan. Sistem otomatis mengirimkan notifikasi ke mahasiswa dan jam tidak dihitung (BPMN End Event).`);
+      setToastMessage(`Entri sanksi sosial ditolak dengan catatan. Notifikasi telah dikirimkan ke mahasiswa dan jam kegiatan tidak dihitung.`);
     }
 
     setTimeout(() => setToastMessage(null), 5000);
@@ -175,8 +174,8 @@ export default function VerifikasiSanksiPage() {
       </div>
 
       <PageHeader
-        title="Verifikasi Pelaksanaan Sanksi oleh Dosen (FR-11)"
-        description="Sistem meneruskan entri pelaksanaan sanksi kepada dosen verifikator, menghitung sisa jam sanksi, dan secara otomatis mengubah status kasus menjadi SELESAI saat seluruh jam terverifikasi terpenuhi."
+        title="Verifikasi Pelaksanaan Sanksi Sosial"
+        description="Tinjau dan verifikasi laporan pelaksanaan sanksi sosial mahasiswa. Sisa jam sanksi dihitung otomatis dan status kasus berubah menjadi Selesai setelah seluruh kewajiban jam terpenuhi."
       />
 
       {toastMessage && (
@@ -194,31 +193,55 @@ export default function VerifikasiSanksiPage() {
         <StatCard
           title="Menunggu Verifikasi"
           value={pending.length.toString()}
-          description="Aktivitas sanksi masuk"
+          description="Laporan kegiatan masuk"
+          color="amber"
           icon="Clock"
         />
         <StatCard
           title="Telah Diverifikasi"
           value={verified.length.toString()}
           description="Jam sanksi resmi terhitung"
+          color="emerald"
           icon="CheckCircle2"
         />
         <StatCard
           title="Otomatisasi Status"
-          value="Aktif (FR-11)"
-          description="Auto-update status Selesai"
+          value="Aktif"
+          description="Status otomatis selesai saat jam terpenuhi"
+          color="blue"
           icon="FileCheck"
         />
       </div>
 
       {/* Table */}
       <div className="rounded-xl border border-slate-200 bg-white p-6 shadow-xs space-y-4">
-        <h3 className="text-sm font-bold text-slate-900">Daftar Pengajuan Pelaksanaan Sanksi Sosial Mahasiswa</h3>
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+          <h3 className="text-sm font-bold text-slate-900">Daftar Pengajuan Pelaksanaan Sanksi Sosial Mahasiswa</h3>
+          <div className="flex items-center gap-1.5 flex-wrap">
+            {[
+              { key: 'ALL', label: 'Semua' },
+              { key: 'MENUNGGU', label: 'Menunggu' },
+              { key: 'TERVERIFIKASI', label: 'Terverifikasi' },
+              { key: 'DITOLAK', label: 'Ditolak' },
+            ].map((item) => (
+              <button
+                key={item.key}
+                onClick={() => setStatusFilter(item.key as typeof statusFilter)}
+                className={`px-3 py-1.5 rounded-lg text-xs font-semibold transition-colors ${
+                  statusFilter === item.key
+                    ? 'bg-slate-900 text-white shadow-xs'
+                    : 'bg-slate-100 text-slate-600 hover:bg-slate-200/70'
+                }`}
+              >
+                {item.label}
+              </button>
+            ))}
+          </div>
+        </div>
         <DataTable
-          data={logs}
+          data={filteredLogs}
           columns={columns}
-          searchPlaceholder="Cari mahasiswa atau lokasi..."
-          searchKey="mahasiswa_nama"
+          emptyMessage="Tidak ada pengajuan pelaksanaan sanksi untuk kategori ini."
         />
       </div>
 

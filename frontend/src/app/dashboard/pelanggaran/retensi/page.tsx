@@ -11,12 +11,11 @@ import type { ViolationRetentionLog } from '@/lib/types';
 import {
   ArrowLeft,
   ShieldCheck,
-  Trash2,
-  Lock,
-  FileText,
-  AlertCircle,
   RefreshCw,
   CheckCircle2,
+  ShieldAlert,
+  CalendarClock,
+  FileKey2,
 } from 'lucide-react';
 
 export default function RetensiPelanggaranPage() {
@@ -94,13 +93,13 @@ export default function RetensiPelanggaranPage() {
       </div>
 
       <PageHeader
-        title="Log Retensi & Kebijakan Penghapusan Data (FR-13)"
-        description="Sistem menghapus permanen data pelanggaran dan lampirannya ketika status mahasiswa tidak aktif lagi berdasarkan SIAKAD (lulus, mengundurkan diri, atau dikeluarkan). Cuti akademik tidak dihitung sebagai tidak aktif. Penghapusan dicatat dalam log tanpa menyimpan isi data yang dihapus (UU PDP No. 27/2022 & NF-05)."
+        title="Log Retensi & Penghapusan Data Pelanggaran"
+        description="Data pelanggaran beserta lampirannya dihapus secara permanen saat mahasiswa berstatus lulus, mengundurkan diri, atau dikeluarkan berdasarkan SIAKAD (cuti akademik tetap dipertahankan). Riwayat penghapusan dicatat tanpa menyimpan isi data kasus sesuai UU PDP No. 27 Tahun 2022."
         actions={
           <button
             onClick={handleRunRetentionSync}
             disabled={isProcessing}
-            className="inline-flex items-center gap-1.5 rounded-lg bg-purple-600 px-4 py-2 text-xs font-semibold text-white hover:bg-purple-700 shadow-xs transition-colors"
+            className="inline-flex items-center gap-1.5 rounded-lg bg-slate-900 px-4 py-2 text-xs font-semibold text-white hover:bg-slate-800 shadow-xs transition-colors disabled:opacity-60"
           >
             <RefreshCw className={`h-4 w-4 ${isProcessing ? 'animate-spin' : ''}`} />
             <span>{isProcessing ? 'Memeriksa SIAKAD...' : 'Jalankan Pemeriksaan Retensi'}</span>
@@ -109,45 +108,78 @@ export default function RetensiPelanggaranPage() {
       />
 
       {toastMsg && (
-        <div className="p-3.5 rounded-xl bg-purple-50 border border-purple-200 text-purple-900 text-xs sm:text-sm flex items-center justify-between shadow-xs">
+        <div className="p-3.5 rounded-xl bg-emerald-50 border border-emerald-200 text-emerald-900 text-xs sm:text-sm flex items-center justify-between shadow-xs">
           <div className="flex items-center gap-2">
-            <CheckCircle2 className="h-4 w-4 text-purple-600 flex-shrink-0" />
+            <CheckCircle2 className="h-4 w-4 text-emerald-600 flex-shrink-0" />
             <span>{toastMsg}</span>
           </div>
-          <button onClick={() => setToastMsg(null)} className="text-purple-600 font-bold ml-2">×</button>
+          <button onClick={() => setToastMsg(null)} className="text-emerald-700 font-bold ml-2">×</button>
         </div>
       )}
+
+      {/* Stat Cards */}
+      <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
+        <StatCard
+          title="Total Eksekusi Retensi"
+          value={logs.length.toString()}
+          description="Catatan penghapusan permanen"
+          color="slate"
+          icon="ShieldCheck"
+        />
+        <StatCard
+          title="Integrasi Status SIAKAD"
+          value="Tersinkron"
+          description="Lulus, mundur, atau dikeluarkan"
+          color="blue"
+          icon="Calendar"
+        />
+        <StatCard
+          title="Kepatuhan Privasi"
+          value="UU PDP 27/2022"
+          description="Log teranonimasi (Hash SHA-256)"
+          color="emerald"
+          icon="FileCheck"
+        />
+      </div>
 
       {/* Compliance Information Card */}
       <div className="rounded-xl border border-slate-200 bg-white p-6 shadow-xs space-y-4">
         <h3 className="text-sm font-bold text-slate-900 flex items-center gap-2">
-          <ShieldCheck className="h-5 w-5 text-purple-600" />
-          Kepatuhan Terhadap Regulasi Privasi Data (UU No. 27 Tahun 2022 & NF-05)
+          <ShieldCheck className="h-5 w-5 text-slate-700" />
+          Kebijakan Retensi &amp; Kepatuhan UU Perlindungan Data Pribadi (UU No. 27 Tahun 2022)
         </h3>
         <div className="grid grid-cols-1 md:grid-cols-3 gap-4 text-xs text-slate-600">
-          <div className="p-3.5 rounded-lg bg-slate-50 border border-slate-200 space-y-1">
-            <span className="font-bold text-slate-800 block">1. Hak untuk Dilupakan</span>
-            <p>Data catatan pelanggaran masa studi mahasiswa tidak boleh disimpan permanen setelah alumni lulus atau mengakhiri studi.</p>
+          <div className="p-4 rounded-xl bg-slate-50 border border-slate-200 space-y-1.5">
+            <span className="font-bold text-slate-800 flex items-center gap-1.5">
+              <ShieldAlert className="h-4 w-4 text-rose-600" />
+              1. Hak untuk Dilupakan
+            </span>
+            <p className="leading-relaxed">Data catatan pelanggaran masa studi tidak disimpan permanen setelah mahasiswa lulus atau mengakhiri studi.</p>
           </div>
-          <div className="p-3.5 rounded-lg bg-slate-50 border border-slate-200 space-y-1">
-            <span className="font-bold text-slate-800 block">2. Pengecualian Cuti Akademik</span>
-            <p>Mahasiswa yang berstatus cuti akademik tetap dihitung sebagai mahasiswa aktif, sehingga catatan sanksinya tidak dihapus.</p>
+          <div className="p-4 rounded-xl bg-slate-50 border border-slate-200 space-y-1.5">
+            <span className="font-bold text-slate-800 flex items-center gap-1.5">
+              <CalendarClock className="h-4 w-4 text-blue-600" />
+              2. Pengecualian Cuti Akademik
+            </span>
+            <p className="leading-relaxed">Mahasiswa yang berstatus cuti akademik tetap dihitung sebagai mahasiswa aktif, sehingga catatan sanksinya tidak dihapus.</p>
           </div>
-          <div className="p-3.5 rounded-lg bg-slate-50 border border-slate-200 space-y-1">
-            <span className="font-bold text-slate-800 block">3. Sanitasi Log Audit</span>
-            <p>Log audit hanya mencatat hash verifikasi dan status pemicu tanpa menyimpan salinan isi kasus pelanggaran yang dihapus.</p>
+          <div className="p-4 rounded-xl bg-slate-50 border border-slate-200 space-y-1.5">
+            <span className="font-bold text-slate-800 flex items-center gap-1.5">
+              <FileKey2 className="h-4 w-4 text-emerald-600" />
+              3. Sanitasi Log Audit
+            </span>
+            <p className="leading-relaxed">Log audit hanya mencatat hash verifikasi dan status pemicu tanpa menyimpan salinan isi kasus pelanggaran yang dihapus.</p>
           </div>
         </div>
       </div>
 
       {/* Table of Retention Logs */}
       <div className="rounded-xl border border-slate-200 bg-white p-6 shadow-xs space-y-4">
-        <h3 className="text-sm font-bold text-slate-900">Buku Catatan Audit Penghapusan Data Permanen (Immutable)</h3>
+        <h3 className="text-sm font-bold text-slate-900">Riwayat Audit Penghapusan Data Permanen</h3>
         <DataTable
           data={logs}
           columns={columns}
-          searchPlaceholder="Cari riwayat retensi..."
-          searchKey="catatan_audit"
+          emptyMessage="Belum ada riwayat penghapusan retensi data."
         />
       </div>
     </div>

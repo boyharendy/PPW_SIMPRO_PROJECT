@@ -14,15 +14,14 @@ import type { StudentViolation, ViolationType, ViolationLevel } from '@/lib/type
 import { formatDate } from '@/lib/utils';
 import {
   ShieldAlert,
-  AlertTriangle,
   Clock,
   CheckCircle2,
   Plus,
   Lock,
   Eye,
-  FileText,
-  Trash2,
   ShieldCheck,
+  Search,
+  ArrowLeft,
 } from 'lucide-react';
 
 export default function PelanggaranListPage() {
@@ -30,13 +29,27 @@ export default function PelanggaranListPage() {
   const [violations, setViolations] = useState<StudentViolation[]>(mockStudentViolations);
   const [showAddModal, setShowAddModal] = useState(false);
   const [selectedViolation, setSelectedViolation] = useState<StudentViolation | null>(null);
+  const [searchQuery, setSearchQuery] = useState('');
+  const [statusFilter, setStatusFilter] = useState<'ALL' | 'BELUM_DIMULAI' | 'DALAM_PROSES' | 'SELESAI'>('ALL');
 
-  // Filter per FR-12 & NF-03: Mahasiswa hanya dapat melihat data pelanggaran miliknya sendiri
-  const visibleViolations = currentRole === 'MAHASISWA'
+  // Mahasiswa hanya dapat melihat data pelanggaran miliknya sendiri
+  const roleScopedViolations = currentRole === 'MAHASISWA'
     ? violations.filter((v) => v.mahasiswa_nim === '220101001') // Akun mahasiswa aktif (Budi Darmawan)
     : violations;
 
-  // Form states (FR-09)
+  const visibleViolations = roleScopedViolations.filter((v) => {
+    const matchesStatus = statusFilter === 'ALL' || v.status_sanksi === statusFilter;
+    const q = searchQuery.trim().toLowerCase();
+    const matchesSearch =
+      !q ||
+      v.judul_kasus.toLowerCase().includes(q) ||
+      v.mahasiswa_nama.toLowerCase().includes(q) ||
+      v.mahasiswa_nim.toLowerCase().includes(q) ||
+      v.dasar_keputusan.toLowerCase().includes(q);
+    return matchesStatus && matchesSearch;
+  });
+
+  // Form states
   const [nim, setNim] = useState('');
   const [nama, setNama] = useState('');
   const [angkatan, setAngkatan] = useState('2023');
@@ -49,8 +62,7 @@ export default function PelanggaranListPage() {
   const [jamSanksi, setJamSanksi] = useState('15');
   const [dosenVerifikator, setDosenVerifikator] = useState('Dr. Ahmad Fauzi, M.T. (Dosen Wali)');
 
-  // Strict Access Restriction Check (FR-12 & NF-03)
-  // Sesuai BPMN Terbaru: Semua dosen yang menangani kasus dapat mencatat pelanggaran langsung
+  // Pembatasan akses: hanya mahasiswa terkait dan dosen yang berwenang menangani kasus
   const isAuthorizedLecturer =
     currentRole === 'KAPRODI' ||
     currentRole === 'DOSEN' ||
@@ -193,15 +205,26 @@ export default function PelanggaranListPage() {
     },
   ];
 
-  // If user role is NOT authorized (e.g. ADMIN_PRODI or unrelated roles per FR-12)
+  // Pembatasan akses untuk peran di luar civitas berwenang (mis. Admin Prodi)
   if (!isAuthorizedLecturer && currentRole !== 'MAHASISWA') {
     return (
-      <div className="p-8 rounded-xl border border-rose-200 bg-rose-50 text-center max-w-2xl mx-auto my-12 space-y-4">
-        <Lock className="h-12 w-12 text-rose-500 mx-auto" />
-        <h3 className="text-lg font-bold text-rose-900">Akses Dibatasi — Kebutuhan Fungsional FR-12 & NF-03</h3>
+      <div className="p-8 rounded-xl border border-rose-200 bg-rose-50 text-center max-w-2xl mx-auto my-12 space-y-4 shadow-xs">
+        <div className="w-14 h-14 rounded-full bg-rose-100 text-rose-600 flex items-center justify-center mx-auto">
+          <Lock className="h-7 w-7" />
+        </div>
+        <h3 className="text-lg font-bold text-rose-900">Akses Terbatas</h3>
         <p className="text-xs sm:text-sm text-rose-700 leading-relaxed">
-          Sesuai spesifikasi SKPL (FR-12 & NF-03) dan UU Perlindungan Data Pribadi No. 27/2022, data pelanggaran mahasiswa bersifat rahasia dan <strong>HANYA DAPAT DIAKSES</strong> oleh mahasiswa yang bersangkutan dan dosen terkait (Dosen Wali, Dosen Pencatat, Dosen Verifikator, dan Kaprodi). Admin Prodi dan pihak lain tidak memiliki hak akses terhadap data ini.
+          Sesuai kebijakan kerahasiaan akademik dan UU Perlindungan Data Pribadi No. 27 Tahun 2022, data pelanggaran mahasiswa bersifat rahasia dan <strong>hanya dapat diakses</strong> oleh mahasiswa yang bersangkutan serta dosen terkait (Dosen Wali, Dosen Pencatat, Dosen Verifikator, dan Kaprodi).
         </p>
+        <div className="pt-2">
+          <Link
+            href="/dashboard"
+            className="inline-flex items-center gap-2 rounded-lg border border-rose-200 bg-white px-4 py-2 text-xs font-semibold text-rose-700 hover:bg-rose-100/50 transition-colors"
+          >
+            <ArrowLeft className="h-4 w-4" />
+            <span>Kembali ke Dashboard Utama</span>
+          </Link>
+        </div>
       </div>
     );
   }
@@ -209,49 +232,59 @@ export default function PelanggaranListPage() {
   return (
     <div className="space-y-6">
       <PageHeader
-        title="Modul 3: Pelanggaran & Jam Sanksi Sosial"
-        description="Pencatatan pelanggaran oleh dosen berwenang (FR-09), pembatasan akses data (FR-12), dan monitoring penyelesaian sanksi sosial mahasiswa (FR-11)."
+        title="Pelanggaran & Jam Sanksi Sosial"
+        description="Pencatatan pelanggaran tata tertib mahasiswa, pemantauan penyelesaian jam sanksi sosial, serta pengelolaan verifikasi secara terpusat dan rahasia."
+        badge={
+          <span className="rounded-full bg-amber-50 px-3 py-1 text-xs font-semibold text-amber-800 border border-amber-200 inline-flex items-center gap-1.5">
+            <Lock size={12} />
+            Data Rahasia &amp; Terenkripsi
+          </span>
+        }
         actions={
-          <div className="flex items-center gap-2">
-            <Link
-              href="/dashboard/pelanggaran/sanksi-saya"
-              className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-3.5 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-50 shadow-xs"
-            >
-              <Clock className="h-4 w-4 text-blue-600" />
-              <span>Sanksi Sosial Saya</span>
-            </Link>
-            <Link
-              href="/dashboard/pelanggaran/verifikasi"
-              className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-3.5 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-50 shadow-xs"
-            >
-              <CheckCircle2 className="h-4 w-4 text-emerald-600" />
-              <span>Verifikasi Pelaksanaan Sanksi</span>
-            </Link>
-            <Link
-              href="/dashboard/pelanggaran/retensi"
-              className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-3.5 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-50 shadow-xs"
-            >
-              <ShieldCheck className="h-4 w-4 text-purple-600" />
-              <span>Log Retensi (UU PDP)</span>
-            </Link>
-            {isAuthorizedLecturer && (
-              <button
-                onClick={() => setShowAddModal(true)}
-                className="inline-flex items-center gap-1.5 rounded-lg bg-rose-600 px-4 py-2 text-xs font-semibold text-white hover:bg-rose-700 shadow-xs transition-colors"
+          <div className="flex items-center gap-2 flex-wrap">
+            {currentRole === 'MAHASISWA' && (
+              <Link
+                href="/dashboard/pelanggaran/sanksi-saya"
+                className="inline-flex items-center gap-1.5 rounded-lg bg-blue-600 px-3.5 py-2 text-xs font-semibold text-white hover:bg-blue-700 shadow-xs transition-colors"
               >
-                <Plus className="h-4 w-4" />
-                <span>Catat Pelanggaran</span>
-              </button>
+                <Clock className="h-4 w-4" />
+                <span>Sanksi Sosial Saya</span>
+              </Link>
+            )}
+            {isAuthorizedLecturer && (
+              <>
+                <Link
+                  href="/dashboard/pelanggaran/verifikasi"
+                  className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-3.5 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-50 shadow-xs transition-colors"
+                >
+                  <CheckCircle2 className="h-4 w-4 text-emerald-600" />
+                  <span>Verifikasi Sanksi</span>
+                </Link>
+                <Link
+                  href="/dashboard/pelanggaran/retensi"
+                  className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-3.5 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-50 shadow-xs transition-colors"
+                >
+                  <ShieldCheck className="h-4 w-4 text-slate-600" />
+                  <span>Log Retensi (UU PDP)</span>
+                </Link>
+                <button
+                  onClick={() => setShowAddModal(true)}
+                  className="inline-flex items-center gap-1.5 rounded-lg bg-rose-600 px-4 py-2 text-xs font-semibold text-white hover:bg-rose-700 shadow-xs transition-colors"
+                >
+                  <Plus className="h-4 w-4" />
+                  <span>Catat Pelanggaran</span>
+                </button>
+              </>
             )}
           </div>
         }
       />
 
       {/* Security Privacy Notice */}
-      <div className="p-3.5 rounded-xl bg-amber-50 border border-amber-200 text-amber-800 text-xs flex items-center gap-2.5">
+      <div className="p-3.5 rounded-xl bg-amber-50/80 border border-amber-200 text-amber-900 text-xs flex items-center gap-2.5">
         <ShieldAlert className="h-5 w-5 text-amber-600 flex-shrink-0" />
         <span>
-          <strong>Kerahasiaan Data Terjamin (FR-12 & NF-03):</strong> Data pada modul ini dienkripsi dan hanya dapat dilihat oleh Dosen Wali, Dosen Verifikator, Kaprodi, dan mahasiswa terkait.
+          <strong>Kerahasiaan Data Terjamin:</strong> Catatan pelanggaran mahasiswa tersimpan secara terenkripsi dan hanya dapat diakses oleh mahasiswa terkait, Dosen Wali, Dosen Pencatat, Dosen Verifikator, dan Kaprodi.
         </span>
       </div>
 
@@ -259,59 +292,104 @@ export default function PelanggaranListPage() {
       <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
         <StatCard
           title="Total Kasus Pelanggaran"
-          value={visibleViolations.length.toString()}
-          description={currentRole === 'MAHASISWA' ? 'Pelanggaran saya' : 'Semester Ganjil 2024/2025'}
+          value={roleScopedViolations.length.toString()}
+          description={currentRole === 'MAHASISWA' ? 'Catatan pelanggaran saya' : 'Semester Ganjil 2024/2025'}
+          color="rose"
           icon="ShieldAlert"
         />
         <StatCard
           title="Sanksi Sedang Berjalan"
-          value={visibleViolations.filter((v) => v.status_sanksi === 'DALAM_PROSES').length.toString()}
-          description="Mahasiswa menjalankan jam sanksi"
+          value={roleScopedViolations.filter((v) => v.status_sanksi === 'DALAM_PROSES').length.toString()}
+          description="Menjalankan jam sanksi sosial"
+          color="amber"
           icon="Clock"
         />
         <StatCard
-          title="Sanksi Tuntas (Selesai)"
-          value={visibleViolations.filter((v) => v.status_sanksi === 'SELESAI').length.toString()}
+          title="Sanksi Tuntas"
+          value={roleScopedViolations.filter((v) => v.status_sanksi === 'SELESAI').length.toString()}
           description="Seluruh jam sanksi terpenuhi"
+          color="emerald"
           icon="CheckCircle2"
         />
         <StatCard
           title="Tingkat Berat / BA Resmi"
-          value={visibleViolations.filter((v) => v.tingkat === 'BERAT').length.toString()}
+          value={roleScopedViolations.filter((v) => v.tingkat === 'BERAT').length.toString()}
           description="Tercatat dalam SK Rektor/Dekan"
+          color="slate"
           icon="AlertTriangle"
         />
       </div>
 
       {/* Table */}
       <div className="rounded-xl border border-slate-200 bg-white p-6 shadow-xs space-y-4">
-        <div className="flex items-center justify-between">
-          <h3 className="text-sm font-bold text-slate-900">
-            {currentRole === 'MAHASISWA' ? 'Daftar Pelanggaran Terdaftar Atas Nama Saya (FR-12)' : 'Daftar Pelanggaran & Status Jam Sanksi Sosial'}
-          </h3>
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+          <div>
+            <h3 className="text-sm font-bold text-slate-900">
+              {currentRole === 'MAHASISWA' ? 'Daftar Pelanggaran Atas Nama Saya' : 'Daftar Pelanggaran & Status Jam Sanksi Sosial'}
+            </h3>
+            <p className="text-xs text-slate-500 mt-0.5">
+              {currentRole === 'MAHASISWA'
+                ? 'Hanya menampilkan catatan pelanggaran milik Anda sesuai kebijakan privasi.'
+                : 'Klik Detail pada baris kasus untuk melihat rincian berita acara dan dosen penanggung jawab.'}
+            </p>
+          </div>
           {currentRole === 'MAHASISWA' && (
-            <span className="text-[11px] font-semibold text-blue-700 bg-blue-50 border border-blue-200 px-2.5 py-0.5 rounded-full">
-              Privasi Terjaga: Hanya data Anda yang ditampilkan
+            <span className="text-[11px] font-semibold text-blue-700 bg-blue-50 border border-blue-200 px-2.5 py-1 rounded-full w-fit">
+              Privasi Terjaga
             </span>
           )}
         </div>
+
+        {/* Search & Status Filter Bar */}
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pt-1">
+          <div className="relative flex-1 max-w-sm">
+            <Search className="h-3.5 w-3.5 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
+            <input
+              type="text"
+              value={searchQuery}
+              onChange={(e) => setSearchQuery(e.target.value)}
+              placeholder="Cari kasus, nomor BA, NIM, atau nama..."
+              className="w-full rounded-lg border border-slate-200 bg-slate-50/60 pl-8 pr-3 py-1.5 text-xs text-slate-700 placeholder:text-slate-400 focus:bg-white focus:border-blue-400 focus:outline-none transition-colors"
+            />
+          </div>
+          <div className="flex items-center gap-1.5 flex-wrap">
+            {[
+              { key: 'ALL', label: 'Semua' },
+              { key: 'BELUM_DIMULAI', label: 'Belum Dimulai' },
+              { key: 'DALAM_PROSES', label: 'Dalam Proses' },
+              { key: 'SELESAI', label: 'Selesai' },
+            ].map((item) => (
+              <button
+                key={item.key}
+                onClick={() => setStatusFilter(item.key as typeof statusFilter)}
+                className={`px-3 py-1.5 rounded-lg text-xs font-semibold transition-colors ${
+                  statusFilter === item.key
+                    ? 'bg-slate-900 text-white shadow-xs'
+                    : 'bg-slate-100 text-slate-600 hover:bg-slate-200/70'
+                }`}
+              >
+                {item.label}
+              </button>
+            ))}
+          </div>
+        </div>
+
         <DataTable
           data={visibleViolations}
           columns={columns}
-          searchPlaceholder="Cari kasus, nomor BA, atau mahasiswa..."
-          searchKey="judul_kasus"
+          emptyMessage="Tidak ada data pelanggaran yang sesuai dengan filter."
         />
       </div>
 
-      {/* MODAL: Catat Pelanggaran (FR-09) */}
+      {/* MODAL: Catat Pelanggaran */}
       <Modal
         isOpen={showAddModal}
         onClose={() => setShowAddModal(false)}
-        title="Catat Pelanggaran Mahasiswa (FR-09)"
+        title="Catat Pelanggaran Mahasiswa"
       >
         <div className="space-y-4 text-xs sm:text-sm">
           <p className="text-slate-600 text-xs">
-            Dosen yang berwenang (Kaprodi atau dosen yang ditunjuk) mencatat pelanggaran mahasiswa, jenis/tingkat pelanggaran, nomor berita acara keputusan, dan beban jam sanksi sosial.
+            Catat pelanggaran tata tertib mahasiswa beserta kategori, tingkat pelanggaran, nomor berita acara keputusan, dan beban jam sanksi sosial.
           </p>
 
           <div className="grid grid-cols-2 gap-3">
@@ -395,17 +473,17 @@ export default function PelanggaranListPage() {
           </div>
 
           <div>
-            <label className="block text-xs font-bold text-slate-700 mb-1">Dosen Verifikator Sanksi (BPMN: Default Dosen Wali) *</label>
+            <label className="block text-xs font-bold text-slate-700 mb-1">Dosen Verifikator Sanksi *</label>
             <select
               value={dosenVerifikator}
               onChange={(e) => setDosenVerifikator(e.target.value)}
               className="w-full rounded-lg border border-slate-300 p-2 text-xs"
             >
-              <option value="Dr. Ahmad Fauzi, M.T. (Dosen Wali)">Dr. Ahmad Fauzi, M.T. (Dosen Wali Mahasiswa - Default)</option>
-              <option value="Dr. Hendra Wijaya, M.Kom.">Dr. Hendra Wijaya, M.Kom. (Dosen Verifikator Khusus)</option>
+              <option value="Dr. Ahmad Fauzi, M.T. (Dosen Wali)">Dr. Ahmad Fauzi, M.T. (Dosen Wali Mahasiswa)</option>
+              <option value="Dr. Hendra Wijaya, M.Kom.">Dr. Hendra Wijaya, M.Kom. (Dosen Verifikator)</option>
               <option value="Prof. Dr. Ir. Siti Nurhaliza, M.Sc.">Prof. Dr. Ir. Siti Nurhaliza, M.Sc. (Kaprodi)</option>
             </select>
-            <p className="text-[11px] text-slate-500 mt-1">Sistem otomatis menetapkan verifikator dan mengirimkan notifikasi penugasan verifikasi sanksi.</p>
+            <p className="text-[11px] text-slate-500 mt-1">Secara default diarahkan ke Dosen Wali mahasiswa dan notifikasi verifikasi akan dikirimkan otomatis.</p>
           </div>
 
           <div>

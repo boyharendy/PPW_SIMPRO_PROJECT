@@ -12,14 +12,11 @@ import type { SanctionActivityLog } from '@/lib/types';
 import { formatDate } from '@/lib/utils';
 import {
   ArrowLeft,
-  Clock,
   CheckCircle2,
-  AlertTriangle,
   Plus,
   Upload,
   FileText,
   MapPin,
-  ShieldAlert,
 } from 'lucide-react';
 
 export default function SanksiSayaPage() {
@@ -35,7 +32,7 @@ export default function SanksiSayaPage() {
       .catch(() => {});
   }, []);
 
-  // Active student case demo
+  // Active student case
   const activeViolation = mockStudentViolations[0]; // Budi Darmawan
 
   // Form states
@@ -109,7 +106,13 @@ export default function SanksiSayaPage() {
         <div className="space-y-1 max-w-md">
           <p className="text-xs text-slate-800 line-clamp-2">{row.uraian_kegiatan}</p>
           {row.catatan_verifikator && (
-            <p className="text-[11px] text-emerald-700 bg-emerald-50 border border-emerald-200 p-1.5 rounded">
+            <p
+              className={`text-[11px] p-1.5 rounded border ${
+                row.status === 'DITOLAK'
+                  ? 'text-rose-700 bg-rose-50 border-rose-200'
+                  : 'text-emerald-700 bg-emerald-50 border-emerald-200'
+              }`}
+            >
               Catatan Verifikator: {row.catatan_verifikator}
             </p>
           )}
@@ -147,13 +150,13 @@ export default function SanksiSayaPage() {
       </div>
 
       <PageHeader
-        title="Catat Pelaksanaan Sanksi Sosial (FR-10)"
-        description="Mahasiswa yang bersangkutan mencatat pelaksanaan kegiatan sanksi sosial (tanggal, durasi jam, lokasi, uraian aktivitas, dan berkas bukti penanggung jawab)."
+        title="Pelaksanaan Sanksi Sosial Saya"
+        description="Catat pelaksanaan kegiatan kerja sosial yang telah diselesaikan beserta tanggal, durasi jam, lokasi, uraian aktivitas, dan bukti pengawas."
         actions={
           remaining <= 0 ? (
             <div className="inline-flex items-center gap-1.5 rounded-lg bg-emerald-50 border border-emerald-300 px-3.5 py-2 text-xs font-bold text-emerald-800 shadow-xs">
               <CheckCircle2 className="h-4 w-4 text-emerald-600" />
-              <span>Sanksi Selesai (BPMN End Event)</span>
+              <span>Sanksi Selesai</span>
             </div>
           ) : (
             <button
@@ -169,48 +172,65 @@ export default function SanksiSayaPage() {
 
       {/* Completion Banner if remaining <= 0 */}
       {remaining <= 0 && (
-        <div className="p-4 rounded-xl bg-emerald-50 border border-emerald-300 text-emerald-900 text-xs sm:text-sm flex items-center gap-3 shadow-xs">
+        <div className="p-4 rounded-xl bg-emerald-50 border border-emerald-200 text-emerald-900 text-xs sm:text-sm flex items-center gap-3 shadow-xs">
           <CheckCircle2 className="h-6 w-6 text-emerald-600 flex-shrink-0" />
           <div>
             <strong className="font-bold">Seluruh Jam Sanksi Sosial Telah Terpenuhi!</strong>
             <p className="text-xs text-emerald-700 mt-0.5">
-              Sesuai alur BPMN, status sanksi Anda telah otomatis diubah menjadi <strong>SELESAI</strong>. Anda tidak perlu mencatat aktivitas kerja sosial lagi.
+              Status sanksi Anda telah otomatis diperbarui menjadi <strong>SELESAI</strong>. Anda tidak perlu mencatat aktivitas kerja sosial tambahan.
             </p>
           </div>
         </div>
       )}
 
       {/* Overview Card */}
-      <div className="rounded-xl border border-amber-200 bg-gradient-to-r from-amber-50 to-orange-50/50 p-6 shadow-xs">
-        <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
-          <div>
-            <div className="flex items-center gap-2">
-              <span className="text-[11px] font-bold text-rose-700 bg-rose-100/80 px-2.5 py-0.5 rounded-full border border-rose-300">
-                {activeViolation.tingkat} • {activeViolation.jenis_pelanggaran}
+      <div className="rounded-xl border border-slate-200 bg-white p-6 shadow-xs space-y-5">
+        <div className="flex flex-col md:flex-row md:items-start justify-between gap-4">
+          <div className="space-y-1.5">
+            <div className="flex items-center gap-2 flex-wrap">
+              <span className="text-[11px] font-bold text-rose-700 bg-rose-50 px-2.5 py-0.5 rounded-full border border-rose-200">
+                {activeViolation.tingkat} • {activeViolation.jenis_pelanggaran.replace('_', ' ')}
               </span>
               <span className="text-xs text-slate-500 font-mono">BA: {activeViolation.dasar_keputusan}</span>
             </div>
-            <h3 className="text-lg font-bold text-slate-900 mt-2">{activeViolation.judul_kasus}</h3>
-            <p className="text-xs text-slate-600 mt-1 max-w-xl">{activeViolation.uraian}</p>
+            <h3 className="text-lg font-bold text-slate-900 pt-0.5">{activeViolation.judul_kasus}</h3>
+            <p className="text-xs text-slate-600 max-w-2xl leading-relaxed">{activeViolation.uraian}</p>
           </div>
 
-          <div className="flex items-center gap-6">
-            <div className="text-center">
-              <span className="text-2xl font-black text-slate-800">{activeViolation.total_jam_sanksi}</span>
-              <p className="text-[11px] text-slate-500 font-semibold">Total Jam Sanksi</p>
+          <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 shrink-0">
+            <div className="rounded-lg bg-slate-50 border border-slate-200 px-3.5 py-2.5 text-center">
+              <span className="text-xl font-bold text-slate-900">{activeViolation.total_jam_sanksi}</span>
+              <p className="text-[11px] text-slate-500 font-medium">Total Jam</p>
             </div>
-            <div className="text-center">
-              <span className="text-2xl font-black text-emerald-600">{totalVerified}</span>
-              <p className="text-[11px] text-slate-500 font-semibold">Jam Terpenuhi</p>
+            <div className="rounded-lg bg-emerald-50/70 border border-emerald-200 px-3.5 py-2.5 text-center">
+              <span className="text-xl font-bold text-emerald-700">{totalVerified}</span>
+              <p className="text-[11px] text-emerald-700 font-medium">Terpenuhi</p>
             </div>
-            <div className="text-center">
-              <span className="text-2xl font-black text-amber-600">{totalPending}</span>
-              <p className="text-[11px] text-slate-500 font-semibold">Menunggu Verifikasi</p>
+            <div className="rounded-lg bg-amber-50/70 border border-amber-200 px-3.5 py-2.5 text-center">
+              <span className="text-xl font-bold text-amber-700">{totalPending}</span>
+              <p className="text-[11px] text-amber-700 font-medium">Menunggu</p>
             </div>
-            <div className="text-center">
-              <span className="text-2xl font-black text-rose-700">{remaining}</span>
-              <p className="text-[11px] text-slate-500 font-semibold">Sisa Jam Sanksi</p>
+            <div className="rounded-lg bg-rose-50/70 border border-rose-200 px-3.5 py-2.5 text-center">
+              <span className="text-xl font-bold text-rose-700">{remaining}</span>
+              <p className="text-[11px] text-rose-700 font-medium">Sisa Jam</p>
             </div>
+          </div>
+        </div>
+
+        <div className="space-y-1.5 pt-1 border-t border-slate-100">
+          <div className="flex items-center justify-between text-xs">
+            <span className="font-semibold text-slate-600">Progres Penyelesaian Sanksi</span>
+            <span className="font-bold text-slate-900">
+              {Math.min(100, Math.round((totalVerified / Math.max(1, activeViolation.total_jam_sanksi)) * 100))}% ({totalVerified}/{activeViolation.total_jam_sanksi} Jam Terverifikasi)
+            </span>
+          </div>
+          <div className="w-full bg-slate-100 h-2 rounded-full overflow-hidden">
+            <div
+              className={`h-full rounded-full transition-all duration-300 ${
+                remaining <= 0 ? 'bg-emerald-500' : 'bg-blue-600'
+              }`}
+              style={{ width: `${Math.min(100, Math.round((totalVerified / Math.max(1, activeViolation.total_jam_sanksi)) * 100))}%` }}
+            />
           </div>
         </div>
       </div>
@@ -221,16 +241,15 @@ export default function SanksiSayaPage() {
         <DataTable
           data={logs}
           columns={columns}
-          searchPlaceholder="Cari riwayat sanksi atau lokasi..."
-          searchKey="uraian_kegiatan"
+          emptyMessage="Belum ada riwayat pelaksanaan sanksi yang dicatat."
         />
       </div>
 
-      {/* MODAL: Input Pelaksanaan Sanksi (FR-10) */}
+      {/* MODAL: Input Pelaksanaan Sanksi */}
       <Modal
         isOpen={showModal}
         onClose={() => setShowModal(false)}
-        title="Formulir Pelaksanaan Sanksi Sosial (FR-10)"
+        title="Formulir Pelaksanaan Sanksi Sosial"
       >
         <div className="space-y-4 text-xs sm:text-sm">
           <p className="text-slate-600 text-xs">
