@@ -3,12 +3,9 @@
 import React, { useState } from 'react';
 import Link from 'next/link';
 import { AlertCircle, ArrowLeft, GitBranch, History } from 'lucide-react';
-import { StatusBadge } from '@/components/ui/StatusBadge';
 import Modal from '@/components/ui/Modal';
 import type { RkaVersion } from '@/lib/types';
-import { formatDateShort, formatRupiah, getStatusLabel } from '@/lib/utils';
-import MotionCard from '@/components/motion/MotionCard';
-import WordRevealHeading from '@/components/motion/WordRevealHeading';
+import { formatRupiah, getStatusLabel } from '@/lib/utils';
 
 export function RkaNotFoundState({ tahun }: { tahun: string }) {
   return (
@@ -97,10 +94,6 @@ interface RkaVersionSummarySectionProps {
 }
 
 export default function RkaVersionSummarySection({
-  versions,
-  selectedVersionNumber,
-  onSelectVersion,
-  onOpenHistory,
   isKaprodi,
   tahunAnggaran,
   revisionModalOpen,
@@ -121,95 +114,42 @@ export default function RkaVersionSummarySection({
     await onSubmitRevision(alasanRevisi.trim());
   };
 
+  if (!isKaprodi) return null;
+
   return (
-    <>
-      <MotionCard index={1} interactive={false} className="bg-white rounded-2xl border border-slate-200 shadow-sm p-5">
-        <div className="flex items-center justify-between mb-3">
-          <div className="flex items-center gap-2">
-            <GitBranch size={18} className="text-slate-400" />
-            <WordRevealHeading as="h2" text="Riwayat Versi Dokumen" className="text-base font-semibold text-slate-800" />
-          </div>
+    <Modal
+      open={revisionModalOpen}
+      onClose={onCloseRevisionModal}
+      title={`Buat Revisi RKA TA ${tahunAnggaran}`}
+      size="sm"
+    >
+      <form onSubmit={handleSubmit} className="space-y-4 text-xs">
+        <div>
+          <label className="font-semibold text-slate-700 block mb-1.5">
+            Alasan / Justifikasi Revisi *
+          </label>
+          <textarea
+            rows={3}
+            value={alasanRevisi}
+            onChange={(e) => setAlasanRevisi(e.target.value)}
+            placeholder="Contoh: Pergeseran pagu perjalanan dinas & penambahan alokasi lab..."
+            className="input-field text-xs resize-none"
+            required
+          />
+        </div>
+        <div className="flex justify-end gap-2 pt-2">
           <button
             type="button"
-            onClick={onOpenHistory}
-            className="text-xs font-semibold text-blue-600 hover:underline"
+            onClick={onCloseRevisionModal}
+            className="btn-secondary text-xs px-4 py-2"
           >
-            Bandingkan Versi &amp; Audit Log →
+            Batal
+          </button>
+          <button type="submit" className="btn-primary text-xs px-4 py-2">
+            Buka Draf Revisi
           </button>
         </div>
-        <div className="space-y-2.5">
-          {versions.map((v) => {
-            const isSelected = v.nomor_versi === selectedVersionNumber;
-            return (
-              <div
-                key={v.id}
-                onClick={() => onSelectVersion(v.nomor_versi)}
-                className={`flex items-center justify-between p-3 rounded-xl border transition-colors cursor-pointer ${
-                  isSelected
-                    ? 'border-blue-300 bg-blue-50/40'
-                    : 'border-slate-100 hover:border-slate-200'
-                }`}
-              >
-                <div className="flex items-center gap-3">
-                  <span className="inline-flex items-center justify-center w-8 h-8 rounded-full bg-blue-50 text-blue-700 text-xs font-bold border border-blue-200">
-                    v{v.nomor_versi}
-                  </span>
-                  <div>
-                    <p className="text-sm font-medium text-slate-800">
-                      Versi {v.nomor_versi} • {formatRupiah(v.total_anggaran)}
-                    </p>
-                    <p className="text-xs text-slate-500">
-                      {v.alasan_revisi || 'Penyusunan RKA'} • {formatDateShort(v.diterapkan_at || v.created_at)}
-                    </p>
-                  </div>
-                </div>
-                <StatusBadge status={v.status} size="sm" />
-              </div>
-            );
-          })}
-        </div>
-      </MotionCard>
-
-      {isKaprodi && (
-        <Modal
-          open={revisionModalOpen}
-          onClose={onCloseRevisionModal}
-          title={`Buat Revisi RKA TA ${tahunAnggaran}`}
-          size="sm"
-        >
-          <form onSubmit={handleSubmit} className="space-y-4 text-xs">
-            <div className="rounded-xl bg-blue-50 border border-blue-100 p-3 text-blue-800 leading-relaxed">
-              Membuat revisi akan mengarsipkan versi aktif saat ini sebagai snapshot <strong>read-only</strong> dan
-              membuka draf versi baru (<strong>v{(versions[0]?.nomor_versi ?? 1) + 1}</strong>) untuk disunting dan disahkan.
-            </div>
-            <div>
-              <label className="font-semibold text-slate-700 block mb-1.5">
-                Alasan / Justifikasi Revisi *
-              </label>
-              <textarea
-                rows={3}
-                value={alasanRevisi}
-                onChange={(e) => setAlasanRevisi(e.target.value)}
-                placeholder="Contoh: Pergeseran pagu perjalanan dinas & penambahan alokasi lab..."
-                className="input-field text-xs resize-none"
-                required
-              />
-            </div>
-            <div className="flex justify-end gap-2 pt-2">
-              <button
-                type="button"
-                onClick={onCloseRevisionModal}
-                className="btn-secondary text-xs px-4 py-2"
-              >
-                Batal
-              </button>
-              <button type="submit" className="btn-primary text-xs px-4 py-2">
-                Buka Draf Revisi
-              </button>
-            </div>
-          </form>
-        </Modal>
-      )}
-    </>
+      </form>
+    </Modal>
   );
 }

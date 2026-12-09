@@ -1,7 +1,7 @@
 'use client';
 
 import React, { useState, useEffect } from 'react';
-import { Save, CheckCircle2, Clock, FileText, Lock, Play, ShieldAlert } from 'lucide-react';
+import { Save, CheckCircle2, Clock, FileText, Play, ShieldAlert } from 'lucide-react';
 import PageHeader from '@/components/ui/PageHeader';
 import { useApp } from '@/lib/context';
 import { adminService } from '@/lib/api';
@@ -44,7 +44,7 @@ export default function Page() {
       if (byKey.has('aduan_sla_days')) setAduanSlaDays(Number(byKey.get('aduan_sla_days')) || 14);
       if (byKey.has('aduan_escalation_days')) setAduanEscalationDays(Number(byKey.get('aduan_escalation_days')) || 3);
       if (byKey.has('cpmk_threshold')) setCpmkThreshold(Number(byKey.get('cpmk_threshold')) || 70);
-    });
+    }).catch(() => undefined);
     return () => {
       active = false;
     };
@@ -117,33 +117,18 @@ export default function Page() {
         title="Pengaturan Mutu & Dokumen"
         description="Konfigurasi batas unggahan berkas, mode layanan aduan anonim, tenggat SLA operasional, dan ambang standar CPMK."
         actions={
-          <div className="flex items-center gap-2 flex-wrap">
-            {isKaprodi && (
-              <button
-                type="button"
-                disabled={isRunningScheduler}
-                onClick={() => void handleRunScheduler()}
-                className="btn-secondary text-sm"
-              >
-                <Play size={14} /> {isRunningScheduler ? 'Menjalankan...' : 'Jalankan Pengingat Harian'}
-              </button>
-            )}
-            <button type="button" disabled={isSaving} onClick={(e) => void handleSave(e)} className="btn-primary text-sm">
-              {isSaving ? <CheckCircle2 size={15} /> : <Save size={15} />}
-              {isSaving ? 'Menyimpan...' : 'Simpan Pengaturan'}
+          isKaprodi ? (
+            <button
+              type="button"
+              disabled={isRunningScheduler}
+              onClick={() => void handleRunScheduler()}
+              className="btn-secondary text-sm"
+            >
+              <Play size={14} /> {isRunningScheduler ? 'Menjalankan...' : 'Jalankan Pengingat Harian'}
             </button>
-          </div>
+          ) : undefined
         }
       />
-
-      {isAdminProdi && (
-        <div className="p-3.5 rounded-xl bg-slate-100 border border-slate-200 flex items-start gap-2.5 text-xs text-slate-700">
-          <Lock size={15} className="text-slate-500 shrink-0 mt-0.5" />
-          <span>
-            Sebagai <strong>Admin Prodi</strong>, Anda berwenang mengubah batas ukuran unggahan dokumen (MB). Parameter kebijakan mutu akademik, mode aduan, dan SLA ditetapkan oleh Ketua Program Studi.
-          </span>
-        </div>
-      )}
 
       {notice && (
         <div className="p-3 rounded-xl bg-emerald-50 border border-emerald-200 text-xs font-medium text-emerald-800">
@@ -160,7 +145,7 @@ export default function Page() {
         <MotionCard index={0} interactive={false} className="card space-y-4">
           <div className="flex items-center gap-2">
             <FileText size={16} className="text-blue-600" />
-            <WordRevealHeading as="h3" text="1. Pengaturan Dokumen & Kanal Aduan" className="text-base font-semibold text-slate-900" />
+            <WordRevealHeading as="h3" text="Pengaturan Dokumen & Kanal Aduan" className="text-base font-semibold text-slate-900" />
           </div>
 
           <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
@@ -175,7 +160,6 @@ export default function Page() {
                 className="input-field font-mono"
                 required
               />
-              <p className="text-xs text-slate-500 mt-1">Berlaku pada unggahan PDF, DOCX, XLSX, JPG, dan PNG di seluruh modul.</p>
             </div>
 
             <div>
@@ -186,10 +170,9 @@ export default function Page() {
                 onChange={(e) => setAduanMode(e.target.value as 'LOGIN_PERMIT' | 'PUBLIK_CAPTCHA')}
                 className="select-field"
               >
-                <option value="LOGIN_PERMIT">Permit Mahasiswa Terotentikasi (Token Sekali Pakai Tanpa Identitas)</option>
-                <option value="PUBLIK_CAPTCHA">Kanal Publik Terbuka (Verifikasi Keamanan Anti-Spam)</option>
+                <option value="LOGIN_PERMIT">Permit Mahasiswa Terotentikasi</option>
+                <option value="PUBLIK_CAPTCHA">Kanal Publik Terbuka (Anti-Spam)</option>
               </select>
-              <p className="text-xs text-slate-500 mt-1">Menentukan mekanisme validasi pengiriman aduan tanpa menyimpan identitas pelapor.</p>
             </div>
           </div>
         </MotionCard>
@@ -197,7 +180,7 @@ export default function Page() {
         <MotionCard index={1} interactive={false} className="card space-y-4">
           <div className="flex items-center gap-2">
             <Clock size={16} className="text-blue-600" />
-            <WordRevealHeading as="h3" text="2. Parameter SLA, Pengingat Otomatis & Standar Mutu" className="text-base font-semibold text-slate-900" />
+            <WordRevealHeading as="h3" text="Parameter SLA, Pengingat & Standar Mutu" className="text-base font-semibold text-slate-900" />
           </div>
 
           <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">

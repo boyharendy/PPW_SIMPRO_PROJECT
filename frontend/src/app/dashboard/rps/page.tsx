@@ -38,12 +38,18 @@ export default function Page() {
 
   useEffect(() => {
     let active = true;
-    Promise.all([rpsService.getSubmissions(), referenceService.getCourses()]).then(([subRes, courseRes]) => {
-      if (!active) return;
-      setSubmissions(subRes.data || []);
-      setCourses(courseRes.data || []);
-      setIsLoading(false);
-    });
+    Promise.all([rpsService.getSubmissions(), referenceService.getCourses()])
+      .then(([subRes, courseRes]) => {
+        if (!active) return;
+        setSubmissions(subRes.data || []);
+        setCourses(courseRes.data || []);
+        setIsLoading(false);
+      })
+      .catch(() => {
+        if (!active) return;
+        setSubmissions([]);
+        setIsLoading(false);
+      });
     return () => {
       active = false;
     };

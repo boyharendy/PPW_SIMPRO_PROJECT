@@ -30,17 +30,12 @@ export function EvalCpmkSection({
   return (
     <MotionCard index={0} interactive={false} className="card space-y-4">
       <div className="flex flex-wrap items-center justify-between gap-2">
-        <WordRevealHeading as="h3" text="1. Ketercapaian CPMK" className="text-base font-semibold text-slate-900" />
-        <div className="flex items-center gap-2">
-          <span className="text-xs font-semibold text-blue-700 bg-blue-50 px-2.5 py-1 rounded-md border border-blue-200">
-            Tercapai bila Capaian &ge; Target
-          </span>
-          {!isLocked && (
-            <button type="button" onClick={onAdd} className="btn-secondary text-xs px-3 py-1.5">
-              <Plus size={13} /> Tambah CPMK
-            </button>
-          )}
-        </div>
+        <WordRevealHeading as="h3" text="Ketercapaian CPMK" className="text-base font-semibold text-slate-900" />
+        {!isLocked && (
+          <button type="button" onClick={onAdd} className="btn-secondary text-xs px-3 py-1.5">
+            <Plus size={13} /> Tambah CPMK
+          </button>
+        )}
       </div>
       <div className="overflow-x-auto">
         <table className="w-full text-sm">

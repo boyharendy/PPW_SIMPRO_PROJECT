@@ -227,10 +227,9 @@ export default function LaporanPerjalananDinasPage() {
       )}
 
       <form onSubmit={handleSubmit} className="grid grid-cols-1 xl:grid-cols-12 gap-6 items-start">
-        {/* 1. Realisasi Biaya & Unggah Bukti Per Komponen */}
         <MotionCard index={0} interactive={false} className="card space-y-4 xl:col-span-7">
           <div className="flex flex-wrap items-center justify-between gap-2">
-            <WordRevealHeading as="h3" text="1. Realisasi Biaya Riil & Bukti Pengeluaran" className="text-sm font-bold text-slate-800 uppercase tracking-wider" />
+            <WordRevealHeading as="h3" text="Realisasi Biaya & Bukti Pengeluaran" className="text-sm font-bold text-slate-800 uppercase tracking-wider" />
             <div className="text-xs text-slate-500">
               Estimasi: <strong>{formatRupiah(totalEstimasi)}</strong> &bull; Total Realisasi:{' '}
               <strong className="text-blue-700 font-mono text-sm">{formatRupiah(totalRealisasi)}</strong>
@@ -264,7 +263,7 @@ export default function LaporanPerjalananDinasPage() {
 
                 <div className="md:col-span-5">
                   <label className="text-[10px] font-semibold uppercase text-slate-400 block mb-1">
-                    Bukti (PDF/JPG/PNG)
+                    Bukti Pengeluaran
                   </label>
                   <div className="flex items-center gap-2">
                     <label className="btn-secondary text-xs px-3 py-2 inline-flex items-center gap-1.5 cursor-pointer shrink-0">
@@ -297,7 +296,7 @@ export default function LaporanPerjalananDinasPage() {
 
         {/* 2. Laporan Naratif Hasil & Dokumentasi */}
         <MotionCard index={1} interactive={false} className="card space-y-4 xl:col-span-5">
-          <WordRevealHeading as="h3" text="2. Uraian Laporan Hasil Perjalanan" className="text-sm font-bold text-slate-800 uppercase tracking-wider" />
+          <WordRevealHeading as="h3" text="Laporan Hasil Perjalanan" className="text-sm font-bold text-slate-800 uppercase tracking-wider" />
           <textarea
             rows={6}
             value={laporanHasil}
@@ -309,7 +308,7 @@ export default function LaporanPerjalananDinasPage() {
 
           <div className="space-y-1.5 pt-1">
             <label className="text-xs font-semibold uppercase tracking-wide text-slate-600 block">
-              Foto Kegiatan (Wajib — PNG/JPG)
+              Foto Kegiatan <span className="text-rose-500">*</span>
             </label>
             <input
               type="file"
@@ -326,7 +325,7 @@ export default function LaporanPerjalananDinasPage() {
 
           <div className="space-y-1.5 pt-1">
             <label className="text-xs font-semibold uppercase tracking-wide text-slate-500 block">
-              Berkas Laporan Hasil (Opsional — PDF/DOCX)
+              Berkas Laporan (Opsional)
             </label>
             <input
               type="file"

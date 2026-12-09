@@ -182,26 +182,11 @@ export default function PerjalananDinasPage() {
     ? 'Kelola administrasi perjalanan dinas, verifikasi kelengkapan bukti, dan pantau realisasi biaya prodi.'
     : 'Ajukan rencana perjalanan dinas, pantau status persetujuan Kaprodi, dan unggah laporan realisasi.';
 
-  const roleBadgeLabel = isKaprodi
-    ? 'Mode Kaprodi'
-    : isAdminProdi
-    ? 'Mode Admin Prodi'
-    : isDosen
-    ? 'Mode Dosen'
-    : undefined;
-
   return (
     <div className="space-y-6">
       <PageHeader
         title="Perjalanan Dinas"
         description={pageDescription}
-        badge={
-          roleBadgeLabel ? (
-            <span className="rounded-full bg-indigo-50 px-3 py-1 text-xs font-bold text-indigo-700 border border-indigo-200">
-              {roleBadgeLabel}
-            </span>
-          ) : undefined
-        }
         actions={
           <div className="flex flex-wrap items-center gap-2">
             {isKaprodi && (

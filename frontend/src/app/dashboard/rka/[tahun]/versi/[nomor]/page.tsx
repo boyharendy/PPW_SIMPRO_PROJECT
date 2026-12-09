@@ -3,7 +3,7 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import Link from 'next/link';
 import { useParams, useRouter } from 'next/navigation';
-import { ArrowLeft, CheckCircle2, GitCompare, Lock } from 'lucide-react';
+import { ArrowLeft, CheckCircle2, GitCompare } from 'lucide-react';
 import PageHeader from '@/components/ui/PageHeader';
 import { StatusBadge } from '@/components/ui/StatusBadge';
 import { rkaService } from '@/lib/api';
@@ -28,13 +28,15 @@ export default function Page() {
     try {
       const res = await rkaService.getRkaByYear(tahun || '2025');
       if (res.data) setDoc(res.data);
+    } catch {
+      setDoc(null);
     } finally {
       setIsLoading(false);
     }
   }, [tahun]);
 
   useEffect(() => {
-    loadData();
+    queueMicrotask(() => { void loadData(); });
   }, [loadData]);
 
   const targetNum = Number(nomor) || 1;
@@ -103,7 +105,7 @@ export default function Page() {
 
       <PageHeader
         title={`Riwayat Versi RKA — Versi ${version.nomor_versi} (${doc.tahun_anggaran})`}
-        description="Arsip snapshot read-only dan perbandingan perubahan antar versi rencana kerja anggaran."
+        description="Perbandingan perubahan antar versi rencana kerja dan anggaran."
         badge={<StatusBadge status={version.status} size="sm" />}
         actions={
           isKaprodi && (version.status === 'DRAF' || version.status === 'DIAJUKAN') ? (
@@ -113,11 +115,7 @@ export default function Page() {
             >
               <CheckCircle2 size={14} /> Sahkan Versi Ini
             </button>
-          ) : (
-            <span className="inline-flex items-center gap-1 text-xs text-slate-500 bg-slate-100 border border-slate-200 px-3 py-1.5 rounded-xl">
-              <Lock size={12} /> Snapshot Read-Only
-            </span>
-          )
+          ) : undefined
         }
       />
 

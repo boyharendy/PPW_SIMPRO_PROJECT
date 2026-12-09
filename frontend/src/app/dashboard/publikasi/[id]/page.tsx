@@ -8,7 +8,6 @@ import {
   CheckCircle2,
   ClipboardCheck,
   ExternalLink,
-  Eye,
   Plus,
   ShieldCheck,
   UserPlus,
@@ -30,7 +29,8 @@ export default function Page() {
   const lecturers = useLecturers();
 
   const [pub, setPub] = useState<Publication | null>(null);
-  const [loadError,setLoadError]=useState(false);
+  const [loadError, setLoadError] = useState(false);
+  const [actionError, setActionError] = useState<string | null>(null);
   const [stageModal, setStageModal] = useState(false);
   const [newTahap, setNewTahap] = useState<string>('DIAJUKAN');
   const [tanggalTahap, setTanggalTahap] = useState<string>(() => new Date().toISOString().split('T')[0]);
@@ -50,6 +50,7 @@ export default function Page() {
   const [verifyModal, setVerifyModal] = useState(false);
   const [verifyDecision, setVerifyDecision] = useState<'TERVERIFIKASI' | 'DITOLAK'>('TERVERIFIKASI');
   const [verifyCatatan, setVerifyCatatan] = useState('');
+  const [newVerifierId, setNewVerifierId] = useState('');
 
   useEffect(() => {
     if (!id) return;
@@ -61,7 +62,7 @@ export default function Page() {
           typeof window !== 'undefined' ? window.localStorage.getItem(`simpro_pub_kinerja_sync_${id}`) : null
         );
       }
-    }).catch(() => { if(active) {setPub(null);setLoadError(true);} });
+    }).catch(() => { if (active) { setPub(null); setLoadError(true); } });
     return () => {
       active = false;
     };
@@ -102,17 +103,22 @@ export default function Page() {
 
   const handleUpdateStage = async (e: React.FormEvent) => {
     e.preventDefault();
-    await publicationService.updateStatus(pub.id, {
-      status: newTahap,
-      tanggal_tahap: tanggalTahap,
-      jenis_bukti: jenisBukti,
-      bukti: newBukti.trim() || undefined,
-      catatan: newCatatan.trim() || undefined,
-    });
-    setPub((await publicationService.getPublicationById(id)).data);
-    setNewBukti('');
-    setNewCatatan('');
-    setStageModal(false);
+    setActionError(null);
+    try {
+      await publicationService.updateStatus(pub.id, {
+        status: newTahap,
+        tanggal_tahap: tanggalTahap,
+        jenis_bukti: jenisBukti,
+        bukti: newBukti.trim() || undefined,
+        catatan: newCatatan.trim() || undefined,
+      });
+      setPub((await publicationService.getPublicationById(id)).data);
+      setNewBukti('');
+      setNewCatatan('');
+      setStageModal(false);
+    } catch (err) {
+      setActionError(err instanceof Error ? err.message : 'Gagal memperbarui tahapan publikasi.');
+    }
   };
 
   const handleForwardKinerjaDosen = () => {
@@ -127,42 +133,72 @@ export default function Page() {
     e.preventDefault();
     const chosen = eligibleReviewers.find((d) => d.id === selectedReviewerId);
     if (!chosen) return;
-    await publicationService.assignReviewer(pub.id, {
-      reviewer_id: chosen.id,
-      reviewer_nama: chosen.nama,
-      tenggat_review: tenggatReview,
-    });
-    setPub((await publicationService.getPublicationById(id)).data);
-    setSelectedReviewerId('');
-    setAssignRevModal(false);
+    setActionError(null);
+    try {
+      await publicationService.assignReviewer(pub.id, {
+        reviewer_id: chosen.id,
+        reviewer_nama: chosen.nama,
+        tenggat_review: tenggatReview,
+      });
+      setPub((await publicationService.getPublicationById(id)).data);
+      setSelectedReviewerId('');
+      setAssignRevModal(false);
+    } catch (err) {
+      setActionError(err instanceof Error ? err.message : 'Gagal menetapkan reviewer internal.');
+    }
   };
 
   const handleCompleteReview = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!completeRevModal) return;
-    await publicationService.completeReview(completeRevModal.id, {
-      rekomendasi,
-      catatan: catatanReview,
-    });
-    setPub((await publicationService.getPublicationById(id)).data);
-    setCompleteRevModal(null);
-    setCatatanReview('');
+    setActionError(null);
+    try {
+      await publicationService.completeReview(completeRevModal.id, {
+        rekomendasi,
+        catatan: catatanReview,
+      });
+      setPub((await publicationService.getPublicationById(id)).data);
+      setCompleteRevModal(null);
+      setCatatanReview('');
+    } catch (err) {
+      setActionError(err instanceof Error ? err.message : 'Gagal menyimpan hasil review internal.');
+    }
   };
 
   const handleVerifySubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    await publicationService.verifyPublication(pub.id, {
-      status: verifyDecision,
-      catatan: verifyCatatan.trim(),
-      verifikator_nama: user.nama_lengkap,
-    });
-    setPub((await publicationService.getPublicationById(id)).data);
-    setVerifyModal(false);
-    setVerifyCatatan('');
+    setActionError(null);
+    try {
+      await publicationService.verifyPublication(pub.id, {
+        status: verifyDecision,
+        catatan: verifyCatatan.trim(),
+        verifikator_nama: user.nama_lengkap,
+      });
+      setPub((await publicationService.getPublicationById(id)).data);
+      setVerifyModal(false);
+      setVerifyCatatan('');
+    } catch (err) {
+      setActionError(err instanceof Error ? err.message : 'Gagal memverifikasi publikasi mahasiswa.');
+    }
+  };
+
+  const handleChangeVerifier = async () => {
+    if (!newVerifierId) return;
+    setActionError(null);
+    try {
+      await publicationService.assignVerifier(pub.id, newVerifierId);
+      setPub((await publicationService.getPublicationById(id)).data);
+      setNewVerifierId('');
+    } catch (err) { setActionError(err instanceof Error ? err.message : 'Gagal mengganti dosen verifikator.'); }
   };
 
   return (
     <div className="space-y-6">
+      {actionError && (
+        <div role="alert" className="p-3 rounded-xl bg-rose-50 border border-rose-200 text-xs font-medium text-rose-700">
+          {actionError}
+        </div>
+      )}
       <div className="flex items-center gap-2">
         <Link
           href="/dashboard/publikasi"
@@ -174,34 +210,23 @@ export default function Page() {
 
       <PageHeader
         title={pub.judul}
-        description={`Katalog karya ilmiah prodi — ID: ${pub.id} • Pencatat: ${publisherType}`}
+        description={`${pub.jenis} • Tahun ${pub.tahun}`}
         badge={<StatusBadge status={pub.status} size="sm" />}
         actions={
           <div className="flex items-center gap-2 flex-wrap">
-            {isKaprodi && (
-              <span className="inline-flex items-center gap-1.5 text-xs font-semibold px-3 py-1.5 rounded-xl bg-slate-100 text-slate-700 border border-slate-200">
-                <Eye size={13} /> Mode Pantau Kaprodi (Read-Only)
-              </span>
+            {(isPublisher || isKaprodi) && (
+              <button onClick={() => setAssignRevModal(true)} className="btn-secondary text-xs px-3 py-1.5 flex items-center gap-1.5">
+                <UserPlus size={14} /> Tetapkan Reviewer Internal
+              </button>
             )}
             {isPublisher && (
-              <>
-                <button
-                  onClick={() => setAssignRevModal(true)}
-                  className="btn-secondary text-xs px-3 py-1.5 flex items-center gap-1.5"
-                >
-                  <UserPlus size={14} /> Tetapkan Reviewer Internal
-                </button>
-                <button
-                  onClick={() => {
-                    setNewTahap(pub.status === 'DRAF' ? 'DIAJUKAN' : pub.status);
-                    setStageModal(true);
-                  }}
-                  disabled={publisherType === 'MAHASISWA' && pub.status_verifikasi === 'TERVERIFIKASI'}
-                  className="btn-primary text-xs px-3 py-1.5 flex items-center gap-1.5 disabled:opacity-50"
-                >
-                  <Plus size={14} /> Perbarui Status Publikasi
-                </button>
-              </>
+              <button
+                onClick={() => { setNewTahap(pub.status === 'DRAF' ? 'DIAJUKAN' : pub.status); setStageModal(true); }}
+                disabled={publisherType === 'MAHASISWA' && pub.status_verifikasi === 'TERVERIFIKASI'}
+                className="btn-primary text-xs px-3 py-1.5 flex items-center gap-1.5 disabled:opacity-50"
+              >
+                <Plus size={14} /> Perbarui Status Publikasi
+              </button>
             )}
             {(isKaprodi || currentRole === 'DOSEN') && pub.authors?.some((a) => a.tipe_penulis === 'DOSEN') && (
               kinerjaSyncedAt ? (
@@ -281,14 +306,20 @@ export default function Page() {
           <div className="pt-2 border-t border-slate-100 text-xs space-y-1">
             <span className="text-slate-400 block">Dosen Pembimbing / Pendamping:</span>
             <span className="font-medium text-slate-800 block">{verifikatorDisplay}</span>
+            {isKaprodi && publisherType === 'MAHASISWA' && (
+              <div className="flex items-center gap-1.5 pt-1">
+                <select value={newVerifierId} onChange={(e) => setNewVerifierId(e.target.value)} className="select-field text-xs py-1">
+                  <option value="">Ganti verifikator...</option>
+                  {lecturers.map((l) => <option key={l.id} value={l.id}>{l.nama}</option>)}
+                </select>
+                <button type="button" disabled={!newVerifierId} onClick={() => void handleChangeVerifier()} className="btn-secondary text-xs px-2.5 py-1">Simpan</button>
+              </div>
+            )}
             {pub.catatan_verifikasi && (
               <p className="text-[11px] text-slate-600 bg-slate-50 p-2 rounded-lg border border-slate-100 mt-1">
                 {pub.catatan_verifikasi}
               </p>
             )}
-            <p className="text-[11px] text-slate-400 pt-1">
-              Status tahapan diperbarui langsung oleh {publisherType === 'MAHASISWA' ? 'Mahasiswa' : 'Dosen'} pem-publish.
-            </p>
           </div>
         </MotionCard>
       </div>

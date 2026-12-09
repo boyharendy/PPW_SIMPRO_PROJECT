@@ -35,6 +35,7 @@ export default function Page() {
   const router = useRouter();
   const { user, currentRole } = useUser();
   const isKaprodi = currentRole === 'KAPRODI';
+  const canEditRka = isKaprodi || currentRole === 'ADMIN_PRODI';
 
   const [doc, setDoc] = useState<RkaDocument | null>(null);
   const [isLoading, setIsLoading] = useState(true);
@@ -70,14 +71,16 @@ export default function Page() {
       } else {
         setDoc(null);
       }
+    } catch {
+      setDoc(null);
     } finally {
       setIsLoading(false);
     }
   }, [tahun]);
 
   useEffect(() => {
-    loadData();
-    const handleSync = () => loadData();
+    queueMicrotask(() => { void loadData(); });
+    const handleSync = () => { void loadData(); };
     window.addEventListener('storage', handleSync);
     window.addEventListener('simpro_storage_change', handleSync);
     return () => {
@@ -113,13 +116,13 @@ export default function Page() {
   );
 
   const isViewingEditableVersion = useMemo(() => {
-    if (!doc || !isKaprodi) return false;
+    if (!doc || !canEditRka) return false;
     if (doc.status === 'DITUTUP' || doc.status === 'ARSIP') return false;
     if (doc.status === 'DRAF') {
       return !selectedVersion || selectedVersion.status === 'DRAF' || selectedVersion.id === workingVersion?.id;
     }
     return Boolean(workingVersion && selectedVersion?.id === workingVersion.id);
-  }, [doc, isKaprodi, selectedVersion, workingVersion]);
+  }, [doc, canEditRka, selectedVersion, workingVersion]);
 
   const displayedActivities: RkaActivity[] = useMemo(() => {
     if (!doc) return [];
@@ -204,7 +207,7 @@ export default function Page() {
   };
 
   const handleStartRevision = async (alasan: string) => {
-    if (!doc || !isKaprodi) return;
+    if (!doc || !canEditRka) return;
     const res = await rkaService.startRevision(doc.tahun_anggaran, alasan, user.id, user.name);
     if (res.success && res.data) {
       setDoc(res.data);
@@ -218,13 +221,24 @@ export default function Page() {
   };
 
   const handleCancelRevision = async () => {
-    if (!doc || !isKaprodi) return;
+    if (!doc || !canEditRka) return;
     const res = await rkaService.cancelRevision(doc.tahun_anggaran, user.name);
     if (res.success && res.data) {
       setDoc(res.data);
       const actVer = (res.data.versions || []).find((v) => v.id === res.data?.versi_aktif_id);
       if (actVer) setSelectedVersionNum(actVer.nomor_versi);
       setBannerMessage({ tone: 'success', text: res.message });
+    }
+  };
+
+  const handleCloseRka = async () => {
+    if (!doc || !isKaprodi) return;
+    const res = await rkaService.closeRka(doc.tahun_anggaran, user.id, user.name);
+    if (res.success && res.data) {
+      setDoc(res.data);
+      setBannerMessage({ tone: 'success', text: res.message });
+    } else {
+      setBannerMessage({ tone: 'error', text: res.message });
     }
   };
 
@@ -265,14 +279,11 @@ export default function Page() {
         }
         actions={
           <div className="flex items-center gap-2 flex-wrap">
-            {isKaprodi && isViewingEditableVersion && (
+            {canEditRka && isViewingEditableVersion && (
               <>
                 <button
                   type="button"
-                  onClick={() => {
-                    setEditingActivity(null);
-                    setActivityModalOpen(true);
-                  }}
+                  onClick={() => { setEditingActivity(null); setActivityModalOpen(true); }}
                   className="btn-secondary text-xs px-3 py-2 inline-flex items-center gap-1.5"
                 >
                   <Plus size={14} /> Tambah Butir Kegiatan
@@ -286,24 +297,36 @@ export default function Page() {
                     <XCircle size={14} /> Batalkan Revisi
                   </button>
                 )}
-                <button
-                  type="button"
-                  onClick={handleApproveRka}
-                  className="btn-primary text-xs px-4 py-2 inline-flex items-center gap-1.5"
-                >
-                  <CheckCircle2 size={14} />
-                  {doc.status === 'DRAF' ? 'Sahkan RKA (Disetujui Kaprodi)' : `Sahkan Revisi v${workingVersion?.nomor_versi}`}
-                </button>
+                {isKaprodi && (
+                  <button
+                    type="button"
+                    onClick={handleApproveRka}
+                    className="btn-primary text-xs px-4 py-2 inline-flex items-center gap-1.5"
+                  >
+                    <CheckCircle2 size={14} />
+                    {doc.status === 'DRAF' ? 'Sahkan RKA (Disetujui Kaprodi)' : `Sahkan Revisi v${workingVersion?.nomor_versi}`}
+                  </button>
+                )}
               </>
             )}
 
-            {isKaprodi && isLockedActive && (
+            {canEditRka && isLockedActive && (
               <button
                 type="button"
                 onClick={() => setRevisionModalOpen(true)}
                 className="btn-primary text-xs px-4 py-2 inline-flex items-center gap-1.5"
               >
                 <FilePlus size={14} /> Buat Revisi RKA
+              </button>
+            )}
+
+            {isKaprodi && isLockedActive && (
+              <button
+                type="button"
+                onClick={() => void handleCloseRka()}
+                className="btn-secondary text-xs px-3 py-2 text-rose-700 border-rose-200 hover:bg-rose-50"
+              >
+                Tutup RKA
               </button>
             )}
 
@@ -364,14 +387,14 @@ export default function Page() {
         selectedVersionNumber={selectedVersion?.nomor_versi}
         onSelectVersion={setSelectedVersionNum}
         onOpenHistory={() => setHistoryModalOpen(true)}
-        isKaprodi={isKaprodi}
+        isKaprodi={canEditRka}
         tahunAnggaran={doc.tahun_anggaran}
         revisionModalOpen={revisionModalOpen}
         onCloseRevisionModal={() => setRevisionModalOpen(false)}
         onSubmitRevision={handleStartRevision}
       />
 
-      {isKaprodi && (
+      {canEditRka && (
         <RkaActivityFormModal
           open={activityModalOpen}
           onClose={() => setActivityModalOpen(false)}

@@ -36,6 +36,10 @@ export default function Page() {
       });
       setTasks(filtered);
       setIsLoading(false);
+    }).catch(() => {
+      if (!active) return;
+      setTasks([]);
+      setIsLoading(false);
     });
     return () => {
       active = false;

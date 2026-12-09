@@ -75,18 +75,15 @@ export default function TripDocumentUploadSection({
       interactive={false}
       className="bg-white rounded-2xl border border-slate-200 shadow-sm p-5 space-y-4"
     >
-      <div className="flex flex-wrap items-center justify-between gap-2">
-        <div>
-          <WordRevealHeading
-            as="h2"
-            text="Dokumen Pendukung Perjalanan"
-            className="text-lg font-semibold text-slate-800"
-          />
-          <p className="text-xs text-slate-500 mt-0.5">
-            Lampirkan surat undangan, surat tugas, atau berkas pendukung lainnya (PDF, JPG, PNG, DOCX, XLSX).
-          </p>
-        </div>
-        <span className="text-xs text-slate-400">Opsional</span>
+      <div>
+        <WordRevealHeading
+          as="h2"
+          text="Dokumen Pendukung Perjalanan"
+          className="text-lg font-semibold text-slate-800"
+        />
+        <p className="text-xs text-slate-500 mt-0.5">
+          Lampirkan surat undangan, surat tugas, atau berkas pendukung lainnya.
+        </p>
       </div>
 
       <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-2.5">

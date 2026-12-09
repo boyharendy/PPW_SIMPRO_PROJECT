@@ -374,7 +374,7 @@ export const rpsService = {
     data: {
       rekomendasi: 'DISETUJUI' | 'PERLU_REVISI';
       komentar: string;
-      items?: Array<{ komponen: string; hasil: 'SESUAI' | 'PERLU_PERBAIKAN'; catatan?: string }>;
+      items?: Array<{ komponen: string; hasil: RpsItemResult; catatan?: string }>;
     }
   ): Promise<ApiResponse<EnrichedRpsSubmission>> => {
     const res = await apiRequest<RawRpsSubmission>(API_ENDPOINTS.RPS.REVIEW(id), {
@@ -386,7 +386,7 @@ export const rpsService = {
 
   updateReviewItems: async (
     reviewId: string,
-    items: Array<{ komponen: string; hasil: 'SESUAI' | 'PERLU_PERBAIKAN'; catatan?: string }>
+    items: Array<{ komponen: string; hasil: RpsItemResult; catatan?: string }>
   ): Promise<ApiResponse<void>> => {
     return apiRequest<void>(API_ENDPOINTS.RPS.REVIEW_ITEMS(reviewId), {
       method: 'PUT',

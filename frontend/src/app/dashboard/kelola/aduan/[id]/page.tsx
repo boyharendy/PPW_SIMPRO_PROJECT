@@ -42,11 +42,16 @@ export default function Page() {
 
   useEffect(() => {
     let active = true;
-    referenceService.getLecturers().then((res) => {
-      if (!active) return;
-      const list = res.data || [];
-      setStaffOptions([...list, ...EXTRA_STAFF.filter((s) => !list.some((l) => l.id === s.id))]);
-    });
+    referenceService
+      .getLecturers()
+      .then((res) => {
+        if (!active) return;
+        const list = res.data || [];
+        setStaffOptions([...list, ...EXTRA_STAFF.filter((s) => !list.some((l) => l.id === s.id))]);
+      })
+      .catch(() => {
+        if (active) setStaffOptions(EXTRA_STAFF);
+      });
     return () => {
       active = false;
     };
@@ -73,7 +78,9 @@ export default function Page() {
     const form = new FormData(formElement);
     const fields: Record<string, unknown> = Object.fromEntries(form);
     if (path === 'messages') fields.is_catatan_internal = form.has('internal');
-    void act(path, fields).then(() => formElement.reset());
+    void act(path, fields)
+      .then(() => formElement.reset())
+      .catch(() => undefined);
   }
 
   async function download(attachment: string) {
@@ -169,7 +176,12 @@ export default function Page() {
 
           {!isRedactedForViewer && narrativeText && (
             <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
-              <MotionCard as="section" index={1} interactive={false} className="card lg:col-span-2 space-y-4">
+              <MotionCard
+                as="section"
+                index={1}
+                interactive={false}
+                className={`card space-y-4 ${isKaprodi ? 'lg:col-span-3' : 'lg:col-span-2'}`}
+              >
                 <WordRevealHeading as="h2" text="Riwayat Komunikasi & Catatan Internal" className="text-base font-semibold text-slate-900" />
 
                 <div className="space-y-2.5 max-h-80 overflow-y-auto">
@@ -216,14 +228,9 @@ export default function Page() {
                 )}
               </MotionCard>
 
-              <MotionCard as="section" index={2} interactive={false} className="card space-y-4">
-                <WordRevealHeading as="h2" text="Tindakan Penanganan" className="text-base font-semibold text-slate-900" />
-
-                {isKaprodi ? (
-                  <p className="text-xs text-slate-600 bg-slate-50 p-3 rounded-xl border border-slate-200 leading-relaxed">
-                    Anda berada dalam mode pemantauan Ketua Program Studi. Verifikasi tiket, disposisi, dan penutupan dilakukan oleh Pengelola Layanan Aduan.
-                  </p>
-                ) : (
+              {!isKaprodi && (
+                <MotionCard as="section" index={2} interactive={false} className="card space-y-4">
+                  <WordRevealHeading as="h2" text="Tindakan Penanganan" className="text-base font-semibold text-slate-900" />
                   <fieldset disabled={busy} className="space-y-4">
                     {isManager && data.status === 'DITERIMA' && (
                       <button type="button" className="btn-primary w-full text-sm" onClick={() => void act('verify', {})}>
@@ -301,8 +308,8 @@ export default function Page() {
                       </form>
                     )}
                   </fieldset>
-                )}
-              </MotionCard>
+                </MotionCard>
+              )}
             </div>
           )}
         </>

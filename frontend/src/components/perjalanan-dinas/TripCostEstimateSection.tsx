@@ -50,14 +50,11 @@ export default function TripCostEstimateSection({
         interactive={false}
         className="bg-white rounded-2xl border border-slate-200 shadow-sm p-5 space-y-4"
       >
-        <div className="flex items-center justify-between flex-wrap gap-2">
-          <WordRevealHeading
-            as="h2"
-            text="Estimasi Biaya per Komponen"
-            className="text-lg font-semibold text-slate-800"
-          />
-          <span className="text-xs text-slate-400">Semua komponen wajib diisi (isi 0 jika tidak ada)</span>
-        </div>
+        <WordRevealHeading
+          as="h2"
+          text="Estimasi Biaya per Komponen"
+          className="text-lg font-semibold text-slate-800"
+        />
 
         <div className="space-y-3">
           {TRIP_COST_LABELS.map((item) => (
@@ -65,12 +62,9 @@ export default function TripCostEstimateSection({
               key={item.key}
               className="rounded-xl border border-slate-100 bg-slate-50/60 p-3 space-y-2"
             >
-              <div className="flex items-center justify-between gap-2">
-                <span className="text-xs font-semibold uppercase tracking-wide text-slate-600">
-                  {item.label}
-                </span>
-                <span className="text-[11px] text-slate-400">Wajib ≥ 0</span>
-              </div>
+              <span className="text-xs font-semibold uppercase tracking-wide text-slate-600 block">
+                {item.label}
+              </span>
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
                 <input
                   type="number"

@@ -18,6 +18,7 @@ export default function Page() {
   const router = useRouter();
   const { user, currentRole } = useUser();
   const isKaprodi = currentRole === 'KAPRODI';
+  const canEditRka = isKaprodi || currentRole === 'ADMIN_PRODI';
 
   const [doc, setDoc] = useState<RkaDocument | null>(null);
   const [kegiatan, setKegiatan] = useState<RkaActivity[]>([]);
@@ -40,13 +41,15 @@ export default function Page() {
         setKegiatan(JSON.parse(JSON.stringify(acts)));
         setAlasanRevisi(working?.alasan_revisi || '');
       }
+    } catch (err) {
+      setErrorMsg(err instanceof Error ? err.message : 'Gagal memuat versi kerja RKA.');
     } finally {
       setIsLoading(false);
     }
   }, [tahun]);
 
   useEffect(() => {
-    void loadData();
+    queueMicrotask(() => { void loadData(); });
   }, [loadData]);
 
   const totalPagu = computeDocumentTotalPagu(kegiatan);
@@ -145,14 +148,14 @@ export default function Page() {
     );
   };
 
-  const handleSaveAndRatify = async (approveImmediately: boolean) => {
-    if (!doc || !isKaprodi) return;
+  const handleSaveAndRatify = async (submitOrApprove: boolean) => {
+    if (!doc || !canEditRka) return;
     setErrorMsg(null);
 
-    if (approveImmediately) {
+    if (submitOrApprove) {
       const check = validateRkaForApproval(kegiatan);
       if (!check.valid) {
-        setErrorMsg(check.errors[0] || 'Rincian pos anggaran wajib lengkap dengan nominal >= 0 sebelum disahkan.');
+        setErrorMsg(check.errors[0] || 'Rincian pos anggaran wajib lengkap dengan nominal >= 0 sebelum diajukan.');
         return;
       }
     }
@@ -179,10 +182,12 @@ export default function Page() {
       return;
     }
 
-    if (approveImmediately) {
-      const appRes = await rkaService.approveRka(doc.tahun_anggaran, user.id, user.name);
-      if (!appRes.success) {
-        setErrorMsg(appRes.message);
+    if (submitOrApprove) {
+      const actionRes = isKaprodi
+        ? await rkaService.approveRka(doc.tahun_anggaran, user.id, user.name)
+        : await rkaService.submitWorkingVersion(doc.tahun_anggaran, user.id, user.name);
+      if (!actionRes.success) {
+        setErrorMsg(actionRes.message);
         return;
       }
     }
@@ -194,7 +199,7 @@ export default function Page() {
     return <div className="p-8 text-center text-sm text-slate-400">Memuat editor versi kerja...</div>;
   }
 
-  if (!isKaprodi) {
+  if (!canEditRka) {
     return (
       <div className="space-y-4">
         <Link
@@ -205,9 +210,9 @@ export default function Page() {
         </Link>
         <div className="card p-8 text-center space-y-2">
           <Lock className="mx-auto text-slate-400" size={28} />
-          <h2 className="text-base font-bold text-slate-800">Akses Terbatas (Kaprodi)</h2>
+          <h2 className="text-base font-bold text-slate-800">Akses Terbatas (Admin Prodi &amp; Kaprodi)</h2>
           <p className="text-xs text-slate-500">
-            Hanya Kaprodi yang dapat menyusun, merevisi, dan mengesahkan pagu utama RKA.
+            Hanya Admin Prodi dan Kaprodi yang dapat menyusun serta mengajukan versi kerja RKA.
           </p>
         </div>
       </div>
@@ -303,7 +308,7 @@ export default function Page() {
             onClick={() => void handleSaveAndRatify(true)}
             className="btn-primary text-xs px-4 py-2 inline-flex items-center gap-1.5"
           >
-            <CheckCircle2 size={14} /> Sahkan &amp; Aktifkan Versi
+            <CheckCircle2 size={14} /> {isKaprodi ? 'Sahkan & Aktifkan Versi' : 'Ajukan ke Kaprodi'}
           </button>
         </div>
       </MotionCard>

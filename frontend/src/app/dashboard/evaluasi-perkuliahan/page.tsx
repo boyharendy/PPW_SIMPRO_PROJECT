@@ -68,6 +68,10 @@ export default function Page() {
       setPeriods(periodRes.data || []);
       setLecturers(lecRes.data || []);
       setIsLoading(false);
+    }).catch(() => {
+      if (!active) return;
+      setEvaluations([]);
+      setIsLoading(false);
     });
     return () => {
       active = false;

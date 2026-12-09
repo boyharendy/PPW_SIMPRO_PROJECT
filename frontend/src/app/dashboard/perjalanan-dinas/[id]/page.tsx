@@ -71,9 +71,8 @@ export default function DetailPerjalananDinasPage() {
         >
           <ArrowLeft size={14} /> Kembali ke Daftar Perjalanan Dinas
         </Link>
-        <div className="card text-center py-12 space-y-2">
+        <div className="card text-center py-12">
           <p className="text-sm font-semibold text-slate-800">Data perjalanan dinas tidak ditemukan.</p>
-          <p className="text-xs text-slate-500">ID: {id}</p>
         </div>
       </div>
     );
@@ -91,6 +90,7 @@ export default function DetailPerjalananDinasPage() {
   const canSubmitReport =
     (isAdminProdi || (isDosen && isOwner) || (isKaprodi && isOwner)) &&
     (trip.status === 'DISETUJUI' || (trip.status === 'DILAPORKAN' && Boolean(trip.is_belum_lengkap)));
+  const canVerifyCompleteness = trip.status === 'DILAPORKAN' && ((isAdminProdi && !isOwner) || isKaprodi);
 
   const totalEstimasi = getTripTotalEstimasi(trip);
   const totalRealisasi = getTripTotalRealisasi(trip);
@@ -137,7 +137,7 @@ export default function DetailPerjalananDinasPage() {
 
       <PageHeader
         title={`Perjalanan Dinas ke ${trip.tujuan}`}
-        description={`Nomor Surat Tugas: ${trip.nomor_surat_tugas || 'Belum Diterbitkan'} • ID: ${trip.id}`}
+        description={`Nomor Surat Tugas: ${trip.nomor_surat_tugas || 'Belum Diterbitkan'}`}
         badge={<StatusBadge status={trip.status} size="sm" />}
         actions={
           <div className="flex flex-wrap items-center gap-2">
@@ -150,7 +150,7 @@ export default function DetailPerjalananDinasPage() {
               </button>
             )}
 
-            {isAdminProdi && trip.status === 'DILAPORKAN' && (
+            {canVerifyCompleteness && (
               <button
                 onClick={() => setShowCompletenessModal(true)}
                 className="btn-primary text-xs px-3.5 py-2 flex items-center gap-1.5"

@@ -34,8 +34,6 @@ export default function RkaDetailStatusSection({
   bannerMessage,
   onDismissBanner,
   isViewingArchivedSnapshot,
-  isLockedActive,
-  isKaprodi,
   isViewingEditableVersion,
   validation,
   selectedVersion,
@@ -79,8 +77,7 @@ export default function RkaDetailStatusSection({
           <div className="flex items-center gap-2">
             <Lock size={15} className="text-purple-600 shrink-0" />
             <span>
-              Anda sedang melihat <strong>Arsip Snapshot Versi v{selectedVersion?.nomor_versi} (Read-Only)</strong>.
-              Perubahan tidak diizinkan pada versi historis.
+              Arsip Versi v{selectedVersion?.nomor_versi}.
             </span>
           </div>
           {activeVersion && (
@@ -92,18 +89,6 @@ export default function RkaDetailStatusSection({
               Kembali ke Versi Aktif (v{activeVersion.nomor_versi})
             </button>
           )}
-        </div>
-      )}
-
-      {isLockedActive && (
-        <div className="rounded-xl border border-slate-200 bg-slate-50 p-3.5 text-xs text-slate-700 flex items-center gap-2">
-          <Lock size={15} className="text-slate-500 shrink-0" />
-          <span>
-            RKA berstatus <strong>Aktif (Disetujui Kaprodi)</strong> — pengeditan langsung butir kegiatan &amp; pagu dikunci.
-            {isKaprodi
-              ? ' Gunakan tombol "Buat Revisi RKA" untuk membuat versi revisi baru sambil mengarsipkan versi aktif saat ini.'
-              : ' Anda memiliki akses lihat-saja pada struktur pagu utama.'}
-          </span>
         </div>
       )}
 

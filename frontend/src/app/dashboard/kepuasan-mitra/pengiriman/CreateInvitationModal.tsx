@@ -27,9 +27,14 @@ export default function CreateInvitationModal({ open, onClose, templates, onCrea
   useEffect(() => {
     if (!open) return;
     let active = true;
-    referenceService.getPartners().then((res) => {
-      if (active) setPartners(res.data || []);
-    });
+    referenceService
+      .getPartners()
+      .then((res) => {
+        if (active) setPartners(res.data || []);
+      })
+      .catch(() => {
+        if (active) setPartners([]);
+      });
     return () => {
       active = false;
     };
@@ -52,12 +57,14 @@ export default function CreateInvitationModal({ open, onClose, templates, onCrea
 
     let partnerId = selectedPartnerId || `partner-${Date.now()}`;
     if (!selectedPartnerId) {
-      const createdPartner = await referenceService.createPartner({
-        nama_mitra: mitra.trim(),
-        nama_kontak: pic.trim() || undefined,
-        email_kontak: emailPic.trim() || undefined,
-        telepon_kontak: telepon.trim() || undefined,
-      });
+      const createdPartner = await referenceService
+        .createPartner({
+          nama_mitra: mitra.trim(),
+          nama_kontak: pic.trim() || undefined,
+          email_kontak: emailPic.trim() || undefined,
+          telepon_kontak: telepon.trim() || undefined,
+        })
+        .catch(() => ({ data: null }));
       if (createdPartner.data?.id) partnerId = createdPartner.data.id;
     }
 

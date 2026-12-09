@@ -78,24 +78,15 @@ export default function Page() {
   };
 
   const systemQuarter = useMemo(() => getCurrentQuarterInfo(), []);
-  const [simQuarter, setSimQuarter] = useState<'AUTO' | RkaQuarter>('AUTO');
 
-  const effectiveReference = useMemo(() => {
-    const rkaYear = doc?.tahun_anggaran || Number(tahun || 2025);
-    if (simQuarter === 'AUTO') {
-      return {
-        year: systemQuarter.year,
-        quarter: systemQuarter.quarter,
-        label: `${systemQuarter.quarterLabel} ${systemQuarter.year} (Kalender Sistem)`,
-      };
-    }
-    const qNum = Number(simQuarter.slice(2)) as 1 | 2 | 3 | 4;
-    return {
-      year: rkaYear,
-      quarter: qNum,
-      label: `${simQuarter} ${rkaYear} (Simulasi)`,
-    };
-  }, [simQuarter, systemQuarter, doc?.tahun_anggaran, tahun]);
+  const effectiveReference = useMemo(
+    () => ({
+      year: systemQuarter.year,
+      quarter: systemQuarter.quarter,
+      label: `${systemQuarter.quarterLabel} ${systemQuarter.year}`,
+    }),
+    [systemQuarter]
+  );
 
   const loadData = useCallback(async () => {
     try {
@@ -111,14 +102,16 @@ export default function Page() {
         const realRes = await rkaService.getRealizationsByYear(currentDoc.tahun_anggaran);
         setRealizations(realRes.data || []);
       }
+    } catch {
+      setRealizations([]);
     } finally {
       setIsLoading(false);
     }
   }, [tahun]);
 
   useEffect(() => {
-    loadData();
-    const handleSync = () => loadData();
+    queueMicrotask(() => { void loadData(); });
+    const handleSync = () => { void loadData(); };
     window.addEventListener('storage', handleSync);
     window.addEventListener('simpro_storage_change', handleSync);
     return () => {
@@ -264,7 +257,7 @@ export default function Page() {
           <ArrowLeft size={14} /> Kembali ke RKA {doc?.tahun_anggaran || tahun || '2025'}
         </Link>
 
-        {/* Switcher Tahun & Referensi Triwulan */}
+        {/* Switcher Tahun RKA */}
         <div className="flex items-center gap-2 flex-wrap">
           {allDocs.length > 0 && (
             <div className="flex items-center gap-1.5 bg-white border border-slate-200 rounded-xl px-3 py-1.5 text-xs">
@@ -282,31 +275,12 @@ export default function Page() {
               </select>
             </div>
           )}
-
-          <div className="flex items-center gap-1.5 bg-white border border-slate-200 rounded-xl px-3 py-1.5 text-xs">
-            <CalendarClock size={13} className="text-blue-600" />
-            <span className="text-slate-500 font-medium">Acuan Triwulan:</span>
-            <select
-              value={simQuarter}
-              onChange={(e) => setSimQuarter(e.target.value as 'AUTO' | RkaQuarter)}
-              className="bg-transparent font-semibold text-slate-800 focus:outline-none cursor-pointer"
-            >
-              <option value="AUTO">
-                Kalender Sistem ({systemQuarter.quarterLabel} {systemQuarter.year})
-              </option>
-              {RKA_QUARTERS.map((tw) => (
-                <option key={tw} value={tw}>
-                  Simulasi {tw} {doc?.tahun_anggaran || tahun}
-                </option>
-              ))}
-            </select>
-          </div>
         </div>
       </div>
 
       <PageHeader
         title={`Monitoring Serapan Anggaran RKA ${doc?.tahun_anggaran || tahun || '2025'}`}
-        description={`Analisis persentase serapan dalam 3 dimensi (Per Kegiatan, Per Pos Anggaran, Per Triwulan) dengan acuan ${effectiveReference.label}.`}
+        description="Analisis persentase serapan per kegiatan, per pos anggaran, dan per triwulan."
         badge={doc ? <StatusBadge status={doc.status} size="sm" /> : undefined}
         actions={
           isKaprodi ? (

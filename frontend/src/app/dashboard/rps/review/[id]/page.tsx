@@ -14,7 +14,7 @@ interface PilarCheck {
   komponen: string;
   nama: string;
   deskripsi: string;
-  hasil: 'SESUAI' | 'PERLU_PERBAIKAN';
+  hasil: 'SESUAI' | 'PERLU_PERBAIKAN' | 'TIDAK_SESUAI';
   catatan: string;
 }
 
@@ -85,26 +85,33 @@ export default function Page() {
             if (!matched) return p;
             return {
               ...p,
-              hasil: matched.hasil === 'PERLU_PERBAIKAN' || matched.hasil === 'TIDAK_SESUAI' ? 'PERLU_PERBAIKAN' : 'SESUAI',
+              hasil:
+                matched.hasil === 'TIDAK_SESUAI'
+                  ? 'TIDAK_SESUAI'
+                  : matched.hasil === 'PERLU_PERBAIKAN'
+                    ? 'PERLU_PERBAIKAN'
+                    : 'SESUAI',
               catatan: matched.catatan || '',
             };
           })
         );
       }
+    }).catch((err) => {
+      if (active) setErrorMsg(err instanceof Error ? err.message : 'Gagal memuat detail RPS.');
     });
     return () => {
       active = false;
     };
   }, [id, user.activeRole]);
 
-  const hasPerbaikan = pilars.some((p) => p.hasil === 'PERLU_PERBAIKAN');
+  const hasPerbaikan = pilars.some((p) => p.hasil !== 'SESUAI');
 
   const handleUpdatePilar = (komponen: string, field: 'hasil' | 'catatan', val: string) => {
     const next = pilars.map((p) =>
       p.komponen === komponen ? { ...p, [field]: val } : p
     ) as PilarCheck[];
     setPilars(next);
-    if (next.some((p) => p.hasil === 'PERLU_PERBAIKAN')) {
+    if (next.some((p) => p.hasil !== 'SESUAI')) {
       setRekomendasi('PERLU_REVISI');
     }
     setErrorMsg(null);
@@ -114,7 +121,7 @@ export default function Page() {
     e.preventDefault();
     if (!id) return;
 
-    const missingNote = pilars.find((p) => p.hasil === 'PERLU_PERBAIKAN' && !p.catatan.trim());
+    const missingNote = pilars.find((p) => p.hasil !== 'SESUAI' && !p.catatan.trim());
     if (missingNote) {
       setErrorMsg(`Catatan perbaikan wajib diisi untuk komponen "${missingNote.nama}".`);
       return;
@@ -205,6 +212,15 @@ export default function Page() {
                       />
                       <span className="font-semibold text-amber-700">Perlu Perbaikan</span>
                     </label>
+                    <label className="flex items-center gap-1.5 cursor-pointer">
+                      <input
+                        type="radio"
+                        name={`pilar-${p.komponen}`}
+                        checked={p.hasil === 'TIDAK_SESUAI'}
+                        onChange={() => handleUpdatePilar(p.komponen, 'hasil', 'TIDAK_SESUAI')}
+                      />
+                      <span className="font-semibold text-rose-700">Tidak Sesuai</span>
+                    </label>
                   </div>
                 </div>
                 <input
@@ -212,12 +228,12 @@ export default function Page() {
                   value={p.catatan}
                   onChange={(e) => handleUpdatePilar(p.komponen, 'catatan', e.target.value)}
                   placeholder={
-                    p.hasil === 'PERLU_PERBAIKAN'
-                      ? 'Wajib diisi: jelaskan bagian yang harus diperbaiki pada komponen ini...'
+                    p.hasil !== 'SESUAI'
+                      ? 'Wajib diisi: jelaskan bagian yang perlu diperbaiki atau tidak sesuai...'
                       : 'Catatan telaah tambahan (opsional)...'
                   }
                   className="input-field text-sm"
-                  required={p.hasil === 'PERLU_PERBAIKAN'}
+                  required={p.hasil !== 'SESUAI'}
                 />
               </div>
             ))}

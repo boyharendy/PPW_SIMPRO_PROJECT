@@ -3,7 +3,7 @@
 import React, { useState, useEffect, useCallback, Suspense } from 'react';
 import Link from 'next/link';
 import { useSearchParams } from 'next/navigation';
-import { ArrowLeft, Send, MessageSquare, Copy, Check, Edit3, Plus, Bell, XCircle, Eye } from 'lucide-react';
+import { ArrowLeft, Send, MessageSquare, Copy, Check, Edit3, Plus, Bell, XCircle } from 'lucide-react';
 import PageHeader from '@/components/ui/PageHeader';
 import { DataTable, DataTableColumn } from '@/components/ui/DataTable';
 import { StatusBadge } from '@/components/ui/StatusBadge';
@@ -47,18 +47,28 @@ function PengirimanMitraContent() {
   const [notice, setNotice] = useState<string | null>(null);
 
   const reloadAll = useCallback(async () => {
-    const [srvRes, invRes] = await Promise.all([surveyService.getSurveys(), surveyService.getInvitations()]);
-    if (Array.isArray(srvRes.data)) setTemplates(srvRes.data);
-    if (Array.isArray(invRes.data)) setInvitations(invRes.data);
+    try {
+      const [srvRes, invRes] = await Promise.all([surveyService.getSurveys(), surveyService.getInvitations()]);
+      if (Array.isArray(srvRes.data)) setTemplates(srvRes.data);
+      if (Array.isArray(invRes.data)) setInvitations(invRes.data);
+    } catch {
+      // Abaikan kegagalan muat ulang saat peran berubah
+    }
   }, []);
 
   useEffect(() => {
     let active = true;
-    Promise.all([surveyService.getSurveys(), surveyService.getInvitations()]).then(([srvRes, invRes]) => {
-      if (!active) return;
-      if (Array.isArray(srvRes.data)) setTemplates(srvRes.data);
-      if (Array.isArray(invRes.data)) setInvitations(invRes.data);
-    });
+    Promise.all([surveyService.getSurveys(), surveyService.getInvitations()])
+      .then(([srvRes, invRes]) => {
+        if (!active) return;
+        if (Array.isArray(srvRes.data)) setTemplates(srvRes.data);
+        if (Array.isArray(invRes.data)) setInvitations(invRes.data);
+      })
+      .catch(() => {
+        if (!active) return;
+        setTemplates([]);
+        setInvitations([]);
+      });
     return () => {
       active = false;
     };
@@ -127,19 +137,23 @@ function PengirimanMitraContent() {
   };
 
   const handleCreatedInvitation = async (newInv: PartnerSurveyInvitation) => {
-    await surveyService.createInvitation({
-      template_id: newInv.template_id,
-      placement_id: newInv.placement_id,
-      partner_id: newInv.placement?.partner_id,
-      nama_mitra: newInv.placement?.partner?.nama_mitra,
-      nama_mahasiswa: newInv.placement?.student?.nama_lengkap,
-      program: newInv.placement?.program,
-      nama_pembimbing: newInv.placement?.partner?.nama_kontak,
-      email_tujuan: newInv.placement?.partner?.email_kontak,
-      dikirim_via: newInv.dikirim_via || 'EMAIL',
-    });
-    await reloadAll();
-    setNotice('Undangan survei mitra baru berhasil dibuat dan siap dikirimkan.');
+    try {
+      await surveyService.createInvitation({
+        template_id: newInv.template_id,
+        placement_id: newInv.placement_id,
+        partner_id: newInv.placement?.partner_id,
+        nama_mitra: newInv.placement?.partner?.nama_mitra,
+        nama_mahasiswa: newInv.placement?.student?.nama_lengkap,
+        program: newInv.placement?.program,
+        nama_pembimbing: newInv.placement?.partner?.nama_kontak,
+        email_tujuan: newInv.placement?.partner?.email_kontak,
+        dikirim_via: newInv.dikirim_via || 'EMAIL',
+      });
+      await reloadAll();
+      setNotice('Undangan survei mitra baru berhasil dibuat dan siap dikirimkan.');
+    } catch (err) {
+      setNotice(err instanceof Error ? err.message : 'Gagal membuat undangan survei mitra.');
+    }
   };
 
   const handleSaveManual = async (manualData: {
@@ -251,7 +265,7 @@ function PengirimanMitraContent() {
       className: 'text-right whitespace-nowrap',
       render: (r) => {
         if (!isKoordinator) {
-          return <span className="text-xs text-slate-400">Mode Pantau</span>;
+          return <span className="text-xs text-slate-400">-</span>;
         }
         if (r.status === 'DIISI') {
           return (
@@ -308,11 +322,7 @@ function PengirimanMitraContent() {
             <button type="button" onClick={() => setCreateModalOpen(true)} className="btn-primary text-sm">
               <Plus size={16} /> Buat Undangan Baru
             </button>
-          ) : (
-            <span className="inline-flex items-center gap-1.5 text-xs font-semibold px-3 py-2 rounded-lg bg-slate-100 text-slate-700 border border-slate-200">
-              <Eye size={14} /> Mode Pantau Kaprodi
-            </span>
-          )
+          ) : undefined
         }
       />
 
@@ -331,7 +341,6 @@ function PengirimanMitraContent() {
             onChange={setFilterProgram}
             options={PROGRAM_KEYS.map((prog) => ({ value: prog, label: prog === 'ALL' ? 'Semua Program' : prog }))}
           />
-          <span className="text-xs text-slate-500 font-medium">Menampilkan {filtered.length} undangan mitra</span>
         </div>
 
         <MorphingTabContent activeKey={filterProgram} orderedKeys={PROGRAM_KEYS}>
@@ -360,9 +369,6 @@ function PengirimanMitraContent() {
       <Modal open={Boolean(linkModalInv)} onClose={() => setLinkModalInv(null)} title="Tautan Kuesioner Mitra" size="md">
         {linkModalInv && (
           <div className="space-y-4">
-            <p className="p-3 rounded-xl bg-blue-50 border border-blue-200 text-xs text-blue-800 leading-relaxed">
-              Tautan kuesioner untuk <strong>{linkModalInv.nama_mitra || linkModalInv.placement?.partner?.nama_mitra}</strong> dapat diisi langsung oleh pembimbing lapangan tanpa login akun.
-            </p>
             <div>
               <label className="label">Tautan Unik Responden</label>
               <div className="flex items-center gap-2">

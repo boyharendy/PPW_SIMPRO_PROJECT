@@ -44,18 +44,22 @@ export default function Page() {
   const [feedbackMsg, setFeedbackMsg] = useState<string | null>(null);
 
   const loadTemplates = useCallback(async () => {
-    const res = await surveyService.getSurveys();
-    if (Array.isArray(res.data)) {
-      setTemplates(res.data);
+    try {
+      const res = await surveyService.getSurveys();
+      if (Array.isArray(res.data)) setTemplates(res.data);
+    } catch {
+      // Abaikan saat peran sedang berganti atau belum memiliki hak akses
     }
   }, []);
 
   useEffect(() => {
     let active = true;
     async function init() {
-      const res = await surveyService.getSurveys();
-      if (active && Array.isArray(res.data)) {
-        setTemplates(res.data);
+      try {
+        const res = await surveyService.getSurveys();
+        if (active && Array.isArray(res.data)) setTemplates(res.data);
+      } catch {
+        if (active) setTemplates([]);
       }
     }
     void init();
@@ -120,6 +124,8 @@ export default function Page() {
       setNewSkala(5);
       setModalOpen(false);
       setFeedbackMsg('Template instrumen baru berhasil dibuat sebagai draf.');
+    } catch (err) {
+      setFeedbackMsg(err instanceof Error ? err.message : 'Gagal membuat template instrumen.');
     } finally {
       setBusyId(null);
     }
@@ -132,6 +138,8 @@ export default function Page() {
       await surveyService.activateTemplate(tmpl.id).catch(() => undefined);
       await loadTemplates();
       setFeedbackMsg(`Instrumen "${tmpl.nama}" telah diaktifkan.`);
+    } catch (err) {
+      setFeedbackMsg(err instanceof Error ? err.message : 'Gagal mengaktifkan instrumen.');
     } finally {
       setBusyId(null);
     }
@@ -158,6 +166,8 @@ export default function Page() {
       });
       await loadTemplates();
       setFeedbackMsg(`Salinan draf dari "${tmpl.nama}" berhasil dibuat.`);
+    } catch (err) {
+      setFeedbackMsg(err instanceof Error ? err.message : 'Gagal menduplikasi instrumen.');
     } finally {
       setBusyId(null);
     }
@@ -170,6 +180,8 @@ export default function Page() {
       await surveyService.archiveTemplate(tmpl.id).catch(() => undefined);
       await loadTemplates();
       setFeedbackMsg(`Instrumen "${tmpl.nama}" telah diarsipkan.`);
+    } catch (err) {
+      setFeedbackMsg(err instanceof Error ? err.message : 'Gagal mengarsipkan instrumen.');
     } finally {
       setBusyId(null);
     }
@@ -315,11 +327,7 @@ export default function Page() {
             >
               <Plus size={16} /> Tambah Instrumen
             </button>
-          ) : (
-            <span className="inline-flex items-center gap-1.5 text-xs font-semibold px-3 py-2 rounded-lg bg-slate-100 text-slate-700 border border-slate-200">
-              <Eye size={14} /> Mode Pantau Kaprodi
-            </span>
-          )
+          ) : undefined
         }
       />
 
@@ -391,10 +399,6 @@ export default function Page() {
                 required
               />
             </div>
-
-            <p className="text-xs text-slate-500 bg-slate-50 border border-slate-200 rounded-xl p-3">
-              Instrumen baru akan berstatus <strong>Draf</strong> dengan 4 aspek standar berbobot total 100% yang dapat Anda sesuaikan sebelum diaktifkan.
-            </p>
 
             <div className="flex justify-end gap-2 pt-2 border-t border-slate-200">
               <button

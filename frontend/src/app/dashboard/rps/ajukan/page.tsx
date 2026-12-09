@@ -49,19 +49,23 @@ export default function Page() {
 
   useEffect(() => {
     let active = true;
-    Promise.all([referenceService.getCourses(), referenceService.getAcademicPeriods()]).then(([cRes, pRes]) => {
-      if (!active) return;
-      const cList = cRes.data || [];
-      const pList = pRes.data || [];
-      setCourses(cList);
-      setPeriods(pList);
-      if (cList[0]) {
-        setCourseId(cList[0].id);
-        setNamaBerkas(`RPS_${cList[0].kode_mk}_2024_v1.pdf`);
-      }
-      const activePeriod = pList.find((p) => p.is_aktif) || pList[0];
-      if (activePeriod) setPeriodId(activePeriod.id);
-    });
+    Promise.all([referenceService.getCourses(), referenceService.getAcademicPeriods()])
+      .then(([cRes, pRes]) => {
+        if (!active) return;
+        const cList = cRes.data || [];
+        const pList = pRes.data || [];
+        setCourses(cList);
+        setPeriods(pList);
+        if (cList[0]) {
+          setCourseId(cList[0].id);
+          setNamaBerkas(`RPS_${cList[0].kode_mk}_2024_v1.pdf`);
+        }
+        const activePeriod = pList.find((p) => p.is_aktif) || pList[0];
+        if (activePeriod) setPeriodId(activePeriod.id);
+      })
+      .catch(() => {
+        if (active) setErrorMsg('Gagal memuat daftar mata kuliah atau periode akademik.');
+      });
     return () => {
       active = false;
     };
@@ -94,6 +98,8 @@ export default function Page() {
           },
         ]);
       }
+    }).catch(() => {
+      if (active) setRencanaList([]);
     });
     return () => {
       active = false;
@@ -205,7 +211,7 @@ export default function Page() {
         className="space-y-6"
       >
         <MotionCard index={0} interactive={false} className="card space-y-4">
-          <WordRevealHeading as="h3" text="1. Mata Kuliah & Periode Akademik" className="text-base font-semibold text-slate-900" />
+          <WordRevealHeading as="h3" text="Mata Kuliah & Periode Akademik" className="text-base font-semibold text-slate-900" />
           <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
             <div>
               <div className="flex items-center justify-between mb-1.5">
@@ -269,7 +275,7 @@ export default function Page() {
         </MotionCard>
 
         <MotionCard index={1} interactive={false} className="card space-y-3">
-          <WordRevealHeading as="h3" text="2. Berkas Dokumen RPS (PDF / DOCX)" className="text-base font-semibold text-slate-900" />
+          <WordRevealHeading as="h3" text="Berkas Dokumen RPS" className="text-base font-semibold text-slate-900" />
           <div className="grid grid-cols-1 sm:grid-cols-3 gap-4 items-end">
             <div className="sm:col-span-2">
               <label className="label">Nama Berkas Dokumen RPS</label>
@@ -303,7 +309,7 @@ export default function Page() {
         <MotionCard index={2} interactive={false} className="card space-y-4">
           <div className="flex flex-wrap items-center justify-between gap-2">
             <div>
-              <WordRevealHeading as="h3" text="3. Tindak Lanjut Evaluasi Perkuliahan Sebelumnya" className="text-base font-semibold text-slate-900" />
+              <WordRevealHeading as="h3" text="Tindak Lanjut Evaluasi Perkuliahan Sebelumnya" className="text-base font-semibold text-slate-900" />
               <p className="text-xs text-slate-500 mt-0.5">
                 Tandai atau tambahkan poin perbaikan dari evaluasi mata kuliah periode sebelumnya.
               </p>

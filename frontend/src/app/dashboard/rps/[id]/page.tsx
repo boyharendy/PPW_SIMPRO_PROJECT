@@ -47,11 +47,15 @@ export default function Page() {
   useEffect(() => {
     if (!id) return;
     let active = true;
-    Promise.all([rpsService.getSubmissionById(id), referenceService.getLecturers()]).then(([subRes, lecRes]) => {
-      if (!active) return;
-      if (subRes.data) setRps(subRes.data);
-      if (lecRes.data) setLecturers(lecRes.data);
-    });
+    Promise.all([rpsService.getSubmissionById(id), referenceService.getLecturers()])
+      .then(([subRes, lecRes]) => {
+        if (!active) return;
+        if (subRes.data) setRps(subRes.data);
+        if (lecRes.data) setLecturers(lecRes.data);
+      })
+      .catch(() => {
+        if (active) setRps(null);
+      });
     return () => {
       active = false;
     };
@@ -69,7 +73,7 @@ export default function Page() {
   const canAssignReviewer = (user.activeRole === 'GKM' || user.activeRole === 'KAPRODI') && rps.status !== 'DISAHKAN';
   const canSubmitDraft = user.activeRole === 'DOSEN' && (rps.status === 'DRAF' || rps.status === 'PERLU_REVISI');
   const canUpdateVersion = user.activeRole === 'DOSEN' && rps.status !== 'DISAHKAN';
-  const canRatify = user.activeRole === 'KAPRODI' && (rps.status === 'DISETUJUI' || rps.status === 'DIREVIEW');
+  const canRatify = user.activeRole === 'KAPRODI' && rps.status === 'DISETUJUI';
   const canOpenReviewForm =
     (user.activeRole === 'GKM' || user.activeRole === 'DOSEN') &&
     rps.dosen_pengampu_id !== user.id &&
@@ -77,6 +81,12 @@ export default function Page() {
 
   const eligibleReviewers = lecturers.filter((l) => l.id !== rps.dosen_pengampu_id);
   const latestReview = rps.reviews?.[0];
+  const isReviewCompleted =
+    latestReview?.status === 'SELESAI' ||
+    rps.status === 'DISETUJUI' ||
+    rps.status === 'PERLU_REVISI' ||
+    rps.status === 'DISAHKAN';
+  const canViewReviewDetails = isReviewCompleted || user.activeRole !== 'DOSEN' || rps.dosen_pengampu_id !== user.id;
   const reviewItems =
     latestReview?.items && latestReview.items.length > 0
       ? latestReview.items
@@ -94,6 +104,8 @@ export default function Page() {
       await rpsService.submitForReview(rps.id);
       await loadDetail();
       setNotice('Dokumen RPS berhasil diajukan ke GKM untuk proses penelaahan.');
+    } catch (err) {
+      setNotice(err instanceof Error ? err.message : 'Gagal mengajukan dokumen RPS.');
     } finally {
       setIsBusy(false);
     }
@@ -109,6 +121,8 @@ export default function Page() {
       setNewVersionFile('');
       await loadDetail();
       setNotice('Versi terbaru dokumen RPS berhasil diunggah.');
+    } catch (err) {
+      setNotice(err instanceof Error ? err.message : 'Gagal mengunggah versi baru RPS.');
     } finally {
       setIsBusy(false);
     }
@@ -123,6 +137,8 @@ export default function Page() {
       setAssignOpen(false);
       await loadDetail();
       setNotice('Dosen reviewer berhasil ditugaskan untuk menelaah dokumen RPS ini.');
+    } catch (err) {
+      setNotice(err instanceof Error ? err.message : 'Gagal menetapkan reviewer RPS.');
     } finally {
       setIsBusy(false);
     }
@@ -136,6 +152,8 @@ export default function Page() {
       setRatifyOpen(false);
       await loadDetail();
       setNotice('Dokumen RPS telah resmi disahkan oleh Ketua Program Studi.');
+    } catch (err) {
+      setNotice(err instanceof Error ? err.message : 'Gagal mengesahkan dokumen RPS.');
     } finally {
       setIsBusy(false);
     }
@@ -253,33 +271,45 @@ export default function Page() {
           {latestReview?.rekomendasi && <StatusBadge status={latestReview.rekomendasi} size="sm" />}
         </div>
 
-        <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
-          {reviewItems.map((item) => (
-            <div key={item.id} className="p-3.5 rounded-xl border border-slate-200 bg-slate-50/40 space-y-1">
-              <div className="flex items-center justify-between gap-2 text-sm">
-                <span className="font-medium text-slate-900">{PILAR_LABELS[item.komponen] || item.komponen}</span>
-                {item.hasil === 'SESUAI' ? (
-                  <span className="inline-flex items-center gap-1 text-xs font-semibold text-emerald-700 bg-emerald-50 px-2 py-0.5 rounded-md border border-emerald-200">
-                    <Check size={12} /> Sesuai
-                  </span>
-                ) : item.hasil === 'PERLU_PERBAIKAN' ? (
-                  <span className="text-xs font-semibold text-amber-700 bg-amber-50 px-2 py-0.5 rounded-md border border-amber-200">
-                    Perlu Perbaikan
-                  </span>
-                ) : (
-                  <span className="text-xs text-slate-400">Belum Dinilai</span>
-                )}
-              </div>
-              {item.catatan && <p className="text-xs text-slate-600">{item.catatan}</p>}
-            </div>
-          ))}
-        </div>
-
-        {latestReview?.catatan_umum && (
-          <div className="p-3.5 rounded-xl border border-slate-200 bg-white text-sm">
-            <span className="text-xs font-semibold text-slate-700 block mb-1">Catatan Evaluasi Reviewer</span>
-            <p className="text-slate-600 leading-relaxed">&ldquo;{latestReview.catatan_umum}&rdquo;</p>
+        {!canViewReviewDetails ? (
+          <div className="p-4 rounded-xl border border-slate-200 bg-slate-50 text-xs text-slate-600">
+            Hasil telaah reviewer belum dapat ditampilkan kepada dosen pengampu sebelum proses review diselesaikan.
           </div>
+        ) : (
+          <>
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+              {reviewItems.map((item) => (
+                <div key={item.id} className="p-3.5 rounded-xl border border-slate-200 bg-slate-50/40 space-y-1">
+                  <div className="flex items-center justify-between gap-2 text-sm">
+                    <span className="font-medium text-slate-900">{PILAR_LABELS[item.komponen] || item.komponen}</span>
+                    {item.hasil === 'SESUAI' ? (
+                      <span className="inline-flex items-center gap-1 text-xs font-semibold text-emerald-700 bg-emerald-50 px-2 py-0.5 rounded-md border border-emerald-200">
+                        <Check size={12} /> Sesuai
+                      </span>
+                    ) : item.hasil === 'PERLU_PERBAIKAN' ? (
+                      <span className="text-xs font-semibold text-amber-700 bg-amber-50 px-2 py-0.5 rounded-md border border-amber-200">
+                        Perlu Perbaikan
+                      </span>
+                    ) : item.hasil === 'TIDAK_SESUAI' ? (
+                      <span className="text-xs font-semibold text-rose-700 bg-rose-50 px-2 py-0.5 rounded-md border border-rose-200">
+                        Tidak Sesuai
+                      </span>
+                    ) : (
+                      <span className="text-xs text-slate-400">Belum Dinilai</span>
+                    )}
+                  </div>
+                  {item.catatan && <p className="text-xs text-slate-600">{item.catatan}</p>}
+                </div>
+              ))}
+            </div>
+
+            {latestReview?.catatan_umum && (
+              <div className="p-3.5 rounded-xl border border-slate-200 bg-white text-sm">
+                <span className="text-xs font-semibold text-slate-700 block mb-1">Catatan Evaluasi Reviewer</span>
+                <p className="text-slate-600 leading-relaxed">&ldquo;{latestReview.catatan_umum}&rdquo;</p>
+              </div>
+            )}
+          </>
         )}
       </MotionCard>
 
@@ -335,7 +365,6 @@ export default function Page() {
                 </option>
               ))}
             </select>
-            <p className="text-xs text-slate-500 mt-1">Dosen pengampu mata kuliah ini otomatis dikecualikan untuk menjaga independensi review.</p>
           </div>
           <div className="flex justify-end gap-2 pt-2 border-t border-slate-200">
             <button type="button" onClick={() => setAssignOpen(false)} className="btn-secondary text-sm">Batal</button>

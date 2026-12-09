@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useState } from 'react';
 import { useRouter } from 'next/navigation';
-import { Plus, FileText, Eye, AlertCircle, Lock, Wallet, CheckCircle2, PieChart } from 'lucide-react';
+import { Plus, FileText, Eye, AlertCircle, Wallet, CheckCircle2, PieChart } from 'lucide-react';
 import PageHeader from '@/components/ui/PageHeader';
 import { SrmsStatCard } from '@/components/srms/SrmsComponents';
 import { DataTable, DataTableColumn } from '@/components/ui/DataTable';
@@ -17,7 +17,7 @@ import MotionCard from '@/components/motion/MotionCard';
 export default function Page() {
   const router = useRouter();
   const { user, currentRole } = useUser();
-  const isKaprodi = currentRole === 'KAPRODI';
+  const canManageRka = currentRole === 'KAPRODI' || currentRole === 'ADMIN_PRODI';
 
   const [docs, setDocs] = useState<RkaDocument[]>([]);
   const [isLoading, setIsLoading] = useState(true);
@@ -31,14 +31,16 @@ export default function Page() {
     try {
       const res = await rkaService.getRkaList();
       if (res.data) setDocs(res.data);
+    } catch {
+      setDocs([]);
     } finally {
       setIsLoading(false);
     }
   }, []);
 
   useEffect(() => {
-    loadData();
-    const handleSync = () => loadData();
+    queueMicrotask(() => { void loadData(); });
+    const handleSync = () => { void loadData(); };
     window.addEventListener('storage', handleSync);
     window.addEventListener('simpro_storage_change', handleSync);
     return () => {
@@ -57,7 +59,7 @@ export default function Page() {
 
   const handleCreateRka = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!isKaprodi) return;
+    if (!canManageRka) return;
     setFormError(null);
 
     const tahunNum = Number(tahunBaru);
@@ -85,6 +87,8 @@ export default function Page() {
       setShowModal(false);
       await loadData();
       router.push(`/dashboard/rka/${tahunNum}`);
+    } catch (err) {
+      setFormError(err instanceof Error ? err.message : 'Gagal membuat dokumen RKA.');
     } finally {
       setIsSubmitting(false);
     }
@@ -178,7 +182,7 @@ export default function Page() {
         title="Rencana Kerja & Anggaran (RKA)"
         description="Kelola rencana kerja dan anggaran program studi per tahun anggaran. Total pagu dihitung otomatis dari rincian pos anggaran kegiatan."
         actions={
-          isKaprodi ? (
+          canManageRka ? (
             <button
               type="button"
               onClick={handleOpenCreateModal}
@@ -186,11 +190,7 @@ export default function Page() {
             >
               <Plus size={16} aria-hidden="true" /> Buat RKA Tahun Baru
             </button>
-          ) : (
-            <span className="inline-flex items-center gap-1.5 text-xs font-semibold text-slate-600 bg-slate-100 border border-slate-200 rounded-xl px-3 py-2">
-              <Lock size={13} aria-hidden="true" /> Mode Pantau &amp; Realisasi (Admin Prodi)
-            </span>
-          )
+          ) : undefined
         }
       />
 
@@ -209,7 +209,7 @@ export default function Page() {
         )}
       </MotionCard>
 
-      {isKaprodi && (
+      {canManageRka && (
         <Modal
           open={showModal}
           onClose={() => setShowModal(false)}
@@ -222,11 +222,6 @@ export default function Page() {
                 <span>{formError}</span>
               </div>
             )}
-
-            <div className="rounded-xl bg-blue-50/70 border border-blue-100 p-3 text-xs text-blue-800 leading-relaxed">
-              Dokumen RKA baru akan dibuat dengan status <strong>Draf (v1)</strong> dan Total Pagu awal Rp 0.
-              Setelah disimpan, lengkapi Daftar Butir Kegiatan &amp; Pos Anggaran di halaman Detail RKA sebelum disahkan.
-            </div>
 
             <div>
               <label className="label">

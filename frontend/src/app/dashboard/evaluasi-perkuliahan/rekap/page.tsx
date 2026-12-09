@@ -69,6 +69,10 @@ export default function Page() {
       setClasses(clsRes.data || []);
       setCourses(crsRes.data || []);
       setPeriods(perRes.data || []);
+    }).catch(() => {
+      if (!active) return;
+      setRecap(null);
+      setEvaluations([]);
     });
     return () => {
       active = false;

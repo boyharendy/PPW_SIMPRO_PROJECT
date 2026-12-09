@@ -260,9 +260,10 @@ export async function apiRequest<T = unknown>(
 
     clearTimeout(timeoutId);
 
-    // Auto-recover expired/invalid token once in dev role-session mode
-    if (response.status === 401 && requiresAuth && !options._retried) {
-      const activeRole = tokenStorage.getActiveRole() || 'KAPRODI';
+    // Auto-recover expired/invalid or stale-role token once in dev role-session mode
+    const activeRole = tokenStorage.getActiveRole() || 'KAPRODI';
+    const isStaleRole403 = response.status === 403 && tokenStorage.getTokenRole() !== activeRole;
+    if ((response.status === 401 || isStaleRole403) && requiresAuth && !options._retried) {
       const freshToken = await ensureRoleSessionToken(activeRole, true);
       if (freshToken) {
         const retryHeaders = new Headers(options.headers || {});
@@ -299,11 +300,16 @@ export async function apiRequest<T = unknown>(
 
     if (!response.ok) {
       const errorJson = json as ApiErrorResponse;
+      const errMessage =
+        errorJson.error?.message ||
+        errorJson.message ||
+        `Request failed with status ${response.status}`;
+      const errCode = errorJson.error?.code || errorJson.code;
       throw new ApiError(
         response.status,
-        errorJson.message || `Request failed with status ${response.status}`,
+        errMessage,
         errorJson.errors,
-        errorJson.code
+        errCode
       );
     }
 

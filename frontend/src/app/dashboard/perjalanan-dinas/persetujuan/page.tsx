@@ -179,12 +179,7 @@ export default function PersetujuanPerjalananDinasPage() {
     <div className="space-y-6">
       <PageHeader
         title="Persetujuan Perjalanan Dinas"
-        description="Tinjauan, validasi estimasi biaya, dan keputusan persetujuan rencana perjalanan dinas oleh Ketua Program Studi (Kaprodi)."
-        badge={
-          <span className="rounded-full bg-indigo-50 px-3 py-1 text-xs font-bold text-indigo-700 border border-indigo-200">
-            Otoritas Kaprodi
-          </span>
-        }
+        description="Tinjauan, validasi estimasi biaya, dan keputusan persetujuan rencana perjalanan dinas."
         actions={
           <Link
             href="/dashboard/perjalanan-dinas"

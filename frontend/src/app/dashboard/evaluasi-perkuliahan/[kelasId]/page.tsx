@@ -41,6 +41,7 @@ export default function Page() {
     A: 10, AB: 8, B: 9, BC: 4, C: 3, D: 1, E: 0,
   });
   const [kesesuaianRps, setKesesuaianRps] = useState<'SESUAI' | 'SEBAGIAN' | 'TIDAK_SESUAI'>('SESUAI');
+  const [penjelasanKesesuaian, setPenjelasanKesesuaian] = useState('');
   const [kendala, setKendala] = useState('');
   const [rencanaList, setRencanaList] = useState<Array<{ id: string; kategori: string; uraian: string }>>([
     { id: 'rp-1', kategori: 'CPMK_RPS', uraian: '' },
@@ -74,6 +75,7 @@ export default function Page() {
         const st = ev.status === 'DITINJAU' ? 'DITINJAU' : ev.status === 'TERKIRIM' || (ev.status as string) === 'SUBMITTED' ? 'TERKIRIM' : 'DRAF';
         setEvalStatus(st);
         setKesesuaianRps(ev.kesesuaian_rps === 'TIDAK_SESUAI' ? 'TIDAK_SESUAI' : ev.kesesuaian_rps === 'SEBAGIAN' ? 'SEBAGIAN' : 'SESUAI');
+        setPenjelasanKesesuaian(ev.penjelasan_kesesuaian || '');
         setKendala(ev.kendala || '');
         setCatatanGkm(ev.catatan_gkm || '');
         if (ev.improvement_plans && ev.improvement_plans.length > 0) {
@@ -118,6 +120,8 @@ export default function Page() {
           setDistribusiNilai(nextGrades);
         }
       }
+    }).catch(() => {
+      if (active) setNotice('Gagal memuat sebagian data evaluasi kelas.');
     });
     return () => {
       active = false;
@@ -155,6 +159,7 @@ export default function Page() {
     diisi_oleh: user.id,
     status: statusTarget,
     kesesuaian_rps: kesesuaianRps,
+    penjelasan_kesesuaian: kesesuaianRps !== 'SESUAI' ? penjelasanKesesuaian.trim() : undefined,
     kendala,
     cpmk_list: cpmkList.map((c) => ({
       id: c.id,
@@ -189,6 +194,8 @@ export default function Page() {
       const saved = await evaluationService.saveEvaluation(buildPayload('DRAF'));
       if (saved.data?.id) setEvalId(saved.data.id);
       setNotice('Draf evaluasi perkuliahan berhasil disimpan.');
+    } catch (err) {
+      setNotice(err instanceof Error ? err.message : 'Gagal menyimpan draf evaluasi.');
     } finally {
       setIsSaving(false);
     }
@@ -197,6 +204,10 @@ export default function Page() {
   const handleSubmitFinal = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!kelasId) return;
+    if (kesesuaianRps !== 'SESUAI' && !penjelasanKesesuaian.trim()) {
+      setNotice('Penjelasan ketidaksesuaian pelaksanaan terhadap RPS wajib diisi.');
+      return;
+    }
     setIsSaving(true);
     try {
       const saved = await evaluationService.saveEvaluation(buildPayload('TERKIRIM'));
@@ -204,6 +215,8 @@ export default function Page() {
       await evaluationService.submitEvaluation(kelasId);
       setEvalStatus('TERKIRIM');
       setNotice('Laporan evaluasi perkuliahan berhasil dikirimkan untuk ditinjau GKM.');
+    } catch (err) {
+      setNotice(err instanceof Error ? err.message : 'Gagal mengirim evaluasi perkuliahan.');
     } finally {
       setIsSaving(false);
     }
@@ -216,6 +229,8 @@ export default function Page() {
       await evaluationService.reviewEvaluation(evalId || kelasId, catatanGkm.trim());
       setEvalStatus('DITINJAU');
       setNotice('Catatan peninjauan GKM berhasil disimpan dan status evaluasi ditandai Ditinjau.');
+    } catch (err) {
+      setNotice(err instanceof Error ? err.message : 'Gagal menyimpan peninjauan GKM.');
     } finally {
       setIsSaving(false);
     }
@@ -253,7 +268,7 @@ export default function Page() {
 
           <MotionCard index={1} interactive={false} className="card space-y-3">
             <div className="flex flex-wrap items-center justify-between gap-2">
-              <WordRevealHeading as="h3" text="2. Distribusi Nilai Akhir" className="text-base font-semibold text-slate-900" />
+              <WordRevealHeading as="h3" text="Distribusi Nilai Akhir" className="text-base font-semibold text-slate-900" />
               <div className="flex items-center gap-2 text-xs text-slate-600">
                 <span>Total Input: <strong>{totalDistribusi}</strong> dari</span>
                 <input
@@ -293,7 +308,7 @@ export default function Page() {
           </MotionCard>
 
           <MotionCard index={2} interactive={false} className="card space-y-4">
-            <WordRevealHeading as="h3" text="3. Keselarasan RPS & Rencana Perbaikan" className="text-base font-semibold text-slate-900" />
+            <WordRevealHeading as="h3" text="Keselarasan RPS & Rencana Perbaikan" className="text-base font-semibold text-slate-900" />
             <div>
               <label className="label">Kesesuaian Pelaksanaan terhadap RPS</label>
               <div className="flex flex-wrap gap-4 text-xs">
@@ -305,6 +320,12 @@ export default function Page() {
                 ))}
               </div>
             </div>
+            {kesesuaianRps !== 'SESUAI' && (
+              <div>
+                <label className="label">Penjelasan Ketidaksesuaian Pelaksanaan RPS <span className="text-rose-500">*</span></label>
+                <textarea rows={2} disabled={isLockedForDosen} required={!isLockedForDosen} value={penjelasanKesesuaian} onChange={(e) => setPenjelasanKesesuaian(e.target.value)} placeholder="Jelaskan alasan pelaksanaan hanya sebagian atau tidak sesuai dengan rencana RPS..." className="textarea-field text-sm" />
+              </div>
+            )}
             <div>
               <label className="label">Kendala Proses Pembelajaran</label>
               <textarea rows={2} disabled={isLockedForDosen} value={kendala} onChange={(e) => setKendala(e.target.value)} className="textarea-field text-sm" />

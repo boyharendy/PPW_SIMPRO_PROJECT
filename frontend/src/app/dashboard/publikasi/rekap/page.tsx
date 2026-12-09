@@ -35,11 +35,17 @@ export default function Page() {
     Promise.all([
       publicationService.getPublications().catch(() => ({ data: [] as Publication[] })),
       publicationService.getRecap().catch(() => ({ data: null as PublicationRecap | null })),
-    ]).then(([pubRes, recapRes]) => {
-      if (!active) return;
-      setPublications(pubRes.data || []);
-      setRecap(recapRes.data || null);
-    });
+    ])
+      .then(([pubRes, recapRes]) => {
+        if (!active) return;
+        setPublications(pubRes.data || []);
+        setRecap(recapRes.data || null);
+      })
+      .catch(() => {
+        if (!active) return;
+        setPublications([]);
+        setRecap(null);
+      });
     return () => {
       active = false;
     };

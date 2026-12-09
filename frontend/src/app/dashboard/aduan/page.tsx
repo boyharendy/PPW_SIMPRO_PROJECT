@@ -2,7 +2,7 @@
 
 import { useState, type FormEvent } from 'react';
 import Link from 'next/link';
-import { Copy, Check, ExternalLink, Lock, Send, ShieldCheck } from 'lucide-react';
+import { Copy, Check, ExternalLink, Send } from 'lucide-react';
 import PageHeader from '@/components/ui/PageHeader';
 import Modal from '@/components/ui/Modal';
 import { complaintService } from '@/lib/api/services/complaint.service';
@@ -55,80 +55,53 @@ export default function ComplaintPage() {
         }
       />
 
-      <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
-        <MotionCard index={0} interactive={false} className="card lg:col-span-8">
-          <form className="space-y-4" onSubmit={send}>
-            <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-              <div>
-                <label className="label">Kategori Laporan</label>
-                <select className="select-field" name="kategori">
-                  {categories.map(([v, t]) => (
-                    <option key={v} value={v}>{t}</option>
-                  ))}
-                </select>
-              </div>
-
-              <div>
-                <label className="label">Judul Ringkas Laporan</label>
-                <input className="input-field" name="judul" placeholder="Tuliskan pokok permasalahan secara singkat..." required />
-              </div>
+      <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
+        <MotionCard index={0} interactive={false} className="card lg:col-span-12">
+        <form className="space-y-4" onSubmit={send}>
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+            <div>
+              <label className="label">Kategori Laporan</label>
+              <select className="select-field" name="kategori">
+                {categories.map(([v, t]) => (
+                  <option key={v} value={v}>{t}</option>
+                ))}
+              </select>
             </div>
 
             <div>
-              <label className="label">Uraian Kronologi / Detail Kejadian</label>
-              <textarea
-                className="textarea-field text-sm"
-                name="isi_aduan"
-                rows={6}
-                placeholder="Sampaikan kronologi, waktu, atau lokasi kejadian tanpa perlu mencantumkan nama/NIM Anda apabila ingin tetap anonim..."
-                required
-              />
-            </div>
-
-            <div>
-              <label className="label">Lampiran Pendukung (Opsional — PDF, JPG, PNG, DOCX, XLSX)</label>
-              <input className="input-field text-sm" name="file" type="file" accept=".pdf,.jpg,.jpeg,.png,.docx,.xlsx" />
-              <p className="text-xs text-slate-500 mt-1 flex items-center gap-1">
-                <Lock size={12} /> Metadata penulis pada berkas gambar/dokumen dibersihkan secara otomatis oleh server.
-              </p>
-            </div>
-
-            {error && (
-              <p role="alert" className="p-3 rounded-xl bg-rose-50 border border-rose-200 text-xs font-medium text-rose-700">
-                {error}
-              </p>
-            )}
-
-            <div className="flex justify-end pt-2">
-              <button type="submit" className="btn-primary text-sm px-5 py-2.5 w-full sm:w-auto" disabled={busy}>
-                <Send size={15} aria-hidden="true" /> {busy ? 'Mengirim Laporan…' : 'Kirim Aduan Anonim'}
-              </button>
-            </div>
-          </form>
-        </MotionCard>
-
-        <MotionCard index={1} interactive={false} className="card lg:col-span-4 space-y-4">
-          <div className="flex items-center gap-2.5">
-            <div className="h-9 w-9 rounded-xl bg-blue-50 text-blue-600 flex items-center justify-center shrink-0">
-              <ShieldCheck size={18} />
-            </div>
-            <div>
-              <h2 className="text-sm font-semibold text-slate-800">Jaminan Kerahasiaan Pelapor</h2>
-              <p className="text-xs text-slate-500">Protokol anonimitas satu arah</p>
+              <label className="label">Judul Ringkas Laporan</label>
+              <input className="input-field" name="judul" placeholder="Tuliskan pokok permasalahan secara singkat..." required />
             </div>
           </div>
 
-          <ul className="space-y-3 text-xs text-slate-600 leading-relaxed">
-            <li className="p-3 rounded-xl bg-blue-50/70 border border-blue-100 text-blue-950">
-              Sistem menerbitkan izin kirim sekali pakai (<em>blind permit</em>) dan memutus keterkaitan identitas akun dari isi aduan.
-            </li>
-            <li className="p-3 rounded-xl bg-slate-50 border border-slate-100">
-              Metadata EXIF/penulis pada lampiran gambar maupun dokumen dibersihkan otomatis sebelum disimpan.
-            </li>
-            <li className="p-3 rounded-xl bg-slate-50 border border-slate-100">
-              Simpan <strong>kode tiket unik</strong> yang muncul setelah pengiriman untuk memantau tanggapan petugas melalui halaman Lacak Tiket Aduan.
-            </li>
-          </ul>
+          <div>
+            <label className="label">Uraian Kronologi / Detail Kejadian</label>
+            <textarea
+              className="textarea-field text-sm"
+              name="isi_aduan"
+              rows={6}
+              placeholder="Sampaikan kronologi, waktu, atau lokasi kejadian..."
+              required
+            />
+          </div>
+
+          <div>
+            <label className="label">Lampiran Pendukung (Opsional)</label>
+            <input className="input-field text-sm" name="file" type="file" accept=".pdf,.jpg,.jpeg,.png,.docx,.xlsx" />
+          </div>
+
+          {error && (
+            <p role="alert" className="p-3 rounded-xl bg-rose-50 border border-rose-200 text-xs font-medium text-rose-700">
+              {error}
+            </p>
+          )}
+
+          <div className="flex justify-end pt-2">
+            <button type="submit" className="btn-primary text-sm px-5 py-2.5 w-full sm:w-auto" disabled={busy}>
+              <Send size={15} aria-hidden="true" /> {busy ? 'Mengirim Laporan…' : 'Kirim Aduan Anonim'}
+            </button>
+          </div>
+        </form>
         </MotionCard>
       </div>
 

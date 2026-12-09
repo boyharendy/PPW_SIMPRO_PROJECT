@@ -63,6 +63,10 @@ export default function Page() {
       setAssignments(rolesRes.data || []);
       setAuditLogs(logsRes.data || []);
       setLecturers(lecRes.data || []);
+    }).catch(() => {
+      if (!active) return;
+      setAssignments([]);
+      setAuditLogs([]);
     });
     return () => {
       active = false;
@@ -214,7 +218,7 @@ export default function Page() {
   const auditColumns: DataTableColumn<AuditLogItem>[] = [
     { key: 'waktu', header: 'Waktu', render: (r) => <span className="text-xs text-slate-500">{formatDateTime(r.created_at)}</span> },
     { key: 'aksi', header: 'Aktivitas', render: (r) => <span className="font-mono text-xs font-semibold text-blue-700">{r.aksi}</span> },
-    { key: 'tabel', header: 'Entitas', render: (r) => <span className="text-xs text-slate-700">{r.tabel} ({r.record_id})</span> },
+    { key: 'tabel', header: 'Entitas', render: (r) => <span className="text-xs text-slate-700">{r.tabel}</span> },
   ];
 
   if (!isKaprodi) {

@@ -52,6 +52,10 @@ export default function Page() {
       setSubmissions(subRes.data || []);
       setCourses(cRes.data || []);
       setPeriods(pRes.data || []);
+    }).catch(() => {
+      if (!active) return;
+      setRecap(null);
+      setSubmissions([]);
     });
     return () => {
       active = false;

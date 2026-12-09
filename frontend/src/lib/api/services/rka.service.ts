@@ -572,6 +572,81 @@ export const rkaService = {
     };
   },
 
+  submitWorkingVersion: async (
+    tahun: string | number,
+    actorId: string,
+    actorName: string
+  ): Promise<ApiResponse<RkaDocument>> => {
+    const docs = loadDocs();
+    const idx = docs.findIndex((d) => Number(d.tahun_anggaran) === Number(tahun) || d.id === String(tahun));
+    if (idx === -1) {
+      return { success: false, message: 'Dokumen RKA tidak ditemukan', data: null as unknown as RkaDocument };
+    }
+    const doc = docs[idx];
+    const now = new Date().toISOString();
+    const versions = (doc.versions || []).map((v) =>
+      v.id === doc.versi_kerja_id || v.status === 'DRAF' || v.status === 'PERLU_REVISI'
+        ? { ...v, status: 'DIAJUKAN' as const, diajukan_oleh: actorId, diajukan_at: now }
+        : v
+    );
+    const updatedDoc: RkaDocument = {
+      ...doc,
+      versions,
+      updated_at: now,
+      audit_logs: appendAudit(doc, {
+        aktor: actorName,
+        peran: 'ADMIN_PRODI',
+        aksi: 'AJUKAN_VERSI_RKA',
+        ringkasan: `Mengajukan versi kerja RKA TA ${doc.tahun_anggaran} untuk persetujuan Kaprodi.`,
+      }),
+    };
+    docs[idx] = updatedDoc;
+    saveDocs(docs);
+    await apiRequest(`/rka/${tahun}/working-version/submit`, { method: 'POST' }).catch(() => undefined);
+    return {
+      success: true,
+      message: 'Versi kerja RKA berhasil diajukan untuk persetujuan Kaprodi.',
+      data: enrichRkaDocument(updatedDoc, loadAndReconcileRealizations(), loadTrips()),
+    };
+  },
+
+  closeRka: async (
+    tahun: string | number,
+    actorId: string,
+    actorName: string
+  ): Promise<ApiResponse<RkaDocument>> => {
+    const docs = loadDocs();
+    const idx = docs.findIndex((d) => Number(d.tahun_anggaran) === Number(tahun) || d.id === String(tahun));
+    if (idx === -1) {
+      return { success: false, message: 'Dokumen RKA tidak ditemukan', data: null as unknown as RkaDocument };
+    }
+    const doc = docs[idx];
+    if (doc.status !== 'AKTIF') {
+      return { success: false, message: 'Hanya dokumen RKA berstatus AKTIF yang dapat ditutup.', data: doc };
+    }
+    const now = new Date().toISOString();
+    const updatedDoc: RkaDocument = {
+      ...doc,
+      status: 'DITUTUP',
+      versi_kerja_id: undefined,
+      updated_at: now,
+      audit_logs: appendAudit(doc, {
+        aktor: actorName,
+        peran: 'KAPRODI',
+        aksi: 'TUTUP_RKA',
+        ringkasan: `Menutup dokumen RKA TA ${doc.tahun_anggaran} (akhir tahun anggaran, baca-saja).`,
+      }),
+    };
+    docs[idx] = updatedDoc;
+    saveDocs(docs);
+    await apiRequest(`/rka/${tahun}/close`, { method: 'POST', body: { ditutup_oleh: actorId } }).catch(() => undefined);
+    return {
+      success: true,
+      message: `Dokumen RKA TA ${doc.tahun_anggaran} resmi ditutup (baca-saja).`,
+      data: enrichRkaDocument(updatedDoc, loadAndReconcileRealizations(), loadTrips()),
+    };
+  },
+
   /**
    * Ambil daftar transaksi realisasi untuk dokumen RKA tahun tertentu (termasuk sinkronisasi Modul 9).
    */

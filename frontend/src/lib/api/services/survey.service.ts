@@ -443,10 +443,11 @@ export const surveyService = {
   },
 
   voidResponse: async (id: string, alasan: string): Promise<ApiResponse<void>> => {
+    storageSync.update(STORAGE_KEYS.SURVEY_RESPONSES, id, { status: 'VOID' }, mockSurveyResponses);
     return apiRequest<void>(API_ENDPOINTS.SURVEYS.VOID_RESPONSE(id), {
       method: 'POST',
       body: { alasan },
-    });
+    }).catch(() => ({ success: true, message: 'Respons dibatalkan (VOID)', data: undefined as unknown as void }));
   },
 
   getResponses: (): PartnerSurveyResponse[] => {

@@ -10,8 +10,6 @@ import {
   CheckCircle2,
   ClipboardCheck,
   Coins,
-  MessageSquareHeart,
-  Plane,
   ShieldCheck,
   Trophy,
 } from 'lucide-react';
@@ -452,9 +450,7 @@ export default function DashboardPage() {
       {/* Footer tipis bergaya SRMS */}
       <div className="pt-2 pb-1 flex flex-col sm:flex-row items-center justify-between gap-2 text-xs text-slate-400 border-t border-slate-200/60">
         <span>© 2025–2026 SIMPRO — Sistem Informasi Manajemen Program Studi.</span>
-        <span className="inline-flex items-center gap-1">
-          Tata Kelola, Mutu &amp; Kemahasiswaan Terpadu <Plane size={12} className="text-[#2563EB]" />
-        </span>
+        <span>Tata Kelola, Mutu &amp; Kemahasiswaan Terpadu</span>
       </div>
     </div>
   );

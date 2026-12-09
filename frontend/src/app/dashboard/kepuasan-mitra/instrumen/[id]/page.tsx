@@ -3,7 +3,7 @@
 import React, { useState, useEffect } from 'react';
 import Link from 'next/link';
 import { useParams, useRouter } from 'next/navigation';
-import { ArrowLeft, Plus, CheckCircle2, Edit2, Trash2, Copy, Lock, Save, Archive } from 'lucide-react';
+import { ArrowLeft, Plus, CheckCircle2, Edit2, Trash2, Copy, Save, Archive } from 'lucide-react';
 import PageHeader from '@/components/ui/PageHeader';
 import { DataTable, DataTableColumn } from '@/components/ui/DataTable';
 import { StatusBadge } from '@/components/ui/StatusBadge';
@@ -23,7 +23,6 @@ export default function Page() {
   const { user } = useApp();
 
   const isKoordinator = KOORDINATOR_ROLES.has(user.activeRole);
-  const isKaprodi = user.activeRole === 'KAPRODI';
 
   const [template, setTemplate] = useState<PartnerSurveyTemplate | null>(null);
   const [namaTemplate, setNamaTemplate] = useState('');
@@ -42,22 +41,29 @@ export default function Page() {
   useEffect(() => {
     if (!id) return;
     let active = true;
-    surveyService.getSurveyById(id).then((res) => {
-      if (active && res.data) {
-        setTemplate(res.data);
-        setNamaTemplate(res.data.nama);
-        setProgram(res.data.program);
-        setSkalaMaks(res.data.skala_maks === 4 ? 4 : 5);
-        setAspeks(res.data.aspek || []);
-      }
-    });
+    surveyService
+      .getSurveyById(id)
+      .then((res) => {
+        if (active && res.data) {
+          setTemplate(res.data);
+          setNamaTemplate(res.data.nama);
+          setProgram(res.data.program);
+          setSkalaMaks(res.data.skala_maks === 4 ? 4 : 5);
+          setAspeks(res.data.aspek || []);
+        }
+      })
+      .catch(() => {
+        if (active) setTemplate(null);
+      });
     return () => {
       active = false;
     };
   }, [id, user.activeRole]);
 
-  const isEditable = Boolean(template && isKoordinator && template.status === 'DRAF');
+  const hasResponses = Boolean(template && (template.total_responden || 0) > 0);
+  const isEditable = Boolean(template && isKoordinator && template.status === 'DRAF' && !hasResponses);
   const totalBobot = aspeks.reduce((sum, a) => sum + (a.is_active !== false ? a.bobot : 0), 0);
+  const hasValidActiveAspect = aspeks.some((a) => a.is_active !== false && a.bobot > 0);
 
   const saveFullTemplate = async (nextAspeks: PartnerSurveyAspect[], msg?: string) => {
     if (!template || !isEditable) return;
@@ -73,19 +79,23 @@ export default function Page() {
       setAspeks(nextAspeks);
       if (res.data) setTemplate({ ...res.data, aspek: nextAspeks });
       if (msg) setNotice(msg);
+    } catch (err) {
+      setNotice(err instanceof Error ? err.message : 'Gagal menyimpan perubahan instrumen.');
     } finally {
       setIsSaving(false);
     }
   };
 
   const handleActivate = async () => {
-    if (!template || !isEditable || totalBobot !== 100 || aspeks.length === 0) return;
+    if (!template || !isEditable || !hasValidActiveAspect) return;
     setIsSaving(true);
     try {
       await saveFullTemplate(aspeks);
       await surveyService.activateTemplate(template.id).catch(() => undefined);
       setTemplate((prev) => (prev ? { ...prev, status: 'AKTIF' } : prev));
       setNotice('Template instrumen berhasil diaktifkan dan dikunci untuk menjaga konsistensi data.');
+    } catch (err) {
+      setNotice(err instanceof Error ? err.message : 'Gagal mengaktifkan instrumen.');
     } finally {
       setIsSaving(false);
     }
@@ -98,6 +108,8 @@ export default function Page() {
       await surveyService.archiveTemplate(template.id).catch(() => undefined);
       setTemplate((prev) => (prev ? { ...prev, status: 'ARSIP' } : prev));
       setNotice('Template instrumen telah diarsipkan.');
+    } catch (err) {
+      setNotice(err instanceof Error ? err.message : 'Gagal mengarsipkan instrumen.');
     } finally {
       setIsSaving(false);
     }
@@ -119,6 +131,8 @@ export default function Page() {
         });
       });
       if (dupRes.data?.id) router.push(`/dashboard/kepuasan-mitra/instrumen/${dupRes.data.id}`);
+    } catch (err) {
+      setNotice(err instanceof Error ? err.message : 'Gagal menduplikasi instrumen.');
     } finally {
       setIsSaving(false);
     }
@@ -245,10 +259,10 @@ export default function Page() {
                 </button>
                 <button
                   type="button"
-                  disabled={isSaving || totalBobot !== 100 || aspeks.length === 0}
+                  disabled={isSaving || !hasValidActiveAspect}
                   onClick={() => void handleActivate()}
                   className="btn-success text-sm"
-                  title={totalBobot !== 100 ? 'Total bobot harus tepat 100% sebelum diaktifkan' : undefined}
+                  title={!hasValidActiveAspect ? 'Minimal 1 aspek aktif berbobot > 0 wajib diisi' : undefined}
                 >
                   <CheckCircle2 size={15} /> Aktifkan Template
                 </button>
@@ -271,65 +285,32 @@ export default function Page() {
         }
       />
 
-      {!isEditable && (
-        <div className="p-3.5 rounded-xl bg-slate-100 border border-slate-200 flex items-start gap-2.5 text-xs text-slate-700">
-          <Lock size={15} className="text-slate-500 shrink-0 mt-0.5" />
-          <span>
-            {isKaprodi
-              ? 'Anda berada pada mode pantau Ketua Program Studi. Struktur instrumen dan bobot ditampilkan secara baca-saja.'
-              : `Instrumen berstatus ${template.status} dikunci agar tidak mengubah perhitungan historis responden. Gunakan tombol Duplikasi sebagai Draf Baru untuk membuat revisi instrumen.`}
-          </span>
-        </div>
-      )}
-
       {notice && <div className="p-3 rounded-xl bg-emerald-50 border border-emerald-200 text-xs font-medium text-emerald-800">{notice}</div>}
 
-      <div className="grid grid-cols-1 lg:grid-cols-3 gap-4">
-        <MotionCard index={0} interactive={false} className="card lg:col-span-2 space-y-4">
-          <WordRevealHeading as="h2" text="Identitas & Skala Instrumen" className="text-base font-semibold text-slate-900" />
-          <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
-            <div className="sm:col-span-3">
-              <label className="label">Nama Template Instrumen</label>
-              <input type="text" value={namaTemplate} disabled={!isEditable} onChange={(e) => setNamaTemplate(e.target.value)} className="input-field" />
-            </div>
-            <div>
-              <label className="label">Program Penempatan</label>
-              <select value={program} disabled={!isEditable} onChange={(e) => setProgram(e.target.value as SurveyProgram)} className="select-field">
-                <option value="KP">Kerja Praktik (KP)</option>
-                <option value="PSI">Proyek SI (PSI)</option>
-                <option value="PDLK">PDLK</option>
-              </select>
-            </div>
-            <div>
-              <label className="label">Skala Penilaian</label>
-              <select value={skalaMaks} disabled={!isEditable} onChange={(e) => setSkalaMaks(Number(e.target.value))} className="select-field">
-                <option value={5}>Skala 1 – 5</option>
-                <option value={4}>Skala 1 – 4</option>
-              </select>
-            </div>
-            <div>
-              <label className="label">Total Responden</label>
-              <input type="text" disabled value={`${template.total_responden || 0} Mitra`} className="input-field" />
-            </div>
+      <MotionCard index={0} interactive={false} className="card space-y-4">
+        <WordRevealHeading as="h2" text="Identitas & Skala Instrumen" className="text-base font-semibold text-slate-900" />
+        <div className="grid grid-cols-1 sm:grid-cols-4 gap-4">
+          <div className="sm:col-span-2">
+            <label className="label">Nama Template Instrumen</label>
+            <input type="text" value={namaTemplate} disabled={!isEditable} onChange={(e) => setNamaTemplate(e.target.value)} className="input-field" />
           </div>
-        </MotionCard>
-
-        <MotionCard index={1} interactive={false} className="card flex flex-col justify-between space-y-3">
           <div>
-            <div className="flex items-center justify-between gap-2">
-              <span className="text-xs font-semibold text-slate-500 uppercase tracking-wider">Validasi Total Bobot</span>
-              <span className={`text-xs font-semibold px-2.5 py-0.5 rounded-full border ${totalBobot === 100 ? 'bg-emerald-50 text-emerald-700 border-emerald-200' : 'bg-amber-50 text-amber-700 border-amber-200'}`}>
-                {totalBobot === 100 ? 'Tepat 100%' : `Selisih ${100 - totalBobot}%`}
-              </span>
-            </div>
-            <div className="text-3xl font-bold text-slate-900 mt-3">{totalBobot}%</div>
-            <p className="text-xs text-slate-500 mt-1">Total bobot seluruh aspek wajib berjumlah 100% agar template dapat diaktifkan.</p>
+            <label className="label">Program Penempatan</label>
+            <select value={program} disabled={!isEditable} onChange={(e) => setProgram(e.target.value as SurveyProgram)} className="select-field">
+              <option value="KP">Kerja Praktik (KP)</option>
+              <option value="PSI">Proyek SI (PSI)</option>
+              <option value="PDLK">PDLK</option>
+            </select>
           </div>
-          <div className="w-full h-2 bg-slate-100 rounded-full overflow-hidden">
-            <div className={`h-full transition-all ${totalBobot === 100 ? 'bg-emerald-500' : 'bg-amber-500'}`} style={{ width: `${Math.min(totalBobot, 100)}%` }} />
+          <div>
+            <label className="label">Skala Penilaian</label>
+            <select value={skalaMaks} disabled={!isEditable} onChange={(e) => setSkalaMaks(Number(e.target.value))} className="select-field">
+              <option value={5}>Skala 1 – 5</option>
+              <option value={4}>Skala 1 – 4</option>
+            </select>
           </div>
-        </MotionCard>
-      </div>
+        </div>
+      </MotionCard>
 
       <MotionCard index={2} interactive={false} className="card space-y-4">
         <div className="flex items-center justify-between gap-3">

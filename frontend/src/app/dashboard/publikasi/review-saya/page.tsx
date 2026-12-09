@@ -113,6 +113,8 @@ export default function Page() {
             ? merged
             : merged.filter((t) => !t.reviewerId || t.reviewerId === user.id || merged.length <= 3)
         );
+      } catch {
+        if (active) setTasks([]);
       } finally {
         if (active) setIsLoading(false);
       }

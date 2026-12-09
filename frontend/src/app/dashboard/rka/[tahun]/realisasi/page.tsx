@@ -82,14 +82,14 @@ export default function Page() {
         const realRes = await rkaService.getRealizationsByYear(currentDoc.tahun_anggaran);
         setRealizations(realRes.data || []);
       }
-    } finally {
+    } catch { setRealizations([]); } finally {
       setIsLoading(false);
     }
   }, [tahun]);
 
   useEffect(() => {
-    loadData();
-    const handleSync = () => loadData();
+    queueMicrotask(() => { void loadData(); });
+    const handleSync = () => { void loadData(); };
     window.addEventListener('storage', handleSync);
     window.addEventListener('simpro_storage_change', handleSync);
     return () => {
@@ -227,7 +227,7 @@ export default function Page() {
         setTimeout(() => setToastMsg(null), 4000);
         await loadData();
       }
-    } finally {
+    } catch (err) { setFormError(err instanceof Error ? err.message : 'Gagal mencatat realisasi.'); } finally {
       setIsSubmitting(false);
     }
   };
@@ -299,7 +299,7 @@ export default function Page() {
 
       <PageHeader
         title={`Realisasi Anggaran RKA ${doc?.tahun_anggaran || tahun || '2025'}`}
-        description="Pencatatan realisasi belanja per butir kegiatan (Admin Prodi & Kaprodi) serta sinkronisasi otomatis dari Modul Perjalanan Dinas."
+        description="Pencatatan realisasi belanja per butir kegiatan dan sinkronisasi dari Perjalanan Dinas."
         badge={doc ? <StatusBadge status={doc.status} size="sm" /> : undefined}
         actions={
           <div className="flex items-center gap-2 flex-wrap">
@@ -373,33 +373,24 @@ export default function Page() {
 
         <MorphingTabContent activeKey={activeTab} orderedKeys={REALIZATION_TABS}>
           <div className="space-y-4">
-            {activeTab === 'PERJALANAN_DINAS' && (
-              <div className="rounded-xl bg-purple-50/70 border border-purple-200 p-3.5 text-xs text-purple-900 space-y-2">
-                <p className="leading-relaxed">
-                  <strong>Integrasi Otomatis Perjalanan Dinas:</strong> Setiap pengajuan Perjalanan Dinas
-                  yang memakai sumber dana <strong>RKA Prodi</strong> dan telah berstatus <strong>Selesai</strong> (laporan
-                  &amp; bukti diverifikasi lengkap) otomatis tertarik menambah Realisasi Berjalan pada pos RKA terkait tanpa input ganda.
-                </p>
-                {pendingLinkedTrips.length > 0 && (
-                  <div className="pt-2 border-t border-purple-200/70">
-                    <span className="font-semibold block mb-1">
-                      Perjalanan Dinas Tertaut yang Menunggu Penyelesaian Laporan ({pendingLinkedTrips.length}):
-                    </span>
-                    <div className="flex flex-wrap gap-2">
-                      {pendingLinkedTrips.map((t) => (
-                        <Link
-                          key={t.id}
-                          href={`/dashboard/perjalanan-dinas/${t.id}`}
-                          className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-white border border-purple-200 text-purple-800 hover:bg-purple-100/50 text-[11px]"
-                        >
-                          <span>{t.tujuan} ({getTripLeadName(t)})</span>
-                          <span className="font-mono font-bold">{formatRupiah(getTripTotalRealisasi(t) || 0)}</span>
-                          <StatusBadge status={t.status} size="sm" />
-                        </Link>
-                      ))}
-                    </div>
-                  </div>
-                )}
+            {activeTab === 'PERJALANAN_DINAS' && pendingLinkedTrips.length > 0 && (
+              <div className="rounded-xl bg-slate-50 border border-slate-200 p-3.5 text-xs text-slate-700 space-y-2">
+                <span className="font-semibold block">
+                  Menunggu Penyelesaian Laporan ({pendingLinkedTrips.length}):
+                </span>
+                <div className="flex flex-wrap gap-2">
+                  {pendingLinkedTrips.map((t) => (
+                    <Link
+                      key={t.id}
+                      href={`/dashboard/perjalanan-dinas/${t.id}`}
+                      className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-white border border-slate-200 text-slate-800 hover:bg-slate-100 text-[11px]"
+                    >
+                      <span>{t.tujuan} ({getTripLeadName(t)})</span>
+                      <span className="font-mono font-bold">{formatRupiah(getTripTotalRealisasi(t) || 0)}</span>
+                      <StatusBadge status={t.status} size="sm" />
+                    </Link>
+                  ))}
+                </div>
               </div>
             )}
 
