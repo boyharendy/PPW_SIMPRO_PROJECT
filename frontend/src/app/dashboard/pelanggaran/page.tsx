@@ -67,7 +67,8 @@ export default function PelanggaranListPage() {
     currentRole === 'KAPRODI' ||
     currentRole === 'DOSEN' ||
     currentRole === 'DOSEN_WALI' ||
-    currentRole === 'DOSEN_VERIFIKATOR';
+    currentRole === 'DOSEN_VERIFIKATOR' ||
+    currentRole === 'DOSEN_PENCATAT_PELANGGARAN';
 
   useEffect(() => {
     if (!isAuthorizedLecturer && currentRole !== 'MAHASISWA') return;
@@ -232,8 +233,8 @@ export default function PelanggaranListPage() {
   return (
     <div className="space-y-6">
       <PageHeader
-        title="Pelanggaran & Jam Sanksi Sosial"
-        description="Pencatatan pelanggaran tata tertib mahasiswa, pemantauan penyelesaian jam sanksi sosial, serta pengelolaan verifikasi secara terpusat dan rahasia."
+        title="Pelanggaran & Sanksi Sosial"
+        description="Pencatatan pelanggaran tata tertib dan pemantauan jam sanksi sosial mahasiswa."
         badge={
           <span className="rounded-full bg-amber-50 px-3 py-1 text-xs font-semibold text-amber-800 border border-amber-200 inline-flex items-center gap-1.5">
             <Lock size={12} />
@@ -260,13 +261,15 @@ export default function PelanggaranListPage() {
                   <CheckCircle2 className="h-4 w-4 text-emerald-600" />
                   <span>Verifikasi Sanksi</span>
                 </Link>
-                <Link
-                  href="/dashboard/pelanggaran/retensi"
-                  className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-3.5 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-50 shadow-xs transition-colors"
-                >
-                  <ShieldCheck className="h-4 w-4 text-slate-600" />
-                  <span>Log Retensi (UU PDP)</span>
-                </Link>
+                {currentRole === 'KAPRODI' && (
+                  <Link
+                    href="/dashboard/pelanggaran/retensi"
+                    className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-3.5 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-50 shadow-xs transition-colors"
+                  >
+                    <ShieldCheck className="h-4 w-4 text-slate-600" />
+                    <span>Log Retensi</span>
+                  </Link>
+                )}
                 <button
                   onClick={() => setShowAddModal(true)}
                   className="inline-flex items-center gap-1.5 rounded-lg bg-rose-600 px-4 py-2 text-xs font-semibold text-white hover:bg-rose-700 shadow-xs transition-colors"
@@ -280,41 +283,33 @@ export default function PelanggaranListPage() {
         }
       />
 
-      {/* Security Privacy Notice */}
-      <div className="p-3.5 rounded-xl bg-amber-50/80 border border-amber-200 text-amber-900 text-xs flex items-center gap-2.5">
-        <ShieldAlert className="h-5 w-5 text-amber-600 flex-shrink-0" />
-        <span>
-          <strong>Kerahasiaan Data Terjamin:</strong> Catatan pelanggaran mahasiswa tersimpan secara terenkripsi dan hanya dapat diakses oleh mahasiswa terkait, Dosen Wali, Dosen Pencatat, Dosen Verifikator, dan Kaprodi.
-        </span>
-      </div>
-
       {/* Stat Cards */}
       <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
         <StatCard
-          title="Total Kasus Pelanggaran"
+          title="Total Kasus"
           value={roleScopedViolations.length.toString()}
-          description={currentRole === 'MAHASISWA' ? 'Catatan pelanggaran saya' : 'Semester Ganjil 2024/2025'}
+          description={currentRole === 'MAHASISWA' ? 'Catatan atas nama saya' : 'Semester Ganjil 2024/2025'}
           color="rose"
           icon="ShieldAlert"
         />
         <StatCard
-          title="Sanksi Sedang Berjalan"
+          title="Sedang Berjalan"
           value={roleScopedViolations.filter((v) => v.status_sanksi === 'DALAM_PROSES').length.toString()}
-          description="Menjalankan jam sanksi sosial"
+          description="Menjalankan jam sanksi"
           color="amber"
           icon="Clock"
         />
         <StatCard
           title="Sanksi Tuntas"
           value={roleScopedViolations.filter((v) => v.status_sanksi === 'SELESAI').length.toString()}
-          description="Seluruh jam sanksi terpenuhi"
+          description="Seluruh jam terpenuhi"
           color="emerald"
           icon="CheckCircle2"
         />
         <StatCard
-          title="Tingkat Berat / BA Resmi"
+          title="Tingkat Berat"
           value={roleScopedViolations.filter((v) => v.tingkat === 'BERAT').length.toString()}
-          description="Tercatat dalam SK Rektor/Dekan"
+          description="Dengan berita acara resmi"
           color="slate"
           icon="AlertTriangle"
         />
@@ -323,35 +318,9 @@ export default function PelanggaranListPage() {
       {/* Table */}
       <div className="rounded-xl border border-slate-200 bg-white p-6 shadow-xs space-y-4">
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-          <div>
-            <h3 className="text-sm font-bold text-slate-900">
-              {currentRole === 'MAHASISWA' ? 'Daftar Pelanggaran Atas Nama Saya' : 'Daftar Pelanggaran & Status Jam Sanksi Sosial'}
-            </h3>
-            <p className="text-xs text-slate-500 mt-0.5">
-              {currentRole === 'MAHASISWA'
-                ? 'Hanya menampilkan catatan pelanggaran milik Anda sesuai kebijakan privasi.'
-                : 'Klik Detail pada baris kasus untuk melihat rincian berita acara dan dosen penanggung jawab.'}
-            </p>
-          </div>
-          {currentRole === 'MAHASISWA' && (
-            <span className="text-[11px] font-semibold text-blue-700 bg-blue-50 border border-blue-200 px-2.5 py-1 rounded-full w-fit">
-              Privasi Terjaga
-            </span>
-          )}
-        </div>
-
-        {/* Search & Status Filter Bar */}
-        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pt-1">
-          <div className="relative flex-1 max-w-sm">
-            <Search className="h-3.5 w-3.5 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
-            <input
-              type="text"
-              value={searchQuery}
-              onChange={(e) => setSearchQuery(e.target.value)}
-              placeholder="Cari kasus, nomor BA, NIM, atau nama..."
-              className="w-full rounded-lg border border-slate-200 bg-slate-50/60 pl-8 pr-3 py-1.5 text-xs text-slate-700 placeholder:text-slate-400 focus:bg-white focus:border-blue-400 focus:outline-none transition-colors"
-            />
-          </div>
+          <h3 className="text-sm font-bold text-slate-900">
+            {currentRole === 'MAHASISWA' ? 'Daftar Pelanggaran Saya' : 'Daftar Pelanggaran Mahasiswa'}
+          </h3>
           <div className="flex items-center gap-1.5 flex-wrap">
             {[
               { key: 'ALL', label: 'Semua' },
@@ -372,6 +341,17 @@ export default function PelanggaranListPage() {
               </button>
             ))}
           </div>
+        </div>
+
+        <div className="relative max-w-sm">
+          <Search className="h-3.5 w-3.5 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
+          <input
+            type="text"
+            value={searchQuery}
+            onChange={(e) => setSearchQuery(e.target.value)}
+            placeholder="Cari kasus, nomor BA, NIM, atau nama..."
+            className="w-full rounded-lg border border-slate-200 bg-slate-50/60 pl-8 pr-3 py-1.5 text-xs text-slate-700 placeholder:text-slate-400 focus:bg-white focus:border-blue-400 focus:outline-none transition-colors"
+          />
         </div>
 
         <DataTable

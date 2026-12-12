@@ -78,9 +78,20 @@ export default function DashboardPage() {
   const canVerifyBeasiswa =
     currentRole === 'DOSEN_VERIFIKATOR' || currentRole === 'KAPRODI';
 
+  const canAccessPelanggaranLecturer =
+    currentRole === 'KAPRODI' ||
+    currentRole === 'DOSEN' ||
+    currentRole === 'DOSEN_WALI' ||
+    currentRole === 'DOSEN_VERIFIKATOR' ||
+    currentRole === 'DOSEN_PENCATAT_PELANGGARAN';
+
+  const canAccessPelanggaran = canAccessPelanggaranLecturer || currentRole === 'MAHASISWA';
+
+  const studentActiveViolations = activeViolations.filter((v) => v.mahasiswa_nim === '220101001');
+
   const totalPendingVerifications =
     (canVerifyBeasiswa ? pendingWorkLogs.length : 0) +
-    pendingSanctions.length +
+    (canAccessPelanggaranLecturer ? pendingSanctions.length : 0) +
     pendingUkmMemberships.length +
     pendingHimpunanApprovals.length +
     pendingCertificates.length;
@@ -380,28 +391,32 @@ export default function DashboardPage() {
           </Link>
         )}
 
-        {/* Metric 3: Modul 3 — Pelanggaran & Sanksi */}
-        <Link
-          href="/dashboard/pelanggaran"
-          className="rounded-xl border border-slate-200 bg-white p-5 shadow-xs hover:border-blue-300 hover:shadow-xs transition-all flex flex-col justify-between"
-        >
-          <div className="flex items-center justify-between">
-            <span className="text-[11px] font-bold text-slate-500 uppercase tracking-wider">Pelanggaran &amp; Sanksi</span>
-            <div className="rounded-lg bg-rose-50 p-2 text-rose-600">
-              <ShieldAlert className="h-4 w-4" />
+        {/* Metric 3: Pelanggaran & Sanksi (Terbatas sesuai peran berwenang & mahasiswa terkait) */}
+        {canAccessPelanggaran && (
+          <Link
+            href={currentRole === 'MAHASISWA' ? '/dashboard/pelanggaran/sanksi-saya' : '/dashboard/pelanggaran'}
+            className="rounded-xl border border-slate-200 bg-white p-5 shadow-xs hover:border-blue-300 hover:shadow-xs transition-all flex flex-col justify-between"
+          >
+            <div className="flex items-center justify-between">
+              <span className="text-[11px] font-bold text-slate-500 uppercase tracking-wider">
+                {currentRole === 'MAHASISWA' ? 'Sanksi Sosial Saya' : 'Pelanggaran & Sanksi'}
+              </span>
+              <div className="rounded-lg bg-rose-50 p-2 text-rose-600">
+                <ShieldAlert className="h-4 w-4" />
+              </div>
             </div>
-          </div>
-          <div className="my-2">
-            <p className="text-3xl font-bold text-slate-900 tracking-tight flex items-baseline gap-1.5">
-              {activeViolations.length}
-              <span className="text-sm font-normal text-slate-400">Kasus Aktif</span>
-            </p>
-          </div>
-          <div className="flex items-center gap-1.5 text-xs text-emerald-700 font-medium">
-            <ShieldCheck className="h-3.5 w-3.5 text-emerald-600" />
-            <span>Proteksi Privasi &amp; Retensi UU PDP</span>
-          </div>
-        </Link>
+            <div className="my-2">
+              <p className="text-3xl font-bold text-slate-900 tracking-tight flex items-baseline gap-1.5">
+                {currentRole === 'MAHASISWA' ? studentActiveViolations.length : activeViolations.length}
+                <span className="text-sm font-normal text-slate-400">Kasus Aktif</span>
+              </p>
+            </div>
+            <div className="flex items-center gap-1.5 text-xs text-emerald-700 font-medium">
+              <ShieldCheck className="h-3.5 w-3.5 text-emerald-600" />
+              <span>{currentRole === 'MAHASISWA' ? 'Pantau & catat jam sanksi' : 'Proteksi Privasi & Retensi UU PDP'}</span>
+            </div>
+          </Link>
+        )}
 
         {/* Metric 4: Modul 4 — UKM Mahasiswa */}
         <Link
@@ -602,14 +617,20 @@ export default function DashboardPage() {
                 </Link>
               )}
 
-              <Link
-                href="/dashboard/pelanggaran"
-                className="rounded-lg border border-slate-200 bg-slate-50/50 p-3.5 text-xs hover:bg-blue-50 hover:border-blue-200 transition-colors"
-              >
-                <ShieldAlert className="h-4 w-4 text-rose-600 mb-2" />
-                <p className="font-semibold text-slate-800">Pelanggaran</p>
-                <p className="text-[11px] text-slate-500 mt-0.5">Jam Sanksi Sosial</p>
-              </Link>
+              {canAccessPelanggaran && (
+                <Link
+                  href={currentRole === 'MAHASISWA' ? '/dashboard/pelanggaran/sanksi-saya' : '/dashboard/pelanggaran'}
+                  className="rounded-lg border border-slate-200 bg-slate-50/50 p-3.5 text-xs hover:bg-blue-50 hover:border-blue-200 transition-colors"
+                >
+                  <ShieldAlert className="h-4 w-4 text-rose-600 mb-2" />
+                  <p className="font-semibold text-slate-800">
+                    {currentRole === 'MAHASISWA' ? 'Sanksi Sosial' : 'Pelanggaran'}
+                  </p>
+                  <p className="text-[11px] text-slate-500 mt-0.5">
+                    {currentRole === 'MAHASISWA' ? 'Sanksi Sosial Saya' : 'Jam Sanksi Sosial'}
+                  </p>
+                </Link>
+              )}
 
               <Link
                 href="/dashboard/ukm"
