@@ -115,7 +115,7 @@ export default function TripDocumentUploadSection({
 
       {pendingDocs.length > 0 && (
         <div className="space-y-2">
-          <p className="text-[11px] font-semibold uppercase tracking-wider text-slate-400">
+          <p className="text-xs font-medium text-slate-500">
             Siap Diunggah ({pendingDocs.length})
           </p>
           <ul className="divide-y divide-slate-100 rounded-xl border border-slate-200 bg-slate-50/40 overflow-hidden">
@@ -161,7 +161,7 @@ export default function TripDocumentUploadSection({
 
       {existingProofs && existingProofs.length > 0 && (
         <div className="space-y-2">
-          <p className="text-[11px] font-semibold uppercase tracking-wider text-slate-400">
+          <p className="text-xs font-medium text-slate-500">
             Dokumen Tersimpan ({existingProofs.length})
           </p>
           <ul className="divide-y divide-slate-100 rounded-xl border border-slate-200 bg-white overflow-hidden">

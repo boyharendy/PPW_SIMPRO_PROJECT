@@ -306,7 +306,7 @@ export default function RkaSerapanTable({
             <WordRevealHeading
               as="h3"
               text="Rincian Pos Anggaran Per Kategori"
-              className="text-xs font-bold uppercase tracking-wider text-slate-500"
+              className="text-xs font-semibold text-slate-600"
             />
             <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
               {byCategory.map((cat, idx) => (

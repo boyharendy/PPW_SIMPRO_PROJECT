@@ -29,9 +29,42 @@ export const STORAGE_KEYS = {
   REF_LECTURERS: 'simpro_ref_lecturers',
 } as const;
 
+// Cache fitur mutu & tata kelola yang dulu terisi data contoh (mock). Dibuang sekali per browser agar
+// tampilan hanya berisi data asli dari backend/Supabase.
+const DEMO_CACHE_KEYS = [
+  STORAGE_KEYS.SURVEYS,
+  STORAGE_KEYS.SURVEY_INVITATIONS,
+  STORAGE_KEYS.SURVEY_RESPONSES,
+  STORAGE_KEYS.PUBLICATIONS,
+  STORAGE_KEYS.PUBLICATION_VERIFICATIONS,
+  STORAGE_KEYS.TRIPS,
+  STORAGE_KEYS.RKA_DOCUMENTS,
+  STORAGE_KEYS.RKA_REALIZATIONS,
+  STORAGE_KEYS.RPS_SUBMISSIONS,
+  STORAGE_KEYS.EVALUATIONS,
+  STORAGE_KEYS.COMPLAINTS,
+  STORAGE_KEYS.REF_PARTNERS,
+];
+const CACHE_VERSION_KEY = 'simpro_modul713_cache_version';
+const CACHE_VERSION = 'data-asli-1';
+let demoCacheChecked = false;
+
+function purgeDemoCacheOnce(): void {
+  if (demoCacheChecked || typeof window === 'undefined') return;
+  demoCacheChecked = true;
+  try {
+    if (localStorage.getItem(CACHE_VERSION_KEY) === CACHE_VERSION) return;
+    DEMO_CACHE_KEYS.forEach((key) => localStorage.removeItem(key));
+    localStorage.setItem(CACHE_VERSION_KEY, CACHE_VERSION);
+  } catch {
+    // localStorage tidak tersedia (mode privat): tidak ada cache yang perlu dibuang.
+  }
+}
+
 export const storageSync = {
   get<T>(key: string, fallback: T): T {
     if (typeof window === 'undefined') return fallback;
+    purgeDemoCacheOnce();
     try {
       const item = localStorage.getItem(key);
       if (!item) return fallback;
@@ -43,8 +76,14 @@ export const storageSync = {
 
   set<T>(key: string, data: T): void {
     if (typeof window === 'undefined') return;
+    purgeDemoCacheOnce();
     try {
-      localStorage.setItem(key, JSON.stringify(data));
+      const serialized = JSON.stringify(data);
+      // Isi sama → jangan tulis ulang dan jangan kirim event. Tanpa ini, halaman yang
+      // memuat ulang data saat menerima 'simpro_storage_change' akan berputar tanpa henti
+      // (muat → simpan → event → muat lagi), seperti yang terjadi di halaman RKA.
+      if (localStorage.getItem(key) === serialized) return;
+      localStorage.setItem(key, serialized);
       if (typeof window.dispatchEvent === 'function') {
         window.dispatchEvent(new CustomEvent('simpro_storage_change', { detail: { key } }));
       }

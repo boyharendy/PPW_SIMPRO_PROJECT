@@ -350,7 +350,7 @@ export default function RkaActivityFormModal({
         <div className="space-y-2.5">
           <div className="flex items-center justify-between">
             <div>
-              <h4 className="font-bold text-slate-800 text-xs uppercase tracking-wider">
+              <h4 className="font-semibold text-slate-900 text-xs">
                 Rincian Pos Anggaran
               </h4>
               <p className="text-[11px] text-slate-400">

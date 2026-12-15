@@ -1,71 +1,10 @@
 import React from 'react';
 import Link from 'next/link';
-import { ExternalLink, FileText, Paperclip, Plane, Receipt, Upload } from 'lucide-react';
-import { SrmsStatCard } from '@/components/srms/SrmsComponents';
+import { ExternalLink, Paperclip } from 'lucide-react';
 import type { DataTableColumn } from '@/components/ui/DataTable';
 import { formatFileSize } from '@/lib/rka-utils';
 import type { RkaActivity, RkaBudgetItem, RkaRealization } from '@/lib/types';
 import { formatDateShort, formatRupiah } from '@/lib/utils';
-
-interface RkaRealizationSummaryCardsProps {
-  totalPagu: number;
-  totalRealisasi: number;
-  realizationCount: number;
-  totalManual: number;
-  manualCount: number;
-  totalTrip: number;
-  tripCount: number;
-}
-
-/**
- * Renders the 4 summary KPI cards for RKA budget realization.
- */
-export function RkaRealizationSummaryCards({
-  totalPagu,
-  totalRealisasi,
-  realizationCount,
-  totalManual,
-  manualCount,
-  totalTrip,
-  tripCount,
-}: RkaRealizationSummaryCardsProps) {
-  return (
-    <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
-      <SrmsStatCard
-        index={0}
-        label="Total Pagu RKA"
-        value={formatRupiah(totalPagu)}
-        sublabel="Pagu aktif terhitung otomatis"
-        tone="blue"
-        icon={<FileText size={21} />}
-      />
-      <SrmsStatCard
-        index={1}
-        label="Total Realisasi Terbukukan"
-        value={formatRupiah(totalRealisasi)}
-        sublabel={`${realizationCount} transaksi aktif`}
-        tone="emerald"
-        icon={<Receipt size={21} />}
-      />
-      <SrmsStatCard
-        index={2}
-        label="Realisasi Input Manual"
-        value={formatRupiah(totalManual)}
-        sublabel={`${manualCount} pencatatan langsung`}
-        tone="amber"
-        icon={<Upload size={21} />}
-      />
-      <SrmsStatCard
-        index={3}
-        label="Tertaut Perjalanan Dinas"
-        value={formatRupiah(totalTrip)}
-        sublabel={`${tripCount} perjalanan dinas selesai`}
-        tone="violet"
-        icon={<Plane size={21} />}
-      />
-    </div>
-  );
-}
 
 /**
  * Builds column definitions for the RKA realization history table.
@@ -121,7 +60,7 @@ export function buildRkaRealizationColumns(
             {r.business_trip_id && (
               <Link
                 href={`/dashboard/perjalanan-dinas/${r.business_trip_id}`}
-                className="inline-flex items-center gap-1 text-purple-700 hover:underline font-semibold"
+                className="inline-flex items-center gap-1 text-blue-600 hover:underline font-semibold"
               >
                 Lihat Perjalanan Dinas <ExternalLink size={11} />
               </Link>
@@ -135,9 +74,9 @@ export function buildRkaRealizationColumns(
       header: 'Sumber Catat',
       render: (r) => (
         <span
-          className={`px-2.5 py-0.5 text-[10px] font-bold rounded-full border whitespace-nowrap ${
+          className={`px-2.5 py-0.5 text-[11px] font-semibold rounded-full border whitespace-nowrap ${
             r.sumber_pencatatan === 'PERJALANAN_DINAS'
-              ? 'bg-purple-50 text-purple-700 border-purple-200'
+              ? 'bg-slate-100 text-slate-700 border-slate-200'
               : 'bg-blue-50 text-blue-700 border-blue-200'
           }`}
         >

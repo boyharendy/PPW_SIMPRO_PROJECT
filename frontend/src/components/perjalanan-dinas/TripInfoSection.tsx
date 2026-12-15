@@ -105,7 +105,7 @@ export default function TripInfoSection({
 
       <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
         <div className="space-y-1.5">
-          <label className="text-xs font-medium text-slate-500 uppercase tracking-wider">
+          <label className="text-xs font-medium text-slate-600">
             Pelaksana Utama (Ketua Rombongan)
           </label>
           <select
@@ -123,7 +123,7 @@ export default function TripInfoSection({
         </div>
 
         <div className="space-y-1.5">
-          <label className="text-xs font-medium text-slate-500 uppercase tracking-wider">
+          <label className="text-xs font-medium text-slate-600">
             Tujuan
           </label>
           <input
@@ -135,7 +135,7 @@ export default function TripInfoSection({
         </div>
 
         <div className="space-y-1.5 sm:col-span-2">
-          <label className="text-xs font-medium text-slate-500 uppercase tracking-wider">
+          <label className="text-xs font-medium text-slate-600">
             Anggota Rombongan (Opsional)
           </label>
           <div className="flex flex-wrap gap-2">
@@ -163,7 +163,7 @@ export default function TripInfoSection({
         </div>
 
         <div className="space-y-1.5 sm:col-span-2">
-          <label className="text-xs font-medium text-slate-500 uppercase tracking-wider">
+          <label className="text-xs font-medium text-slate-600">
             Nomor Surat Tugas (Opsional saat pengajuan, dapat dilengkapi Kaprodi)
           </label>
           <input
@@ -175,7 +175,7 @@ export default function TripInfoSection({
         </div>
 
         <div className="space-y-1.5 sm:col-span-2">
-          <label className="text-xs font-medium text-slate-500 uppercase tracking-wider">
+          <label className="text-xs font-medium text-slate-600">
             Maksud Kegiatan
           </label>
           <textarea
@@ -188,7 +188,7 @@ export default function TripInfoSection({
         </div>
 
         <div className="space-y-1.5">
-          <label className="text-xs font-medium text-slate-500 uppercase tracking-wider">
+          <label className="text-xs font-medium text-slate-600">
             Tanggal Berangkat
           </label>
           <input
@@ -200,7 +200,7 @@ export default function TripInfoSection({
         </div>
 
         <div className="space-y-1.5">
-          <label className="text-xs font-medium text-slate-500 uppercase tracking-wider">
+          <label className="text-xs font-medium text-slate-600">
             Tanggal Kembali
           </label>
           <input
@@ -212,7 +212,7 @@ export default function TripInfoSection({
         </div>
 
         <div className={`space-y-1.5 ${showPosRka ? '' : 'sm:col-span-2'}`}>
-          <label className="text-xs font-medium text-slate-500 uppercase tracking-wider">
+          <label className="text-xs font-medium text-slate-600">
             Sumber Dana
           </label>
           <select
@@ -231,7 +231,7 @@ export default function TripInfoSection({
 
         {showPosRka && (
           <div className="space-y-1.5">
-            <label className="text-xs font-medium text-slate-500 uppercase tracking-wider">
+            <label className="text-xs font-medium text-slate-600">
               Pos RKA
             </label>
             <select

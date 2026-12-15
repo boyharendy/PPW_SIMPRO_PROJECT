@@ -192,7 +192,9 @@ export function useUser() {
 export function AppProvider({ children }: { children: ReactNode }) {
   const [user, setUser] = useState<AuthUser>(DEFAULT_USER);
   const [isAuthenticated, setIsAuthenticated] = useState<boolean>(true);
-  const [isLoadingSession, setIsLoadingSession] = useState<boolean>(false);
+  // Mulai dalam status memuat: halaman dasbor baru dirender setelah peran tersimpan & token
+  // peran itu siap, supaya tidak sempat tampil/memanggil API sebagai Kaprodi (peran bawaan).
+  const [isLoadingSession, setIsLoadingSession] = useState<boolean>(true);
   const [notifications, setNotifications] = useState<Notification[]>([]);
   const [sidebarOpen, setSidebarOpen] = useState(true);
   const [mobileSidebarOpen, setMobileSidebarOpen] = useState(false);
@@ -255,11 +257,17 @@ export function AppProvider({ children }: { children: ReactNode }) {
         if (isMounted) {
           setUser(buildUserForRole(targetRole));
           setNotifications([]);
+          setIsLoadingSession(false);
         }
         return;
       }
 
-      const sessionData = await ensureRoleSessionData(targetRole, false);
+      let sessionData: Awaited<ReturnType<typeof ensureRoleSessionData>> = null;
+      try {
+        sessionData = await ensureRoleSessionData(targetRole, false);
+      } catch {
+        sessionData = null;
+      }
       if (!isMounted) return;
 
       if (sessionData?.user) {
@@ -274,6 +282,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
       } else {
         setUser(buildUserForRole(targetRole));
       }
+      setIsLoadingSession(false);
 
       try {
         const notifRes = await dashboardService.getNotifications();

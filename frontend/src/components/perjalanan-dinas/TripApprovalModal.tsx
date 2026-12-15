@@ -208,13 +208,13 @@ export default function TripApprovalModal({
         {/* Ringkasan Informasi Utama */}
         <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3 bg-slate-50 p-3.5 rounded-xl border border-slate-200">
           <div>
-            <span className="text-[10px] font-semibold uppercase tracking-wider text-slate-400 flex items-center gap-1">
+            <span className="text-[11px] font-medium text-slate-500 flex items-center gap-1">
               <MapPin size={11} /> Tujuan
             </span>
             <span className="font-bold text-slate-900 mt-0.5 block">{trip.tujuan}</span>
           </div>
           <div>
-            <span className="text-[10px] font-semibold uppercase tracking-wider text-slate-400 flex items-center gap-1">
+            <span className="text-[11px] font-medium text-slate-500 flex items-center gap-1">
               <Calendar size={11} /> Jadwal
             </span>
             <span className="font-semibold text-slate-800 mt-0.5 block">
@@ -222,7 +222,7 @@ export default function TripApprovalModal({
             </span>
           </div>
           <div>
-            <span className="text-[10px] font-semibold uppercase tracking-wider text-slate-400 flex items-center gap-1">
+            <span className="text-[11px] font-medium text-slate-500 flex items-center gap-1">
               <Wallet size={11} /> Sumber Dana
             </span>
             <span className="font-semibold text-blue-700 mt-0.5 block">
@@ -230,7 +230,7 @@ export default function TripApprovalModal({
             </span>
           </div>
           <div>
-            <span className="text-[10px] font-semibold uppercase tracking-wider text-slate-400 block">
+            <span className="text-[11px] font-medium text-slate-500 block">
               Status
             </span>
             <div className="mt-0.5">
@@ -242,22 +242,22 @@ export default function TripApprovalModal({
         {/* Maksud Kegiatan & Pelaksana */}
         <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
           <div className="rounded-xl border border-slate-200 bg-white p-3.5 space-y-1.5">
-            <span className="text-[11px] font-bold uppercase tracking-wider text-slate-500 flex items-center gap-1.5">
+            <span className="text-xs font-semibold text-slate-700 flex items-center gap-1.5">
               <FileText size={13} className="text-blue-600" /> Maksud Kegiatan
             </span>
             <p className="text-xs text-slate-700 leading-relaxed">{trip.maksud_kegiatan}</p>
           </div>
 
           <div className="rounded-xl border border-slate-200 bg-white p-3.5 space-y-2">
-            <span className="text-[11px] font-bold uppercase tracking-wider text-slate-500 flex items-center gap-1.5">
-              <Users size={13} className="text-indigo-600" /> Pelaksana &amp; Peserta ({participants.length})
+            <span className="text-xs font-semibold text-slate-700 flex items-center gap-1.5">
+              <Users size={13} className="text-slate-600" /> Pelaksana &amp; Peserta ({participants.length})
             </span>
             <ul className="space-y-1.5">
               {participants.map((p) => (
                 <li key={p.id} className="flex items-center justify-between gap-2 text-xs">
                   <span className="font-medium text-slate-800 truncate">{p.nama}</span>
                   <span
-                    className={`shrink-0 px-2 py-0.5 rounded-full text-[10px] font-semibold border ${
+                    className={`shrink-0 px-2 py-0.5 rounded-full text-[11px] font-semibold border ${
                       p.peran === 'KETUA_ROMBONGAN'
                         ? 'bg-blue-50 text-blue-700 border-blue-200'
                         : 'bg-slate-100 text-slate-600 border-slate-200'
@@ -273,9 +273,9 @@ export default function TripApprovalModal({
 
         {/* Pos RKA (jika terkait RKA Prodi) */}
         {(trip.sumber_dana === 'RKA_PRODI' || budgetItem) && (
-          <div className="rounded-xl border border-indigo-100 bg-indigo-50/50 p-3.5 flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+          <div className="rounded-xl border border-blue-200/80 bg-blue-50/40 p-3.5 flex flex-col sm:flex-row sm:items-center justify-between gap-2">
             <div>
-              <span className="text-[10px] font-bold uppercase tracking-wider text-indigo-700 block">
+              <span className="text-[11px] font-semibold text-blue-700 block">
                 Alokasi Pos Anggaran RKA
               </span>
               <span className="font-semibold text-slate-900">
@@ -286,7 +286,7 @@ export default function TripApprovalModal({
             </div>
             {budgetItem?.sisa_anggaran !== undefined && (
               <div className="sm:text-right">
-                <span className="text-[10px] text-slate-500 block">Sisa Anggaran Pos RKA</span>
+                <span className="text-[11px] text-slate-500 block">Sisa Anggaran Pos RKA</span>
                 <span
                   className={`font-bold ${
                     totalEstimasi > budgetItem.sisa_anggaran ? 'text-rose-600' : 'text-emerald-700'
@@ -392,7 +392,7 @@ export default function TripApprovalModal({
         ) : (
           <div className="border-t border-slate-200 pt-4">
             <div className="rounded-xl border border-slate-200 bg-slate-50 p-3.5 space-y-1.5">
-              <span className="text-[11px] font-bold uppercase tracking-wider text-slate-500 block">
+              <span className="text-xs font-semibold text-slate-700 block">
                 Catatan &amp; Status Keputusan
               </span>
               {trip.nomor_surat_tugas && (

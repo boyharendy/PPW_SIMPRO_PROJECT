@@ -177,8 +177,8 @@ export default function RkaActivityList({
 
                 {/* Pos Anggaran Sub-table */}
                 {isExpanded && (
-                  <div className="border-t border-slate-200 overflow-x-auto">
-                    <table className="w-full text-xs">
+                  <div className="border-t border-slate-200 overflow-x-auto p-3 sm:p-0">
+                    <table className="dt-responsive w-full text-xs">
                       <thead>
                         <tr className="bg-white border-b border-slate-100 text-left text-[11px] text-slate-400 font-semibold uppercase">
                           <th className="py-2.5 px-4">Kode Pos</th>
@@ -195,7 +195,7 @@ export default function RkaActivityList({
                       <tbody className="divide-y divide-slate-100">
                         {(act.budget_items || []).length === 0 ? (
                           <tr>
-                            <td colSpan={7} className="py-3 px-4 text-center text-rose-600 font-medium">
+                            <td colSpan={7} className="dt-empty py-3 px-4 text-center text-rose-600 font-medium">
                               Belum ada pos anggaran pada kegiatan ini (wajib minimal 1 pos sebelum pengesahan).
                             </td>
                           </tr>
@@ -208,25 +208,26 @@ export default function RkaActivityList({
                                 <td className="py-2.5 px-4 font-mono text-slate-500 font-semibold">
                                   {pos.kode_pos}
                                 </td>
-                                <td className="py-2.5 px-3 font-medium text-slate-800">
+                                <td data-label="Nama Pos" className="py-2.5 px-3 font-medium text-slate-800">
                                   {pos.nama_pos}
                                 </td>
-                                <td className="py-2.5 px-3">
+                                <td data-label="Kategori" className="py-2.5 px-3">
                                   <span className="px-2 py-0.5 rounded-full bg-slate-100 text-slate-700 text-[11px] font-medium">
                                     {getStatusLabel(pos.kategori_pos)}
                                   </span>
                                 </td>
-                                <td className="py-2.5 px-3 text-slate-600">
+                                <td data-label="Sumber Dana" className="py-2.5 px-3 text-slate-600">
                                   {getStatusLabel(pos.sumber_dana)}
                                 </td>
-                                <td className="py-2.5 px-3 text-center text-slate-600">
+                                <td data-label="Vol & Satuan" className="py-2.5 px-3 text-center text-slate-600">
                                   {pos.volume} {pos.satuan}
                                 </td>
-                                <td className="py-2.5 px-3 text-right font-mono font-semibold text-slate-800">
+                                <td data-label="Nominal Pagu" className="py-2.5 px-3 text-right font-mono font-semibold text-slate-800">
                                   {formatRupiah(pos.nominal_anggaran)}
                                 </td>
                                 {!isViewingArchivedSnapshot && (
                                   <td
+                                    data-label="Realisasi"
                                     className={`py-2.5 px-4 text-right font-mono font-semibold ${
                                       posOver ? 'text-rose-600' : 'text-slate-600'
                                     }`}

@@ -121,7 +121,7 @@ export default function TripProofList({
               <div className="flex items-center gap-2.5 min-w-0">
                 <FileText size={16} className="text-blue-600 shrink-0" aria-hidden="true" />
                 <div className="min-w-0">
-                  <span className="text-xs font-bold uppercase tracking-wider text-slate-500 block">
+                  <span className="text-xs font-medium text-slate-500 block">
                     {TRIP_DOC_CATEGORY_LABELS[proof.kategori] || getStatusLabel(proof.kategori)}
                   </span>
                   <span className="text-sm font-medium text-slate-800 truncate block">

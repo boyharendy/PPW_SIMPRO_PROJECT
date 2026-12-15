@@ -126,7 +126,7 @@ export function isTripOwnedByUser(trip: BusinessTrip, userId: string): boolean {
 }
 
 /**
- * Periksa apakah bukti/laporan perjalanan dinas belum lengkap (FR-34, FR-35).
+ * Periksa apakah bukti/laporan perjalanan dinas belum lengkap.
  */
 export function isTripIncomplete(trip: BusinessTrip): boolean {
   if (trip.is_belum_lengkap) return true;
@@ -152,7 +152,7 @@ export function isTripIncomplete(trip: BusinessTrip): boolean {
 }
 
 /**
- * Periksa apakah laporan perjalanan dinas dikirim melewati batas waktu (FR-34, FR-35).
+ * Periksa apakah laporan perjalanan dinas dikirim melewati batas waktu.
  */
 export function isTripLateReport(trip: BusinessTrip): boolean {
   if (trip.is_terlambat_lapor) return true;
@@ -173,7 +173,7 @@ export function isTripLateReport(trip: BusinessTrip): boolean {
 }
 
 /**
- * Periksa apakah total realisasi melebihi total estimasi biaya (FR-35).
+ * Periksa apakah total realisasi melebihi total estimasi biaya.
  */
 export function isTripOverEstimate(trip: BusinessTrip): boolean {
   if (trip.is_melebihi_estimasi) return true;

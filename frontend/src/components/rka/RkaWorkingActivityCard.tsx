@@ -64,8 +64,9 @@ export default function RkaWorkingActivityCard({
           <button
             type="button"
             onClick={onDeleteActivity}
-            className="p-1.5 text-slate-400 hover:text-rose-600"
+            className="inline-flex items-center justify-center w-9 h-9 rounded-lg text-slate-400 hover:text-rose-600 hover:bg-rose-50"
             title="Hapus Butir Kegiatan"
+            aria-label="Hapus Butir Kegiatan"
           >
             <Trash2 size={14} />
           </button>
@@ -73,7 +74,7 @@ export default function RkaWorkingActivityCard({
       </div>
 
       <div className="overflow-x-auto">
-        <table className="w-full text-xs">
+        <table className="dt-responsive dt-form w-full text-xs">
           <thead>
             <tr className="border-b border-slate-100 text-left text-slate-400 font-semibold uppercase">
               <th className="py-2 px-2">Kode Pos</th>
@@ -90,7 +91,7 @@ export default function RkaWorkingActivityCard({
           <tbody className="divide-y divide-slate-100">
             {(activity.budget_items || []).map((p) => (
               <tr key={p.id}>
-                <td className="py-2 px-2">
+                <td data-label="Kode Pos" className="dt-wide py-2 px-2">
                   <input
                     type="text"
                     value={p.kode_pos}
@@ -98,7 +99,7 @@ export default function RkaWorkingActivityCard({
                     className="input-field py-1 px-2 text-xs font-mono"
                   />
                 </td>
-                <td className="py-2 px-2">
+                <td data-label="Nama Pos" className="dt-wide py-2 px-2">
                   <input
                     type="text"
                     value={p.nama_pos}
@@ -106,7 +107,7 @@ export default function RkaWorkingActivityCard({
                     className="input-field py-1 px-2 text-xs"
                   />
                 </td>
-                <td className="py-2 px-2">
+                <td data-label="Kategori" className="py-2 px-2">
                   <select
                     value={p.kategori_pos}
                     onChange={(e) => onUpdatePos(p.id, { kategori_pos: e.target.value as RkaBudgetCategory })}
@@ -117,7 +118,7 @@ export default function RkaWorkingActivityCard({
                     ))}
                   </select>
                 </td>
-                <td className="py-2 px-2">
+                <td data-label="Sumber Dana" className="py-2 px-2">
                   <select
                     value={p.sumber_dana}
                     onChange={(e) => onUpdatePos(p.id, { sumber_dana: e.target.value as RkaBudgetSource })}
@@ -128,7 +129,7 @@ export default function RkaWorkingActivityCard({
                     ))}
                   </select>
                 </td>
-                <td className="py-2 px-2">
+                <td data-label="Volume" className="py-2 px-2">
                   <input
                     type="number"
                     min={1}
@@ -137,7 +138,7 @@ export default function RkaWorkingActivityCard({
                     className="input-field py-1 px-2 text-xs text-center"
                   />
                 </td>
-                <td className="py-2 px-2">
+                <td data-label="Satuan" className="py-2 px-2">
                   <input
                     type="text"
                     value={p.satuan}
@@ -145,7 +146,7 @@ export default function RkaWorkingActivityCard({
                     className="input-field py-1 px-2 text-xs"
                   />
                 </td>
-                <td className="py-2 px-2">
+                <td data-label="Harga Satuan (Rp)" className="py-2 px-2">
                   <input
                     type="number"
                     min={0}
@@ -155,14 +156,16 @@ export default function RkaWorkingActivityCard({
                     className="input-field py-1 px-2 text-xs font-mono text-right"
                   />
                 </td>
-                <td className="py-2 px-2 text-right font-mono font-bold text-slate-800">
+                <td data-label="Nominal" className="py-2 px-2 text-right font-mono font-bold text-slate-800">
                   {formatRupiah(p.nominal_anggaran)}
                 </td>
                 <td className="py-2 px-2 text-center">
                   <button
                     type="button"
                     onClick={() => onDeletePos(p.id)}
-                    className="p-1 text-slate-400 hover:text-rose-600"
+                    className="inline-flex items-center justify-center w-9 h-9 rounded-lg text-slate-400 hover:text-rose-600 hover:bg-rose-50"
+                    title="Hapus Pos Anggaran"
+                    aria-label={`Hapus pos anggaran ${p.kode_pos || p.nama_pos}`}
                   >
                     <Trash2 size={13} />
                   </button>

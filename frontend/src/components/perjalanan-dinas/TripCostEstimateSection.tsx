@@ -62,7 +62,7 @@ export default function TripCostEstimateSection({
               key={item.key}
               className="rounded-xl border border-slate-100 bg-slate-50/60 p-3 space-y-2"
             >
-              <span className="text-xs font-semibold uppercase tracking-wide text-slate-600 block">
+              <span className="text-xs font-semibold text-slate-700 block">
                 {item.label}
               </span>
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">

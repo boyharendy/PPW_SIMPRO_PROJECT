@@ -1,6 +1,5 @@
 import { apiRequest } from '../client';
 import { API_ENDPOINTS } from '../endpoints';
-import { mockRpsSubmissions } from '@/lib/mock-data';
 import type { ApiResponse, RpsRecap } from '@/lib/types/api';
 import type {
   RpsSubmission,
@@ -278,13 +277,9 @@ export const rpsService = {
         return { ...res, data: res.data.map(normalizeSubmission) };
       }
     } catch {
-      // Fallback ke mock jika backend offline
+      // Backend tidak terjangkau: tampilkan daftar kosong, bukan data contoh.
     }
-    return {
-      success: true,
-      message: 'OK',
-      data: mockRpsSubmissions.map((m) => normalizeSubmission(m as unknown as RawRpsSubmission)),
-    };
+    return { success: true, message: 'OK', data: [] };
   },
 
   getSubmissionById: async (id: string): Promise<ApiResponse<EnrichedRpsSubmission>> => {
@@ -294,14 +289,9 @@ export const rpsService = {
         return { ...res, data: normalizeSubmission(res.data) };
       }
     } catch {
-      // Fallback
+      // Diteruskan sebagai "tidak ditemukan" di bawah.
     }
-    const found = mockRpsSubmissions.find((s) => s.id === id) || mockRpsSubmissions[0];
-    return {
-      success: true,
-      message: 'OK',
-      data: normalizeSubmission(found as unknown as RawRpsSubmission),
-    };
+    throw new Error('Dokumen RPS tidak ditemukan');
   },
 
   createSubmission: async (data: {

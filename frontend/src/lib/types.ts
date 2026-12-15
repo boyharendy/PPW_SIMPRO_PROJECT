@@ -1,5 +1,5 @@
 // ============================================================
-// SIMPRO — Core Type Definitions (sesuai PRD Modul 7–13 & SKPL)
+// SIMPRO — Definisi tipe inti fitur mutu & tata kelola
 // ============================================================
 
 // ----- Enums Peran (13 Aktor Utama SIMPRO) -----
@@ -23,7 +23,7 @@ export type Semester = 'GANJIL' | 'GENAP';
 export type StudentStatus = 'AKTIF' | 'CUTI' | 'LULUS' | 'KELUAR';
 export type UserType = 'DOSEN' | 'MAHASISWA' | 'TENDIK';
 
-// ----- Modul 7: Kepuasan Mitra -----
+// ----- Kepuasan Mitra -----
 export type SurveyProgram = 'KP' | 'PSI' | 'PDLK';
 export type SurveyTemplateStatus = 'DRAF' | 'AKTIF' | 'ARSIP';
 export type SurveyInvitationStatus = 'DIBUAT' | 'TERKIRIM' | 'DIISI' | 'KEDALUWARSA' | 'DIBATALKAN';
@@ -96,7 +96,7 @@ export interface PartnerSurveyAnswer {
   aspect?: PartnerSurveyAspect;
 }
 
-// ----- Modul 8: Publikasi -----
+// ----- Publikasi -----
 export type PublicationType = 'JURNAL' | 'PROSIDING' | 'BUKU' | 'HKI';
 export type PublicationRank =
   | 'SINTA_1'
@@ -199,7 +199,7 @@ export interface Publication {
   verifikator?: Profile;
 }
 
-// ----- Modul 9: Perjalanan Dinas -----
+// ----- Perjalanan Dinas -----
 export type TripFundingSource = 'RKA_PRODI' | 'FAKULTAS' | 'HIBAH' | 'MANDIRI' | 'LAINNYA';
 export type TripStatus =
   | 'DRAF'
@@ -265,7 +265,7 @@ export interface BusinessTrip {
   is_melebihi_estimasi?: boolean;
 }
 
-// ----- Modul 10: RKA Prodi -----
+// ----- RKA Prodi -----
 export type RkaDocumentStatus = 'DRAF' | 'AKTIF' | 'DITUTUP' | 'ARSIP';
 export type RkaVersionStatus = 'DRAF' | 'DIAJUKAN' | 'PERLU_REVISI' | 'DISETUJUI' | 'DIGANTIKAN' | 'DIBATALKAN';
 export type RkaActivityExecutionStatus = 'BELUM_DILAKSANAKAN' | 'BERJALAN' | 'TERLAKSANA' | 'DIBATALKAN';
@@ -399,7 +399,7 @@ export interface RkaRealization {
   pencatat?: Profile;
 }
 
-// ----- Modul 11: Review RPS -----
+// ----- Review RPS -----
 export type RpsStatus = 'DRAF' | 'DIAJUKAN' | 'DIREVIEW' | 'PERLU_REVISI' | 'DISETUJUI' | 'DISAHKAN';
 export type RpsReviewComponent =
   | 'KESELARASAN_CPL_CPMK'
@@ -466,7 +466,7 @@ export interface RpsSubmission {
   improvement_plans?: CourseImprovementPlan[];
 }
 
-// ----- Modul 12: Post Evaluasi Perkuliahan -----
+// ----- Post Evaluasi Perkuliahan -----
 export type CourseEvaluationStatus = 'DRAF' | 'TERKIRIM' | 'DITINJAU';
 export type CoursePlanStatus = 'BARU' | 'DITERUSKAN' | 'DITERAPKAN' | 'TIDAK_DITERAPKAN';
 export type PlanCategory = 'CPMK_RPS' | 'METODE_PEMBELAJARAN' | 'PENILAIAN' | 'REFERENSI' | 'LAINNYA';
@@ -546,7 +546,7 @@ export interface CourseClass {
   evaluation?: CourseEvaluation;
 }
 
-// ----- Modul 13: Layanan Aduan Mahasiswa Anonim -----
+// ----- Layanan Aduan Mahasiswa Anonim -----
 export type ComplaintCategory =
   | 'AKADEMIK'
   | 'LAYANAN_ADMINISTRASI'
@@ -642,7 +642,7 @@ export interface UserRole {
   id: string;
   user_id: string;
   role: Role;
-  penanganan_kekerasan?: boolean; // PRDnew FR-50: penunjukan PGL-K pada peran Pengelola Aduan
+  penanganan_kekerasan?: boolean; // penunjukan PGL-K pada peran Pengelola Aduan
   berlaku_dari?: string;
   berlaku_sampai?: string;
 }
@@ -734,6 +734,7 @@ export interface NavItem {
   roles: Role[];
   badge?: number;
   category?: string; // Grouping menu di sidebar
+  requiresPglk?: boolean; // Hanya Pengelola Aduan yang ditunjuk PGL-K
 }
 
 

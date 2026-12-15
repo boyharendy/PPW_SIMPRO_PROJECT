@@ -96,8 +96,8 @@ export default function RkaVersionHistoryModal({
           <div className="space-y-5">
             {/* Daftar Snapshot Versi */}
             <div className="space-y-2">
-              <h4 className="text-[11px] font-bold uppercase tracking-wider text-slate-500">
-                Daftar Versi &amp; Arsip Read-Only
+              <h4 className="text-xs font-semibold text-slate-600">
+                Daftar Versi &amp; Arsip
               </h4>
               <div className="divide-y divide-slate-100 border border-slate-200 rounded-xl overflow-hidden">
                 {versions.map((v) => {
@@ -158,7 +158,7 @@ export default function RkaVersionHistoryModal({
               <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
                 <div className="flex items-center gap-2">
                   <GitCompare size={15} className="text-blue-600" />
-                  <h4 className="text-[11px] font-bold uppercase tracking-wider text-slate-600">
+                  <h4 className="text-xs font-semibold text-slate-700">
                     Bandingkan Perubahan Pagu &amp; Kegiatan
                   </h4>
                 </div>

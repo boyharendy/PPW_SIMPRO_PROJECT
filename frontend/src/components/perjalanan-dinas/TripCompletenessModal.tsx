@@ -154,14 +154,14 @@ export default function TripCompletenessModal({
         {/* Ringkasan Perjalanan */}
         <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3 bg-slate-50 p-3.5 rounded-xl border border-slate-200">
           <div>
-            <span className="text-[10px] font-semibold uppercase tracking-wider text-slate-400 flex items-center gap-1">
+            <span className="text-[11px] font-medium text-slate-500 flex items-center gap-1">
               <MapPin size={11} /> Pelaksana &amp; Tujuan
             </span>
             <span className="font-bold text-slate-900 mt-0.5 block">{trip.tujuan}</span>
             <span className="text-[11px] text-slate-500 block truncate">{getTripLeadName(trip)}</span>
           </div>
           <div>
-            <span className="text-[10px] font-semibold uppercase tracking-wider text-slate-400 flex items-center gap-1">
+            <span className="text-[11px] font-medium text-slate-500 flex items-center gap-1">
               <Calendar size={11} /> Jadwal &amp; Lapor
             </span>
             <span className="font-semibold text-slate-800 mt-0.5 block">
@@ -174,7 +174,7 @@ export default function TripCompletenessModal({
             )}
           </div>
           <div>
-            <span className="text-[10px] font-semibold uppercase tracking-wider text-slate-400 block">
+            <span className="text-[11px] font-medium text-slate-500 block">
               No. Surat Tugas
             </span>
             <span className="font-mono font-semibold text-slate-800 mt-0.5 block">
@@ -182,7 +182,7 @@ export default function TripCompletenessModal({
             </span>
           </div>
           <div>
-            <span className="text-[10px] font-semibold uppercase tracking-wider text-slate-400 block">
+            <span className="text-[11px] font-medium text-slate-500 block">
               Status
             </span>
             <div className="mt-0.5">
@@ -193,7 +193,7 @@ export default function TripCompletenessModal({
 
         {/* Laporan Hasil */}
         <div className="rounded-xl border border-slate-200 bg-white p-3.5 space-y-1.5">
-          <span className="text-[11px] font-bold uppercase tracking-wider text-slate-500 flex items-center gap-1.5">
+          <span className="text-xs font-semibold text-slate-700 flex items-center gap-1.5">
             <FileText size={13} className="text-blue-600" /> Laporan Hasil Perjalanan
           </span>
           <p className="text-xs text-slate-700 leading-relaxed">

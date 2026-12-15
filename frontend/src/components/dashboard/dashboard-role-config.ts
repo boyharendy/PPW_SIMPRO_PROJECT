@@ -67,25 +67,26 @@ export const STUDENT_ROLES: ReadonlySet<Role> = new Set([
   'HIMPUNAN',
 ]);
 
+// Tanpa angka contoh: kartu menampilkan 0/"-" sampai data asli dari server tersedia.
 export const DEFAULT_STATS: NormalizedStats = {
-  kepuasanMitraAvg: 4.35,
-  totalRespondenMitra: 12,
-  totalPublikasi: 8,
-  publikasiMenunggu: 2,
-  perjalananAktif: 3,
-  totalAnggaranRka: 250000000,
-  serapanRkaPersen: 75,
-  rpsDisahkan: 12,
-  rpsMenunggu: 2,
-  evaluasiPersen: 85,
-  aduanTerbuka: 2,
+  kepuasanMitraAvg: 0,
+  totalRespondenMitra: 0,
+  totalPublikasi: 0,
+  publikasiMenunggu: 0,
+  perjalananAktif: 0,
+  totalAnggaranRka: 0,
+  serapanRkaPersen: 0,
+  rpsDisahkan: 0,
+  rpsMenunggu: 0,
+  evaluasiPersen: 0,
+  aduanTerbuka: 0,
 };
 
 export function normalizeStats(raw?: ServerStatsPayload | null): NormalizedStats {
   if (!raw) return DEFAULT_STATS;
   return {
-    kepuasanMitraAvg: raw.kepuasan_mitra_avg ?? raw.kepuasan_mitra?.skor_rata_rata ?? 4.35,
-    totalRespondenMitra: raw.total_responden_mitra ?? raw.kepuasan_mitra?.total_responden ?? 12,
+    kepuasanMitraAvg: raw.kepuasan_mitra_avg ?? raw.kepuasan_mitra?.skor_rata_rata ?? 0,
+    totalRespondenMitra: raw.total_responden_mitra ?? raw.kepuasan_mitra?.total_responden ?? 0,
     totalPublikasi: raw.total_publikasi_tahun_ini ?? raw.publikasi?.total ?? 0,
     publikasiMenunggu: raw.publikasi_menunggu_verifikasi ?? 0,
     perjalananAktif: raw.perjalanan_dinas_aktif ?? raw.perjalanan_dinas?.total ?? 0,

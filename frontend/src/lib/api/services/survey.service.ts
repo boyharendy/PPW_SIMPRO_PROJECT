@@ -218,7 +218,8 @@ export const surveyService = {
       // Fallback
     }
     const list = storageSync.get<PartnerSurveyTemplate[]>(STORAGE_KEYS.SURVEYS, mockSurveyTemplates);
-    const found = list.find((s) => s.id === id) || mockSurveyTemplates[0];
+    const found = list.find((s) => s.id === id);
+    if (!found) throw new Error('Instrumen survei tidak ditemukan');
     return { success: true, message: 'OK', data: found };
   },
 
@@ -261,7 +262,8 @@ export const surveyService = {
       // Fallback lokal
     }
     const list = storageSync.get<PartnerSurveyTemplate[]>(STORAGE_KEYS.SURVEYS, mockSurveyTemplates);
-    const updated = list.find((s) => s.id === id) || mockSurveyTemplates[0];
+    const updated = list.find((s) => s.id === id);
+    if (!updated) throw new Error('Instrumen survei tidak ditemukan');
     return { success: true, message: 'Instrumen survei berhasil diperbarui', data: updated };
   },
 
@@ -465,30 +467,9 @@ export const surveyService = {
         return { ...res, data: normalizeRecap(id, res.data) };
       }
     } catch {
-      // Fallback rekap lokal
+      // Rekap tidak dapat dimuat → kembalikan kosong; jangan menampilkan angka pengganti.
     }
-    return {
-      success: true,
-      message: 'OK',
-      data: normalizeRecap(id, {
-        template_id: id,
-        total_undangan: 15,
-        total_responden: 12,
-        response_rate: 80,
-        rata_rata_skor: 4.58,
-        skala_maks: 5,
-        skor_per_aspek: {
-          'Etika & Sikap Profesional': 4.8,
-          'Kompetensi Teknis Bidang': 4.5,
-          'Komunikasi & Kolaborasi Tim': 4.45,
-        },
-        skor_per_program: { KP: 4.6, PSI: 4.5, PDLK: 4.65 },
-        tren_periode: [
-          { periode: 'Genap 2023/2024', skor_rata_rata: 4.42, responden: 10 },
-          { periode: 'Ganjil 2024/2025', skor_rata_rata: 4.58, responden: 12 },
-        ],
-      }),
-    };
+    return { success: false, message: 'Rekap kepuasan mitra belum dapat dimuat.', data: null as unknown as SurveyRecap };
   },
 
   getPublicSurvey: async (token: string): Promise<ApiResponse<{

@@ -1,8 +1,9 @@
 'use client';
 
 import Link from 'next/link';
+import { useRouter } from 'next/navigation';
 import { useEffect, useState } from 'react';
-import { Clock, Eye, Lock, ShieldAlert } from 'lucide-react';
+import { Clock, Eye, Lock, ShieldAlert, Search } from 'lucide-react';
 import { apiClient } from '@/lib/api/client';
 import { useApp } from '@/lib/context';
 import { DataTable, DataTableColumn } from '@/components/ui/DataTable';
@@ -101,9 +102,12 @@ export function useCaseData<T>(path: string) {
 }
 
 export default function CaseList({ assigned = false, sensitive = false }: { assigned?: boolean; sensitive?: boolean }) {
+  const router = useRouter();
   const { user } = useApp();
   const [page, setPage] = useState(1);
   const [status, setStatus] = useState('');
+  const [searchQuery, setSearchQuery] = useState('');
+  const [onlyEscalated, setOnlyEscalated] = useState(false);
 
   const isKaprodi = user.activeRole === 'KAPRODI';
   const isPglK =
@@ -115,7 +119,21 @@ export default function CaseList({ assigned = false, sensitive = false }: { assi
   if (sensitive) query.set('is_sensitif', 'true');
 
   const { data, error } = useCaseData<CaseRow[]>(assigned ? '/aduan/my-dispositions' : `/aduan?${query.toString()}`);
-  const rows = (data || []).filter((row) => (!sensitive || row.is_sensitif) && (!status || row.status === status));
+  const baseRows = (data || []).filter((row) => !sensitive || row.is_sensitif);
+  const escalatedCount = baseRows.filter((c) => isCaseEscalatedToKaprodi(c)).length;
+
+  const rows = baseRows.filter((row) => {
+    if (status && row.status !== status) return false;
+    if (onlyEscalated && !isCaseEscalatedToKaprodi(row)) return false;
+    const q = searchQuery.trim().toLowerCase();
+    if (!q) return true;
+    const canSearchSubject = !row.is_sensitif || isPglK;
+    return (
+      row.nomor_aduan.toLowerCase().includes(q) ||
+      row.kategori.toLowerCase().replaceAll('_', ' ').includes(q) ||
+      (canSearchSubject && (row.judul || '').toLowerCase().includes(q))
+    );
+  });
 
   const columns: DataTableColumn<CaseRow>[] = [
     {
@@ -155,7 +173,7 @@ export default function CaseList({ assigned = false, sensitive = false }: { assi
     {
       key: 'kategori',
       header: 'Kategori',
-      render: (c) => <span className="text-xs font-medium text-slate-700">{c.kategori.replaceAll('_', ' ')}</span>,
+      render: (c) => <span className="text-xs font-medium text-slate-700 capitalize">{c.kategori.replaceAll('_', ' ').toLowerCase()}</span>,
     },
     {
       key: 'tanggal',
@@ -184,12 +202,24 @@ export default function CaseList({ assigned = false, sensitive = false }: { assi
   ];
 
   return (
-    <MotionCard as="section" index={0} interactive={false} className="card space-y-4">
+    <div className="space-y-5">
+      <MotionCard as="section" index={0} interactive={false} className="card space-y-4">
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-        <div className="flex items-center gap-2">
-          <span className="text-xs font-semibold text-slate-600">Filter Status:</span>
+        <div className="flex items-center gap-2 flex-wrap">
+          <div className="relative w-full sm:w-64">
+            <Search size={15} aria-hidden="true" className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400" />
+            <input
+              type="search"
+              aria-label="Cari nomor tiket, kategori, atau subjek aduan"
+              placeholder="Cari nomor tiket atau subjek…"
+              value={searchQuery}
+              onChange={(e) => setSearchQuery(e.target.value)}
+              className="input-field pl-9 py-1.5 text-sm"
+            />
+          </div>
           <select
-            className="select-compact w-48"
+            aria-label="Filter status aduan"
+            className="select-compact w-44"
             value={status}
             onChange={(e) => {
               setStatus(e.target.value);
@@ -200,8 +230,21 @@ export default function CaseList({ assigned = false, sensitive = false }: { assi
               <option key={opt.value} value={opt.value}>{opt.label}</option>
             ))}
           </select>
+          {isKaprodi && !assigned && !sensitive && (
+            <button
+              type="button"
+              onClick={() => setOnlyEscalated((prev) => !prev)}
+              className={`px-3 py-1.5 rounded-lg text-xs font-semibold border transition-colors cursor-pointer ${
+                onlyEscalated
+                  ? 'bg-rose-50 text-rose-700 border-rose-300'
+                  : 'bg-white text-slate-600 border-slate-200 hover:bg-slate-50'
+              }`}
+            >
+              Hanya Eskalasi ({escalatedCount})
+            </button>
+          )}
         </div>
-        <span className="text-xs text-slate-500 font-medium">Menampilkan {rows.length} tiket aduan</span>
+        <span className="text-xs text-slate-500 font-medium tabular-nums">Menampilkan {rows.length} tiket aduan</span>
       </div>
 
       {error ? (
@@ -211,7 +254,12 @@ export default function CaseList({ assigned = false, sensitive = false }: { assi
       ) : !data ? (
         <div className="py-12 text-center text-sm text-slate-500">Memuat daftar tiket aduan...</div>
       ) : (
-        <DataTable columns={columns} data={rows} emptyMessage="Tidak ada tiket aduan untuk filter ini." />
+        <DataTable
+          columns={columns}
+          data={rows}
+          onRowClick={(c) => router.push(`/dashboard/kelola/aduan/${c.id}`)}
+          emptyMessage="Tidak ada tiket aduan untuk filter ini."
+        />
       )}
 
       {!assigned && (data?.length || 0) > 0 && (
@@ -225,6 +273,7 @@ export default function CaseList({ assigned = false, sensitive = false }: { assi
           </button>
         </div>
       )}
-    </MotionCard>
+      </MotionCard>
+    </div>
   );
 }

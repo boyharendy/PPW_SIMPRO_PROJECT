@@ -7,6 +7,8 @@ import type { CourseEvaluation, CourseImprovementPlan } from '@/lib/types';
 
 export interface StudentFeedbackSummary {
   course_class_id: string;
+  /** false = belum ada hasil kuesioner kepuasan mahasiswa untuk kelas ini. */
+  tersedia?: boolean;
   jumlah_responden: number;
   rata_rata_nilai: number;
   skor_rata_rata?: number;
@@ -125,7 +127,8 @@ export const evaluationService = {
     }
     storageSync.update(STORAGE_KEYS.EVALUATIONS, classId, { status: 'TERKIRIM' }, mockCourseEvaluations);
     const list = storageSync.get<CourseEvaluation[]>(STORAGE_KEYS.EVALUATIONS, mockCourseEvaluations);
-    const updated = list.find((e) => e.course_class_id === classId) || mockCourseEvaluations[0];
+    const updated = list.find((e) => e.course_class_id === classId);
+    if (!updated) throw new Error('Evaluasi kelas tidak ditemukan');
     return { success: true, message: 'Evaluasi berhasil disubmit', data: updated };
   },
 
@@ -139,26 +142,18 @@ export const evaluationService = {
   getStudentFeedback: async (id: string): Promise<ApiResponse<StudentFeedbackSummary>> => {
     try {
       const res = await apiRequest<StudentFeedbackSummary>(API_ENDPOINTS.EVALUATIONS.STUDENT_FEEDBACK(id));
-      if (res.data) return res;
+      if (res.data) {
+        const data = res.data;
+        const tersedia = data.tersedia ?? (data.jumlah_responden || 0) > 0;
+        return { ...res, data: { ...data, tersedia } };
+      }
     } catch {
-      // Fallback ringkasan EDOM
+      // Gagal mengambil data → tampilkan "belum tersedia", jangan mengarang angka.
     }
     return {
       success: true,
-      message: 'OK',
-      data: {
-        course_class_id: id,
-        jumlah_responden: 32,
-        rata_rata_nilai: 4.42,
-        skor_rata_rata: 4.42,
-        ringkasan_komentar: 'Penyampaian materi terstruktur dan studi kasus relevan dengan kebutuhan industri.',
-        skor_per_aspek: {
-          'Kejelasan Penyampaian Materi': 4.5,
-          'Kesesuaian Materi dengan RPS': 4.6,
-          'Ketepatan Waktu & Umpan Balik Tugas': 4.2,
-          'Interaksi & Diskusi Kelas': 4.4,
-        },
-      },
+      message: 'Hasil kuesioner kepuasan mahasiswa belum tersedia',
+      data: { course_class_id: id, tersedia: false, jumlah_responden: 0, rata_rata_nilai: 0 },
     };
   },
 

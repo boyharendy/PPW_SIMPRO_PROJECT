@@ -59,19 +59,20 @@ export function SrmsStatCard({
     <MotionCard
       index={index}
       interactive
-      className="rounded-2xl bg-white border border-slate-100/90 p-4 sm:p-5 shadow-[0_2px_12px_rgba(15,23,42,0.04)] hover:shadow-[0_6px_18px_rgba(37,99,235,0.08)] transition-shadow flex items-center gap-3.5"
+      className="srms-stat rounded-2xl bg-white border border-slate-100/90 p-4 sm:p-5 shadow-[0_2px_12px_rgba(15,23,42,0.04)] hover:shadow-[0_6px_18px_rgba(37,99,235,0.08)] transition-shadow flex items-center gap-3.5"
     >
+      {/* Kelas srms-stat-* hanya kait gaya untuk scope .governance-ui (globals.css); tanpa efek visual di luar scope. */}
       <div
-        className={`w-12 h-12 rounded-xl flex items-center justify-center shrink-0 ${palette.iconBox}`}
+        className={`srms-stat-icon w-12 h-12 rounded-xl flex items-center justify-center shrink-0 ${palette.iconBox}`}
       >
         {icon}
       </div>
       <div className="min-w-0 flex-1">
-        <p className="text-xs font-semibold text-slate-600 truncate">{label}</p>
-        <p className="text-xl sm:text-2xl font-extrabold text-slate-900 tracking-tight leading-tight mt-0.5 truncate">
+        <p className="srms-stat-label text-xs font-semibold text-slate-600 truncate">{label}</p>
+        <p className="srms-stat-value text-xl sm:text-2xl font-extrabold text-slate-900 tracking-tight leading-tight mt-0.5 truncate">
           {value}
         </p>
-        <p className={`text-[11px] font-semibold mt-0.5 truncate ${palette.subText}`}>
+        <p className={`srms-stat-sub text-[11px] font-semibold mt-0.5 truncate ${palette.subText}`}>
           {sublabel}
         </p>
       </div>

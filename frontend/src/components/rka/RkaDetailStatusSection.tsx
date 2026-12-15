@@ -5,13 +5,8 @@ import {
   AlertCircle,
   CheckCircle2,
   Lock,
-  PieChart,
-  TrendingUp,
-  Wallet,
 } from 'lucide-react';
-import { SrmsStatCard } from '@/components/srms/SrmsComponents';
 import type { RkaVersion } from '@/lib/types';
-import { formatRupiah } from '@/lib/utils';
 
 interface RkaDetailStatusSectionProps {
   bannerMessage: { tone: 'success' | 'error'; text: string } | null;
@@ -24,10 +19,6 @@ interface RkaDetailStatusSectionProps {
   selectedVersion?: RkaVersion;
   activeVersion?: RkaVersion;
   onSelectVersion: (num: number) => void;
-  displayedTotalPagu: number;
-  displayedActivityCount: number;
-  totalRealisasi: number;
-  serapanPct: number;
 }
 
 export default function RkaDetailStatusSection({
@@ -39,10 +30,6 @@ export default function RkaDetailStatusSection({
   selectedVersion,
   activeVersion,
   onSelectVersion,
-  displayedTotalPagu,
-  displayedActivityCount,
-  totalRealisasi,
-  serapanPct,
 }: RkaDetailStatusSectionProps) {
   return (
     <>
@@ -73,18 +60,18 @@ export default function RkaDetailStatusSection({
       )}
 
       {isViewingArchivedSnapshot && (
-        <div className="rounded-xl border border-purple-200 bg-purple-50 p-3.5 text-xs text-purple-900 flex items-center justify-between gap-3 flex-wrap">
+        <div className="rounded-xl border border-slate-200 bg-slate-50 p-3.5 text-xs text-slate-700 flex items-center justify-between gap-3 flex-wrap">
           <div className="flex items-center gap-2">
-            <Lock size={15} className="text-purple-600 shrink-0" />
+            <Lock size={15} className="text-slate-500 shrink-0" />
             <span>
-              Arsip Versi v{selectedVersion?.nomor_versi}.
+              Arsip Versi <span className="font-mono font-semibold">v{selectedVersion?.nomor_versi}</span>
             </span>
           </div>
           {activeVersion && (
             <button
               type="button"
               onClick={() => onSelectVersion(activeVersion.nomor_versi)}
-              className="text-xs font-semibold text-purple-700 underline"
+              className="text-xs font-semibold text-blue-600 hover:underline cursor-pointer"
             >
               Kembali ke Versi Aktif (v{activeVersion.nomor_versi})
             </button>
@@ -105,37 +92,6 @@ export default function RkaDetailStatusSection({
           </ul>
         </div>
       )}
-
-      <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
-        <SrmsStatCard
-          index={0}
-          label="Total Pagu (Otomatis)"
-          value={formatRupiah(displayedTotalPagu)}
-          sublabel={`Dari ${displayedActivityCount} butir kegiatan`}
-          icon={<Wallet size={21} />}
-          tone="blue"
-        />
-        <SrmsStatCard
-          index={1}
-          label="Total Realisasi Berjalan"
-          value={formatRupiah(totalRealisasi)}
-          sublabel={
-            displayedTotalPagu >= totalRealisasi
-              ? `Sisa pagu: ${formatRupiah(displayedTotalPagu - totalRealisasi)}`
-              : `Over-pagu: ${formatRupiah(totalRealisasi - displayedTotalPagu)}`
-          }
-          icon={<TrendingUp size={21} />}
-          tone={totalRealisasi > displayedTotalPagu ? 'rose' : 'emerald'}
-        />
-        <SrmsStatCard
-          index={2}
-          label="Persentase Serapan"
-          value={`${serapanPct}%`}
-          sublabel={`Versi ditampilkan: v${selectedVersion?.nomor_versi ?? 1}`}
-          icon={<PieChart size={21} />}
-          tone={serapanPct > 100 ? 'rose' : serapanPct >= 75 ? 'emerald' : 'amber'}
-        />
-      </div>
     </>
   );
 }

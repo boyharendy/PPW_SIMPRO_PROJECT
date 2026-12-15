@@ -57,7 +57,7 @@ export function computeActivityTotal(activity: Partial<RkaActivity>): number {
 }
 
 /**
- * Hitung total pagu dokumen RKA secara otomatis dari seluruh butir kegiatan (NF-07).
+ * Hitung total pagu dokumen RKA secara otomatis dari seluruh butir kegiatan.
  */
 export function computeDocumentTotalPagu(activities: Partial<RkaActivity>[] = []): number {
   return activities
@@ -158,7 +158,7 @@ export function getQuarterFromDate(dateStr?: string): RkaQuarter {
 }
 
 /**
- * Validasi dokumen RKA sebelum disahkan oleh Kaprodi (FR-36, NF-01, NF-07).
+ * Validasi dokumen RKA sebelum disahkan oleh Kaprodi.
  */
 export function validateRkaForApproval(
   activities: Partial<RkaActivity>[] = []
@@ -211,8 +211,8 @@ export function validateRkaForApproval(
 }
 
 /**
- * Rekonsiliasi otomatis realisasi Perjalanan Dinas (Modul 9, status SELESAI & sumber RKA_PRODI)
- * agar langsung tercatat di daftar realisasi RKA tanpa input ganda (FR-34, FR-37).
+ * Rekonsiliasi otomatis realisasi Perjalanan Dinas (status SELESAI & sumber RKA_PRODI)
+ * agar langsung tercatat di daftar realisasi RKA tanpa input ganda.
  */
 export function reconcileTripsWithRealizations(
   trips: BusinessTrip[],
@@ -265,7 +265,7 @@ export function reconcileTripsWithRealizations(
 }
 
 /**
- * Perkaya dokumen RKA dengan kalkulasi otomatis Total Pagu (NF-07) & Realisasi Berjalan (FR-37).
+ * Perkaya dokumen RKA dengan kalkulasi otomatis Total Pagu & Realisasi Berjalan.
  */
 export function enrichRkaDocument(
   doc: RkaDocument,
@@ -361,7 +361,7 @@ export interface ActivityMonitoringStatus {
 }
 
 /**
- * Evaluasi status pelaksanaan & penanda jadwal FR-38 berdasarkan triwulan berjalan.
+ * Evaluasi status pelaksanaan & penanda jadwal berdasarkan triwulan berjalan.
  */
 export function evaluateActivityMonitoring(
   activity: RkaActivity,
@@ -429,7 +429,7 @@ export interface VersionDiffEntry {
 }
 
 /**
- * Hitung perbandingan perubahan pos anggaran antara dua snapshot versi RKA (NF-09).
+ * Hitung perbandingan perubahan pos anggaran antara dua snapshot versi RKA.
  */
 export function computeRkaVersionDiff(
   baseSnapshot?: RkaVersionSnapshot,
@@ -532,7 +532,7 @@ export function getVersionSnapshot(doc: RkaDocument, version?: RkaVersion): RkaV
 }
 
 /**
- * Ekspor laporan monitoring serapan 3 dimensi ke file Excel (.xls SpreadsheetML/HTML) sesuai NF-13.
+ * Ekspor laporan monitoring serapan 3 dimensi ke file Excel (.xls SpreadsheetML/HTML).
  */
 export function downloadSerapanExcel(params: {
   tahun: string;
@@ -626,7 +626,7 @@ export function downloadSerapanExcel(params: {
 }
 
 /**
- * Format ukuran file menjadi KB / MB untuk tampilan unggahan NF-08.
+ * Format ukuran file menjadi KB / MB untuk tampilan unggahan.
  */
 export function formatFileSize(bytes?: number): string {
   if (!bytes || bytes <= 0) return '';
@@ -636,14 +636,14 @@ export function formatFileSize(bytes?: number): string {
 }
 
 /**
- * Validasi file bukti pengeluaran sesuai NF-08 (PDF, JPG, PNG, DOCX, XLSX).
+ * Validasi file bukti pengeluaran (PDF, JPG, PNG, DOCX, XLSX).
  */
 export function validateProofFile(file: File): { valid: boolean; error?: string } {
   const ext = file.name.split('.').pop()?.toLowerCase() || '';
   if (!ALLOWED_PROOF_EXTENSIONS.includes(ext as (typeof ALLOWED_PROOF_EXTENSIONS)[number])) {
     return {
       valid: false,
-      error: `Format berkas ".${ext}" tidak didukung. Gunakan PDF, JPG, PNG, DOCX, atau XLSX (NF-08).`,
+      error: `Format berkas ".${ext}" tidak didukung. Gunakan PDF, JPG, PNG, DOCX, atau XLSX.`,
     };
   }
   if (file.size > MAX_PROOF_FILE_SIZE_BYTES) {

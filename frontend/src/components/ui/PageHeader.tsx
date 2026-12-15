@@ -1,6 +1,8 @@
 'use client';
 
 import React, { ReactNode } from 'react';
+import Link from 'next/link';
+import { ArrowLeft } from 'lucide-react';
 import WordRevealHeading from '@/components/motion/WordRevealHeading';
 
 export interface PageHeaderProps {
@@ -10,6 +12,8 @@ export interface PageHeaderProps {
   action?: ReactNode;
   actions?: ReactNode;
   badge?: ReactNode;
+  backHref?: string;
+  backLabel?: string;
 }
 
 export function PageHeader({
@@ -19,26 +23,40 @@ export function PageHeader({
   action,
   actions,
   badge,
+  backHref,
+  backLabel,
 }: PageHeaderProps) {
   const descText = subtitle || description;
   const actionContent = actions || action;
 
   return (
     <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 mb-6">
-      <div className="space-y-1 min-w-0">
-        <div className="flex items-center gap-2.5 flex-wrap">
-          <WordRevealHeading
-            as="h1"
-            text={title}
-            className="text-xl sm:text-2xl font-bold text-slate-900 tracking-tight"
-          />
-          {badge}
-        </div>
-        {descText && (
-          <p className="text-[13.5px] sm:text-sm text-slate-500 max-w-3xl leading-relaxed">
-            {descText}
-          </p>
+      <div className="flex items-start gap-3 min-w-0">
+        {backHref && (
+          <Link
+            href={backHref}
+            aria-label={backLabel || 'Kembali'}
+            title={backLabel || 'Kembali'}
+            className="inline-flex items-center justify-center w-9 h-9 mt-0.5 rounded-xl border border-slate-200 bg-white text-slate-600 hover:bg-slate-50 hover:text-slate-900 hover:border-slate-300 transition-colors shrink-0 focus-visible:outline-2 focus-visible:outline-blue-600"
+          >
+            <ArrowLeft size={18} aria-hidden="true" />
+          </Link>
         )}
+        <div className="space-y-1 min-w-0">
+          <div className="flex items-center gap-2.5 flex-wrap">
+            <WordRevealHeading
+              as="h1"
+              text={title}
+              className="text-xl sm:text-2xl font-bold text-slate-900 tracking-tight"
+            />
+            {badge}
+          </div>
+          {descText && (
+            <p className="text-[13.5px] sm:text-sm text-slate-500 max-w-3xl leading-relaxed">
+              {descText}
+            </p>
+          )}
+        </div>
       </div>
 
       {actionContent && (

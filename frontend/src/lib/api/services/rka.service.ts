@@ -66,7 +66,7 @@ function appendAudit(
 
 export const rkaService = {
   /**
-   * Ambil daftar dokumen RKA prodi dengan total pagu & realisasi terhitung otomatis (NF-07).
+   * Ambil daftar dokumen RKA prodi dengan total pagu & realisasi terhitung otomatis.
    */
   getRkaList: async (): Promise<ApiResponse<RkaDocument[]>> => {
     try {
@@ -103,7 +103,7 @@ export const rkaService = {
   },
 
   /**
-   * Ambil detail dokumen RKA berdasarkan tahun anggaran (termasuk versi & realisasi Modul 9).
+   * Ambil detail dokumen RKA berdasarkan tahun anggaran (termasuk versi & realisasi perjalanan dinas).
    */
   getRkaByYear: async (tahun: string | number): Promise<ApiResponse<RkaDocument | null>> => {
     try {
@@ -139,7 +139,7 @@ export const rkaService = {
   },
 
   /**
-   * Buat dokumen RKA tahun baru berstatus DRAF dengan versi awal v1 (FR-36, NF-01).
+   * Buat dokumen RKA tahun baru berstatus DRAF dengan versi awal v1.
    */
   createRka: async (data: {
     tahun_anggaran: number;
@@ -215,7 +215,7 @@ export const rkaService = {
   },
 
   /**
-   * Simpan perubahan Daftar Butir Kegiatan & Pos Anggaran pada Draf atau Versi Kerja Revisi (NF-07).
+   * Simpan perubahan Daftar Butir Kegiatan & Pos Anggaran pada Draf atau Versi Kerja Revisi.
    */
   saveDraftActivities: async (
     tahun: string | number,
@@ -436,7 +436,7 @@ export const rkaService = {
   },
 
   /**
-   * Sahkan / Setujui RKA (Draf awal maupun Revisi) oleh Kaprodi setelah validasi NF-01 & NF-07.
+   * Sahkan / Setujui RKA (Draf awal maupun Revisi) oleh Kaprodi setelah validasi.
    */
   approveRka: async (
     tahun: string | number,
@@ -648,7 +648,7 @@ export const rkaService = {
   },
 
   /**
-   * Ambil daftar transaksi realisasi untuk dokumen RKA tahun tertentu (termasuk sinkronisasi Modul 9).
+   * Ambil daftar transaksi realisasi untuk dokumen RKA tahun tertentu (termasuk sinkronisasi perjalanan dinas).
    */
   getRealizationsByYear: async (tahun: string | number): Promise<ApiResponse<RkaRealization[]>> => {
     const docs = loadDocs();
@@ -666,7 +666,7 @@ export const rkaService = {
   },
 
   /**
-   * Catat realisasi anggaran manual + perbarui status pelaksanaan kegiatan + unggah bukti (FR-37, NF-08).
+   * Catat realisasi anggaran manual + perbarui status pelaksanaan kegiatan + unggah bukti.
    */
   addRealization: async (
     arg1: string | number | Partial<RkaRealization>,

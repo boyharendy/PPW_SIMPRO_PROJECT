@@ -30,6 +30,21 @@ export const isRoleAuthorized = (allowedRoles: Role[], currentRole: Role): boole
   return false;
 };
 
+/**
+ * Menu terlihat bila peran aktif diizinkan. Menu kanal sensitif hanya untuk
+ * Pengelola Aduan yang ditunjuk Kaprodi menangani kekerasan (PGL-K).
+ */
+export const isNavItemVisible = (
+  item: NavItem,
+  user: { activeRole: Role; penanganan_kekerasan?: boolean }
+): boolean => {
+  if (!isRoleAuthorized(item.roles, user.activeRole)) return false;
+  if (item.requiresPglk && user.activeRole !== 'PETUGAS_KEKERASAN') {
+    return Boolean(user.penanganan_kekerasan);
+  }
+  return true;
+};
+
 export const NAV_ITEMS: NavItem[] = [
   // 1. Dashboard
   {
@@ -211,7 +226,7 @@ export const NAV_ITEMS: NavItem[] = [
     category: 'Sertifikat Mahasiswa',
   },
 
-  // 2. Modul 7 — Kepuasan Mitra
+  // 2. Kepuasan Mitra
   {
     title: 'Rekap Kepuasan Mitra',
     href: '/dashboard/kepuasan-mitra',
@@ -234,7 +249,7 @@ export const NAV_ITEMS: NavItem[] = [
     category: 'Kepuasan Mitra',
   },
 
-  // 3. Modul 8 — Publikasi
+  // 3. Publikasi
   {
     title: 'Daftar Publikasi',
     href: '/dashboard/publikasi',
@@ -260,11 +275,11 @@ export const NAV_ITEMS: NavItem[] = [
     title: 'Rekap Publikasi',
     href: '/dashboard/publikasi/rekap',
     icon: 'PieChart',
-    roles: ['KAPRODI'],
+    roles: ['KAPRODI', 'DOSEN'],
     category: 'Publikasi',
   },
 
-  // 4. Modul 9 — Perjalanan Dinas
+  // 4. Perjalanan Dinas
   {
     title: 'Perjalanan Dinas',
     href: '/dashboard/perjalanan-dinas',
@@ -283,11 +298,11 @@ export const NAV_ITEMS: NavItem[] = [
     title: 'Rekap Perjalanan & Biaya',
     href: '/dashboard/perjalanan-dinas/rekap',
     icon: 'FileSpreadsheet',
-    roles: ['ADMIN_PRODI', 'KAPRODI'],
+    roles: ['ADMIN_PRODI', 'KAPRODI', 'DOSEN'],
     category: 'Perjalanan Dinas',
   },
 
-  // 5. Modul 10 — RKA Prodi
+  // 5. RKA Prodi
   {
     title: 'Dokumen RKA',
     href: '/dashboard/rka',
@@ -310,7 +325,7 @@ export const NAV_ITEMS: NavItem[] = [
     category: 'Anggaran & RKA',
   },
 
-  // 6. Modul 11 & 12 — Mutu Pembelajaran
+  // 6. Mutu Pembelajaran
   {
     title: 'Pengajuan & Review RPS',
     href: '/dashboard/rps',
@@ -329,7 +344,7 @@ export const NAV_ITEMS: NavItem[] = [
     title: 'Rekap Status RPS',
     href: '/dashboard/rps/rekap',
     icon: 'PieChart',
-    roles: ['GKM', 'KAPRODI'],
+    roles: ['GKM', 'KAPRODI', 'DOSEN'],
     category: 'Mutu Pembelajaran',
   },
   {
@@ -347,7 +362,7 @@ export const NAV_ITEMS: NavItem[] = [
     category: 'Mutu Pembelajaran',
   },
 
-  // 7. Modul 13 — Layanan Aduan Mahasiswa
+  // 7. Layanan Aduan Mahasiswa
   {
     title: 'Kirim Aduan Anonim',
     href: '/dashboard/aduan',
@@ -368,12 +383,13 @@ export const NAV_ITEMS: NavItem[] = [
     icon: 'ShieldAlert',
     roles: ['PENGELOLA_ADUAN', 'PETUGAS_KEKERASAN'],
     category: 'Layanan Aduan',
+    requiresPglk: true,
   },
   {
     title: 'Disposisi Tugas Saya',
     href: '/dashboard/kelola/aduan/tugas-saya',
     icon: 'ClipboardCheck',
-    roles: ['DOSEN', 'ADMIN_PRODI', 'PENGELOLA_ADUAN', 'KAPRODI'],
+    roles: ['DOSEN', 'GKM', 'ADMIN_PRODI', 'PENGELOLA_ADUAN', 'KAPRODI'],
     category: 'Layanan Aduan',
   },
   {
@@ -396,7 +412,7 @@ export const NAV_ITEMS: NavItem[] = [
     title: 'Penetapan Peran',
     href: '/dashboard/pengaturan/peran',
     icon: 'Users',
-    roles: ['KAPRODI'],
+    roles: ['KAPRODI', 'ADMIN_PRODI'],
     category: 'Pengaturan',
   },
 ];

@@ -109,7 +109,7 @@ export interface AuthResponse {
 }
 
 // ============================================================
-// Modul 7–13 Recap & Aggregation Types
+// Tipe rekap & agregasi fitur mutu & tata kelola
 // ============================================================
 
 export interface SurveyTrendPoint {

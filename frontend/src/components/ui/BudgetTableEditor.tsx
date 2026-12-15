@@ -1,7 +1,7 @@
 'use client';
 
 import React, { useState } from 'react';
-import type { RkaActivity, RkaBudgetItem, RkaBudgetCategory, RkaBudgetSource } from '@/lib/types';
+import type { RkaActivity, RkaBudgetItem, RkaBudgetCategory } from '@/lib/types';
 import { formatRupiah } from '@/lib/utils';
 import { Plus, Trash2, ChevronDown, ChevronRight, Layers } from 'lucide-react';
 import CurrencyInput from './CurrencyInput';

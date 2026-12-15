@@ -8,6 +8,11 @@ import { ensureRoleSessionToken, resolveApiBaseUrl, tokenStorage } from '@/lib/a
 export interface ExportMenuProps {
   onExport?: (format: 'xlsx' | 'pdf') => void;
   exportEndpoint?: string;
+  /**
+   * Untuk rekap yang disusun di halaman (mis. lingkup milik Dosen): tabel yang sedang tampil
+   * dikirim ke POST /exports/render agar menjadi berkas .xlsx / .pdf asli.
+   */
+  serverRender?: boolean;
   title?: string;
   filename?: string;
   className?: string;
@@ -16,6 +21,7 @@ export interface ExportMenuProps {
 export function ExportMenu({
   onExport,
   exportEndpoint,
+  serverRender = false,
   title = 'Ekspor Laporan',
   filename = 'rekap-laporan-simpro',
   className = '',
@@ -24,8 +30,9 @@ export function ExportMenu({
   const [downloading, setDownloading] = useState<'xlsx' | 'pdf' | null>(null);
   const triggerRef = useRef<HTMLButtonElement>(null);
 
-  const triggerTableCsvDownload = (baseFilename: string) => {
-    if (typeof window === 'undefined' || typeof document === 'undefined') return;
+  // Baris laporan dari tabel yang sedang tampil. Baris kepala (<th>) dikapitalkan supaya
+  // pembuat berkas server mengenalinya sebagai kepala tabel.
+  const collectTableRows = (): string[][] => {
     const rows: string[][] = [];
     const pageTitle = document.querySelector('h1')?.textContent?.trim() || 'Laporan Rekapitulasi SIMPRO';
     rows.push([pageTitle]);
@@ -35,28 +42,28 @@ export function ExportMenu({
     const tables = document.querySelectorAll('table');
     if (tables.length > 0) {
       tables.forEach((table) => {
-        const trs = table.querySelectorAll('tr');
-        trs.forEach((tr) => {
+        table.querySelectorAll('tr').forEach((tr) => {
+          const isHead = tr.querySelectorAll('td').length === 0;
           const cells = Array.from(tr.querySelectorAll('th, td')).map((cell) => {
             const text = (cell.textContent || '').replace(/\s+/g, ' ').trim();
-            return `"${text.replace(/"/g, '""')}"`;
+            return isHead ? text.toUpperCase() : text;
           });
-          if (cells.length > 0) {
-            rows.push(cells);
-          }
+          if (cells.length > 0) rows.push(cells);
         });
         rows.push([]);
       });
     } else {
-      const cards = document.querySelectorAll('.card');
-      cards.forEach((card) => {
+      document.querySelectorAll('.card').forEach((card) => {
         const text = (card.textContent || '').replace(/\s+/g, ' ').trim();
-        if (text) {
-          rows.push([`"${text.replace(/"/g, '""')}"`]);
-        }
+        if (text) rows.push([text]);
       });
     }
+    return rows;
+  };
 
+  const triggerTableCsvDownload = (baseFilename: string) => {
+    if (typeof window === 'undefined' || typeof document === 'undefined') return;
+    const rows = collectTableRows().map((r) => r.map((text) => `"${text.replace(/"/g, '""')}"`));
     const csvContent = '\uFEFF' + rows.map((r) => r.join(',')).join('\r\n');
     const blob = new Blob([csvContent], { type: 'text/csv;charset=utf-8;' });
     const url = URL.createObjectURL(blob);
@@ -67,6 +74,18 @@ export function ExportMenu({
     link.click();
     document.body.removeChild(link);
     URL.revokeObjectURL(url);
+  };
+
+  const saveBlob = (blob: Blob, contentType: string) => {
+    const downloadUrl = URL.createObjectURL(blob);
+    const link = document.createElement('a');
+    link.href = downloadUrl;
+    const ext = contentType.includes('pdf') ? 'pdf' : contentType.includes('spreadsheetml') ? 'xlsx' : 'csv';
+    link.setAttribute('download', `${filename}-${new Date().toISOString().split('T')[0]}.${ext}`);
+    document.body.appendChild(link);
+    link.click();
+    document.body.removeChild(link);
+    URL.revokeObjectURL(downloadUrl);
   };
 
   const downloadFromBackend = async (format: 'xlsx' | 'pdf'): Promise<boolean> => {
@@ -83,41 +102,75 @@ export function ExportMenu({
       const contentType = res.headers.get('content-type') || '';
       if (contentType.includes('application/json')) return false;
 
-      const blob = await res.blob();
-      const downloadUrl = URL.createObjectURL(blob);
-      const link = document.createElement('a');
-      link.href = downloadUrl;
-      const ext = contentType.includes('pdf') ? 'pdf' : 'csv';
-      link.setAttribute('download', `${filename}-${new Date().toISOString().split('T')[0]}.${ext}`);
-      document.body.appendChild(link);
-      link.click();
-      document.body.removeChild(link);
-      URL.revokeObjectURL(downloadUrl);
+      saveBlob(await res.blob(), contentType);
       return true;
     } catch {
       return false;
     }
   };
 
+  const renderOnServer = async (format: 'xlsx' | 'pdf'): Promise<boolean> => {
+    if (typeof window === 'undefined') return false;
+    try {
+      const activeRole = tokenStorage.getActiveRole() || 'KAPRODI';
+      const token = await ensureRoleSessionToken(activeRole);
+      const res = await fetch(`${resolveApiBaseUrl()}/exports/render`, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          ...(token ? { Authorization: `Bearer ${token}` } : {}),
+        },
+        body: JSON.stringify({ format, filename, rows: collectTableRows() }),
+      });
+      if (!res.ok) return false;
+      const contentType = res.headers.get('content-type') || '';
+      if (contentType.includes('application/json')) return false;
+      saveBlob(await res.blob(), contentType);
+      return true;
+    } catch {
+      return false;
+    }
+  };
+
+  const [exportError, setExportError] = useState<string | null>(null);
+
   const handleExport = async (format: 'xlsx' | 'pdf') => {
     setDownloading(format);
+    setExportError(null);
     if (onExport) {
       onExport(format);
+    } else if (exportEndpoint) {
+      // Berkas .xlsx / .pdf dibuat server dari data rekap yang sama dengan tampilan.
+      const downloaded = await downloadFromBackend(format);
+      if (!downloaded) {
+        setExportError('Berkas belum dapat dibuat. Periksa koneksi lalu coba lagi.');
+        setDownloading(null);
+        return;
+      }
+    } else if (serverRender) {
+      // Tabel yang sedang tampil (sudah dibatasi sesuai peran) diubah server menjadi .xlsx/.pdf.
+      const rendered = await renderOnServer(format);
+      if (!rendered) {
+        setExportError('Berkas belum dapat dibuat. Periksa koneksi lalu coba lagi.');
+        setDownloading(null);
+        return;
+      }
     } else if (format === 'pdf') {
       if (typeof window !== 'undefined') {
         window.print();
       }
     } else {
-      const downloaded = await downloadFromBackend(format);
-      if (!downloaded) {
-        triggerTableCsvDownload(filename);
-      }
+      triggerTableCsvDownload(filename);
     }
     setTimeout(() => {
       setDownloading(null);
       setOpen(false);
     }, 600);
   };
+
+  const realFiles = Boolean(exportEndpoint || serverRender);
+  const spreadsheetLabel = realFiles ? 'Excel (.xlsx)' : 'Spreadsheet (.csv)';
+  const pdfLabel = realFiles ? 'PDF (.pdf)' : 'Cetak / simpan PDF';
 
   return (
     <div className={`relative inline-block ${className}`}>
@@ -152,7 +205,7 @@ export function ExportMenu({
         >
           <div className="flex items-center gap-2.5">
             <FileSpreadsheet size={16} className="text-emerald-700" />
-            <span>Spreadsheet (.csv / .xlsx)</span>
+            <span>{spreadsheetLabel}</span>
           </div>
           {downloading === 'xlsx' && <Check size={14} className="text-emerald-700" />}
         </button>
@@ -164,10 +217,15 @@ export function ExportMenu({
         >
           <div className="flex items-center gap-2.5">
             <FileText size={16} className="text-rose-700" />
-            <span>Dokumen Cetak (.pdf)</span>
+            <span>{pdfLabel}</span>
           </div>
           {downloading === 'pdf' && <Check size={14} className="text-rose-700" />}
         </button>
+        {exportError && (
+          <p role="alert" className="mx-3.5 mt-1 mb-0.5 rounded-lg bg-rose-50 px-2.5 py-1.5 text-xs text-rose-700">
+            {exportError}
+          </p>
+        )}
       </AnimatedDropdown>
     </div>
   );

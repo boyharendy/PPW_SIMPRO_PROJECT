@@ -22,6 +22,15 @@ export interface UserRoleAssignmentItem {
   created_at: string;
 }
 
+export interface AccountRolesItem {
+  id: string;
+  nama_lengkap: string;
+  email: string;
+  roles: string[];
+  penanganan_kekerasan: boolean;
+  is_active: boolean;
+}
+
 export interface AuditLogItem {
   id: string;
   user_id?: string;
@@ -154,6 +163,22 @@ export const adminService = {
   revokeUserRole: async (id: string): Promise<ApiResponse<null>> => {
     return apiRequest<null>(API_ENDPOINTS.ADMIN.USER_ROLE_ID(id), {
       method: 'DELETE',
+    });
+  },
+
+  listAccounts: async (search = ''): Promise<ApiResponse<AccountRolesItem[]>> => {
+    return apiRequest<AccountRolesItem[]>(API_ENDPOINTS.ADMIN.ACCOUNTS, {
+      params: search ? { search } : undefined,
+    });
+  },
+
+  setAccountRoles: async (
+    userId: string,
+    payload: { roles: string[]; penanganan_kekerasan: boolean }
+  ): Promise<ApiResponse<AccountRolesItem>> => {
+    return apiRequest<AccountRolesItem>(API_ENDPOINTS.ADMIN.ACCOUNT_ROLES(userId), {
+      method: 'PUT',
+      body: payload,
     });
   },
 

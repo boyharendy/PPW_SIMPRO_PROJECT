@@ -1,6 +1,6 @@
 // ============================================================
 // SIMPRO - Centralized Backend API Endpoints (Golang)
-// Modul 7–13 & Cross-Module Endpoints
+// Endpoint fitur mutu & tata kelola dan lintas fitur
 // ============================================================
 
 export const API_ENDPOINTS = {
@@ -43,7 +43,7 @@ export const API_ENDPOINTS = {
     SURVEY_SUBMIT: (token: string) => `/public/surveys/${token}/submit`,
   },
 
-  // Modul 7: Kepuasan Mitra
+  // Kepuasan Mitra
   SURVEYS: {
     LIST: '/surveys',
     CREATE: '/surveys',
@@ -64,7 +64,7 @@ export const API_ENDPOINTS = {
     VOID_RESPONSE: (id: string) => `/surveys/responses/${id}/void`,
   },
 
-  // Modul 8: Publikasi Ilmiah
+  // Publikasi Ilmiah
   PUBLICATIONS: {
     LIST: '/publications',
     CREATE: '/publications',
@@ -85,7 +85,7 @@ export const API_ENDPOINTS = {
     COMPLETE_REVIEW: (reviewId: string) => `/publications/reviews/${reviewId}/complete`,
   },
 
-  // Modul 9: Perjalanan Dinas
+  // Perjalanan Dinas
   TRIPS: {
     LIST: '/trips',
     CREATE: '/trips',
@@ -102,7 +102,7 @@ export const API_ENDPOINTS = {
     COMPLETENESS: (id: string) => `/trips/${id}/completeness`,
   },
 
-  // Modul 10: RKA Prodi
+  // RKA Prodi
   RKA: {
     LIST: '/rka',
     CREATE: '/rka',
@@ -117,7 +117,7 @@ export const API_ENDPOINTS = {
     CLOSE: (tahun: string) => `/rka/${tahun}/close`,
   },
 
-  // Modul 11: Review RPS
+  // Review RPS
   RPS: {
     LIST: '/rps',
     CREATE: '/rps',
@@ -133,7 +133,7 @@ export const API_ENDPOINTS = {
     RATIFY: (id: string) => `/rps/${id}/ratify`,
   },
 
-  // Modul 12: Post Evaluasi Perkuliahan
+  // Post Evaluasi Perkuliahan
   EVALUATIONS: {
     LIST: '/evaluations',
     SAVE: '/evaluations',
@@ -147,7 +147,7 @@ export const API_ENDPOINTS = {
     UPDATE_PLAN: (planId: string) => `/evaluations/improvement-plans/${planId}`,
   },
 
-  // Modul 13: Layanan Aduan Mahasiswa
+  // Layanan Aduan Mahasiswa
   COMPLAINTS: {
     LIST: '/complaints',
     CREATE: '/complaints',
@@ -181,6 +181,8 @@ export const API_ENDPOINTS = {
     SETTING_KEY: (key: string) => `/admin/settings/${key}`,
     USER_ROLES: '/admin/user-roles',
     USER_ROLE_ID: (id: string) => `/admin/user-roles/${id}`,
+    ACCOUNTS: '/admin/accounts',
+    ACCOUNT_ROLES: (userId: string) => `/admin/accounts/${userId}/roles`,
     AUDIT_LOGS: '/admin/audit-logs',
     RUN_SCHEDULER: '/admin/scheduler/run',
   },

@@ -8,7 +8,7 @@ import { gsap } from 'gsap';
 import { animate, remove, stagger } from 'animejs';
 import { animate as motionAnimate } from 'motion';
 import Lenis from 'lenis';
-import { NAV_ITEMS, isRoleAuthorized } from '@/lib/navigation';
+import { NAV_ITEMS, isNavItemVisible } from '@/lib/navigation';
 import type { NavItem, BusinessTrip, Complaint, RpsSubmission, Publication } from '@/lib/types';
 import { storageSync, STORAGE_KEYS } from '@/lib/storage-sync';
 import {
@@ -111,9 +111,7 @@ export default function Sidebar() {
 
   const isExpanded = isDesktop ? sidebarOpen : true;
 
-  const visibleItems = NAV_ITEMS.filter(item =>
-    isRoleAuthorized(item.roles, user.activeRole)
-  );
+  const visibleItems = NAV_ITEMS.filter(item => isNavItemVisible(item, user));
 
   const categories = Array.from(new Set(visibleItems.map(item => item.category || 'Lainnya')));
 

@@ -136,28 +136,29 @@ export function getStatusLabel(status: string): string {
     NONAKTIF: 'Nonaktif',
     ARSIP: 'Arsip',
 
-    // Modul 7 - Kepuasan Mitra
+    // Kepuasan Mitra
     DIBUAT: 'Dibuat',
     TERKIRIM: 'Terkirim',
     DIISI: 'Sudah Diisi',
     KEDALUWARSA: 'Kedaluwarsa',
     TAUTAN_MITRA: 'Tautan Mitra',
     INPUT_KOORDINATOR: 'Input Koordinator',
-    VOID: 'Dibatalkan (Void)',
+    VOID: 'Dibatalkan',
 
-    // Modul 8 - Publikasi
+    // Publikasi
     REVIEW_INTERNAL: 'Review Internal',
     DALAM_REVIEW: 'Dalam Review',
     REVISI: 'Revisi',
-    DITERIMA: 'Diterima (Accepted)',
-    TERBIT: 'Terbit (Published)',
+    DITERIMA: 'Diterima',
+    TERBIT: 'Terbit',
     TIDAK_PERLU: 'Tidak Perlu Verifikasi',
     MENUNGGU: 'Menunggu Verifikasi',
+    MENUNGGU_VERIFIKASI: 'Menunggu Verifikasi',
     TERVERIFIKASI: 'Terverifikasi',
     LAYAK_DIAJUKAN: 'Layak Diajukan',
     PERLU_PERBAIKAN: 'Perlu Perbaikan',
 
-    // Modul 9 - Perjalanan Dinas
+    // Perjalanan Dinas
     DILAPORKAN: 'Dilaporkan',
     RKA_PRODI: 'RKA Prodi',
     FAKULTAS: 'Fakultas',
@@ -168,7 +169,7 @@ export function getStatusLabel(status: string): string {
     UANG_HARIAN: 'Uang Harian',
     LAINNYA: 'Lain-lain',
 
-    // Modul 10 - RKA
+    // RKA
     DITUTUP: 'Ditutup',
     DIGANTIKAN: 'Digantikan',
     BELUM_DILAKSANAKAN: 'Belum Terlaksana',
@@ -184,7 +185,7 @@ export function getStatusLabel(status: string): string {
     DANA_FAKULTAS: 'Dana Fakultas',
     PNBP: 'PNBP',
 
-    // Modul 11 - Review RPS
+    // Review RPS
     DIREVIEW: 'Sedang Direview',
     DISAHKAN: 'Disahkan',
     DITUGASKAN: 'Ditugaskan',
@@ -196,7 +197,7 @@ export function getStatusLabel(status: string): string {
     BENTUK_BOBOT_PENILAIAN: 'Bentuk & Bobot Penilaian',
     REFERENSI: 'Referensi Pustaka',
 
-    // Modul 12 - Evaluasi Perkuliahan
+    // Evaluasi Perkuliahan
     DITINJAU: 'Telah Ditinjau',
     SEBAGIAN: 'Sebagian Sesuai',
     BARU: 'Baru',
@@ -204,7 +205,7 @@ export function getStatusLabel(status: string): string {
     DITERAPKAN: 'Diterapkan',
     TIDAK_DITERAPKAN: 'Tidak Diterapkan',
 
-    // Modul 13 - Aduan
+    // Aduan
     DIVERIFIKASI: 'Diverifikasi',
     DITINDAKLANJUTI: 'Ditindaklanjuti',
     DIESKALASI: 'Dieskalasi',

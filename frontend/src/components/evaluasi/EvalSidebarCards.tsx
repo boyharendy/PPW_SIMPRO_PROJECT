@@ -38,7 +38,7 @@ export function EvalCpmkSection({
         )}
       </div>
       <div className="overflow-x-auto">
-        <table className="w-full text-sm">
+        <table className="dt-responsive dt-form w-full text-sm">
           <thead>
             <tr className="border-b border-slate-200 text-left text-xs font-semibold uppercase text-slate-500">
               <th className="py-2.5 px-2 w-28">Kode</th>
@@ -54,9 +54,10 @@ export function EvalCpmkSection({
               const tercapai = c.capaian >= c.target;
               return (
                 <tr key={c.id}>
-                  <td className="py-2 px-2">
+                  <td data-label="Kode CPMK" className="dt-wide py-2 px-2">
                     <input
                       type="text"
+                      aria-label={`Kode CPMK baris ${i + 1}`}
                       disabled={isLocked}
                       value={c.kode}
                       onChange={(e) => onUpdate(i, { kode: e.target.value })}
@@ -64,9 +65,10 @@ export function EvalCpmkSection({
                       required
                     />
                   </td>
-                  <td className="py-2 px-2">
+                  <td data-label="Deskripsi CPMK" className="dt-wide py-2 px-2">
                     <input
                       type="text"
+                      aria-label={`Deskripsi CPMK baris ${i + 1}`}
                       disabled={isLocked}
                       value={c.deskripsi}
                       onChange={(e) => onUpdate(i, { deskripsi: e.target.value })}
@@ -75,9 +77,10 @@ export function EvalCpmkSection({
                       required
                     />
                   </td>
-                  <td className="py-2 px-2 text-center">
+                  <td data-label="Target (%)" className="py-2 px-2 text-center">
                     <input
                       type="number"
+                      aria-label={`Target CPMK baris ${i + 1} dalam persen`}
                       min={0}
                       max={100}
                       disabled={isLocked}
@@ -86,9 +89,10 @@ export function EvalCpmkSection({
                       className="input-field py-1 px-2 text-center font-mono text-xs w-18 mx-auto"
                     />
                   </td>
-                  <td className="py-2 px-2 text-center">
+                  <td data-label="Capaian (%)" className="py-2 px-2 text-center">
                     <input
                       type="number"
+                      aria-label={`Capaian CPMK baris ${i + 1} dalam persen`}
                       min={0}
                       max={100}
                       disabled={isLocked}
@@ -97,7 +101,7 @@ export function EvalCpmkSection({
                       className="input-field py-1 px-2 text-center font-mono text-xs w-18 mx-auto"
                     />
                   </td>
-                  <td className="py-2 px-2 text-center">
+                  <td data-label="Status" className="py-2 px-2 text-center">
                     <span
                       className={`px-2 py-0.5 rounded-md text-xs font-semibold border ${
                         tercapai
@@ -114,8 +118,9 @@ export function EvalCpmkSection({
                         <button
                           type="button"
                           onClick={() => onRemove(i)}
-                          className="p-1 text-slate-400 hover:text-rose-600"
+                          className="inline-flex items-center justify-center w-9 h-9 rounded-lg text-slate-400 hover:text-rose-600 hover:bg-rose-50"
                           title="Hapus CPMK"
+                          aria-label={`Hapus CPMK baris ${i + 1}`}
                         >
                           <Trash2 size={14} />
                         </button>
@@ -166,54 +171,74 @@ export function EvalGkmReviewCard({
 }
 
 export function EvalEdomSummaryCard({ feedback }: { feedback: StudentFeedbackSummary | null }) {
-  const aspectEntries = Object.entries(
-    feedback?.skor_per_aspek || {
-      'Kejelasan Penyampaian Materi': 4.5,
-      'Kesesuaian Materi dengan RPS': 4.6,
-      'Transparansi Penilaian & Tugas': 4.3,
-      'Interaksi & Diskusi Kelas': 4.4,
-    }
-  );
+  const available = Boolean(feedback && (feedback.tersedia ?? (feedback.jumlah_responden || 0) > 0));
+  const aspectEntries = Object.entries(feedback?.skor_per_aspek || {});
+  const average = feedback?.rata_rata_nilai || feedback?.skor_rata_rata || 0;
 
-  return (
-    <MotionCard index={3} interactive={false} className="card space-y-4 bg-slate-50/60">
+  const header = (
+    <div className="space-y-1">
       <div className="flex items-center gap-2">
         <MessageSquare size={16} className="text-blue-600" />
-        <WordRevealHeading as="h3" text="Ringkasan EDOM Mahasiswa" className="text-base font-semibold text-slate-900" />
+        <WordRevealHeading as="h3" text="Umpan Balik Mahasiswa" className="text-base font-semibold text-slate-900" />
       </div>
-      <div className="p-3.5 rounded-xl bg-white border border-slate-200 space-y-1.5 text-xs">
+      <p className="text-xs text-slate-500">
+        Hasil kuesioner kepuasan mahasiswa untuk kelas ini (sumber: SIMPRO Manajemen Program Studi).
+      </p>
+    </div>
+  );
+
+  if (!available) {
+    return (
+      <MotionCard index={3} interactive={false} className="card space-y-4">
+        {header}
+        <div className="rounded-xl border border-dashed border-slate-300 bg-slate-50 px-4 py-6 text-center">
+          <p className="text-sm font-medium text-slate-700">Belum tersedia</p>
+          <p className="mt-1 text-xs text-slate-500">
+            Hasil kuesioner untuk kelas ini belum masuk. Ringkasan akan tampil otomatis setelah data tersedia.
+          </p>
+        </div>
+      </MotionCard>
+    );
+  }
+
+  return (
+    <MotionCard index={3} interactive={false} className="card space-y-4">
+      {header}
+      <div className="p-3.5 rounded-xl bg-slate-50 border border-slate-200 space-y-1.5 text-xs">
         <div className="flex justify-between items-center">
-          <span className="text-slate-500">Jumlah Responden:</span>
-          <span className="font-semibold text-slate-900">{feedback?.jumlah_responden || 32} Mahasiswa</span>
+          <span className="text-slate-500">Jumlah responden</span>
+          <span className="font-semibold text-slate-900">{feedback?.jumlah_responden} mahasiswa</span>
         </div>
         <div className="flex justify-between items-center">
-          <span className="text-slate-500">Rata-rata Skor EDOM:</span>
-          <span className="font-bold text-blue-700 bg-blue-50 px-2 py-0.5 rounded-md border border-blue-200 inline-flex items-center gap-1">
-            <Star size={12} className="fill-blue-600 text-blue-600" /> {(feedback?.rata_rata_nilai || 4.42).toFixed(2)} / 5.0
+          <span className="text-slate-500">Rata-rata skor</span>
+          <span className="font-semibold text-slate-900 inline-flex items-center gap-1">
+            <Star size={12} className="fill-amber-400 text-amber-400" /> {average.toFixed(2)} / 5,00
           </span>
         </div>
       </div>
 
-      <div className="space-y-2">
-        {aspectEntries.map(([label, score]) => (
-          <div key={label} className="p-2.5 rounded-lg bg-white border border-slate-200 text-xs">
-            <div className="flex justify-between mb-1">
-              <span className="font-medium text-slate-700">{label}</span>
-              <span className="font-semibold text-slate-900">{Number(score).toFixed(1)}</span>
+      {aspectEntries.length > 0 && (
+        <div className="space-y-3">
+          {aspectEntries.map(([label, score]) => (
+            <div key={label} className="text-xs">
+              <div className="flex justify-between mb-1">
+                <span className="font-medium text-slate-700">{label}</span>
+                <span className="font-semibold text-slate-900 tabular-nums">{Number(score).toFixed(1)}</span>
+              </div>
+              <div className="w-full h-1.5 bg-slate-100 rounded-full overflow-hidden">
+                <div className="h-full bg-blue-600 rounded-full" style={{ width: `${Math.min(100, (Number(score) / 5) * 100)}%` }} />
+              </div>
             </div>
-            <div className="w-full h-1.5 bg-slate-100 rounded-full overflow-hidden">
-              <div className="h-full bg-blue-600 rounded-full" style={{ width: `${(Number(score) / 5) * 100}%` }} />
-            </div>
-          </div>
-        ))}
-      </div>
+          ))}
+        </div>
+      )}
 
-      <div className="p-3 rounded-xl bg-white border border-slate-200 text-xs text-slate-600">
-        <span className="font-semibold text-slate-800 block mb-1">Ringkasan Masukan Mahasiswa:</span>
-        <p className="leading-relaxed">
-          &ldquo;{feedback?.ringkasan_komentar || 'Penyampaian materi terstruktur dengan baik, namun contoh studi kasus praktikum dapat diperkaya.'}&rdquo;
-        </p>
-      </div>
+      {feedback?.ringkasan_komentar && (
+        <div className="p-3 rounded-xl bg-slate-50 border border-slate-200 text-xs text-slate-600">
+          <span className="font-semibold text-slate-800 block mb-1">Ringkasan masukan mahasiswa</span>
+          <p className="leading-relaxed">&ldquo;{feedback.ringkasan_komentar}&rdquo;</p>
+        </div>
+      )}
     </MotionCard>
   );
 }
