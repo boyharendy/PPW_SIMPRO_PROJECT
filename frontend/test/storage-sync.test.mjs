@@ -22,7 +22,7 @@ globalThis.window = {};
 globalThis.localStorage = storageMock;
 
 // Import storageSync dynamically or test logic directly
-test('STORAGE_KEYS contains all keys for Modul 7-13', async () => {
+test('STORAGE_KEYS contains all keys for governance features', async () => {
   const { STORAGE_KEYS } = await import('../src/lib/storage-sync.ts');
   assert.equal(STORAGE_KEYS.SURVEYS, 'simpro_surveys');
   assert.equal(STORAGE_KEYS.SURVEY_INVITATIONS, 'simpro_survey_invitations');

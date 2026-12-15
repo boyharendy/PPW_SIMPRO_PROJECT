@@ -9,7 +9,7 @@ function readSrc(relPath) {
   return fs.readFileSync(path.join(FRONTEND_SRC, relPath), 'utf8');
 }
 
-test('UI Profesional 1: Halaman Modul 7-13 bebas dari badge redundan Mode Kaprodi/Dosen/Pantau, Otoritas Kaprodi, dan Snapshot Read-Only', () => {
+test('UI Profesional 1: Halaman fitur mutu & tata kelola bebas dari badge redundan Mode Kaprodi/Dosen/Pantau, Otoritas Kaprodi, dan Snapshot Read-Only', () => {
   const files = [
     'app/dashboard/kepuasan-mitra/page.tsx',
     'app/dashboard/kepuasan-mitra/instrumen/page.tsx',

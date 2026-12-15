@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 
-test('PRDnew.md: PGL-K is a designation on PENGELOLA_ADUAN with penanganan_kekerasan flag', () => {
+test('PGL-K is a designation on PENGELOLA_ADUAN with penanganan_kekerasan flag', () => {
   const pengelolaAduanRole = {
     user_id: 'u-pengelola',
     role: 'PENGELOLA_ADUAN',
@@ -11,7 +11,7 @@ test('PRDnew.md: PGL-K is a designation on PENGELOLA_ADUAN with penanganan_keker
   assert.equal(pengelolaAduanRole.role, 'PENGELOLA_ADUAN');
   assert.equal(pengelolaAduanRole.penanganan_kekerasan, true);
 
-  // Constraint according to PRDnew Table 2 & Section 8.1:
+  // Batasan penunjukan peran:
   // CHECK (penanganan_kekerasan = false OR role = 'PENGELOLA_ADUAN')
   const isValidPglK = (r) => r.penanganan_kekerasan === false || r.role === 'PENGELOLA_ADUAN';
   assert.equal(isValidPglK(pengelolaAduanRole), true);
@@ -24,7 +24,7 @@ test('PRDnew.md: PGL-K is a designation on PENGELOLA_ADUAN with penanganan_keker
   assert.equal(isValidPglK(invalidRoleWithPglK), false);
 });
 
-test('PRDnew.md: Kaprodi appointments are strictly Pengelola Aduan and Dosen Verifikator', () => {
+test('Kaprodi appointments are strictly Pengelola Aduan and Dosen Verifikator', () => {
   const allowedKaprodiAppointments = ['PENGELOLA_ADUAN', 'DOSEN_VERIFIKATOR'];
   assert.equal(allowedKaprodiAppointments.includes('PENGELOLA_ADUAN'), true);
   assert.equal(allowedKaprodiAppointments.includes('DOSEN_VERIFIKATOR'), true);
@@ -36,7 +36,7 @@ test('PRDnew.md: Kaprodi appointments are strictly Pengelola Aduan and Dosen Ver
   }
 });
 
-test('PRDnew.md Section 8.2: Role scoping for app_settings', () => {
+test('Role scoping for app_settings', () => {
   const canEditSetting = (role, settingKey) => {
     if (role === 'KAPRODI') return true;
     if (role === 'ADMIN_PRODI') return settingKey === 'max_upload_mb';
@@ -48,13 +48,13 @@ test('PRDnew.md Section 8.2: Role scoping for app_settings', () => {
   assert.equal(canEditSetting('KAPRODI', 'max_upload_mb'), true);
   assert.equal(canEditSetting('KAPRODI', 'aduan_mode'), true);
 
-  // Admin Prodi can ONLY edit max_upload_mb (NF-08)
+  // Admin Prodi can ONLY edit max_upload_mb
   assert.equal(canEditSetting('ADMIN_PRODI', 'max_upload_mb'), true);
   assert.equal(canEditSetting('ADMIN_PRODI', 'token_mitra_expiry_hari'), false);
   assert.equal(canEditSetting('ADMIN_PRODI', 'rps_review_default_days'), false);
 });
 
-test('PRDnew.md FR-50 & D1: Sensitive complaint visibility scoping', () => {
+test('Sensitive complaint visibility scoping', () => {
   const getComplaintVisibility = (role, isSensitif, penangananKekerasan) => {
     if (!isSensitif) return 'FULL';
     if (role === 'PENGELOLA_ADUAN' && penangananKekerasan) return 'FULL'; // PGL-K
@@ -66,7 +66,7 @@ test('PRDnew.md FR-50 & D1: Sensitive complaint visibility scoping', () => {
   assert.equal(getComplaintVisibility('KAPRODI', false, false), 'FULL');
   assert.equal(getComplaintVisibility('PENGELOLA_ADUAN', false, false), 'FULL');
 
-  // Sensitive complaint (FR-50)
+  // Sensitive complaint
   assert.equal(getComplaintVisibility('PENGELOLA_ADUAN', true, true), 'FULL'); // PGL-K has full case access
   assert.equal(getComplaintVisibility('PENGELOLA_ADUAN', true, false), 'DENIED'); // Regular PGL without designation cannot view
   assert.equal(getComplaintVisibility('KAPRODI', true, false), 'METADATA_ONLY'); // Kaprodi metadata view only

@@ -21,7 +21,7 @@ test('referenceService exposes dynamic create methods for Courses, Periods, Clas
   assert.match(refServiceCode, /\bcreateLecturer\s*:/);
 });
 
-test('Modul 7-13 forms provide flexible add/custom controls instead of rigid seed-only dropdowns', () => {
+test('Governance feature forms provide flexible add/custom controls instead of rigid seed-only dropdowns', () => {
   const rpsAjukan = fs.readFileSync(
     path.join(frontendSrcDir, 'app/dashboard/rps/ajukan/page.tsx'),
     'utf8'

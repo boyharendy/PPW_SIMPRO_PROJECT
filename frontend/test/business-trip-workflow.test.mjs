@@ -12,7 +12,7 @@ function readSrc(relPath) {
   return fs.readFileSync(path.join(frontendSrcDir, relPath), 'utf8');
 }
 
-test('FR-33: Pengajuan Perjalanan Dinas mencakup input Nomor Surat Tugas, mewajibkan keempat komponen biaya, dan meload RKA ternormalisasi', () => {
+test('Pengajuan Perjalanan Dinas mencakup input Nomor Surat Tugas, mewajibkan keempat komponen biaya, dan meload RKA ternormalisasi', () => {
   const infoCode = readSrc('components/perjalanan-dinas/TripInfoSection.tsx');
   const costCode = readSrc('components/perjalanan-dinas/TripCostEstimateSection.tsx');
   const baruCode = readSrc('app/dashboard/perjalanan-dinas/baru/page.tsx');
@@ -32,7 +32,7 @@ test('FR-33: Pengajuan Perjalanan Dinas mencakup input Nomor Surat Tugas, mewaji
   assert.match(hookCode, /rkaService\.getRkaList/);
 });
 
-test('FR-34: Halaman Laporan menampilkan Tenggat Pelaporan, mewajibkan Foto Kegiatan, mendukung berkas Laporan, & CompletenessModal menampilkan checklist bukti', () => {
+test('Halaman Laporan menampilkan Tenggat Pelaporan, mewajibkan Foto Kegiatan, mendukung berkas Laporan, & CompletenessModal menampilkan checklist bukti', () => {
   const laporanCode = readSrc('app/dashboard/perjalanan-dinas/[id]/laporan/page.tsx');
   const modalCode = readSrc('components/perjalanan-dinas/TripCompletenessModal.tsx');
 
@@ -49,7 +49,7 @@ test('FR-34: Halaman Laporan menampilkan Tenggat Pelaporan, mewajibkan Foto Kegi
   assert.match(modalCode, /err instanceof Error/);
 });
 
-test('FR-35: Rekap Perjalanan Dinas mendukung filter Per Pelaksana & Periode, menampilkan nama asli peserta, tanpa kartu duplikat di atas tabel', () => {
+test('Rekap Perjalanan Dinas mendukung filter Per Pelaksana & Periode, menampilkan nama asli peserta, tanpa kartu duplikat di atas tabel', () => {
   const rekapCode = readSrc('app/dashboard/perjalanan-dinas/rekap/page.tsx');
   const serviceCode = readSrc('lib/api/services/trip.service.ts');
   const utilsCode = readSrc('lib/trip-utils.ts');

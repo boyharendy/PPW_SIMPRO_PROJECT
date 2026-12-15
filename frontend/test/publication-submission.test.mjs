@@ -139,18 +139,11 @@ test('Halaman Tambah Publikasi (/dashboard/publikasi/baru) tidak menampilkan Rev
     'Form Tambah Publikasi tidak boleh memiliki opsi dropdown Tanpa Reviewer Internal'
   );
 
-  // Back button (Link to /dashboard/publikasi with ArrowLeft) must be shown for all roles
+  // Back arrow (PageHeader backHref="/dashboard/publikasi") must be rendered for both Kaprodi and non-Kaprodi branches
+  const backHrefMatches = content.match(/backHref="\/dashboard\/publikasi"/g) || [];
   assert.ok(
-    content.includes('ArrowLeft') && content.includes('href="/dashboard/publikasi"'),
-    'Form Tambah Publikasi harus memiliki tombol back Link ke /dashboard/publikasi dengan ikon ArrowLeft'
-  );
-
-  const branchIndex = content.search(/(?:if\s*\(\s*isKaprodi\s*\)|isKaprodi\s*\?)/);
-  const backLinkIndex = content.indexOf('href="/dashboard/publikasi"');
-
-  assert.ok(
-    backLinkIndex !== -1 && branchIndex !== -1 && backLinkIndex < branchIndex,
-    'Tombol back ke /dashboard/publikasi harus dirender di luar percabangan role agar tampil untuk semua role'
+    backHrefMatches.length >= 2,
+    'Form Tambah Publikasi harus menyediakan panah kembali backHref="/dashboard/publikasi" pada kedua cabang role'
   );
 });
 

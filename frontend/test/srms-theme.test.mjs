@@ -8,7 +8,7 @@ const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
 const frontendSrcDir = path.resolve(__dirname, '../src');
 
-test('Original custom Toga SVG logo and curved blue Sidebar remain intact while SRMS theme powers Dashboard & Modul 7-13', () => {
+test('Original custom Toga SVG logo and curved blue Sidebar remain intact while SRMS theme powers the Dashboard & governance pages', () => {
   const logoCode = fs.readFileSync(
     path.join(frontendSrcDir, 'components/Logo/AnimatedSimproLogo.tsx'),
     'utf8'
@@ -47,7 +47,7 @@ test('Original custom Toga SVG logo and curved blue Sidebar remain intact while 
   assert.match(dashboardCode, /SrmsQualityDonut/);
 });
 
-test('Modul 7-13 dashboard pages use full workspace width without max-w-3xl/4xl half-page caps', () => {
+test('Governance dashboard pages use full workspace width without max-w-3xl/4xl half-page caps', () => {
   const modul7to13Dirs = [
     'kepuasan-mitra',
     'publikasi',
@@ -115,7 +115,7 @@ test('Halaman Kepuasan Mitra tidak menampilkan kartu Rincian Skor per Aspek Komp
   assert.match(kepuasanCode, /Ikhtisar Undangan & Respons Mitra/);
 });
 
-test('Seluruh halaman dan komponen RKA serta Modul 7-13 konsisten menggunakan SrmsStatCard (bukan StatCard lama)', () => {
+test('Seluruh halaman dan komponen RKA serta fitur mutu & tata kelola konsisten menggunakan SrmsStatCard (bukan StatCard lama)', () => {
   const targetDirs = [
     'app/dashboard/kepuasan-mitra',
     'app/dashboard/publikasi',

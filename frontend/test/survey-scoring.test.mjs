@@ -24,7 +24,7 @@ export function validateSurveyAnswers(aspects, answers) {
 
 /**
  * Calculates weighted score from aspects and their answer ratings.
- * Index keseluruhan = Σ(bobot × skor aspek) / Σ bobot (FR-28).
+ * Index keseluruhan = Σ(bobot × skor aspek) / Σ bobot.
  */
 export function calculateWeightedSurveyScore(aspects, answers) {
   if (!aspects || aspects.length === 0) return 0;

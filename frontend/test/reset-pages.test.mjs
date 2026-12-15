@@ -8,9 +8,9 @@ const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
 const appDashboardDir = path.resolve(__dirname, '../src/app/dashboard');
 
-// 39 target pages across Modul 7-13
+// 39 target pages across governance features
 export const RESET_TARGET_PAGES = [
-  // Modul 13: Layanan Aduan (6 pages)
+  // Layanan Aduan (6 pages)
   { relPath: 'aduan/page.tsx', expectedTitle: 'Kirim Aduan Anonim' },
   { relPath: 'kelola/aduan/page.tsx', expectedTitle: 'Antrean Aduan Masuk' },
   { relPath: 'kelola/aduan/rekap/page.tsx', expectedTitle: 'Rekap Statistik Aduan' },
@@ -18,22 +18,22 @@ export const RESET_TARGET_PAGES = [
   { relPath: 'kelola/aduan/tugas-saya/page.tsx', expectedTitle: 'Tindak Lanjut Aduan Saya' },
   { relPath: 'kelola/aduan/[id]/page.tsx', expectedTitle: 'Detail Aduan' },
 
-  // Modul 12: Evaluasi Perkuliahan (3 pages)
+  // Evaluasi Perkuliahan (3 pages)
   { relPath: 'evaluasi-perkuliahan/page.tsx', expectedTitle: 'Evaluasi Perkuliahan' },
   { relPath: 'evaluasi-perkuliahan/rekap/page.tsx', expectedTitle: 'Rekap CPMK & Evaluasi' },
   { relPath: 'evaluasi-perkuliahan/[kelasId]/page.tsx', expectedTitle: 'Formulir Evaluasi Perkuliahan Kelas' },
 
-  // Modul 7: Kepuasan Mitra (4 pages)
+  // Kepuasan Mitra (4 pages)
   { relPath: 'kepuasan-mitra/page.tsx', expectedTitle: 'Kepuasan Mitra' },
   { relPath: 'kepuasan-mitra/instrumen/page.tsx', expectedTitle: 'Instrumen Kuesioner' },
   { relPath: 'kepuasan-mitra/instrumen/[id]/page.tsx', expectedTitle: 'Kelola Template Instrumen' },
   { relPath: 'kepuasan-mitra/pengiriman/page.tsx', expectedTitle: 'Pengiriman & Input Mitra' },
 
-  // Modul 10: Pengaturan (2 pages)
+  // Pengaturan (2 pages)
   { relPath: 'pengaturan/mutu/page.tsx', expectedTitle: 'Pengaturan Mutu & Dokumen' },
   { relPath: 'pengaturan/peran/page.tsx', expectedTitle: 'Pengaturan Peran & Penugasan' },
 
-  // Modul 9: Perjalanan Dinas (6 pages)
+  // Perjalanan Dinas (6 pages)
   { relPath: 'perjalanan-dinas/page.tsx', expectedTitle: 'Perjalanan Dinas' },
   { relPath: 'perjalanan-dinas/baru/page.tsx', expectedTitle: 'Pengajuan Perjalanan Dinas' },
   { relPath: 'perjalanan-dinas/persetujuan/page.tsx', expectedTitle: 'Persetujuan Perjalanan Dinas' },
@@ -41,7 +41,7 @@ export const RESET_TARGET_PAGES = [
   { relPath: 'perjalanan-dinas/[id]/page.tsx', expectedTitle: 'Perjalanan Dinas' },
   { relPath: 'perjalanan-dinas/[id]/laporan/page.tsx', expectedTitle: 'Laporan Realisasi Perjalanan Dinas' },
 
-  // Modul 8: Publikasi (6 pages)
+  // Publikasi (6 pages)
   { relPath: 'publikasi/page.tsx', expectedTitle: 'Publikasi Dosen & Mahasiswa' },
   { relPath: 'publikasi/baru/page.tsx', expectedTitle: 'Pencatatan Publikasi Baru' },
   { relPath: 'publikasi/rekap/page.tsx', expectedTitle: 'Rekapitulasi Publikasi' },
@@ -49,7 +49,7 @@ export const RESET_TARGET_PAGES = [
   { relPath: 'publikasi/verifikasi/page.tsx', expectedTitle: 'Verifikasi Publikasi Mahasiswa' },
   { relPath: 'publikasi/[id]/page.tsx', expectedTitle: 'pub.judul' },
 
-  // Modul 10: Anggaran & RKA (6 pages)
+  // Anggaran & RKA (6 pages)
   { relPath: 'rka/page.tsx', expectedTitle: 'RKA' },
   { relPath: 'rka/[tahun]/page.tsx', expectedTitle: 'RKA' },
   { relPath: 'rka/[tahun]/realisasi/page.tsx', expectedTitle: 'Realisasi' },
@@ -57,7 +57,7 @@ export const RESET_TARGET_PAGES = [
   { relPath: 'rka/[tahun]/versi/[nomor]/page.tsx', expectedTitle: 'Versi' },
   { relPath: 'rka/[tahun]/versi-kerja/page.tsx', expectedTitle: 'Versi Kerja' },
 
-  // Modul 11: Review RPS (6 pages)
+  // Review RPS (6 pages)
   { relPath: 'rps/page.tsx', expectedTitle: 'Pengajuan & Review RPS' },
   { relPath: 'rps/ajukan/page.tsx', expectedTitle: 'Formulir Pengajuan RPS' },
   { relPath: 'rps/rekap/page.tsx', expectedTitle: 'Rekapitulasi Status RPS' },
@@ -66,7 +66,7 @@ export const RESET_TARGET_PAGES = [
   { relPath: 'rps/[id]/page.tsx', expectedTitle: 'rps.' }
 ];
 
-test('Total target reset pages count is exactly 39 across Modul 7-13', () => {
+test('Total target reset pages count is exactly 39 across governance features', () => {
   assert.equal(RESET_TARGET_PAGES.length, 39);
 });
 

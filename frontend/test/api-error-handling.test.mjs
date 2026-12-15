@@ -209,7 +209,7 @@ test('client.ts auto-recovers stale role token on 403 mismatch and parses nested
   );
 });
 
-test('Modul 7-13 tidak memiliki blok try-finally tanpa catch yang menyebabkan unhandled ApiError', () => {
+test('Fitur mutu & tata kelola tidak memiliki blok try-finally tanpa catch yang menyebabkan unhandled ApiError', () => {
   const files = collectTsFiles(MODUL_7_13_DIRS);
   const offenders = [];
   for (const file of files) {
@@ -222,7 +222,7 @@ test('Modul 7-13 tidak memiliki blok try-finally tanpa catch yang menyebabkan un
   assert.deepEqual(offenders, [], `Ditemukan try-finally tanpa catch:\n${offenders.join('\n')}`);
 });
 
-test('Modul 7-13 tidak memiliki rantai Promise .then() tanpa .catch() yang memicu crash overlay client.ts:302', () => {
+test('Fitur mutu & tata kelola tidak memiliki rantai Promise .then() tanpa .catch() yang memicu crash overlay client.ts:302', () => {
   const files = collectTsFiles(MODUL_7_13_DIRS);
   const offenders = [];
   for (const file of files) {
