@@ -36,6 +36,22 @@ type UserRoleAssignment struct {
 	CreatedAt           time.Time `json:"created_at"`
 }
 
+// AccountRoles is one registered account with every role it holds.
+type AccountRoles struct {
+	ID                  string   `json:"id"`
+	NamaLengkap         string   `json:"nama_lengkap"`
+	Email               string   `json:"email"`
+	Roles               []string `json:"roles"`
+	PenangananKekerasan bool     `json:"penanganan_kekerasan"`
+	IsActive            bool     `json:"is_active"`
+}
+
+// AccountRolesUpdate is the desired full role list for one account.
+type AccountRolesUpdate struct {
+	Roles               []string `json:"roles"`
+	PenangananKekerasan bool     `json:"penanganan_kekerasan"`
+}
+
 func (s *AppSetting) UnmarshalJSON(data []byte) error {
 	type fields AppSetting
 	var wire struct {

@@ -257,6 +257,34 @@ func (r *memoryUserRepository) Update(id string, user *model.User) (*model.User,
 	return existing, nil
 }
 
+// ReplaceRoles sets the full role list of an account (used by role management
+// in development/demo mode).
+func (r *memoryUserRepository) ReplaceRoles(id string, roles []model.Role, penangananKekerasan bool) error {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+
+	existing, exists := r.users[id]
+	if !exists {
+		return errors.New("user not found")
+	}
+	existing.Roles = append([]model.Role{}, roles...)
+	existing.PenangananKekerasan = penangananKekerasan
+	active := false
+	for _, role := range roles {
+		if role == existing.ActiveRole {
+			active = true
+		}
+	}
+	if !active {
+		existing.ActiveRole = ""
+		if len(roles) > 0 {
+			existing.ActiveRole = roles[0]
+		}
+	}
+	existing.UpdatedAt = time.Now()
+	return nil
+}
+
 func (r *memoryUserRepository) Delete(id string) error {
 	r.mu.Lock()
 	defer r.mu.Unlock()

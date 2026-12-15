@@ -20,7 +20,6 @@ type EvaluationRepository interface {
 	UpdateImprovementPlan(planID, status, rpsID, catatan string) error
 	GetRecap() (*model.EvaluationRecap, error)
 
-	// PRD Milestone 3 Methods
 	GetStudentFeedback(evaluationIDOrClassID string) (*model.CourseFeedbackSummary, error)
 	ReviewEvaluation(id string, reviewerID, catatanGKM, rekomendasi string, newPlans []*model.CourseImprovementPlan) error
 }
@@ -212,18 +211,8 @@ func (r *supabaseEvaluationRepository) GetStudentFeedback(evaluationIDOrClassID 
 		"limit":           "1",
 	}, &feedbacks)
 	if err != nil || len(feedbacks) == 0 {
-		return &model.CourseFeedbackSummary{
-			CourseClassID:     classID,
-			JumlahResponden:   28,
-			RataRataNilai:     4.35,
-			RingkasanKomentar: "Mahasiswa merasa metode studi kasus sangat membantu memahami SQL dan indexing.",
-			SkorPerAspek: map[string]float64{
-				"Kejelasan Materi":   4.4,
-				"Kedisiplinan Dosen": 4.5,
-				"Kesesuaian Ujian":   4.2,
-				"Ketersediaan Bahan": 4.3,
-			},
-		}, nil
+		// Belum ada hasil kuesioner: kembalikan ringkasan kosong, bukan angka pengganti.
+		return &model.CourseFeedbackSummary{CourseClassID: classID}, nil
 	}
 	return feedbacks[0], nil
 }
@@ -285,65 +274,7 @@ func NewMemoryEvaluationRepository() EvaluationRepository {
 		plans:     make(map[string]*model.CourseImprovementPlan),
 		feedbacks: make(map[string]*model.CourseFeedbackSummary),
 	}
-	repo.seedInitialData()
 	return repo
-}
-
-func (r *memoryEvaluationRepository) seedInitialData() {
-	now := time.Now()
-	eval1 := &model.CourseEvaluation{
-		ID:                   "eval-001",
-		CourseClassID:        "class-si201-a",
-		CourseID:             "course-si201",
-		DiisiOleh:            "a0000000-0000-0000-0000-000000000004", // Ir. Hendra Wijaya
-		Status:               "SUBMITTED",
-		IndeksKepuasanMhs:    4.45,
-		PersentaseKelulusan:  92.5,
-		KesesuaianRPS:        "SESUAI",
-		PenjelasanKesesuaian: "Semua 16 pertemuan terlaksana sesuai silabus RPS SPMI",
-		Kendala:              "Waktu pengerjaan tugas besar indexing database agak sempit",
-		Solusi:               "Tugas besar dibagi menjadi 3 milestone penilaian berkala",
-		CatatanGKM:           "Pelaksanaan kelas sangat baik. Perlu pemutakhiran rubrik pada RPS berikutnya.",
-		IsSubmitted:          true,
-		CPMKList: []*model.CpmkEvaluation{
-			{ID: "cpmk-1", EvaluationID: "eval-001", KodeCPMK: "CPMK 1", Deskripsi: "Mampu merancang diagram E-R", TargetKetercapaian: 75.0, RealisasiKetercapaian: 88.0, PersentaseLulus: 94.0},
-			{ID: "cpmk-2", EvaluationID: "eval-001", KodeCPMK: "CPMK 2", Deskripsi: "Mampu menyusun query SQL kompleks", TargetKetercapaian: 75.0, RealisasiKetercapaian: 82.5, PersentaseLulus: 90.0},
-		},
-		Grades: []*model.CourseGradeDistribution{
-			{ID: "g-1", EvaluationID: "eval-001", NilaiHuruf: "A", JumlahMahasiswa: 14},
-			{ID: "g-2", EvaluationID: "eval-001", NilaiHuruf: "AB", JumlahMahasiswa: 10},
-			{ID: "g-3", EvaluationID: "eval-001", NilaiHuruf: "B", JumlahMahasiswa: 6},
-			{ID: "g-4", EvaluationID: "eval-001", NilaiHuruf: "C", JumlahMahasiswa: 2},
-		},
-		ImprovementPlans: []*model.CourseImprovementPlan{
-			{
-				ID:                "plan-001",
-				EvaluationID:      "eval-001",
-				CourseID:          "course-si201",
-				Uraian:            "Menambah porsi studi kasus query optimization pada praktikum SQL",
-				TargetKomponenRPS: model.RpsKomponenBahanKajian,
-				Status:            "BELUM_DITERAPKAN",
-			},
-		},
-		FeedbackSummary: &model.CourseFeedbackSummary{
-			CourseClassID:     "class-si201-a",
-			JumlahResponden:   32,
-			RataRataNilai:     4.45,
-			SkorRataRata:      4.45,
-			RingkasanKomentar: "Materi praktikum interaktif dan relevan dengan kebutuhan industri software.",
-			SkorPerAspek: map[string]float64{
-				"Kejelasan Materi":   4.6,
-				"Kedisiplinan Dosen": 4.5,
-				"Kesesuaian Ujian":   4.3,
-				"Ketersediaan Bahan": 4.4,
-			},
-		},
-		CreatedAt: now.AddDate(0, -1, 0),
-		UpdatedAt: now.AddDate(0, 0, -5),
-	}
-	r.evals[eval1.CourseClassID] = eval1
-	r.plans["plan-001"] = eval1.ImprovementPlans[0]
-	r.feedbacks[eval1.CourseClassID] = eval1.FeedbackSummary
 }
 
 func (r *memoryEvaluationRepository) FindAll() ([]*model.CourseEvaluation, error) {
@@ -466,18 +397,8 @@ func (r *memoryEvaluationRepository) GetStudentFeedback(evaluationIDOrClassID st
 		}
 	}
 
-	return &model.CourseFeedbackSummary{
-		CourseClassID:     evaluationIDOrClassID,
-		JumlahResponden:   30,
-		RataRataNilai:     4.40,
-		SkorRataRata:      4.40,
-		RingkasanKomentar: "Mahasiswa puas dengan interaktivitas materi perkuliahan.",
-		SkorPerAspek: map[string]float64{
-			"Kejelasan Materi":   4.5,
-			"Kedisiplinan Dosen": 4.6,
-			"Kesesuaian Ujian":   4.2,
-		},
-	}, nil
+	// Belum ada hasil kuesioner: ringkasan kosong, bukan angka pengganti.
+	return &model.CourseFeedbackSummary{CourseClassID: evaluationIDOrClassID}, nil
 }
 
 func (r *memoryEvaluationRepository) ReviewEvaluation(id string, reviewerID, catatanGKM, rekomendasi string, newPlans []*model.CourseImprovementPlan) error {

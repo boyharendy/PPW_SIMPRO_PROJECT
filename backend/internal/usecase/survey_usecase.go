@@ -21,7 +21,6 @@ type SurveyUsecase interface {
 	SubmitManualResponse(userID string, sub *model.PartnerResponseSubmission) error
 	GetRecap(surveyID string) (*model.SurveyRecap, error)
 
-	// PRD Milestone 5 Methods
 	ActivateTemplate(id string) error
 	DuplicateTemplate(id string, createdBy string) (*model.PartnerSurvey, error)
 	ArchiveTemplate(id string) error

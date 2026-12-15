@@ -23,7 +23,6 @@ type RkaRepository interface {
 	AddRealization(realization *model.RkaRealization) error
 	GetSerapan(tahun string) (*model.RkaSerapan, error)
 
-	// PRD Milestone 2 Methods
 	GetWorkingVersion(rkaIDOrYear string) (*model.RkaVersion, error)
 	UpdateWorkingVersion(rkaIDOrYear string, ifMatchVersion int, payload map[string]interface{}) (*model.RkaVersion, error)
 	SubmitWorkingVersion(rkaIDOrYear string) error
@@ -426,96 +425,7 @@ func NewMemoryRkaRepository() RkaRepository {
 		docs:         make(map[string]*model.RkaDocument),
 		realizations: make(map[string][]*model.RkaRealization),
 	}
-	repo.seedInitialData()
 	return repo
-}
-
-func (r *memoryRkaRepository) seedInitialData() {
-	doc2025 := &model.RkaDocument{
-		ID:                "rka-2025-uuid",
-		TahunAnggaran:     "2025",
-		Judul:             "RKA Program Studi Sistem Informasi 2025",
-		Status:            model.BudgetStatusAktif,
-		PaguTotal:         250000000,
-		TotalTerpakai:     187500000,
-		SisaAnggaran:      62500000,
-		PersentaseSerapan: 75.0,
-		Activities: []*model.RkaActivity{
-			{
-				ID:                "act-1",
-				RkaID:             "rka-2025-uuid",
-				NamaKegiatan:      "Peningkatan Kompetensi Dosen & Partisipasi Ilmiah Nasional",
-				IndikatorKinerja:  "Jumlah keikutsertaan konferensi dan publikasi terindeks",
-				Triwulan:          2,
-				StatusPelaksanaan: "TERLAKSANA",
-				IsActive:          true,
-			},
-			{
-				ID:                "act-2",
-				RkaID:             "rka-2025-uuid",
-				NamaKegiatan:      "Review RPS, Lokakarya Kurikulum & Pemutakhiran CPMK",
-				IndikatorKinerja:  "100% dokumen RPS terbarui sesuai standar SPMI",
-				Triwulan:          1,
-				StatusPelaksanaan: "TERLAKSANA",
-				IsActive:          true,
-			},
-		},
-		BudgetItems: []*model.RkaBudgetItem{
-			{
-				ID:               "pos-sppd-1",
-				RkaID:            "rka-2025-uuid",
-				KodeMataAnggaran: "5.2.1",
-				NamaKegiatan:     "Perjalanan Dinas Dosen & Konferensi Ilmiah",
-				Kategori:         "OPERASIONAL",
-				SumberDana:       "RKAT_UNIVERSITAS",
-				Triwulan:         2,
-				AnggaranAlokasi:  85000000,
-				AnggaranTerpakai: 62500000,
-				SisaAnggaran:     22500000,
-				IsActive:         true,
-			},
-			{
-				ID:               "pos-kurikulum-2",
-				RkaID:            "rka-2025-uuid",
-				KodeMataAnggaran: "5.2.2",
-				NamaKegiatan:     "Lokakarya Kurikulum & SPMI Pembelajaran",
-				Kategori:         "PENGEMBANGAN",
-				SumberDana:       "RKAT_UNIVERSITAS",
-				Triwulan:         1,
-				AnggaranAlokasi:  65000000,
-				AnggaranTerpakai: 65000000,
-				SisaAnggaran:     0,
-				IsActive:         true,
-			},
-			{
-				ID:               "pos-akreditasi-3",
-				RkaID:            "rka-2025-uuid",
-				KodeMataAnggaran: "5.2.3",
-				NamaKegiatan:     "Persiapan Akreditasi Internasional & Fasilitas Lab",
-				Kategori:         "INVESTASI",
-				SumberDana:       "RKAT_UNIVERSITAS",
-				Triwulan:         3,
-				AnggaranAlokasi:  100000000,
-				AnggaranTerpakai: 60000000,
-				SisaAnggaran:     40000000,
-				IsActive:         true,
-			},
-		},
-		Versions: []*model.RkaVersion{
-			{
-				ID:               "ver-1",
-				RkaID:            "rka-2025-uuid",
-				NomorVersi:       1,
-				Status:           "DISETUJUI",
-				RowVersion:       1,
-				CatatanPerubahan: "Penyusunan RKA awal tahun 2025 disahkan Kaprodi",
-				CreatedAt:        time.Now().AddDate(0, -5, 0),
-			},
-		},
-		CreatedAt: time.Now().AddDate(0, -6, 0),
-		UpdatedAt: time.Now(),
-	}
-	r.docs["2025"] = doc2025
 }
 
 func (r *memoryRkaRepository) FindAll() ([]*model.RkaDocument, error) {

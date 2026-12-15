@@ -1,8 +1,8 @@
 package handler
 
 import (
+	"errors"
 	"net/http"
-	"strconv"
 
 	"github.com/gin-gonic/gin"
 	"simpro-backend/internal/delivery/http/middleware"
@@ -66,25 +66,72 @@ func (h *AdminHandler) AssignUserRole(c *gin.Context) {
 		response.BadRequest(c, "Format data penugasan peran tidak valid", err.Error())
 		return
 	}
-	if err := h.usecase.AssignUserRole(&req); err != nil {
+	actorID := c.GetString(middleware.CtxUserID)
+	actorRole := middleware.NormalizeRole(middleware.ActiveRole(c))
+	if err := h.usecase.AssignUserRoleByActor(actorID, actorRole, &req); err != nil {
+		if errors.Is(err, usecase.ErrForbiddenRoleAction) {
+			response.Forbidden(c, err.Error())
+			return
+		}
 		response.BadRequest(c, err.Error(), nil)
 		return
 	}
-	response.Success(c, http.StatusCreated, "Peran khusus pengguna berhasil ditugaskan", req)
+	response.Success(c, http.StatusCreated, "Peran pengguna berhasil ditetapkan", req)
 }
 
 func (h *AdminHandler) RevokeUserRole(c *gin.Context) {
 	id := c.Param("id")
-	if err := h.usecase.RevokeUserRole(id); err != nil {
+	actorID := c.GetString(middleware.CtxUserID)
+	actorRole := middleware.NormalizeRole(middleware.ActiveRole(c))
+	if err := h.usecase.RevokeUserRoleByActor(actorID, actorRole, id); err != nil {
+		if errors.Is(err, usecase.ErrForbiddenRoleAction) {
+			response.Forbidden(c, err.Error())
+			return
+		}
 		response.BadRequest(c, err.Error(), nil)
 		return
 	}
-	response.Success(c, http.StatusOK, "Peran khusus pengguna berhasil dicabut", nil)
+	response.Success(c, http.StatusOK, "Peran pengguna berhasil dicabut", nil)
+}
+
+// ListAccounts returns registered accounts with every role they hold.
+func (h *AdminHandler) ListAccounts(c *gin.Context) {
+	actorRole := middleware.NormalizeRole(middleware.ActiveRole(c))
+	accounts, err := h.usecase.ListAccounts(actorRole, c.Query("search"))
+	if err != nil {
+		if errors.Is(err, usecase.ErrForbiddenRoleAction) {
+			response.Forbidden(c, err.Error())
+			return
+		}
+		response.InternalServerError(c, "Gagal mengambil daftar akun: "+err.Error())
+		return
+	}
+	response.Success(c, http.StatusOK, "Daftar akun berhasil diambil", accounts)
+}
+
+// SetAccountRoles replaces the full role list of one account.
+func (h *AdminHandler) SetAccountRoles(c *gin.Context) {
+	var req model.AccountRolesUpdate
+	if err := c.ShouldBindJSON(&req); err != nil {
+		response.BadRequest(c, "Format data peran akun tidak valid", err.Error())
+		return
+	}
+	actorID := c.GetString(middleware.CtxUserID)
+	actorRole := middleware.NormalizeRole(middleware.ActiveRole(c))
+	account, err := h.usecase.SetAccountRoles(actorID, actorRole, c.Param("id"), req)
+	if err != nil {
+		if errors.Is(err, usecase.ErrForbiddenRoleAction) {
+			response.Forbidden(c, err.Error())
+			return
+		}
+		response.BadRequest(c, err.Error(), nil)
+		return
+	}
+	response.Success(c, http.StatusOK, "Peran akun berhasil diperbarui", account)
 }
 
 func (h *AdminHandler) GetAuditLogs(c *gin.Context) {
-	page, _ := strconv.Atoi(c.DefaultQuery("page", "1"))
-	limit, _ := strconv.Atoi(c.DefaultQuery("limit", "20"))
+	page, limit := paginationQuery(c, 20)
 
 	logs, total, err := h.usecase.GetAuditLogs(page, limit)
 	if err != nil {

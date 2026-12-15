@@ -89,10 +89,7 @@ func (h *DashboardHandler) GetDashboardStats(c *gin.Context) {
 			stats.TotalRespondenMitra = sRecap.TotalResponden
 		}
 	}
-	if stats.KepuasanMitraAvg == 0 {
-		stats.KepuasanMitraAvg = 4.35
-		stats.TotalRespondenMitra = 12
-	}
+	// Tanpa angka contoh: 0 responden berarti belum ada data kepuasan mitra.
 
 	response.Success(c, http.StatusOK, "Statistik agregat dashboard SIMPRO", stats)
 }

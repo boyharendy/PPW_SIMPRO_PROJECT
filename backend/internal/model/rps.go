@@ -18,7 +18,7 @@ const (
 	RpsStatusDisahkanKaprodi RpsStatus = "DISAHKAN_KAPRODI"
 )
 
-// 5 Komponen SPMI Review RPS (FR-41 & Bab 10.4)
+// 5 Komponen SPMI Review RPS
 const (
 	RpsKomponenCplCpmk            = "KESELARASAN_CPL_CPMK"
 	RpsKomponenBahanKajian        = "BAHAN_KAJIAN"

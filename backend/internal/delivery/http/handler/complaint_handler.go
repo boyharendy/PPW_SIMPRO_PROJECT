@@ -5,7 +5,6 @@ import (
 	"github.com/google/uuid"
 	"net/http"
 	"simpro-backend/pkg/permit"
-	"strconv"
 	"strings"
 	"time"
 
@@ -13,6 +12,7 @@ import (
 	"simpro-backend/internal/delivery/http/middleware"
 	"simpro-backend/internal/model"
 	"simpro-backend/internal/usecase"
+	"simpro-backend/pkg/export"
 	"simpro-backend/pkg/response"
 )
 
@@ -29,7 +29,7 @@ func NewComplaintHandler(uc usecase.ComplaintUsecase, attachments ...usecase.Att
 	return h
 }
 
-// IssuePermit handles POST /api/v1/aduan/permit (FR-48)
+// IssuePermit handles POST /api/v1/aduan/permit
 func (h *ComplaintHandler) IssuePermit(c *gin.Context) {
 	userID := c.GetString(middleware.CtxUserID)
 	v, _ := c.Get("principal")
@@ -57,8 +57,7 @@ func (h *ComplaintHandler) IssuePermit(c *gin.Context) {
 func (h *ComplaintHandler) GetComplaints(c *gin.Context) {
 	kategori := c.Query("kategori")
 	status := c.Query("status")
-	page, _ := strconv.Atoi(c.DefaultQuery("page", "1"))
-	limit, _ := strconv.Atoi(c.DefaultQuery("limit", "20"))
+	page, limit := paginationQuery(c, 20)
 
 	activeRole := middleware.ActiveRole(c)
 	isViolenceHandler := (activeRole == model.RolePengelolaAduan && c.GetBool("is_violence_handler")) || activeRole == model.RolePetugasKekerasan
@@ -69,9 +68,6 @@ func (h *ComplaintHandler) GetComplaints(c *gin.Context) {
 		return
 	}
 
-	if limit < 1 {
-		limit = 20
-	}
 	totalPages := (total + limit - 1) / limit
 	meta := &response.PaginationMeta{
 		Page:         page,
@@ -455,6 +451,10 @@ func (h *ComplaintHandler) GetRecap(c *gin.Context) {
 	recap, err := h.usecase.GetRecap()
 	if err != nil {
 		response.InternalServerError(c, "Gagal mengambil rekap aduan: "+err.Error())
+		return
+	}
+	// Ekspor aduan hanya berisi agregat: tidak ada narasi atau data per tiket.
+	if sendExport(c, "rekap-layanan-aduan", export.ExportComplaintRecapCSV(recap)) {
 		return
 	}
 	response.Success(c, http.StatusOK, "Rekapitulasi layanan aduan berhasil diambil", recap)

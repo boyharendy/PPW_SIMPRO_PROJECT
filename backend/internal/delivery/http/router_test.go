@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
+	"strings"
 	"testing"
 
 	"simpro-backend/internal/config"
@@ -648,5 +649,82 @@ func TestRouter_AllUIRolesAndLanCORS(t *testing.T) {
 		if w.Code != http.StatusOK {
 			t.Fatalf("expected 200 on /publications for student role %s, got %d: %s", role, w.Code, w.Body.String())
 		}
+	}
+}
+
+func TestProdiRecapEndpointsClosedToDosen(t *testing.T) {
+	r := deliveryHttp.SetupRouter(*setupTestRouter())
+	resp := jsonRequest(t, r, "/api/v1/auth/role-session", "", map[string]string{"role": "DOSEN"}, http.StatusOK)
+	data, _ := resp["data"].(map[string]any)
+	tokensObj, _ := data["tokens"].(map[string]any)
+	dosenToken, _ := tokensObj["access_token"].(string)
+	// Rekap & ekspor tingkat prodi berisi data dosen lain; Dosen memakai rekap miliknya di frontend.
+	for _, url := range []string{"/api/v1/publications/recap", "/api/v1/trips/recap", "/api/v1/rps/recap", "/api/v1/publications/recap?format=csv"} {
+		req := httptest.NewRequest(http.MethodGet, url, nil)
+		req.Header.Set("Authorization", "Bearer "+dosenToken)
+		w := httptest.NewRecorder()
+		r.ServeHTTP(w, req)
+		if w.Code != http.StatusForbidden {
+			t.Fatalf("Dosen %s: want 403, got %d", url, w.Code)
+		}
+	}
+}
+
+func TestAuditLogsKaprodiOnly(t *testing.T) {
+	r := deliveryHttp.SetupRouter(*setupTestRouter())
+	tokenFor := func(role string) string {
+		resp := jsonRequest(t, r, "/api/v1/auth/role-session", "", map[string]string{"role": role}, http.StatusOK)
+		data, _ := resp["data"].(map[string]any)
+		tokensObj, _ := data["tokens"].(map[string]any)
+		tok, _ := tokensObj["access_token"].(string)
+		return tok
+	}
+	for role, want := range map[string]int{"KAPRODI": http.StatusOK, "ADMIN_PRODI": http.StatusForbidden} {
+		req := httptest.NewRequest(http.MethodGet, "/api/v1/admin/audit-logs", nil)
+		req.Header.Set("Authorization", "Bearer "+tokenFor(role))
+		w := httptest.NewRecorder()
+		r.ServeHTTP(w, req)
+		if w.Code != want {
+			t.Fatalf("%s audit-logs: want %d, got %d", role, want, w.Code)
+		}
+	}
+}
+
+func TestExportRenderTurnsOwnRecapIntoFiles(t *testing.T) {
+	r := deliveryHttp.SetupRouter(*setupTestRouter())
+	resp := jsonRequest(t, r, "/api/v1/auth/role-session", "", map[string]string{"role": "DOSEN"}, http.StatusOK)
+	data, _ := resp["data"].(map[string]any)
+	tokensObj, _ := data["tokens"].(map[string]any)
+	token, _ := tokensObj["access_token"].(string)
+
+	post := func(tok string, body any) *httptest.ResponseRecorder {
+		raw, _ := json.Marshal(body)
+		req := httptest.NewRequest(http.MethodPost, "/api/v1/exports/render", bytes.NewReader(raw))
+		req.Header.Set("Content-Type", "application/json")
+		if tok != "" {
+			req.Header.Set("Authorization", "Bearer "+tok)
+		}
+		w := httptest.NewRecorder()
+		r.ServeHTTP(w, req)
+		return w
+	}
+	rows := [][]string{{"Rekap RPS Saya"}, {"KODE MK", "STATUS"}, {"SI201", "DISAHKAN"}}
+	for format, wantType := range map[string]string{"xlsx": "spreadsheetml", "pdf": "application/pdf"} {
+		w := post(token, map[string]any{"format": format, "filename": "Rekap RPS/Saya!", "rows": rows})
+		if w.Code != http.StatusOK || !strings.Contains(w.Header().Get("Content-Type"), wantType) {
+			t.Fatalf("%s: status %d type %q", format, w.Code, w.Header().Get("Content-Type"))
+		}
+		if !strings.Contains(w.Header().Get("Content-Disposition"), `"rekap-rps-saya.`+format+`"`) {
+			t.Fatalf("%s: unsafe filename %q", format, w.Header().Get("Content-Disposition"))
+		}
+	}
+	if w := post("", map[string]any{"format": "pdf", "rows": rows}); w.Code != http.StatusUnauthorized {
+		t.Fatalf("anonymous export: want 401, got %d", w.Code)
+	}
+	if w := post(token, map[string]any{"format": "exe", "rows": rows}); w.Code != http.StatusBadRequest {
+		t.Fatalf("bad format: want 400, got %d", w.Code)
+	}
+	if w := post(token, map[string]any{"format": "pdf", "rows": [][]string{}}); w.Code != http.StatusBadRequest {
+		t.Fatalf("empty rows: want 400, got %d", w.Code)
 	}
 }

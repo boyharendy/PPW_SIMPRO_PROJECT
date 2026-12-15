@@ -13,6 +13,8 @@ import (
 )
 
 type Config struct {
+	// DBMode: auto (PostgreSQL langsung bila terjangkau, selain itu HTTPS), direct, atau https.
+	DBMode             string
 	RedisURL           string
 	PermitSecret       string
 	TicketPepper       string
@@ -70,6 +72,7 @@ func LoadConfig() *Config {
 	supabaseServiceKey := getEnv("SUPABASE_SERVICE_ROLE_KEY", "")
 
 	return &Config{
+		DBMode:     strings.ToLower(getEnv("SIMPRO_DB_MODE", "auto")),
 		ServerHost: os.Getenv("SERVER_HOST"),
 		ServerPort: port,
 		RedisURL:   os.Getenv("REDIS_URL"), PermitSecret: os.Getenv("PERMIT_SECRET"),
@@ -118,9 +121,18 @@ func (c *Config) Validate() error {
 	if c.ServerEnv != "production" && c.ServerEnv != "staging" {
 		return errors.New("SERVER_ENV tidak dikenal")
 	}
+	if c.DBMode == "" {
+		c.DBMode = "auto"
+	}
+	if c.DBMode != "auto" && c.DBMode != "direct" && c.DBMode != "https" {
+		return errors.New("SIMPRO_DB_MODE harus auto, direct, atau https")
+	}
+	// DATABASE_URL dan REDIS_URL opsional: tanpa keduanya backend memakai REST API
+	// Supabase (HTTPS) dan kuota anonim di memori proses.
 	u, err := url.Parse(c.SupabaseURL)
-	if err != nil || u.Scheme != "https" || u.Host == "" || c.RedisURL == "" || c.DatabaseURL == "" || c.SupabaseAnonKey == "" || c.SupabaseServiceKey == "" {
-		return errors.New("konfigurasi Supabase Auth, Storage dan PostgreSQL wajib diisi")
+	if err != nil || u.Scheme != "https" || u.Host == "" || c.SupabaseAnonKey == "" || c.SupabaseServiceKey == "" ||
+		c.DBMode == "direct" && c.DatabaseURL == "" {
+		return errors.New("konfigurasi Supabase Auth, Storage dan database wajib diisi")
 	}
 	if c.SupabaseAnonKey == c.SupabaseServiceKey || strings.Contains(c.SupabaseServiceKey, "your-service-role") || strings.Contains(c.DatabaseURL, "[YOUR-PASSWORD]") {
 		return errors.New("isi kredensial layanan yang sebenarnya")

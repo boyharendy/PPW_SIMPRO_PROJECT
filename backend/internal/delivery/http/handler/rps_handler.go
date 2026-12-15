@@ -7,6 +7,7 @@ import (
 	"simpro-backend/internal/delivery/http/middleware"
 	"simpro-backend/internal/model"
 	"simpro-backend/internal/usecase"
+	"simpro-backend/pkg/export"
 	"simpro-backend/pkg/response"
 )
 
@@ -232,6 +233,9 @@ func (h *RpsHandler) GetRecap(c *gin.Context) {
 	recap, err := h.usecase.GetRecap()
 	if err != nil {
 		response.InternalServerError(c, "Gagal mengambil rekapitulasi: "+err.Error())
+		return
+	}
+	if sendExport(c, "rekap-status-rps", export.ExportRpsRecapCSV(recap)) {
 		return
 	}
 	response.Success(c, http.StatusOK, "Rekapitulasi RPS", recap)

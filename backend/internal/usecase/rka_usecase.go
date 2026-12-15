@@ -17,7 +17,6 @@ type RkaUsecase interface {
 	AddRealization(tahun string, realization *model.RkaRealization) error
 	GetSerapan(tahun string) (*model.RkaSerapan, error)
 
-	// PRD Milestone 2 Methods
 	GetWorkingVersion(rkaIDOrYear string) (*model.RkaVersion, error)
 	UpdateWorkingVersion(rkaIDOrYear string, ifMatchVersion int, payload map[string]interface{}) (*model.RkaVersion, error)
 	SubmitWorkingVersion(rkaIDOrYear string) error

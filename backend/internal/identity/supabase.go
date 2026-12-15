@@ -20,6 +20,7 @@ import (
 	"github.com/golang-jwt/jwt/v5"
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5/pgxpool"
+	"simpro-backend/internal/database"
 	"simpro-backend/internal/model"
 )
 
@@ -28,14 +29,72 @@ var ErrSession = errors.New("sesi tidak valid atau profil belum memperoleh akses
 type Provider struct {
 	issuer, key string
 	http        *http.Client
-	pool        *pgxpool.Pool
+	sessions    Sessions
 	mu          sync.Mutex
 	keys        map[string]any
 	fetched     time.Time
 }
 
+// Sessions resolves a Supabase Auth session to a SIMPRO profile and keeps the
+// active role per session. It reaches the database directly or over HTTPS.
+type Sessions interface {
+	Profile(ctx context.Context, subject, sid string) ([]byte, error)
+	Switch(ctx context.Context, subject, sid, role string) (bool, error)
+	Revoke(ctx context.Context, subject, sid string) error
+}
+
+type pgSessions struct{ pool *pgxpool.Pool }
+
+func (s pgSessions) Profile(ctx context.Context, subject, sid string) ([]byte, error) {
+	var data []byte
+	err := s.pool.QueryRow(ctx, "select app.session_profile($1,$2)", subject, sid).Scan(&data)
+	return data, err
+}
+func (s pgSessions) Switch(ctx context.Context, subject, sid, role string) (bool, error) {
+	var ok bool
+	err := s.pool.QueryRow(ctx, "select app.switch_session_role($1,$2,$3)", subject, sid, role).Scan(&ok)
+	return ok, err
+}
+func (s pgSessions) Revoke(ctx context.Context, subject, sid string) error {
+	_, err := s.pool.Exec(ctx, "select app.revoke_session($1,$2)", subject, sid)
+	return err
+}
+
+// restSessions calls the public.simpro_*session* wrappers with the secret key.
+type restSessions struct{ store *database.RestStore }
+
+func (s restSessions) Profile(ctx context.Context, subject, sid string) ([]byte, error) {
+	raw, err := s.store.Scope(ctx, database.RestContext{}, false).CallJSON("simpro_session_profile", map[string]any{"p_subject": subject, "p_sid": sid})
+	if err != nil || string(raw) == "null" {
+		return nil, ErrSession
+	}
+	return raw, nil
+}
+func (s restSessions) Switch(ctx context.Context, subject, sid, role string) (bool, error) {
+	raw, err := s.store.Scope(ctx, database.RestContext{}, false).CallJSON("simpro_switch_session_role", map[string]any{"p_subject": subject, "p_sid": sid, "p_role": role})
+	if err != nil {
+		return false, err
+	}
+	var ok bool
+	return ok, json.Unmarshal(raw, &ok)
+}
+func (s restSessions) Revoke(ctx context.Context, subject, sid string) error {
+	_, err := s.store.Scope(ctx, database.RestContext{}, false).CallJSON("simpro_revoke_session", map[string]any{"p_subject": subject, "p_sid": sid})
+	return err
+}
+
+// New authenticates against Supabase Auth and resolves profiles through a direct PostgreSQL pool.
 func New(url, key string, pool *pgxpool.Pool) *Provider {
-	return &Provider{issuer: strings.TrimRight(url, "/") + "/auth/v1", key: key, http: &http.Client{Timeout: 10 * time.Second}, pool: pool}
+	return NewWithSessions(url, key, pgSessions{pool})
+}
+
+// NewREST resolves profiles through the Supabase REST API (HTTPS only).
+func NewREST(url, key string, store *database.RestStore) *Provider {
+	return NewWithSessions(url, key, restSessions{store})
+}
+
+func NewWithSessions(url, key string, sessions Sessions) *Provider {
+	return &Provider{issuer: strings.TrimRight(url, "/") + "/auth/v1", key: key, http: &http.Client{Timeout: 10 * time.Second}, sessions: sessions}
 }
 func (p *Provider) call(ctx context.Context, method, path, token string, input, output any) error {
 	var body io.Reader
@@ -142,8 +201,7 @@ func (p *Provider) verify(ctx context.Context, raw string) (*claims, error) {
 }
 func (p *Provider) profile(ctx context.Context, c *claims) (*model.User, error) {
 	var user model.User
-	var data []byte
-	err := p.pool.QueryRow(ctx, "select app.session_profile($1,$2)", c.Subject, c.SessionID).Scan(&data)
+	data, err := p.sessions.Profile(ctx, c.Subject, c.SessionID)
 	if err != nil || len(data) == 0 || json.Unmarshal(data, &user) != nil || !user.IsActive || user.ActiveRole == "" {
 		return nil, ErrSession
 	}
@@ -185,8 +243,7 @@ func (p *Provider) Switch(ctx context.Context, token string, role model.Role) (*
 	if err != nil {
 		return nil, err
 	}
-	var ok bool
-	err = p.pool.QueryRow(ctx, "select app.switch_session_role($1,$2,$3)", c.Subject, c.SessionID, role).Scan(&ok)
+	ok, err := p.sessions.Switch(ctx, c.Subject, c.SessionID, string(role))
 	if err != nil || !ok {
 		return nil, ErrSession
 	}
@@ -201,7 +258,7 @@ func (p *Provider) Logout(ctx context.Context, token string) error {
 	if err != nil {
 		return err
 	}
-	if _, err = p.pool.Exec(ctx, "select app.revoke_session($1,$2)", c.Subject, c.SessionID); err != nil {
+	if err = p.sessions.Revoke(ctx, c.Subject, c.SessionID); err != nil {
 		return ErrSession
 	}
 	return p.call(ctx, "POST", "/logout?scope=local", token, nil, nil)

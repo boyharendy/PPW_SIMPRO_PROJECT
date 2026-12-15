@@ -15,7 +15,7 @@ func TestComplaintUsecase(t *testing.T) {
 	repo := repository.NewMemoryComplaintRepository()
 	uc := usecase.NewComplaintUsecase(repo)
 
-	// 1. Issue Permit (FR-48)
+	// 1. Issue Permit
 	token, exp, err := uc.IssuePermit(context.Background(), "mhs-12345")
 	if err != nil {
 		t.Fatalf("IssuePermit failed: %v", err)

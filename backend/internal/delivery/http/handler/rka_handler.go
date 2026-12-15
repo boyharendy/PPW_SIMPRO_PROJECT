@@ -104,16 +104,12 @@ func (h *RkaHandler) GetSerapan(c *gin.Context) {
 		response.NotFound(c, err.Error())
 		return
 	}
-	format := c.Query("format")
-	if format == "xlsx" || format == "csv" || format == "pdf" {
-		c.Header("Content-Disposition", "attachment; filename=monitoring-serapan-rka.csv")
-		c.Data(http.StatusOK, "text/csv; charset=utf-8", export.ExportRkaSerapanCSV(serapan))
+	if sendExport(c, "monitoring-serapan-rka", export.ExportRkaSerapanCSV(serapan)) {
 		return
 	}
 	response.Success(c, http.StatusOK, "Informasi serapan anggaran RKA", serapan)
 }
 
-// PRD Milestone 2 Endpoints:
 
 // GET /rka/:id/working-version
 func (h *RkaHandler) GetWorkingVersion(c *gin.Context) {
@@ -169,7 +165,11 @@ func (h *RkaHandler) SubmitWorkingVersion(c *gin.Context) {
 // GET /rka/:id/versions/:nomor/diff
 func (h *RkaHandler) GetVersionDiff(c *gin.Context) {
 	id := c.Param("id")
-	nomor, _ := strconv.Atoi(c.Param("nomor"))
+	nomor, err := strconv.Atoi(c.Param("nomor"))
+	if err != nil || nomor < 1 {
+		response.BadRequest(c, "Nomor versi RKA tidak valid", nil)
+		return
+	}
 	diff, err := h.usecase.GetVersionDiff(id, nomor)
 	if err != nil {
 		response.NotFound(c, err.Error())
@@ -181,7 +181,11 @@ func (h *RkaHandler) GetVersionDiff(c *gin.Context) {
 // POST /rka/:id/versions/:nomor/decision
 func (h *RkaHandler) DecideVersion(c *gin.Context) {
 	id := c.Param("id")
-	nomor, _ := strconv.Atoi(c.Param("nomor"))
+	nomor, err := strconv.Atoi(c.Param("nomor"))
+	if err != nil || nomor < 1 {
+		response.BadRequest(c, "Nomor versi RKA tidak valid", nil)
+		return
+	}
 	actorID := c.GetString(middleware.CtxUserID)
 
 	var req struct {

@@ -55,6 +55,23 @@ func TestMemoryRkaRepository(t *testing.T) {
 
 func TestMemoryRkaRepositoryUpdateSyncsTripBudgetOptions(t *testing.T) {
 	repo := repository.NewMemoryRkaRepository()
+	// Repo memori dimulai kosong (tanpa data dummy); siapkan RKA yang pos SPPD-nya sudah terpakai 62,5 juta.
+	if _, err := repo.Create(&model.RkaDocument{
+		TahunAnggaran: "2025",
+		Status:        model.BudgetStatusAktif,
+		PaguTotal:     100000000,
+		BudgetItems: []*model.RkaBudgetItem{{
+			ID:               "pos-sppd-1",
+			KodeMataAnggaran: "5.2.1",
+			NamaKegiatan:     "Perjalanan Dinas Dosen & Konferensi Ilmiah",
+			Kategori:         "PERJALANAN_DINAS",
+			AnggaranAlokasi:  100000000,
+			AnggaranTerpakai: 62500000,
+			IsActive:         true,
+		}},
+	}); err != nil {
+		t.Fatalf("Create failed: %v", err)
+	}
 	updated, err := repo.Update("2025", &model.RkaDocument{
 		TahunAnggaran: "2025",
 		Status:        model.BudgetStatusAktif,

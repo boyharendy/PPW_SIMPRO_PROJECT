@@ -10,15 +10,42 @@ import (
 	"simpro-backend/internal/scheduler"
 )
 
+var ErrForbiddenRoleAction = errors.New("akses ditolak: peran tidak berwenang melakukan penugasan ini")
+
+// operationalBaseRoles are account roles that Admin Prodi & Kaprodi may manage for new/active accounts.
+var operationalBaseRoles = map[string]bool{
+	string(model.RoleMahasiswa):        true,
+	string(model.RoleDosen):            true,
+	string(model.RoleGKM):              true,
+	"KOORDINATOR_KP":                   true,
+	"KOORDINATOR_PSI":                  true,
+	"KOORDINATOR_PDLK":                 true,
+	"KOORDINATOR_KP_PSI_PDLK":          true,
+	"DOSEN_WALI":                       true,
+	"DOSEN_PEMBINA":                    true,
+	"KETUA_KELAS":                      true,
+	"PENGURUS_HIMPUNAN":                true,
+}
+
+// kaprodiExclusiveRoles are special mandates reserved strictly for Kaprodi.
+var kaprodiExclusiveRoles = map[string]bool{
+	string(model.RolePengelolaAduan):   true,
+	string(model.RoleDosenVerifikator): true,
+}
+
 type AdminUsecase interface {
 	GetSettings() ([]*model.AppSetting, error)
 	GetSettingByKey(key string) (*model.AppSetting, error)
 	UpdateSetting(key, value string) error
 	GetUserRoles() ([]*model.UserRoleAssignment, error)
 	AssignUserRole(assignment *model.UserRoleAssignment) error
+	AssignUserRoleByActor(actorID string, actorRole model.Role, assignment *model.UserRoleAssignment) error
 	RevokeUserRole(id string) error
+	RevokeUserRoleByActor(actorID string, actorRole model.Role, id string) error
 	GetAuditLogs(page, limit int) ([]*model.AuditLog, int, error)
 	RunSchedulerJobs() map[string]int
+	ListAccounts(actorRole model.Role, search string) ([]*model.AccountRoles, error)
+	SetAccountRoles(actorID string, actorRole model.Role, userID string, update model.AccountRolesUpdate) (*model.AccountRoles, error)
 }
 
 type adminUsecase struct {
@@ -59,14 +86,117 @@ func (u *adminUsecase) GetUserRoles() ([]*model.UserRoleAssignment, error) {
 }
 
 func (u *adminUsecase) AssignUserRole(assignment *model.UserRoleAssignment) error {
-	if assignment.UserID == "" || assignment.Role == "" {
+	if strings.TrimSpace(assignment.UserID) == "" || strings.TrimSpace(assignment.Role) == "" {
 		return errors.New("user_id dan role wajib diisi")
+	}
+	assignment.Role = strings.ToUpper(strings.TrimSpace(assignment.Role))
+	if assignment.PenangananKekerasan && assignment.Role != string(model.RolePengelolaAduan) {
+		return errors.New("mandat penanganan kekerasan (PGL-K) hanya berlaku untuk peran PENGELOLA_ADUAN")
 	}
 	return u.repo.AssignUserRole(assignment)
 }
 
+func (u *adminUsecase) AssignUserRoleByActor(actorID string, actorRole model.Role, assignment *model.UserRoleAssignment) error {
+	if strings.TrimSpace(assignment.UserID) == "" || strings.TrimSpace(assignment.Role) == "" {
+		return errors.New("user_id dan role wajib diisi")
+	}
+	role := strings.ToUpper(strings.TrimSpace(assignment.Role))
+	assignment.Role = role
+
+	if assignment.PenangananKekerasan && role != string(model.RolePengelolaAduan) {
+		return errors.New("mandat penanganan kekerasan (PGL-K) hanya berlaku untuk peran PENGELOLA_ADUAN")
+	}
+
+	switch actorRole {
+	case model.RoleKaprodi:
+		if !operationalBaseRoles[role] && !kaprodiExclusiveRoles[role] {
+			return errors.New("role target tidak diizinkan untuk ditetapkan melalui pengaturan peran")
+		}
+	case model.RoleAdminProdi:
+		if actorID != "" && assignment.UserID == actorID {
+			return ErrForbiddenRoleAction
+		}
+		if assignment.PenangananKekerasan || !operationalBaseRoles[role] {
+			return ErrForbiddenRoleAction
+		}
+	default:
+		return ErrForbiddenRoleAction
+	}
+
+	if err := u.repo.AssignUserRole(assignment); err != nil {
+		return err
+	}
+
+	_ = u.repo.LogAudit(&model.AuditLog{
+		UserID:   actorID,
+		NamaUser: string(actorRole),
+		Aksi:     "ASSIGN_ROLE",
+		Tabel:    "user_roles",
+		RecordID: assignment.ID,
+		DataBaru: map[string]interface{}{
+			"user_id":              assignment.UserID,
+			"nama_lengkap":         assignment.NamaLengkap,
+			"role":                 assignment.Role,
+			"penanganan_kekerasan": assignment.PenangananKekerasan,
+		},
+	})
+	return nil
+}
+
 func (u *adminUsecase) RevokeUserRole(id string) error {
 	return u.repo.RevokeUserRole(id)
+}
+
+func (u *adminUsecase) RevokeUserRoleByActor(actorID string, actorRole model.Role, id string) error {
+	if strings.TrimSpace(id) == "" {
+		return errors.New("id penugasan peran wajib diisi")
+	}
+
+	roles, err := u.repo.GetUserRoles()
+	if err != nil {
+		return err
+	}
+	var target *model.UserRoleAssignment
+	for _, r := range roles {
+		if r.ID == id {
+			target = r
+			break
+		}
+	}
+
+	if actorRole == model.RoleAdminProdi {
+		if target == nil {
+			return errors.New("penugasan peran tidak ditemukan")
+		}
+		if actorID != "" && target.UserID == actorID {
+			return ErrForbiddenRoleAction
+		}
+		if !operationalBaseRoles[strings.ToUpper(target.Role)] {
+			return ErrForbiddenRoleAction
+		}
+	} else if actorRole != model.RoleKaprodi {
+		return ErrForbiddenRoleAction
+	}
+
+	if err := u.repo.RevokeUserRole(id); err != nil {
+		return err
+	}
+
+	oldData := map[string]interface{}{"id": id}
+	if target != nil {
+		oldData["user_id"] = target.UserID
+		oldData["role"] = target.Role
+		oldData["nama_lengkap"] = target.NamaLengkap
+	}
+	_ = u.repo.LogAudit(&model.AuditLog{
+		UserID:   actorID,
+		NamaUser: string(actorRole),
+		Aksi:     "REVOKE_ROLE",
+		Tabel:    "user_roles",
+		RecordID: id,
+		DataLama: oldData,
+	})
+	return nil
 }
 
 func (u *adminUsecase) GetAuditLogs(page, limit int) ([]*model.AuditLog, int, error) {

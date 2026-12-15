@@ -171,7 +171,7 @@ func (u *complaintUsecase) AddPublicMessage(ticket, pesan, attachment string) (s
 		return "", err
 	}
 
-	// Balasan pelapor setelah SELESAI membuka kembali aduan (FR-48)
+	// Balasan pelapor setelah SELESAI membuka kembali aduan
 	if c.Status == model.ComplaintStatusSelesai {
 		return msg.ID, u.repo.UpdateStatus(c.ID, model.ComplaintStatusDitindaklanjuti, "")
 	}

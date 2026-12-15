@@ -24,8 +24,7 @@ func (h *PublicationHandler) GetPublications(c *gin.Context) {
 	status := c.Query("status")
 	tipe := c.Query("tipe")
 	tahun, _ := strconv.Atoi(c.Query("tahun"))
-	page, _ := strconv.Atoi(c.DefaultQuery("page", "1"))
-	limit, _ := strconv.Atoi(c.DefaultQuery("limit", "20"))
+	page, limit := paginationQuery(c, 20)
 
 	pubs, total, err := h.usecase.GetPublications(status, tipe, tahun, page, limit, publicationViewer(c))
 	if err != nil {
@@ -373,11 +372,9 @@ func (h *PublicationHandler) GetRecap(c *gin.Context) {
 		response.InternalServerError(c, "Gagal mengambil rekapitulasi: "+err.Error())
 		return
 	}
-	format := c.Query("format")
-	if format == "xlsx" || format == "csv" || format == "pdf" {
+	if export.IsExportFormat(c.Query("format")) {
 		pubs, _, _ := h.usecase.GetPublications("", "", 0, 1, 1000)
-		c.Header("Content-Disposition", "attachment; filename=rekap-publikasi-ilmiah.csv")
-		c.Data(http.StatusOK, "text/csv; charset=utf-8", export.ExportPublicationRecapCSV(pubs))
+		sendExport(c, "rekap-publikasi-ilmiah", export.ExportPublicationRecapCSV(pubs))
 		return
 	}
 	response.Success(c, http.StatusOK, "Rekapitulasi publikasi ilmiah", recap)

@@ -2,7 +2,6 @@ package handler
 
 import (
 	"net/http"
-	"strconv"
 
 	"github.com/gin-gonic/gin"
 	"simpro-backend/internal/model"
@@ -20,8 +19,7 @@ func NewUserHandler(userUsecase usecase.UserUsecase) *UserHandler {
 
 func (h *UserHandler) GetUsers(c *gin.Context) {
 	search := c.Query("search")
-	page, _ := strconv.Atoi(c.DefaultQuery("page", "1"))
-	limit, _ := strconv.Atoi(c.DefaultQuery("limit", "10"))
+	page, limit := paginationQuery(c, 10)
 
 	users, total, err := h.userUsecase.GetUsers(search, page, limit)
 	if err != nil {

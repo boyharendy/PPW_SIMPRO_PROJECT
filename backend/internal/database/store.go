@@ -8,6 +8,7 @@ import (
 	"sort"
 	"strconv"
 	"strings"
+	"time"
 
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgconn"
@@ -23,6 +24,21 @@ type Store interface {
 	RPC(string, any, any) error
 }
 
+// Scoped is a Store bound to one request (or scheduler run). It is implemented by
+// TxStore (direct PostgreSQL) and RestStore (Supabase REST over HTTPS), so the
+// repositories do not depend on how the backend reaches the database.
+type Scoped interface {
+	Store
+	Context() context.Context
+	// Internal reports a signed-in user, as opposed to an anonymous public request.
+	Internal() bool
+	OnRollback(func())
+	ScopeTicket(hash string) error
+	SpendPermit(digest string, expiry time.Time, ticket string) error
+	SaveTripCosts(trip string, lines []byte, actual bool) error
+	RunComplaintDeadlines(closeCompleted bool) (int, error)
+}
+
 // TxStore binds all repository calls for one HTTP request to one RLS transaction.
 type Querier interface {
 	Exec(context.Context, string, ...any) (pgconn.CommandTag, error)
@@ -35,7 +51,26 @@ type TxStore struct {
 	onRollback      []func()
 }
 
-func (s *TxStore) OnRollback(f func()) { s.onRollback = append(s.onRollback, f) }
+func (s *TxStore) OnRollback(f func())      { s.onRollback = append(s.onRollback, f) }
+func (s *TxStore) Context() context.Context { return s.Ctx }
+func (s *TxStore) Internal() bool           { return s.InternalRequest }
+func (s *TxStore) ScopeTicket(hash string) error {
+	_, err := s.Tx.Exec(s.Ctx, "select set_config('app.ticket_hash',$1,true)", hash)
+	return err
+}
+func (s *TxStore) SpendPermit(digest string, expiry time.Time, ticket string) error {
+	_, err := s.Tx.Exec(s.Ctx, "select app.spend_permit($1,$2,$3)", digest, expiry, ticket)
+	return err
+}
+func (s *TxStore) SaveTripCosts(trip string, lines []byte, actual bool) error {
+	_, err := s.Tx.Exec(s.Ctx, "select app.save_trip_costs($1,$2::jsonb,$3)", trip, lines, actual)
+	return err
+}
+func (s *TxStore) RunComplaintDeadlines(closeCompleted bool) (int, error) {
+	var count int
+	err := s.Tx.QueryRow(s.Ctx, "SELECT app.process_complaint_deadlines($1)", closeCompleted).Scan(&count)
+	return count, err
+}
 func (s *TxStore) Cleanup() {
 	for _, f := range s.onRollback {
 		f()

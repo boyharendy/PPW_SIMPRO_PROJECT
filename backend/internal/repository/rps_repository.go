@@ -23,7 +23,6 @@ type RpsRepository interface {
 	AddReview(review *model.RpsReview) error
 	GetRecap() (*model.RpsRecap, error)
 
-	// PRD Milestone 3 Methods
 	AssignReviewers(id string, reviewerIDs []string) error
 	UpdateReviewItems(reviewID string, items []*model.RpsReviewItem) error
 	CompleteReview(reviewID string, rekomendasi, komentar string) error
@@ -383,61 +382,7 @@ func NewMemoryRpsRepository() RpsRepository {
 		reviews:  make(map[string][]*model.RpsReview),
 		plans:    make(map[string][]*model.CourseImprovementPlan),
 	}
-	repo.seedInitialData()
 	return repo
-}
-
-func (r *memoryRpsRepository) seedInitialData() {
-	now := time.Now()
-	s1 := &model.RpsSubmission{
-		ID:                "rps-001",
-		CourseID:          "course-si201",
-		CourseName:        "Basis Data & SQL (SI201)",
-		AcademicPeriodID:  "period-2024-ganjil",
-		TahunAkademik:     "2024/2025",
-		Status:            model.RpsStatusDireview,
-		DosenPenyusunID:   "a0000000-0000-0000-0000-000000000004", // Ir. Hendra Wijaya
-		DosenPengampuNama: "Ir. Hendra Wijaya, M.Sc.",
-		GkmReviewerID:     "a0000000-0000-0000-0000-000000000002", // Dr. Siti Nurhaliza (GKM)
-		ReviewerIDs:       []string{"a0000000-0000-0000-0000-000000000002"},
-		NomorVersi:        1,
-		DokumenURL:        "/uploads/rps/RPS_SI201_BasisData_v1.pdf",
-		Reviews: []*model.RpsReview{
-			{
-				ID:              "rev-001",
-				RpsSubmissionID: "rps-001",
-				ReviewerID:      "a0000000-0000-0000-0000-000000000002",
-				ReviewerName:    "Dr. Siti Nurhaliza, M.Kom.",
-				Status:          "DITUGASKAN",
-				Komentar:        "Silakan periksa kesesuaian rubrik penilaian praktikum database dengan CPMK 3.",
-				Rekomendasi:     "SEDANG_DIREVIEW",
-				Items: []*model.RpsReviewItem{
-					{ID: "it-1", RpsReviewID: "rev-001", Komponen: model.RpsKomponenCplCpmk, Hasil: "SESUAI", Catatan: "CPL telah dipetakan baik ke CPMK"},
-					{ID: "it-2", RpsReviewID: "rev-001", Komponen: model.RpsKomponenBahanKajian, Hasil: "SESUAI", Catatan: "Silabus mencakup PostgreSQL dan NoSQL"},
-					{ID: "it-3", RpsReviewID: "rev-001", Komponen: model.RpsKomponenMetode, Hasil: "SESUAI", Catatan: "Project-based learning sesuai OBE"},
-					{ID: "it-4", RpsReviewID: "rev-001", Komponen: model.RpsKomponenPenilaian, Hasil: "PERLU_PERBAIKAN", Catatan: "Bobot tugas akhir belum sinkron dengan rubrik"},
-					{ID: "it-5", RpsReviewID: "rev-001", Komponen: model.RpsKomponenReferensi, Hasil: "SESUAI", Catatan: "Pustaka 5 tahun terakhir"},
-				},
-				CreatedAt: now.AddDate(0, 0, -3),
-			},
-		},
-		ImprovementPlans: []*model.CourseImprovementPlan{
-			{
-				ID:                "plan-001",
-				EvaluationID:      "eval-prev-sem",
-				CourseID:          "course-si201",
-				Uraian:            "Menambah porsi studi kasus query optimization pada praktikum SQL",
-				TargetKomponenRPS: model.RpsKomponenBahanKajian,
-				Status:            "SUDAH_DITERAPKAN",
-				CatatanPenerapan:  "Ditambahkan pada modul pertemuan 9 dan 10",
-			},
-		},
-		CreatedAt: now.AddDate(0, 0, -10),
-		UpdatedAt: now.AddDate(0, 0, -3),
-	}
-	r.subs[s1.ID] = s1
-	r.reviews[s1.ID] = s1.Reviews
-	r.plans[s1.ID] = s1.ImprovementPlans
 }
 
 func (r *memoryRpsRepository) FindAll(courseID string, status string) ([]*model.RpsSubmission, error) {

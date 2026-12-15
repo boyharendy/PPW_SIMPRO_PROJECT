@@ -42,7 +42,7 @@ func TestMemoryPublicationRepository(t *testing.T) {
 		t.Fatalf("UpdateStatus failed: %v", err)
 	}
 
-	// 4. Add Review (FR-31)
+	// 4. Add Review
 	err = repo.AddReview(&model.PublicationReview{
 		PublicationID: created.ID,
 		ReviewerID:    "dosen-rev-01",

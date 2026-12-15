@@ -45,7 +45,7 @@ func NewSupabaseComplaintRepository(client database.Store) ComplaintRepository {
 }
 
 func (r *supabaseComplaintRepository) visibleTable() string {
-	if store, ok := r.client.(*database.TxStore); ok && store.InternalRequest {
+	if store, ok := r.client.(database.Scoped); ok && store.Internal() {
 		return "simpro_visible_complaints"
 	}
 	return "complaints"
@@ -113,7 +113,7 @@ func (r *supabaseComplaintRepository) FindByID(id string) (*model.Complaint, err
 		"complaint_id": fmt.Sprintf("eq.%s", id),
 		"order":        "created_at.desc",
 	}, &disps)
-	// Check automatic escalation if disposition deadline is overdue (FR-49)
+	// Check automatic escalation if disposition deadline is overdue
 	now := time.Now()
 	for _, d := range disps {
 		if d.DeadlineTindakLanjut != nil && d.DeadlineTindakLanjut.Before(now) &&
@@ -127,18 +127,17 @@ func (r *supabaseComplaintRepository) FindByID(id string) (*model.Complaint, err
 }
 
 func (r *supabaseComplaintRepository) scopeTicket(hash string) error {
-	if s, ok := r.client.(*database.TxStore); ok {
-		_, err := s.Tx.Exec(s.Ctx, "select set_config('app.ticket_hash',$1,true)", hash)
-		return err
+	if s, ok := r.client.(database.Scoped); ok {
+		return s.ScopeTicket(hash)
 	}
 	return nil
 }
 func (r *supabaseComplaintRepository) CreatePermitted(c *model.Complaint, key string, exp time.Time) (*model.Complaint, error) {
-	s, ok := r.client.(*database.TxStore)
+	s, ok := r.client.(database.Scoped)
 	if !ok {
 		return nil, errors.New("transaksi aduan diperlukan")
 	}
-	if _, err := s.Tx.Exec(s.Ctx, "select app.spend_permit($1,$2,$3)", key, exp, c.KodeTiketHash); err != nil {
+	if err := s.SpendPermit(key, exp, c.KodeTiketHash); err != nil {
 		return nil, errors.New("permit telah digunakan atau kedaluwarsa")
 	}
 	return r.Create(c)
@@ -172,7 +171,7 @@ func (r *supabaseComplaintRepository) Create(c *model.Complaint) (*model.Complai
 	}
 	c.TanggalPengaduan = time.Now().Format("2006-01-02")
 
-	// NF-04: Do not store reporter user_id or IP address
+	// Do not store reporter user_id or IP address
 	payload := map[string]interface{}{
 		"id":                c.ID,
 		"kode_tiket_hash":   c.KodeTiketHash,
@@ -784,13 +783,11 @@ func (r *memoryComplaintRepository) MessageByID(id string) (*model.ComplaintMess
 }
 
 func (r *supabaseComplaintRepository) RunDeadlines(closeCompleted bool) (int, error) {
-	s, ok := r.client.(*database.TxStore)
+	s, ok := r.client.(database.Scoped)
 	if !ok {
 		return 0, errors.New("koneksi penjadwal diperlukan")
 	}
-	var count int
-	err := s.Tx.QueryRow(s.Ctx, "SELECT app.process_complaint_deadlines($1)", closeCompleted).Scan(&count)
-	return count, err
+	return s.RunComplaintDeadlines(closeCompleted)
 }
 func (r *memoryComplaintRepository) RunDeadlines(closeCompleted bool) (int, error) {
 	r.mu.Lock()

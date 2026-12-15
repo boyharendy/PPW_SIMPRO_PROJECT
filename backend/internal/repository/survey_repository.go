@@ -3,6 +3,7 @@ package repository
 import (
 	"errors"
 	"fmt"
+	"strings"
 	"sync"
 	"time"
 
@@ -392,64 +393,89 @@ func (r *supabaseSurveyRepository) GetRecap(surveyID string) (*model.SurveyRecap
 		return nil, err
 	}
 
-	var responses []struct {
-		ID           string  `json:"id"`
-		PartnerID    string  `json:"partner_id"`
-		SkorRataRata float64 `json:"skor_rata_rata"`
-	}
-	_ = r.client.Select("partner_responses", map[string]string{
-		"survey_id": fmt.Sprintf("eq.%s", surveyID),
-	}, &responses)
+	responses := r.loadRecapResponses(surveyID, true)
 
 	totalInv, _ := r.client.Count("partner_invitations", map[string]string{
 		"survey_id": fmt.Sprintf("eq.%s", surveyID),
 	})
 
-	totalResponden := len(responses)
-	totalScore := 0.0
-	skorPerMitra := make(map[string]float64)
-	countPerMitra := make(map[string]int)
+	nums := computeRecap(survey.Questions, responses)
 
-	for _, resp := range responses {
-		totalScore += resp.SkorRataRata
-		if resp.PartnerID != "" {
-			skorPerMitra[resp.PartnerID] += resp.SkorRataRata
-			countPerMitra[resp.PartnerID]++
+	// Tren antar periode: semua instrumen pada program yang sama, dikelompokkan per tahun akademik.
+	buckets := map[string]*trendBucket{}
+	var sameProgram []*model.PartnerSurvey
+	_ = r.client.Select("partner_surveys", map[string]string{
+		"program": fmt.Sprintf("eq.%s", survey.Program),
+		"select":  "id,tahun_akademik",
+	}, &sameProgram)
+	for _, s := range sameProgram {
+		if s.ID == surveyID {
+			addTrend(buckets, survey.TahunAkademik, responses)
+			continue
 		}
+		addTrend(buckets, s.TahunAkademik, r.loadRecapResponses(s.ID, false))
 	}
-
-	for k, sum := range skorPerMitra {
-		if countPerMitra[k] > 0 {
-			skorPerMitra[k] = sum / float64(countPerMitra[k])
-		}
-	}
-
-	avg := 0.0
-	if totalResponden > 0 {
-		avg = totalScore / float64(totalResponden)
-	}
-
-	responseRate := 0.0
-	if totalInv > 0 {
-		responseRate = (float64(totalResponden) / float64(totalInv)) * 100
-	} else if totalResponden > 0 {
-		responseRate = 100.0
+	if len(sameProgram) == 0 {
+		addTrend(buckets, survey.TahunAkademik, responses)
 	}
 
 	return &model.SurveyRecap{
 		SurveyID:       surveyID,
 		Judul:          survey.Judul,
 		TotalUndangan:  totalInv,
-		TotalResponden: totalResponden,
-		ResponseRate:   responseRate,
-		SkorRataRata:   avg,
-		SkorPerAspek:   map[string]float64{},
-		SkorPerProgram: map[string]float64{string(survey.Program): avg},
-		SkorPerMitra:   skorPerMitra,
-		TrenPeriode: []*model.SurveyTrendPoint{
-			{Periode: survey.TahunAkademik, SkorRataRata: avg, Responden: totalResponden},
-		},
+		TotalResponden: nums.Responden,
+		ResponseRate:   responseRate(totalInv, nums.Responden),
+		SkorRataRata:   nums.SkorRataRata,
+		SkorPerAspek:   nums.SkorPerAspek,
+		SkorPerProgram: map[string]float64{string(survey.Program): nums.SkorRataRata},
+		SkorPerMitra:   nums.SkorPerMitra,
+		TrenPeriode:    trendPoints(buckets),
 	}, nil
+}
+
+// loadRecapResponses mengambil respons sah (bukan VOID) sebuah instrumen. withAnswers=true
+// sekaligus memuat nilai per butir untuk indeks per aspek.
+func (r *supabaseSurveyRepository) loadRecapResponses(surveyID string, withAnswers bool) []recapResponse {
+	var rows []struct {
+		ID           string  `json:"id"`
+		PartnerID    string  `json:"partner_id"`
+		SkorRataRata float64 `json:"skor_rata_rata"`
+		IsVoid       bool    `json:"is_void"`
+		Status       string  `json:"status"`
+	}
+	_ = r.client.Select("partner_responses", map[string]string{
+		"survey_id": fmt.Sprintf("eq.%s", surveyID),
+	}, &rows)
+
+	out := make([]recapResponse, 0, len(rows))
+	index := map[string]int{}
+	ids := make([]string, 0, len(rows))
+	for _, row := range rows {
+		if row.IsVoid || row.Status == "VOID" {
+			continue
+		}
+		index[row.ID] = len(out)
+		ids = append(ids, row.ID)
+		out = append(out, recapResponse{PartnerID: row.PartnerID, Skor: row.SkorRataRata})
+	}
+	if !withAnswers || len(ids) == 0 {
+		return out
+	}
+
+	var items []struct {
+		ResponseID string `json:"response_id"`
+		QuestionID string `json:"question_id"`
+		Nilai      int    `json:"nilai"`
+	}
+	_ = r.client.Select("partner_response_items", map[string]string{
+		"response_id": fmt.Sprintf("in.(%s)", strings.Join(ids, ",")),
+	}, &items)
+	for _, it := range items {
+		if i, ok := index[it.ResponseID]; ok {
+			out[i].Answers = append(out[i].Answers, recapAnswer{QuestionID: it.QuestionID, Nilai: it.Nilai})
+		}
+	}
+	return out
 }
 
 // ============================================================
@@ -768,93 +794,59 @@ func (r *memorySurveyRepository) GetRecap(surveyID string) (*model.SurveyRecap, 
 		}
 	}
 
-	totalResponden := 0
-	totalScore := 0.0
-	skorPerAspek := make(map[string]float64)
-	countPerAspek := make(map[string]int)
-	skorPerMitra := make(map[string]float64)
-	countPerMitra := make(map[string]int)
+	responses := r.recapResponsesLocked(surveyID)
+	nums := computeRecap(s.Questions, responses)
 
-	questionAspect := make(map[string]string)
-	for _, q := range s.Questions {
-		questionAspect[q.ID] = q.Aspek
-	}
-
-	for token, sub := range r.submissions {
-		matchesSurvey := sub.SurveyID == surveyID
-		var partnerKey string
-		if inv, exists := r.invitations[token]; exists && inv.SurveyID == surveyID {
-			matchesSurvey = true
-			partnerKey = inv.PartnerID
-		}
-		if sub.PartnerID != "" {
-			partnerKey = sub.PartnerID
-		}
-		if !matchesSurvey {
+	// Tren antar periode: semua instrumen pada program yang sama, per tahun akademik.
+	buckets := map[string]*trendBucket{}
+	for _, other := range r.surveys {
+		if other.Program != s.Program {
 			continue
 		}
-
-		totalResponden++
-		qSum := 0
-		for _, a := range sub.Answers {
-			qSum += a.Nilai
-			aspek := a.Aspek
-			if aspek == "" {
-				aspek = questionAspect[a.QuestionID]
-			}
-			if aspek != "" {
-				skorPerAspek[aspek] += float64(a.Nilai)
-				countPerAspek[aspek]++
-			}
+		if other.ID == surveyID {
+			addTrend(buckets, s.TahunAkademik, responses)
+			continue
 		}
-
-		respAvg := sub.SkorRataRata
-		if len(sub.Answers) > 0 {
-			respAvg = float64(qSum) / float64(len(sub.Answers))
-		}
-		totalScore += respAvg
-
-		if partnerKey != "" {
-			skorPerMitra[partnerKey] += respAvg
-			countPerMitra[partnerKey]++
-		}
-	}
-
-	for aspek, sum := range skorPerAspek {
-		if countPerAspek[aspek] > 0 {
-			skorPerAspek[aspek] = sum / float64(countPerAspek[aspek])
-		}
-	}
-	for mitra, sum := range skorPerMitra {
-		if countPerMitra[mitra] > 0 {
-			skorPerMitra[mitra] = sum / float64(countPerMitra[mitra])
-		}
-	}
-
-	avg := 0.0
-	if totalResponden > 0 {
-		avg = totalScore / float64(totalResponden)
-	}
-
-	responseRate := 0.0
-	if totalInv > 0 {
-		responseRate = (float64(totalResponden) / float64(totalInv)) * 100
-	} else if totalResponden > 0 {
-		responseRate = 100.0
+		addTrend(buckets, other.TahunAkademik, r.recapResponsesLocked(other.ID))
 	}
 
 	return &model.SurveyRecap{
 		SurveyID:       s.ID,
 		Judul:          s.Judul,
 		TotalUndangan:  totalInv,
-		TotalResponden: totalResponden,
-		ResponseRate:   responseRate,
-		SkorRataRata:   avg,
-		SkorPerAspek:   skorPerAspek,
-		SkorPerProgram: map[string]float64{string(s.Program): avg},
-		SkorPerMitra:   skorPerMitra,
-		TrenPeriode: []*model.SurveyTrendPoint{
-			{Periode: s.TahunAkademik, SkorRataRata: avg, Responden: totalResponden},
-		},
+		TotalResponden: nums.Responden,
+		ResponseRate:   responseRate(totalInv, nums.Responden),
+		SkorRataRata:   nums.SkorRataRata,
+		SkorPerAspek:   nums.SkorPerAspek,
+		SkorPerProgram: map[string]float64{string(s.Program): nums.SkorRataRata},
+		SkorPerMitra:   nums.SkorPerMitra,
+		TrenPeriode:    trendPoints(buckets),
 	}, nil
+}
+
+// recapResponsesLocked mengumpulkan respons sah (bukan VOID) sebuah instrumen. Pemanggil memegang r.mu.
+func (r *memorySurveyRepository) recapResponsesLocked(surveyID string) []recapResponse {
+	var out []recapResponse
+	for token, sub := range r.submissions {
+		if sub.IsVoid {
+			continue
+		}
+		matches := sub.SurveyID == surveyID
+		partner := sub.PartnerID
+		if inv, exists := r.invitations[token]; exists && inv.SurveyID == surveyID {
+			matches = true
+			if partner == "" {
+				partner = inv.PartnerID
+			}
+		}
+		if !matches {
+			continue
+		}
+		resp := recapResponse{PartnerID: partner, Skor: sub.SkorRataRata}
+		for _, a := range sub.Answers {
+			resp.Answers = append(resp.Answers, recapAnswer{QuestionID: a.QuestionID, Aspek: a.Aspek, Nilai: a.Nilai})
+		}
+		out = append(out, resp)
+	}
+	return out
 }

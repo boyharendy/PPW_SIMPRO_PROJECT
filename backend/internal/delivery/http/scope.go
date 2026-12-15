@@ -37,6 +37,9 @@ func (w *pendingResponse) Flush()    { w.WriteHeaderNow() }
 type endpoint func(*RouterParams) gin.HandlerFunc
 
 func (p *RouterParams) serve(get endpoint) gin.HandlerFunc {
+	if p.Rest != nil && p.Bind != nil {
+		return p.serveRest(get)
+	}
 	if p.Pool == nil {
 		return get(p)
 	}
@@ -98,5 +101,22 @@ func (p *RouterParams) serve(get endpoint) gin.HandlerFunc {
 		}
 		out.WriteHeader(w.status)
 		_, _ = out.Write(w.body.Bytes())
+	}
+}
+
+// serveRest binds the handlers of one request to a RestStore carrying the user's
+// context. Supabase applies each call atomically; a failed request runs the
+// compensation callbacks (for example, deleting bytes already uploaded).
+func (p *RouterParams) serveRest(get endpoint) gin.HandlerFunc {
+	return func(c *gin.Context) {
+		user := c.GetString(middleware.CtxUserID)
+		store := p.Rest.Scope(c.Request.Context(), database.RestContext{
+			UserID: user, Role: string(middleware.ActiveRole(c)), SurveyToken: c.Param("token"),
+		}, user != "")
+		handlers := p.Bind(store)
+		get(&handlers)(c)
+		if c.Writer.Status() >= 400 {
+			store.Cleanup()
+		}
 	}
 }

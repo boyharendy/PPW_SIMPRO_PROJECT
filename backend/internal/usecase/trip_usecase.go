@@ -22,7 +22,6 @@ type TripUsecase interface {
 	AddProof(id string, proof *model.TravelProof) error
 	GetRecap() (*model.TripRecap, error)
 
-	// PRD Milestone 2 Methods
 	UpdateCosts(id string, costs []*model.TravelCost) error
 	UpdateRealizationCosts(id string, costs []*model.TravelCost) error
 	ConfirmTrip(id string, actorID string) (*model.TravelOrder, error)

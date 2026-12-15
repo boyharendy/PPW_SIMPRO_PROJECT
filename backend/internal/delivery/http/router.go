@@ -11,8 +11,10 @@ import (
 )
 
 type RouterParams struct {
-	Pool               *pgxpool.Pool
-	Bind               func(*database.TxStore) RouterParams
+	Pool *pgxpool.Pool
+	// Rest is set in HTTPS mode (no direct PostgreSQL); each request gets its own scoped copy.
+	Rest               *database.RestStore
+	Bind               func(database.Scoped) RouterParams
 	Config             *config.Config
 	AuthHandler        *handler.AuthHandler
 	UserHandler        *handler.UserHandler
@@ -28,6 +30,9 @@ type RouterParams struct {
 	DashboardHandler   *handler.DashboardHandler
 	AttachmentHandler  *handler.AttachmentHandler
 	AdminHandler       *handler.AdminHandler
+	// AuditSink: pencatat log audit level aplikasi untuk mode lokal. Nil pada PostgreSQL,
+	// karena di sana trigger database yang mencatat perubahan status.
+	AuditSink middleware.AuditSink
 }
 
 func SetupRouter(params RouterParams) *gin.Engine {
@@ -128,7 +133,7 @@ func SetupRouter(params RouterParams) *gin.Engine {
 			}
 		}
 
-		// Modul 7: Kepuasan Mitra (Protected)
+		// Kepuasan Mitra (Protected)
 		if params.SurveyHandler != nil {
 			koordRoles := []model.Role{model.RoleKoordKP_PSI_PDLK, model.RoleKoordKP, model.RoleKoordPSI, model.RoleKoordPDLK}
 			koordAndKaprodi := append([]model.Role{model.RoleKaprodi}, koordRoles...)
@@ -155,14 +160,16 @@ func SetupRouter(params RouterParams) *gin.Engine {
 
 			surveys := api.Group("/surveys")
 			surveys.Use(middleware.AuthMiddleware(params.AuthHandler.Authenticate))
+			surveys.Use(middleware.AuditTrail("kepuasan_mitra", params.AuditSink))
 			registerSurveyRoutes(surveys)
 
 			partnerSurveys := api.Group("/partner-surveys")
 			partnerSurveys.Use(middleware.AuthMiddleware(params.AuthHandler.Authenticate))
+			partnerSurveys.Use(middleware.AuditTrail("kepuasan_mitra", params.AuditSink))
 			registerSurveyRoutes(partnerSurveys)
 		}
 
-		// Modul 13: Layanan Aduan (Protected)
+		// Layanan Aduan (Protected)
 		if params.ComplaintHandler != nil {
 			aduanManagers := []model.Role{model.RolePengelolaAduan, model.RolePetugasKekerasan, model.RoleKaprodi}
 			aduanAssignees := []model.Role{model.RoleKaprodi, model.RoleGKM, model.RoleAdminProdi, model.RoleDosen, model.RoleDosenWali, model.RoleDosenPembina, model.RolePengelolaAduan, model.RolePetugasKekerasan}
@@ -184,23 +191,28 @@ func SetupRouter(params RouterParams) *gin.Engine {
 
 			complaints := api.Group("/complaints")
 			complaints.Use(middleware.AuthMiddleware(params.AuthHandler.Authenticate))
+			complaints.Use(middleware.AuditTrail("aduan", params.AuditSink))
 			registerComplaintRoutes(complaints)
 
 			aduan := api.Group("/aduan")
 			aduan.Use(middleware.AuthMiddleware(params.AuthHandler.Authenticate))
+			aduan.Use(middleware.AuditTrail("aduan", params.AuditSink))
 			registerComplaintRoutes(aduan)
 		}
 
-		// Modul 8: Publikasi Ilmiah (Protected)
+		// Publikasi Ilmiah (Protected)
 		if params.PublicationHandler != nil {
 			pubViewRoles := []model.Role{model.RoleDosen, model.RoleDosenVerifikator, model.RoleDosenWali, model.RoleDosenPembina, model.RoleMahasiswa, model.RoleKetuaKelas, model.RolePengurusHimpunan, model.RoleHimpunan, model.RoleKaprodi}
 			pubWriteRoles := []model.Role{model.RoleDosen, model.RoleDosenVerifikator, model.RoleDosenWali, model.RoleDosenPembina, model.RoleMahasiswa, model.RoleKetuaKelas, model.RolePengurusHimpunan, model.RoleHimpunan}
+			// Rekap tingkat prodi (/recap, termasuk ekspor) hanya untuk pemantau prodi;
+			// rekap milik Dosen dihitung di frontend dari daftar yang sudah dibatasi per pengguna.
 			pubs := api.Group("/publications")
 			pubs.Use(middleware.AuthMiddleware(params.AuthHandler.Authenticate))
+			pubs.Use(middleware.AuditTrail("publikasi", params.AuditSink))
 			{
 				pubs.GET("", allow(pubViewRoles...), params.serve(func(p *RouterParams) gin.HandlerFunc { return p.PublicationHandler.GetPublications }))
 				pubs.POST("", allow(pubWriteRoles...), params.serve(func(p *RouterParams) gin.HandlerFunc { return p.PublicationHandler.CreatePublication }))
-				pubs.GET("/recap", allow(model.RoleKaprodi, model.RoleDosen, model.RoleDosenVerifikator), params.serve(func(p *RouterParams) gin.HandlerFunc { return p.PublicationHandler.GetRecap }))
+				pubs.GET("/recap", allow(model.RoleKaprodi), params.serve(func(p *RouterParams) gin.HandlerFunc { return p.PublicationHandler.GetRecap }))
 				pubs.GET("/reviews", allow(model.RoleDosen, model.RoleKaprodi), params.serve(func(p *RouterParams) gin.HandlerFunc { return p.PublicationHandler.GetReviews }))
 				pubs.GET("/verification-queue", allow(model.RoleDosenVerifikator, model.RoleDosen, model.RoleKaprodi), params.serve(func(p *RouterParams) gin.HandlerFunc { return p.PublicationHandler.GetVerificationQueue }))
 				pubs.GET("/:id", allow(pubViewRoles...), params.serve(func(p *RouterParams) gin.HandlerFunc { return p.PublicationHandler.GetPublicationByID }))
@@ -218,15 +230,16 @@ func SetupRouter(params RouterParams) *gin.Engine {
 			}
 		}
 
-		// Modul 9: Perjalanan Dinas (Protected)
+		// Perjalanan Dinas (Protected)
 		if params.TripHandler != nil {
 			trips := api.Group("/trips")
 			trips.Use(middleware.AuthMiddleware(params.AuthHandler.Authenticate))
+			trips.Use(middleware.AuditTrail("perjalanan_dinas", params.AuditSink))
 			{
 				trips.GET("", allow(model.RoleDosen, model.RoleAdminProdi, model.RoleKaprodi), params.serve(func(p *RouterParams) gin.HandlerFunc { return p.TripHandler.GetTrips }))
 				trips.GET("/budget-options", allow(model.RoleDosen, model.RoleAdminProdi, model.RoleKaprodi), params.serve(func(p *RouterParams) gin.HandlerFunc { return p.TripHandler.BudgetOptions }))
 				trips.POST("", allow(model.RoleDosen, model.RoleAdminProdi), params.serve(func(p *RouterParams) gin.HandlerFunc { return p.TripHandler.CreateTrip }))
-				trips.GET("/recap", allow(model.RoleAdminProdi, model.RoleKaprodi, model.RoleDosen), params.serve(func(p *RouterParams) gin.HandlerFunc { return p.TripHandler.GetRecap }))
+				trips.GET("/recap", allow(model.RoleAdminProdi, model.RoleKaprodi), params.serve(func(p *RouterParams) gin.HandlerFunc { return p.TripHandler.GetRecap }))
 				trips.GET("/flags", allow(model.RoleAdminProdi, model.RoleKaprodi), params.serve(func(p *RouterParams) gin.HandlerFunc { return p.TripHandler.GetFlags }))
 				trips.GET("/:id", allow(model.RoleDosen, model.RoleAdminProdi, model.RoleKaprodi), params.serve(func(p *RouterParams) gin.HandlerFunc { return p.TripHandler.GetTripByID }))
 				trips.PUT("/:id", allow(model.RoleDosen, model.RoleAdminProdi), params.serve(func(p *RouterParams) gin.HandlerFunc { return p.TripHandler.UpdateTrip }))
@@ -242,10 +255,11 @@ func SetupRouter(params RouterParams) *gin.Engine {
 			}
 		}
 
-		// Modul 10: RKA Prodi (Protected)
+		// RKA Prodi (Protected)
 		if params.RkaHandler != nil {
 			rka := api.Group("/rka")
 			rka.Use(middleware.AuthMiddleware(params.AuthHandler.Authenticate))
+			rka.Use(middleware.AuditTrail("rka", params.AuditSink))
 			{
 				rka.GET("", allow(model.RoleAdminProdi, model.RoleKaprodi), params.serve(func(p *RouterParams) gin.HandlerFunc { return p.RkaHandler.GetRkaList }))
 				rka.POST("", allow(model.RoleAdminProdi, model.RoleKaprodi), params.serve(func(p *RouterParams) gin.HandlerFunc { return p.RkaHandler.CreateRka }))
@@ -262,14 +276,15 @@ func SetupRouter(params RouterParams) *gin.Engine {
 			}
 		}
 
-		// Modul 11: Review RPS (Protected)
+		// Review RPS (Protected)
 		if params.RpsHandler != nil {
 			rps := api.Group("/rps")
 			rps.Use(middleware.AuthMiddleware(params.AuthHandler.Authenticate))
+			rps.Use(middleware.AuditTrail("review_rps", params.AuditSink))
 			{
 				rps.GET("", allow(model.RoleDosen, model.RoleGKM, model.RoleKaprodi), params.serve(func(p *RouterParams) gin.HandlerFunc { return p.RpsHandler.GetSubmissions }))
 				rps.POST("", allow(model.RoleDosen), params.serve(func(p *RouterParams) gin.HandlerFunc { return p.RpsHandler.CreateSubmission }))
-				rps.GET("/recap", allow(model.RoleGKM, model.RoleKaprodi, model.RoleDosen), params.serve(func(p *RouterParams) gin.HandlerFunc { return p.RpsHandler.GetRecap }))
+				rps.GET("/recap", allow(model.RoleGKM, model.RoleKaprodi), params.serve(func(p *RouterParams) gin.HandlerFunc { return p.RpsHandler.GetRecap }))
 				rps.GET("/:id", allow(model.RoleDosen, model.RoleGKM, model.RoleKaprodi), params.serve(func(p *RouterParams) gin.HandlerFunc { return p.RpsHandler.GetSubmissionByID }))
 				rps.PUT("/:id", allow(model.RoleDosen), params.serve(func(p *RouterParams) gin.HandlerFunc { return p.RpsHandler.UpdateSubmission }))
 				rps.POST("/:id/submit", allow(model.RoleDosen), params.serve(func(p *RouterParams) gin.HandlerFunc { return p.RpsHandler.SubmitForReview }))
@@ -283,10 +298,11 @@ func SetupRouter(params RouterParams) *gin.Engine {
 			}
 		}
 
-		// Modul 12: Post Evaluasi Perkuliahan (Protected)
+		// Post Evaluasi Perkuliahan (Protected)
 		if params.EvaluationHandler != nil {
 			evals := api.Group("/evaluations")
 			evals.Use(middleware.AuthMiddleware(params.AuthHandler.Authenticate))
+			evals.Use(middleware.AuditTrail("evaluasi_perkuliahan", params.AuditSink))
 			{
 				evals.GET("", allow(model.RoleDosen, model.RoleGKM, model.RoleKaprodi), params.serve(func(p *RouterParams) gin.HandlerFunc { return p.EvaluationHandler.GetEvaluations }))
 				evals.POST("", allow(model.RoleDosen), params.serve(func(p *RouterParams) gin.HandlerFunc { return p.EvaluationHandler.SaveEvaluation }))
@@ -323,6 +339,13 @@ func SetupRouter(params RouterParams) *gin.Engine {
 				), params.serve(func(p *RouterParams) gin.HandlerFunc { return p.DashboardHandler.GetDashboardStats }))
 			}
 
+			// ubah tabel rekap yang sedang dilihat (lingkup milik sendiri) menjadi .xlsx/.pdf.
+			exports := api.Group("/exports")
+			exports.Use(middleware.AuthMiddleware(params.AuthHandler.Authenticate))
+			{
+				exports.POST("/render", handler.RenderExport)
+			}
+
 			notifs := api.Group("/notifications")
 			notifs.Use(middleware.AuthMiddleware(params.AuthHandler.Authenticate))
 			{
@@ -338,9 +361,12 @@ func SetupRouter(params RouterParams) *gin.Engine {
 			{
 				admin.GET("/settings", params.serve(func(p *RouterParams) gin.HandlerFunc { return p.AdminHandler.GetSettings }))
 				admin.PUT("/settings/:key", allow(model.RoleKaprodi, model.RoleAdminProdi), params.serve(func(p *RouterParams) gin.HandlerFunc { return p.AdminHandler.UpdateSetting }))
-				admin.GET("/user-roles", allow(model.RoleKaprodi), params.serve(func(p *RouterParams) gin.HandlerFunc { return p.AdminHandler.GetUserRoles }))
-				admin.POST("/user-roles", allow(model.RoleKaprodi), params.serve(func(p *RouterParams) gin.HandlerFunc { return p.AdminHandler.AssignUserRole }))
-				admin.DELETE("/user-roles/:id", allow(model.RoleKaprodi), params.serve(func(p *RouterParams) gin.HandlerFunc { return p.AdminHandler.RevokeUserRole }))
+				admin.GET("/user-roles", allow(model.RoleKaprodi, model.RoleAdminProdi), params.serve(func(p *RouterParams) gin.HandlerFunc { return p.AdminHandler.GetUserRoles }))
+				admin.POST("/user-roles", allow(model.RoleKaprodi, model.RoleAdminProdi), params.serve(func(p *RouterParams) gin.HandlerFunc { return p.AdminHandler.AssignUserRole }))
+				admin.DELETE("/user-roles/:id", allow(model.RoleKaprodi, model.RoleAdminProdi), params.serve(func(p *RouterParams) gin.HandlerFunc { return p.AdminHandler.RevokeUserRole }))
+				admin.GET("/accounts", allow(model.RoleKaprodi, model.RoleAdminProdi), params.serve(func(p *RouterParams) gin.HandlerFunc { return p.AdminHandler.ListAccounts }))
+				admin.PUT("/accounts/:id/roles", allow(model.RoleKaprodi, model.RoleAdminProdi), params.serve(func(p *RouterParams) gin.HandlerFunc { return p.AdminHandler.SetAccountRoles }))
+				// lihat audit log hanya Kaprodi (KP).
 				admin.GET("/audit-logs", allow(model.RoleKaprodi), params.serve(func(p *RouterParams) gin.HandlerFunc { return p.AdminHandler.GetAuditLogs }))
 				admin.POST("/scheduler/run", allow(model.RoleKaprodi), params.serve(func(p *RouterParams) gin.HandlerFunc { return p.AdminHandler.RunScheduler }))
 			}

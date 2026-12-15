@@ -20,7 +20,6 @@ type RpsUsecase interface {
 	RatifySubmission(id string) error
 	GetRecap() (*model.RpsRecap, error)
 
-	// PRD Milestone 3 Methods
 	AssignReviewers(id string, reviewerIDs []string) error
 	UpdateReviewItems(reviewID string, items []*model.RpsReviewItem) error
 	CompleteReview(reviewID string, rekomendasi, komentar string) error

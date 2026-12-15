@@ -25,7 +25,6 @@ type PublicationUsecase interface {
 	GetReviews(reviewerID string) ([]*model.PublicationReview, error)
 	GetRecap() (*model.PublicationRecap, error)
 
-	// PRD Milestone 5 Methods
 	UpdateAuthors(id string, authors []*model.PublicationAuthor) error
 	GetVerificationQueue(verifierID string) ([]*model.Publication, error)
 	AssignVerifier(id string, verifierID string, kaprodi ...bool) error

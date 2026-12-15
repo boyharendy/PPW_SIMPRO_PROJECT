@@ -43,7 +43,7 @@ func TestRkaUsecase(t *testing.T) {
 		t.Fatalf("GetSerapan failed: %v", err)
 	}
 
-	// 4. Milestone 2: Working Version & Optimistic Locking
+	// 4. Working Version & Optimistic Locking
 	ver, err := uc.GetWorkingVersion("2026")
 	if err != nil {
 		t.Fatalf("GetWorkingVersion failed: %v", err)

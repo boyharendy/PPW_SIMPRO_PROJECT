@@ -55,7 +55,7 @@ func TestPublicationUsecase(t *testing.T) {
 		t.Fatalf("UpdateAuthors failed for 100%% total: %v", err)
 	}
 
-	// 3. Assign Verifier (FR-31: Dosen pembimbing/pendamping allowed, Mahasiswa rejected)
+	// 3. Assign Verifier (Dosen pembimbing/pendamping allowed, Mahasiswa rejected)
 	err = uc.AssignVerifier(created.ID, "mhs-b")
 	if err == nil {
 		t.Errorf("expected error when assigning student author as verifier")
@@ -66,7 +66,7 @@ func TestPublicationUsecase(t *testing.T) {
 		t.Fatalf("AssignVerifier failed for supervising lecturer: %v", err)
 	}
 
-	// 4. FR-31 Internal Review (Reviewer cannot be an author)
+	// 4. Internal Review (Reviewer cannot be an author)
 	err = uc.AssignReviewer(created.ID, "mhs-b", &model.PublicationReview{
 		ReviewerID: "dosen-a",
 	})
@@ -132,7 +132,7 @@ func TestPublicationUsecase(t *testing.T) {
 		t.Fatalf("GetVerificationQueue failed: %v", err)
 	}
 
-	// 6. Verify student publication by supervising lecturer (FR-31)
+	// 6. Verify student publication by supervising lecturer
 	err = uc.VerifyPublication(created.ID, model.PubStatusDitolak, "dosen-a", "")
 	if err == nil {
 		t.Errorf("expected error when rejecting without notes")

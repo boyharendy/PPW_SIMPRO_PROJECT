@@ -18,6 +18,21 @@ type SupabaseClient struct {
 	BaseURL    string
 	ServiceKey string
 	HTTPClient *http.Client
+	// Headers are added to every request, e.g. the per-request X-Simpro-* context.
+	Headers map[string]string
+}
+
+// WithHeaders returns a copy of the client that also sends the given headers.
+func (c *SupabaseClient) WithHeaders(headers map[string]string) *SupabaseClient {
+	next := *c
+	next.Headers = make(map[string]string, len(c.Headers)+len(headers))
+	for k, v := range c.Headers {
+		next.Headers[k] = v
+	}
+	for k, v := range headers {
+		next.Headers[k] = v
+	}
+	return &next
 }
 
 // NewSupabaseClient creates a new Supabase REST client
@@ -46,6 +61,11 @@ func (c *SupabaseClient) newRequest(method, endpoint string, body io.Reader) (*h
 	req.Header.Set("Authorization", "Bearer "+c.ServiceKey)
 	req.Header.Set("Content-Type", "application/json")
 	req.Header.Set("Accept", "application/json")
+	for k, v := range c.Headers {
+		if v != "" {
+			req.Header.Set(k, v)
+		}
+	}
 	return req, nil
 }
 
@@ -226,6 +246,9 @@ func (c *SupabaseClient) Count(table string, queryParams map[string]string) (int
 		return 0, fmt.Errorf("gagal request count Supabase: %w", err)
 	}
 	defer resp.Body.Close()
+	if resp.StatusCode < 200 || resp.StatusCode >= 300 {
+		return 0, fmt.Errorf("supabase count error (status %d)", resp.StatusCode)
+	}
 
 	rangeHeader := resp.Header.Get("Content-Range")
 	if rangeHeader == "" {

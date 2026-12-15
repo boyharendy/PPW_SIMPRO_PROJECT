@@ -64,7 +64,7 @@ func TestUserUsecase_CRUD(t *testing.T) {
 	// 6. GetRoles
 	roles := uc.GetAvailableRoles()
 	if len(roles) != 14 {
-		t.Errorf("expected 14 roles per PRD, got %d", len(roles))
+		t.Errorf("expected 14 roles, got %d", len(roles))
 	}
 }
 

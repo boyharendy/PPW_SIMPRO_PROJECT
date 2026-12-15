@@ -44,7 +44,7 @@ func (u *userUsecase) DeleteUser(id string) error {
 
 func (u *userUsecase) GetAvailableRoles() []model.Role {
 	return []model.Role{
-		// 10 Peran Utama (PRD Bab 8.1)
+		// 10 Peran Utama
 		model.RoleKaprodi,
 		model.RoleGKM,
 		model.RoleAdminProdi,
@@ -55,7 +55,7 @@ func (u *userUsecase) GetAvailableRoles() []model.Role {
 		model.RolePengelolaAduan,
 		model.RolePetugasKekerasan,
 		model.RoleMahasiswa,
-		// 4 Peran Kompatibilitas Data Induk (PRD Bab 6.A)
+		// 4 Peran Kompatibilitas Data Induk
 		model.RolePengurusHimpunan,
 		model.RoleDosenWali,
 		model.RoleDosenPembina,

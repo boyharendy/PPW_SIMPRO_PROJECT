@@ -2,7 +2,6 @@ package handler
 
 import (
 	"net/http"
-	"strconv"
 	"strings"
 
 	"github.com/gin-gonic/gin"
@@ -29,10 +28,9 @@ func NewTripHandler(uc usecase.TripUsecase, files ...usecase.AttachmentUsecase) 
 func (h *TripHandler) GetTrips(c *gin.Context) {
 	status := c.Query("status")
 	userID := c.Query("user_id")
-	page, _ := strconv.Atoi(c.DefaultQuery("page", "1"))
-	limit, _ := strconv.Atoi(c.DefaultQuery("limit", "20"))
+	page, limit := paginationQuery(c, 20)
 
-	// NF-02: Dosen hanya dapat melihat perjalanannya sendiri; Kaprodi dan Admin Prodi dapat melihat seluruhnya.
+	// Dosen hanya dapat melihat perjalanannya sendiri; Kaprodi dan Admin Prodi dapat melihat seluruhnya.
 	if r := middleware.NormalizeRole(middleware.ActiveRole(c)); r != model.RoleKaprodi && r != model.RoleAdminProdi {
 		userID = c.GetString(middleware.CtxUserID)
 	}
@@ -258,16 +256,12 @@ func (h *TripHandler) GetRecap(c *gin.Context) {
 		response.InternalServerError(c, "Gagal mengambil rekapitulasi: "+err.Error())
 		return
 	}
-	format := c.Query("format")
-	if format == "xlsx" || format == "csv" || format == "pdf" {
-		c.Header("Content-Disposition", "attachment; filename=rekap-perjalanan-dinas.csv")
-		c.Data(http.StatusOK, "text/csv; charset=utf-8", export.ExportTripRecapCSV(recap))
+	if sendExport(c, "rekap-perjalanan-dinas", export.ExportTripRecapCSV(recap)) {
 		return
 	}
 	response.Success(c, http.StatusOK, "Rekapitulasi perjalanan dinas", recap)
 }
 
-// PRD Milestone 2 Endpoints:
 
 // PUT /trips/:id/costs
 func (h *TripHandler) UpdateCosts(c *gin.Context) {

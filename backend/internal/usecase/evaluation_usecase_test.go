@@ -45,8 +45,20 @@ func TestEvaluationUsecase(t *testing.T) {
 	if err != nil {
 		t.Fatalf("GetStudentFeedback failed: %v", err)
 	}
-	if feedback.SkorRataRata <= 0 {
-		t.Errorf("expected positive average feedback score")
+	if feedback.Tersedia && feedback.RataRataNilai <= 0 {
+		t.Errorf("expected positive average feedback score when feedback is available")
+	}
+	if !feedback.Tersedia && (feedback.JumlahResponden != 0 || feedback.RataRataNilai != 0) {
+		t.Errorf("unavailable feedback must not carry placeholder numbers, got %+v", feedback)
+	}
+
+	// 3b. Kelas tanpa kuesioner → tidak tersedia, tanpa angka pengganti
+	none, err := uc.GetStudentFeedback("kelas-tanpa-kuesioner")
+	if err != nil {
+		t.Fatalf("GetStudentFeedback (no data) failed: %v", err)
+	}
+	if none.Tersedia || none.JumlahResponden != 0 || none.RataRataNilai != 0 || len(none.SkorPerAspek) != 0 {
+		t.Errorf("expected empty, unavailable feedback, got %+v", none)
 	}
 
 	// 4. Review GKM & Auto-Forwarding Recommendation

@@ -37,7 +37,10 @@ type CourseImprovementPlan struct {
 }
 
 type CourseFeedbackSummary struct {
-	CourseClassID     string             `json:"course_class_id"`
+	CourseClassID string `json:"course_class_id"`
+	// Tersedia=false berarti belum ada hasil kuesioner kepuasan mahasiswa (diambil dari SIMPRO Manajemen Prodi)
+	// untuk kelas ini; UI wajib menampilkan "belum tersedia", bukan angka pengganti.
+	Tersedia          bool               `json:"tersedia"`
 	JumlahResponden   int                `json:"jumlah_responden"`
 	RataRataNilai     float64            `json:"rata_rata_nilai"`
 	SkorRataRata      float64            `json:"skor_rata_rata,omitempty"`

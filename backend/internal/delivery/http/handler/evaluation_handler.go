@@ -110,16 +110,12 @@ func (h *EvaluationHandler) GetRecap(c *gin.Context) {
 		response.InternalServerError(c, "Gagal mengambil rekapitulasi evaluasi: "+err.Error())
 		return
 	}
-	format := c.Query("format")
-	if format == "xlsx" || format == "csv" || format == "pdf" {
-		c.Header("Content-Disposition", "attachment; filename=rekap-evaluasi-cpmk.csv")
-		c.Data(http.StatusOK, "text/csv; charset=utf-8", export.ExportEvaluationRecapCSV(recap))
+	if sendExport(c, "rekap-evaluasi-cpmk", export.ExportEvaluationRecapCSV(recap)) {
 		return
 	}
 	response.Success(c, http.StatusOK, "Rekapitulasi post evaluasi perkuliahan", recap)
 }
 
-// PRD Milestone 3 Endpoints:
 
 // GET /evaluations/:id/student-feedback (Umpan Balik EDOM Mahasiswa)
 func (h *EvaluationHandler) GetStudentFeedback(c *gin.Context) {

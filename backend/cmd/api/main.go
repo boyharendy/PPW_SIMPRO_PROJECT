@@ -53,8 +53,9 @@ func fromStore(store database.Store) repos {
 	}
 }
 func memory() repos {
+	users := repository.NewMemoryUserRepository()
 	return repos{
-		users:      repository.NewMemoryUserRepository(),
+		users:      users,
 		ref:        repository.NewMemoryReferenceRepository(),
 		surveys:    repository.NewMemorySurveyRepository(),
 		complaints: repository.NewMemoryComplaintRepository(),
@@ -64,7 +65,7 @@ func memory() repos {
 		rps:        repository.NewMemoryRpsRepository(),
 		eval:       repository.NewMemoryEvaluationRepository(),
 		files:      repository.NewMemoryAttachmentRepository(),
-		admin:      repository.NewMemoryAdminRepository(),
+		admin:      repository.NewLinkedMemoryAdminRepository(users),
 	}
 }
 
@@ -115,6 +116,33 @@ func (r repos) attachmentAccess(user *model.User, kind model.AttachmentEntityTyp
 	}
 	return false
 }
+// connectDirect opens the PostgreSQL pools as simpro_runtime. An error means the
+// caller may fall back to the Supabase REST API (unless SIMPRO_DB_MODE=direct).
+func connectDirect(ctx context.Context, cfg *config.Config) (*pgxpool.Pool, *pgxpool.Pool, error) {
+	if cfg.DBMode == "https" {
+		return nil, nil, errors.New("SIMPRO_DB_MODE=https")
+	}
+	if cfg.DatabaseURL == "" {
+		return nil, nil, errors.New("DATABASE_URL kosong")
+	}
+	pool, err := database.NewPostgresPool(ctx, cfg.DatabaseURL)
+	if err != nil {
+		return nil, nil, errors.New("koneksi PostgreSQL langsung gagal (port database tidak terjangkau atau kredensial salah)")
+	}
+	var safe bool
+	err = pool.QueryRow(ctx, "SELECT current_user='simpro_runtime' AND NOT (rolsuper OR rolbypassrls OR rolcreaterole OR rolinherit) AND app.private_ready() FROM pg_roles WHERE rolname=current_user").Scan(&safe)
+	if err != nil || !safe {
+		pool.Close()
+		return nil, nil, errors.New("login simpro_runtime atau migrasi keamanan belum siap")
+	}
+	jobs, err := database.NewJobPool(ctx, cfg.DatabaseURL)
+	if err != nil {
+		pool.Close()
+		return nil, nil, errors.New("koneksi penjadwal gagal")
+	}
+	return pool, jobs, nil
+}
+
 func main() {
 	if err := run(); err != nil {
 		log.Fatal(err)
@@ -130,54 +158,68 @@ func run() error {
 	var r repos
 	var pool *pgxpool.Pool
 	var local *storage.Memory
+	var rest *database.RestStore
 	if cfg.Local() {
 		r = memory()
 		if cfg.ServerEnv == "development" {
-			seedDemoData(r, cfg.TicketPepper)
+			seedPersonaRoles(r)
 		}
 		app.auth = handler.NewAuthHandler(usecase.NewAuthUsecase(r.users, cfg))
 		app.permits = permit.NewPermitManager(cfg.PermitSecret)
 		local = storage.NewMemory(cfg.APIPrefix)
 		app.objects = local
 	} else {
-		var err error
-		pool, err = database.NewPostgresPool(ctx, cfg.DatabaseURL)
-		if err != nil {
-			return errors.New("koneksi PostgreSQL aplikasi gagal")
+		direct, jobs, err := connectDirect(ctx, cfg)
+		switch {
+		case err == nil:
+			pool = direct
+			defer pool.Close()
+			defer jobs.Close()
+			r = fromStore(&database.TxStore{Ctx: ctx, Tx: jobs})
+			app.auth = handler.NewCloudAuthHandler(identity.New(cfg.SupabaseURL, cfg.SupabaseAnonKey, pool))
+			log.Println("Jalur database: PostgreSQL langsung")
+		case cfg.DBMode == "direct":
+			return err
+		default:
+			// Port database sering diblokir jaringan kampus/kos; REST API Supabase memakai HTTPS (443).
+			log.Printf("Jalur database: REST API Supabase lewat HTTPS (%v)", err)
+			rest = database.NewRestStore(database.NewSupabaseClient(cfg.SupabaseURL, cfg.SupabaseServiceKey))
+			if _, err := rest.Count("app_settings", nil); err != nil {
+				return errors.New("REST API Supabase menolak kunci rahasia atau migrasi enable_https_backend_access belum dijalankan")
+			}
+			r = fromStore(rest)
+			app.auth = handler.NewCloudAuthHandler(identity.NewREST(cfg.SupabaseURL, cfg.SupabaseAnonKey, rest))
 		}
-		defer pool.Close()
-		var safe bool
-		err = pool.QueryRow(ctx, "SELECT current_user='simpro_runtime' AND NOT (rolsuper OR rolbypassrls OR rolcreaterole OR rolinherit) AND app.private_ready() FROM pg_roles WHERE rolname=current_user").Scan(&safe)
-		if err != nil || !safe {
-			return errors.New("login simpro_runtime atau migrasi keamanan belum siap")
+		if cfg.RedisURL != "" {
+			opts, err := redis.ParseURL(cfg.RedisURL)
+			if err != nil {
+				return errors.New("REDIS_URL tidak valid")
+			}
+			cache := redis.NewClient(opts)
+			defer cache.Close()
+			if err = cache.Ping(ctx).Err(); err != nil {
+				return errors.New("layanan kuota anonim tidak tersedia")
+			}
+			app.permits = permit.NewShared(cfg.PermitSecret, cache)
+		} else {
+			log.Println("REDIS_URL kosong: kuota aduan anonim disimpan di memori proses ini (cukup untuk satu server)")
+			app.permits = permit.NewPermitManager(cfg.PermitSecret)
 		}
-		jobPool, err := database.NewJobPool(ctx, cfg.DatabaseURL)
-		if err != nil {
-			return errors.New("koneksi penjadwal gagal")
-		}
-		defer jobPool.Close()
-		r = fromStore(&database.TxStore{Ctx: ctx, Tx: jobPool})
-		opts, err := redis.ParseURL(cfg.RedisURL)
-		if err != nil {
-			return errors.New("REDIS_URL tidak valid")
-		}
-		cache := redis.NewClient(opts)
-		defer cache.Close()
-		if err = cache.Ping(ctx).Err(); err != nil {
-			return errors.New("layanan kuota anonim tidak tersedia")
-		}
-		app.permits = permit.NewShared(cfg.PermitSecret, cache)
 		app.objects = storage.NewSupabase(cfg.SupabaseURL, cfg.SupabaseServiceKey)
-		app.auth = handler.NewCloudAuthHandler(identity.New(cfg.SupabaseURL, cfg.SupabaseAnonKey, pool))
 	}
 	app.jobs = scheduler.NewScheduler(r.surveys, r.pubs, r.trips, r.rka, r.rps, r.eval, r.complaints, r.admin)
 	app.jobs.Start()
 	defer app.jobs.Stop()
 	params := app.handlers(ctx, r, nil)
 	params.Pool = pool
-	if pool != nil {
-		params.Bind = func(tx *database.TxStore) delivery.RouterParams {
-			return app.handlers(tx.Ctx, fromStore(tx), tx.OnRollback)
+	params.Rest = rest
+	if pool == nil && rest == nil {
+		// Mode lokal (in-memory) tidak punya trigger database → catat log audit di level aplikasi.
+		params.AuditSink = r.admin.LogAudit
+	}
+	if pool != nil || rest != nil {
+		params.Bind = func(store database.Scoped) delivery.RouterParams {
+			return app.handlers(store.Context(), fromStore(store), store.OnRollback)
 		}
 	}
 	router := delivery.SetupRouter(params)

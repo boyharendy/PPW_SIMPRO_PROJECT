@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"encoding/csv"
 	"fmt"
+	"sort"
 	"strconv"
 	"time"
 
@@ -29,17 +30,89 @@ func ExportSurveyRecapCSV(recap *model.SurveyRecap) []byte {
 
 	// Skor Per Aspek
 	_ = w.Write([]string{"ASPEK PENILAIAN", "SKOR RATA-RATA"})
-	for aspek, skor := range recap.SkorPerAspek {
-		_ = w.Write([]string{aspek, fmt.Sprintf("%.2f", skor)})
+	for _, aspek := range sortedKeys(recap.SkorPerAspek) {
+		_ = w.Write([]string{aspek, fmt.Sprintf("%.2f", recap.SkorPerAspek[aspek])})
 	}
 	_ = w.Write([]string{""})
 
 	// Skor Per Program
 	_ = w.Write([]string{"PROGRAM", "SKOR RATA-RATA"})
-	for prog, skor := range recap.SkorPerProgram {
-		_ = w.Write([]string{prog, fmt.Sprintf("%.2f", skor)})
+	for _, prog := range sortedKeys(recap.SkorPerProgram) {
+		_ = w.Write([]string{prog, fmt.Sprintf("%.2f", recap.SkorPerProgram[prog])})
+	}
+	_ = w.Write([]string{""})
+
+	// Skor Per Mitra
+	_ = w.Write([]string{"ID MITRA", "SKOR RATA-RATA"})
+	for _, mitra := range sortedKeys(recap.SkorPerMitra) {
+		_ = w.Write([]string{mitra, fmt.Sprintf("%.2f", recap.SkorPerMitra[mitra])})
+	}
+	_ = w.Write([]string{""})
+
+	// Tren antar periode
+	_ = w.Write([]string{"PERIODE", "SKOR RATA-RATA", "RESPONDEN"})
+	for _, p := range recap.TrenPeriode {
+		_ = w.Write([]string{p.Periode, fmt.Sprintf("%.2f", p.SkorRataRata), strconv.Itoa(p.Responden)})
 	}
 
+	w.Flush()
+	return buf.Bytes()
+}
+
+func sortedKeys[V any](m map[string]V) []string {
+	keys := make([]string, 0, len(m))
+	for k := range m {
+		keys = append(keys, k)
+	}
+	sort.Strings(keys)
+	return keys
+}
+
+// ExportRpsRecapCSV: rekap status review RPS.
+func ExportRpsRecapCSV(recap *model.RpsRecap) []byte {
+	var buf bytes.Buffer
+	buf.Write(utf8BOM)
+	w := csv.NewWriter(&buf)
+	_ = w.Write([]string{"LAPORAN REKAPITULASI STATUS REVIEW RPS"})
+	_ = w.Write([]string{"Tanggal Cetak", time.Now().Format("2006-01-02 15:04:05")})
+	_ = w.Write([]string{"Total Mata Kuliah", strconv.Itoa(recap.TotalMataKuliah)})
+	_ = w.Write([]string{"Total Pengajuan", strconv.Itoa(recap.TotalPengajuan)})
+	_ = w.Write([]string{"Disetujui / Disahkan", strconv.Itoa(recap.TotalDisetujui)})
+	_ = w.Write([]string{"Belum Mengajukan", strconv.Itoa(recap.BelumMengumpulkan)})
+	_ = w.Write([]string{"Belum Selesai Revisi", strconv.Itoa(recap.BelumSelesaiRevisi)})
+	_ = w.Write([]string{"Persentase Kepatuhan (%)", fmt.Sprintf("%.2f", recap.PersentaseKepatuhan)})
+	_ = w.Write([]string{""})
+	_ = w.Write([]string{"STATUS", "JUMLAH"})
+	for _, s := range sortedKeys(recap.StatusDistribusi) {
+		_ = w.Write([]string{s, strconv.Itoa(recap.StatusDistribusi[s])})
+	}
+	w.Flush()
+	return buf.Bytes()
+}
+
+// ExportComplaintRecapCSV: rekap aduan HANYA agregat — tanpa narasi atau data individual.
+func ExportComplaintRecapCSV(recap *model.ComplaintRecap) []byte {
+	var buf bytes.Buffer
+	buf.Write(utf8BOM)
+	w := csv.NewWriter(&buf)
+	_ = w.Write([]string{"LAPORAN REKAPITULASI LAYANAN ADUAN MAHASISWA (AGREGAT)"})
+	_ = w.Write([]string{"Tanggal Cetak", time.Now().Format("2006-01-02 15:04:05")})
+	_ = w.Write([]string{"Total Aduan", strconv.Itoa(recap.TotalAduan)})
+	_ = w.Write([]string{"Selesai / Ditutup", strconv.Itoa(recap.TotalSelesai)})
+	_ = w.Write([]string{"Tereskalasi ke Kaprodi", strconv.Itoa(recap.TotalTereskalasiKaprodi)})
+	_ = w.Write([]string{"Diteruskan ke Satgas", strconv.Itoa(recap.TotalDiteruskanSatgas)})
+	_ = w.Write([]string{"Rata-rata Waktu Penyelesaian (hari)", fmt.Sprintf("%.1f", recap.RataRataWaktuPenyelesaianHari)})
+	_ = w.Write([]string{"Rata-rata Kepuasan Pelapor (1-5)", fmt.Sprintf("%.2f", recap.RataRataKepuasanPelapor)})
+	_ = w.Write([]string{""})
+	_ = w.Write([]string{"KATEGORI", "JUMLAH"})
+	for _, k := range sortedKeys(recap.KategoriDist) {
+		_ = w.Write([]string{k, strconv.Itoa(recap.KategoriDist[k])})
+	}
+	_ = w.Write([]string{""})
+	_ = w.Write([]string{"STATUS", "JUMLAH"})
+	for _, s := range sortedKeys(recap.StatusDistribusi) {
+		_ = w.Write([]string{s, strconv.Itoa(recap.StatusDistribusi[s])})
+	}
 	w.Flush()
 	return buf.Bytes()
 }

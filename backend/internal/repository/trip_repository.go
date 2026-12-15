@@ -24,7 +24,6 @@ type TripRepository interface {
 	SubmitReport(report *model.TravelReport, totalRealisasi float64) error
 	GetRecap() (*model.TripRecap, error)
 
-	// PRD Milestone 2 Methods
 	UpdateCosts(id string, costs []*model.TravelCost) error
 	UpdateRealizationCosts(id string, costs []*model.TravelCost) error
 	ConfirmTrip(id string, actorID string, rkaRepo RkaRepository) (*model.TravelOrder, error)
@@ -60,7 +59,7 @@ func (r *supabaseTripRepository) FindAll(status string, userID string, limit, of
 		params["status"] = fmt.Sprintf("eq.%s", status)
 		countParams["status"] = params["status"]
 	}
-	if _, scoped := r.client.(*database.TxStore); userID != "" && scoped {
+	if _, scoped := r.client.(database.Scoped); userID != "" && scoped {
 		params["trip_participant"] = userID
 		countParams["trip_participant"] = userID
 	} else if userID != "" {
@@ -79,7 +78,7 @@ func (r *supabaseTripRepository) FindAll(status string, userID string, limit, of
 		total = len(trips)
 	}
 
-	if store, ok := r.client.(*database.TxStore); ok && store.InternalRequest && len(trips) > 0 {
+	if store, ok := r.client.(database.Scoped); ok && store.Internal() && len(trips) > 0 {
 		var ids []string
 		byID := map[string]*model.TravelOrder{}
 		for _, t := range trips {
@@ -395,7 +394,7 @@ func (r *supabaseTripRepository) UpdateRealizationCosts(id string, costs []*mode
 	return r.replaceCosts(id, costs, true)
 }
 func (r *supabaseTripRepository) replaceCosts(id string, costs []*model.TravelCost, actual bool) error {
-	s, ok := r.client.(*database.TxStore)
+	s, ok := r.client.(database.Scoped)
 	if !ok {
 		return errors.New("transaksi biaya diperlukan")
 	}
@@ -403,8 +402,7 @@ func (r *supabaseTripRepository) replaceCosts(id string, costs []*model.TravelCo
 	if err != nil {
 		return err
 	}
-	_, err = s.Tx.Exec(s.Ctx, "select app.save_trip_costs($1,$2::jsonb,$3)", id, data, actual)
-	return err
+	return s.SaveTripCosts(id, data, actual)
 }
 
 func (r *supabaseTripRepository) ConfirmTrip(id string, actorID string, rkaRepo RkaRepository) (*model.TravelOrder, error) {
@@ -456,75 +454,7 @@ func NewMemoryTripRepository() TripRepository {
 		proofs:  make(map[string][]*model.TravelProof),
 		reports: make(map[string]*model.TravelReport),
 	}
-	repo.seedInitialData()
 	return repo
-}
-
-func (r *memoryTripRepository) seedInitialData() {
-	now := time.Now()
-	t1 := &model.TravelOrder{
-		ID:                  "trip-001",
-		NomorSuratTugas:     "ST/041/FTIK/2025",
-		Tujuan:              "Surabaya (Institut Teknologi Sepuluh Nopember)",
-		Keperluan:           "Partisipasi & Presentasi Paper Seminar Nasional ICIS 2025",
-		TanggalBerangkat:    now.AddDate(0, 0, -10).Format("2006-01-02"),
-		TanggalKembali:      now.AddDate(0, 0, -7).Format("2006-01-02"),
-		BatasLaporan:        now.AddDate(0, 0, 0).Format("2006-01-02"),
-		SumberDana:          "RKA_PRODI",
-		RkaBudgetItemID:     "pos-sppd-1",
-		Status:              model.TripStatusDilaporkan,
-		TotalEstimasiBiaya:  4500000,
-		TotalRealisasiBiaya: 4350000,
-		DiajukanOleh:        "a0000000-0000-0000-0000-000000000004", // Dosen
-		Members: []*model.TravelMember{
-			{ID: "m1", TravelOrderID: "trip-001", UserID: "a0000000-0000-0000-0000-000000000004", NamaPeserta: "Ir. Hendra Wijaya, M.Sc.", PeranTugas: "Presenter"},
-		},
-		Costs: []*model.TravelCost{
-			{ID: "c1", TravelOrderID: "trip-001", Komponen: "TRANSPORTASI", NominalEstimasi: 2000000, NominalRealisasi: 1950000},
-			{ID: "c2", TravelOrderID: "trip-001", Komponen: "AKOMODASI", NominalEstimasi: 1500000, NominalRealisasi: 1500000},
-			{ID: "c3", TravelOrderID: "trip-001", Komponen: "UANG_HARIAN", NominalEstimasi: 1000000, NominalRealisasi: 900000},
-		},
-		Proofs: []*model.TravelProof{
-			{ID: "p1", TravelOrderID: "trip-001", Kategori: "TIKET", FileName: "tiket_kereta_pp.pdf", FileURL: "/uploads/trips/tiket1.pdf"},
-			{ID: "p2", TravelOrderID: "trip-001", Kategori: "KUITANSI", FileName: "kuitansi_hotel.pdf", FileURL: "/uploads/trips/hotel1.pdf"},
-		},
-		Report: &model.TravelReport{
-			ID:             "rep1",
-			TravelOrderID:  "trip-001",
-			RingkasanHasil: "Paper berhasil dipresentasikan dan mendapat sertifikat Best Paper Session.",
-			FileLaporanURL: "/uploads/trips/laporan_icis2025.pdf",
-			CreatedAt:      now.AddDate(0, 0, -2),
-		},
-		CreatedAt: now.AddDate(0, 0, -20),
-		UpdatedAt: now.AddDate(0, 0, -2),
-	}
-	r.trips[t1.ID] = t1
-
-	t2 := &model.TravelOrder{
-		ID:                  "trip-002",
-		NomorSuratTugas:     "ST/045/FTIK/2025",
-		Tujuan:              "Jakarta (Kemendikbudristek)",
-		Keperluan:           "Konsultasi Akreditasi Program Studi & Kurikulum OBE",
-		TanggalBerangkat:    now.AddDate(0, 0, 5).Format("2006-01-02"),
-		TanggalKembali:      now.AddDate(0, 0, 7).Format("2006-01-02"),
-		BatasLaporan:        now.AddDate(0, 0, 14).Format("2006-01-02"),
-		SumberDana:          "RKA_PRODI",
-		RkaBudgetItemID:     "pos-sppd-1",
-		Status:              model.TripStatusDisetujuiKaprodi,
-		TotalEstimasiBiaya:  3200000,
-		TotalRealisasiBiaya: 0,
-		DiajukanOleh:        "a0000000-0000-0000-0000-000000000001", // Kaprodi
-		Members: []*model.TravelMember{
-			{ID: "m2", TravelOrderID: "trip-002", UserID: "a0000000-0000-0000-0000-000000000001", NamaPeserta: "Dr. Ahmad Fauzi, M.T.", PeranTugas: "Ketua Delegasi"},
-		},
-		Costs: []*model.TravelCost{
-			{ID: "c4", TravelOrderID: "trip-002", Komponen: "TRANSPORTASI", NominalEstimasi: 1800000},
-			{ID: "c5", TravelOrderID: "trip-002", Komponen: "AKOMODASI", NominalEstimasi: 1400000},
-		},
-		CreatedAt: now.AddDate(0, 0, -3),
-		UpdatedAt: now.AddDate(0, 0, -1),
-	}
-	r.trips[t2.ID] = t2
 }
 
 func (r *memoryTripRepository) FindAll(status string, userID string, limit, offset int) ([]*model.TravelOrder, int, error) {

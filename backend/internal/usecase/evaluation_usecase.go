@@ -17,7 +17,6 @@ type EvaluationUsecase interface {
 	UpdateImprovementPlan(planID, status, rpsID, catatan string) error
 	GetRecap() (*model.EvaluationRecap, error)
 
-	// PRD Milestone 3 Methods
 	GetStudentFeedback(idOrClassID string) (*model.CourseFeedbackSummary, error)
 	ReviewEvaluation(id string, reviewerID, catatanGKM, rekomendasi string, newPlans []*model.CourseImprovementPlan) error
 }
@@ -76,7 +75,17 @@ func (u *evaluationUsecase) GetRecap() (*model.EvaluationRecap, error) {
 }
 
 func (u *evaluationUsecase) GetStudentFeedback(idOrClassID string) (*model.CourseFeedbackSummary, error) {
-	return u.repo.GetStudentFeedback(idOrClassID)
+	fb, err := u.repo.GetStudentFeedback(idOrClassID)
+	if err != nil || fb == nil {
+		return fb, err
+	}
+	out := *fb
+	if out.RataRataNilai == 0 && out.SkorRataRata > 0 {
+		out.RataRataNilai = out.SkorRataRata
+	}
+	// Hanya dianggap tersedia bila memang ada responden kuesioner.
+	out.Tersedia = out.JumlahResponden > 0
+	return &out, nil
 }
 
 func (u *evaluationUsecase) ReviewEvaluation(id string, reviewerID, catatanGKM, rekomendasi string, newPlans []*model.CourseImprovementPlan) error {
