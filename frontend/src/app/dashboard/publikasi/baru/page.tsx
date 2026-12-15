@@ -1,9 +1,8 @@
 'use client';
 
 import { useState } from 'react';
-import Link from 'next/link';
 import { useRouter } from 'next/navigation';
-import { ArrowLeft, Save, Send, Plus, Trash2, Eye } from 'lucide-react';
+import { Save, Send, Plus, Trash2, Eye } from 'lucide-react';
 import { useLecturers } from '@/lib/hooks/useLecturers';
 import {
   DUMMY_VERIFIER_LECTURERS,
@@ -192,20 +191,13 @@ export default function Page() {
 
   return (
     <div className="space-y-6">
-      <div className="flex items-center gap-2">
-        <Link
-          href="/dashboard/publikasi"
-          className="text-xs text-slate-500 hover:text-slate-800 inline-flex items-center gap-1 font-medium"
-        >
-          <ArrowLeft size={14} /> Kembali ke Daftar Publikasi
-        </Link>
-      </div>
-
       {isKaprodi ? (
         <>
           <PageHeader
             title="Pencatatan Publikasi Baru"
             description="Kaprodi hanya memantau data dan rekapitulasi publikasi program studi."
+            backHref="/dashboard/publikasi"
+            backLabel="Kembali ke Daftar Publikasi"
           />
           <MotionCard index={0} interactive={false} className="bg-white rounded-2xl border border-slate-200 shadow-sm p-6 flex items-start gap-3">
             <Eye size={20} className="text-blue-600 shrink-0 mt-0.5" />
@@ -228,6 +220,8 @@ export default function Page() {
       ) : (
         <>
           <PageHeader
+            backHref="/dashboard/publikasi"
+            backLabel="Kembali ke Daftar Publikasi"
             title="Pencatatan Publikasi Baru"
             description="Isi detail publikasi, daftar penulis, serta dosen verifikator bila melibatkan mahasiswa"
           />

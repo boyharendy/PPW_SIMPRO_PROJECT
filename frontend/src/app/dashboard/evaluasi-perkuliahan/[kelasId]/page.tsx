@@ -1,11 +1,9 @@
 'use client';
 
 import React, { useState, useEffect } from 'react';
-import Link from 'next/link';
 import { useParams, useRouter } from 'next/navigation';
-import { ArrowLeft, Save, Send, CheckCircle2, AlertTriangle, Plus, Trash2 } from 'lucide-react';
+import { Save, Send, CheckCircle2, AlertTriangle, Plus, Trash2 } from 'lucide-react';
 import PageHeader from '@/components/ui/PageHeader';
-import { StatusBadge } from '@/components/ui/StatusBadge';
 import { EvalCpmkSection, EvalEdomSummaryCard, EvalGkmReviewCard, type CpmkRowItem } from '@/components/evaluasi/EvalSidebarCards';
 import { useApp } from '@/lib/context';
 import { evaluationService, referenceService, type StudentFeedbackSummary } from '@/lib/api';
@@ -238,16 +236,11 @@ export default function Page() {
 
   return (
     <div className="space-y-6">
-      <div>
-        <Link href="/dashboard/evaluasi-perkuliahan" className="text-xs text-slate-500 hover:text-slate-800 inline-flex items-center gap-1 font-medium">
-          <ArrowLeft size={14} /> Kembali ke Daftar Evaluasi
-        </Link>
-      </div>
-
       <PageHeader
         title="Formulir Evaluasi Perkuliahan Kelas"
         description={`${classLabel} • ${jumlahMhs} Mahasiswa Terdaftar`}
-        badge={<StatusBadge status={evalStatus} size="sm" />}
+        backHref="/dashboard/evaluasi-perkuliahan"
+        backLabel="Kembali ke Daftar Evaluasi"
       />
 
       {notice && (
@@ -313,9 +306,9 @@ export default function Page() {
               <label className="label">Kesesuaian Pelaksanaan terhadap RPS</label>
               <div className="flex flex-wrap gap-4 text-xs">
                 {(['SESUAI', 'SEBAGIAN', 'TIDAK_SESUAI'] as const).map((opt) => (
-                  <label key={opt} className="flex items-center gap-1.5 font-semibold cursor-pointer">
+                  <label key={opt} className="flex items-center gap-1.5 font-medium text-slate-700 cursor-pointer">
                     <input type="radio" name="kesesuaian" disabled={isLockedForDosen} checked={kesesuaianRps === opt} onChange={() => setKesesuaianRps(opt)} />
-                    <span>{opt.replace('_', ' ')}</span>
+                    <span>{{ SESUAI: 'Sesuai', SEBAGIAN: 'Sebagian Sesuai', TIDAK_SESUAI: 'Tidak Sesuai' }[opt]}</span>
                   </label>
                 ))}
               </div>

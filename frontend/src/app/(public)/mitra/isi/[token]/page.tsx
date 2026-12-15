@@ -3,7 +3,6 @@
 import React, { useState, useEffect } from 'react';
 import { useParams } from 'next/navigation';
 import PublicShell from '@/components/layout/PublicShell';
-import { mockSurveyTemplates, mockPlacements, mockSurveyInvitations } from '@/lib/mock-data';
 import { surveyService } from '@/lib/api/services/survey.service';
 import { storageSync, STORAGE_KEYS } from '@/lib/storage-sync';
 import type { PartnerSurveyTemplate, PartnerSurveyInvitation, PartnerSurveyResponse, StudentPlacement } from '@/lib/types';
@@ -16,8 +15,8 @@ export default function PublicMitraSurveyPage() {
   const token = params.token as string;
 
   const [isLoading, setIsLoading] = useState(true);
-  const [template, setTemplate] = useState<PartnerSurveyTemplate>(mockSurveyTemplates[0]);
-  const [placement, setPlacement] = useState<StudentPlacement>(mockPlacements[0]);
+  const [template, setTemplate] = useState<PartnerSurveyTemplate | null>(null);
+  const [placement, setPlacement] = useState<StudentPlacement | null>(null);
   const [invitation, setInvitation] = useState<PartnerSurveyInvitation | null>(null);
   const [mitraLabel, setMitraLabel] = useState<string>('');
   const [mahasiswaLabel, setMahasiswaLabel] = useState<string>('');
@@ -57,8 +56,8 @@ export default function PublicMitraSurveyPage() {
       }
 
       if (!active) return;
-      const tmpls = storageSync.get<PartnerSurveyTemplate[]>(STORAGE_KEYS.SURVEYS, mockSurveyTemplates);
-      const invs = storageSync.get<PartnerSurveyInvitation[]>(STORAGE_KEYS.SURVEY_INVITATIONS, mockSurveyInvitations);
+      const tmpls = storageSync.get<PartnerSurveyTemplate[]>(STORAGE_KEYS.SURVEYS, []);
+      const invs = storageSync.get<PartnerSurveyInvitation[]>(STORAGE_KEYS.SURVEY_INVITATIONS, []);
       const matchedInv = invs.find(
         (i) => i.token_plain === token || i.id === token || i.token_hash === token || i.token_hash === `hash_${token}`
       );
@@ -87,18 +86,20 @@ export default function PublicMitraSurveyPage() {
     if (errorMessage) setErrorMessage(null);
   };
 
+  const templateId = template?.id ?? '';
   const activeAspects =
-    template.aspek && template.aspek.length > 0
+    template?.aspek && template.aspek.length > 0
       ? template.aspek
       : [
-          { id: 'asp-1', template_id: template.id, nama_aspek: 'Integritas & Etika Profesi', bobot: 30, urutan: 1, is_active: true },
-          { id: 'asp-2', template_id: template.id, nama_aspek: 'Kemampuan Teknis & Analisis Sistem', bobot: 40, urutan: 2, is_active: true },
-          { id: 'asp-3', template_id: template.id, nama_aspek: 'Komunikasi & Kerja Sama Tim', bobot: 30, urutan: 3, is_active: true },
+          { id: 'asp-1', template_id: templateId, nama_aspek: 'Integritas & Etika Profesi', bobot: 30, urutan: 1, is_active: true },
+          { id: 'asp-2', template_id: templateId, nama_aspek: 'Kemampuan Teknis & Analisis Sistem', bobot: 40, urutan: 2, is_active: true },
+          { id: 'asp-3', template_id: templateId, nama_aspek: 'Komunikasi & Kerja Sama Tim', bobot: 30, urutan: 3, is_active: true },
         ];
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     setErrorMessage(null);
+    if (!template) return;
 
     if (!namaPengisi.trim()) {
       setErrorMessage('Mohon lengkapi nama lengkap penilai / pembimbing lapangan.');
@@ -116,15 +117,15 @@ export default function PublicMitraSurveyPage() {
     const newResponse: PartnerSurveyResponse = {
       id: respId,
       invitation_id: invitation?.id || `inv-${token}`,
-      template_id: template.id,
-      placement_id: placement.id,
+      template_id: templateId,
+      placement_id: placement?.id ?? '',
       sumber: 'TAUTAN_MITRA',
       status: 'TERKIRIM',
       nama_pengisi: namaPengisi.trim(),
       jabatan_pengisi: jabatanPengisi.trim(),
       komentar: komentar.trim() || undefined,
       submitted_at: new Date().toISOString(),
-      placement,
+      placement: placement ?? undefined,
       answers: Object.entries(answers).map(([aspectId, score]) => ({
         id: `ans-${Date.now()}-${aspectId}`,
         response_id: respId,
@@ -147,7 +148,7 @@ export default function PublicMitraSurveyPage() {
     } finally {
       surveyService.saveResponseLocal(newResponse);
       if (invitation?.id) {
-        storageSync.update(STORAGE_KEYS.SURVEY_INVITATIONS, invitation.id, { status: 'DIISI' }, mockSurveyInvitations);
+        storageSync.update<PartnerSurveyInvitation>(STORAGE_KEYS.SURVEY_INVITATIONS, invitation.id, { status: 'DIISI' }, []);
       }
       setIsSubmitting(false);
       setSubmitted(true);
@@ -176,12 +177,26 @@ export default function PublicMitraSurveyPage() {
           </div>
           <WordRevealHeading as="h2" text="Terima Kasih atas Penilaian Anda" className="text-xl font-bold text-slate-900" />
           <p className="text-sm text-slate-600 leading-relaxed">
-            Evaluasi dari <strong>{mitraLabel || placement.partner?.nama_mitra}</strong> telah tersimpan sebagai bahan peningkatan mutu lulusan Program Studi Sistem Informasi.
+            Evaluasi dari <strong>{mitraLabel || placement?.partner?.nama_mitra}</strong> telah tersimpan sebagai bahan peningkatan mutu lulusan Program Studi Sistem Informasi.
           </p>
           <div className="pt-3 border-t border-slate-200 text-xs text-slate-500">
             Tautan kuesioner ini telah ditandai selesai dan tidak dapat dikirim ulang.
           </div>
         </MotionCard>
+      </PublicShell>
+    );
+  }
+
+  if (!template) {
+    return (
+      <PublicShell title="Instrumen Kepuasan Mitra Perusahaan" badgeText="Akses Bebas Akun">
+        <div className="card text-center py-12 px-6 max-w-lg mx-auto space-y-3">
+          <div className="w-12 h-12 rounded-full bg-amber-50 text-amber-600 flex items-center justify-center mx-auto">
+            <AlertCircle size={24} />
+          </div>
+          <p className="text-sm font-semibold text-slate-800">Tautan kuesioner tidak ditemukan atau sudah kedaluwarsa</p>
+          <p className="text-sm text-slate-500">Mohon hubungi Koordinator KP/PSI/PDLK Program Studi untuk meminta tautan yang baru.</p>
+        </div>
       </PublicShell>
     );
   }
@@ -199,21 +214,21 @@ export default function PublicMitraSurveyPage() {
               <Building2 size={16} className="text-slate-400 shrink-0 mt-0.5" />
               <div>
                 <p className="text-xs text-slate-500">Mitra Perusahaan</p>
-                <p className="font-semibold text-slate-900">{mitraLabel || placement.partner?.nama_mitra || 'PT Mitra Industri'}</p>
+                <p className="font-semibold text-slate-900">{mitraLabel || placement?.partner?.nama_mitra || 'PT Mitra Industri'}</p>
               </div>
             </div>
             <div className="flex items-start gap-2.5">
               <User size={16} className="text-slate-400 shrink-0 mt-0.5" />
               <div>
                 <p className="text-xs text-slate-500">Nama Mahasiswa</p>
-                <p className="font-semibold text-slate-900">{mahasiswaLabel || placement.student?.nama_lengkap || 'Mahasiswa'}</p>
+                <p className="font-semibold text-slate-900">{mahasiswaLabel || placement?.student?.nama_lengkap || 'Mahasiswa'}</p>
               </div>
             </div>
             <div className="flex items-start gap-2.5">
               <BookOpen size={16} className="text-slate-400 shrink-0 mt-0.5" />
               <div>
                 <p className="text-xs text-slate-500">Program</p>
-                <p className="font-semibold text-slate-900">Program {template.program || placement.program}</p>
+                <p className="font-semibold text-slate-900">Program {template.program || placement?.program}</p>
               </div>
             </div>
           </div>

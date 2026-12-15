@@ -2,9 +2,8 @@
 
 import { useCallback, useEffect, useState } from 'react';
 import { useRouter } from 'next/navigation';
-import { Plus, FileText, Eye, AlertCircle, Wallet, CheckCircle2, PieChart } from 'lucide-react';
+import { Plus, FileText, Eye, AlertCircle, CheckCircle2, Receipt, BarChart3 } from 'lucide-react';
 import PageHeader from '@/components/ui/PageHeader';
-import { SrmsStatCard } from '@/components/srms/SrmsComponents';
 import { DataTable, DataTableColumn } from '@/components/ui/DataTable';
 import { StatusBadge } from '@/components/ui/StatusBadge';
 import Modal from '@/components/ui/Modal';
@@ -17,7 +16,9 @@ import MotionCard from '@/components/motion/MotionCard';
 export default function Page() {
   const router = useRouter();
   const { user, currentRole } = useUser();
-  const canManageRka = currentRole === 'KAPRODI' || currentRole === 'ADMIN_PRODI';
+  const isKaprodi = currentRole === 'KAPRODI';
+  const isAdminProdi = currentRole === 'ADMIN_PRODI';
+  const canManageRka = isKaprodi || isAdminProdi;
 
   const [docs, setDocs] = useState<RkaDocument[]>([]);
   const [isLoading, setIsLoading] = useState(true);
@@ -120,14 +121,12 @@ export default function Page() {
     },
     {
       key: 'total_anggaran',
-      header: 'Total Pagu (Otomatis)',
+      header: 'Total Pagu',
+      className: 'text-right',
       render: (row) => (
-        <div>
-          <span className="font-semibold text-slate-800 block">
-            {formatRupiah(row.total_anggaran)}
-          </span>
-          <span className="text-[10px] text-slate-400">Kalkulasi otomatis pos</span>
-        </div>
+        <span className="font-mono font-semibold text-slate-900 tabular-nums whitespace-nowrap">
+          {formatRupiah(row.total_anggaran)}
+        </span>
       ),
     },
     {
@@ -143,12 +142,12 @@ export default function Page() {
         );
         return (
           <div className="flex items-center gap-1.5 flex-wrap">
-            <span className="inline-flex items-center justify-center w-7 h-7 rounded-full bg-blue-50 text-blue-700 text-xs font-bold border border-blue-200">
+            <span className="inline-flex items-center justify-center px-2 py-0.5 rounded-md bg-blue-50 text-blue-700 font-mono text-xs font-semibold border border-blue-200 tabular-nums">
               v{activeVer?.nomor_versi ?? 1}
             </span>
             {workingVer && (
-              <span className="text-[10px] font-semibold px-2 py-0.5 rounded-full bg-amber-50 text-amber-700 border border-amber-200">
-                Revisi v{workingVer.nomor_versi} (Draf)
+              <span className="font-mono text-[11px] font-semibold px-2 py-0.5 rounded-md bg-amber-50 text-amber-700 border border-amber-200 tabular-nums">
+                Revisi v{workingVer.nomor_versi}
               </span>
             )}
           </div>
@@ -164,23 +163,62 @@ export default function Page() {
       key: 'aksi',
       header: 'Aksi',
       className: 'text-right',
-      render: (row) => (
-        <button
-          type="button"
-          onClick={() => router.push(`/dashboard/rka/${row.tahun_anggaran}`)}
-          className="btn-secondary text-xs px-3 py-1.5"
-        >
-          <Eye size={14} aria-hidden="true" /> Buka Rincian
-        </button>
-      ),
+      render: (row) => {
+        const hasPendingVersion =
+          row.status === 'DRAF' ||
+          (row.versions || []).some((v) => v.status === 'DRAF' || v.status === 'DIAJUKAN');
+        return (
+          <div className="flex items-center justify-end gap-1.5 flex-wrap xl:flex-nowrap">
+            {isAdminProdi && row.status === 'AKTIF' && (
+              <button
+                type="button"
+                onClick={() => router.push(`/dashboard/rka/${row.tahun_anggaran}/realisasi`)}
+                className="btn-secondary text-xs px-3 py-1.5"
+              >
+                <Receipt size={13} aria-hidden="true" /> Catat Realisasi
+              </button>
+            )}
+            {isKaprodi && row.status === 'AKTIF' && (
+              <button
+                type="button"
+                onClick={() => router.push(`/dashboard/rka/${row.tahun_anggaran}/serapan`)}
+                className="btn-secondary text-xs px-3 py-1.5"
+              >
+                <BarChart3 size={13} aria-hidden="true" /> Monitoring Serapan
+              </button>
+            )}
+            {isKaprodi && hasPendingVersion && row.status !== 'AKTIF' && (
+              <button
+                type="button"
+                onClick={() => router.push(`/dashboard/rka/${row.tahun_anggaran}`)}
+                className="btn-primary text-xs px-3 py-1.5"
+              >
+                <CheckCircle2 size={13} aria-hidden="true" /> Tinjau &amp; Sahkan
+              </button>
+            )}
+            <button
+              type="button"
+              onClick={() => router.push(`/dashboard/rka/${row.tahun_anggaran}`)}
+              className="btn-secondary text-xs px-3 py-1.5"
+            >
+              <Eye size={14} aria-hidden="true" /> Buka Rincian
+            </button>
+          </div>
+        );
+      },
     },
   ];
+
 
   return (
     <div className="space-y-5 sm:space-y-6">
       <PageHeader
         title="Rencana Kerja & Anggaran (RKA)"
-        description="Kelola rencana kerja dan anggaran program studi per tahun anggaran. Total pagu dihitung otomatis dari rincian pos anggaran kegiatan."
+        description={
+          isKaprodi
+            ? 'Tinjau, sahkan draf/revisi RKA, serta pantau tingkat serapan anggaran program studi per tahun anggaran.'
+            : 'Susun draf RKA tahunan, kelola rincian pos kegiatan, dan catat pembukuan realisasi belanja program studi.'
+        }
         actions={
           canManageRka ? (
             <button
@@ -194,18 +232,16 @@ export default function Page() {
         }
       />
 
-      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
-        <SrmsStatCard index={0} label="Dokumen RKA" value={`${docs.length} Tahun`} sublabel="Arsip & tahun berjalan" tone="blue" icon={<FileText size={21} />} />
-        <SrmsStatCard index={1} label="Pagu Tahun Aktif" value={formatRupiah(docs[0]?.total_anggaran ?? 0)} sublabel="Kalkulasi pos kegiatan" tone="emerald" icon={<Wallet size={21} />} />
-        <SrmsStatCard index={2} label="Realisasi Tercatat" value={formatRupiah(docs[0]?.total_realisasi ?? 0)} sublabel="Pembukuan terverifikasi" tone="violet" icon={<CheckCircle2 size={21} />} />
-        <SrmsStatCard index={3} label="Tingkat Serapan" value={`${docs[0]?.persentase_serapan ?? 0}%`} sublabel="Terhadap total pagu" tone="amber" icon={<PieChart size={21} />} />
-      </div>
-
       <MotionCard index={0} interactive={false} className="card">
         {isLoading ? (
           <div className="p-8 text-center text-sm text-slate-400">Memuat daftar dokumen RKA…</div>
         ) : (
-          <DataTable columns={columns} data={docs} emptyMessage="Belum ada dokumen RKA" />
+          <DataTable
+            columns={columns}
+            data={docs}
+            onRowClick={(row) => router.push(`/dashboard/rka/${row.tahun_anggaran}`)}
+            emptyMessage="Belum ada dokumen RKA"
+          />
         )}
       </MotionCard>
 

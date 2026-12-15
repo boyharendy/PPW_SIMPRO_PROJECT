@@ -3,7 +3,7 @@
 import React, { useState, useEffect, useCallback } from 'react';
 import Link from 'next/link';
 import { useParams } from 'next/navigation';
-import { ArrowLeft, CheckCircle2, UserPlus, Send, Check, FileCheck, ShieldCheck, Upload, Plus } from 'lucide-react';
+import { CheckCircle2, UserPlus, Send, Check, FileCheck, ShieldCheck, Upload, Plus } from 'lucide-react';
 import PageHeader from '@/components/ui/PageHeader';
 import { StatusBadge } from '@/components/ui/StatusBadge';
 import Modal from '@/components/ui/Modal';
@@ -161,15 +161,11 @@ export default function Page() {
 
   return (
     <div className="space-y-6">
-      <div>
-        <Link href="/dashboard/rps" className="text-xs text-slate-500 hover:text-slate-800 inline-flex items-center gap-1 font-medium">
-          <ArrowLeft size={14} /> Kembali ke Daftar RPS
-        </Link>
-      </div>
-
       <PageHeader
-        title={`${rps.course?.kode_mk || rps.course_id.toUpperCase()} — ${rps.course?.nama_mk || rps.course_name || 'Detail RPS'}`}
+        title={`${rps.course?.kode_mk || rps.course_id.toUpperCase()} — ${(rps.course?.nama_mk || rps.course_name || 'Detail RPS').replace(/\s*\([A-Z]{2,}\d+\)\s*$/, '')}`}
         description={`Periode ${rps.tahun_akademik || rps.academic_period?.tahun_ajaran || '2024/2025'} • Versi ${rps.versi_terbaru}.0`}
+        backHref="/dashboard/rps"
+        backLabel="Kembali ke Daftar RPS"
         badge={<StatusBadge status={rps.status} size="sm" />}
         actions={
           <div className="flex items-center gap-2 flex-wrap">

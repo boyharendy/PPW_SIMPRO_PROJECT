@@ -1,9 +1,6 @@
 'use client';
 
-import Link from 'next/link';
-import { ArrowLeft, CheckCircle2, Clock, MessageSquareHeart, Star } from 'lucide-react';
 import PageHeader from '@/components/ui/PageHeader';
-import { SrmsStatCard } from '@/components/srms/SrmsComponents';
 import { ExportMenu } from '@/components/ui/ExportMenu';
 import { useCaseData } from '@/components/aduan/CaseList';
 import MotionCard from '@/components/motion/MotionCard';
@@ -23,24 +20,17 @@ export default function Page() {
   const { data, error } = useCaseData<Recap>('/aduan/recap');
 
   const totalAduan = data?.total_aduan ?? 0;
-  const totalSelesai = data?.total_selesai ?? data?.selesai ?? 0;
-  const avgDays = data?.rata_rata_waktu_penyelesaian_hari ?? 0;
-  const avgRating = data?.rata_rata_kepuasan_pelapor ?? 0;
 
   const kategoriEntries = Object.entries(data?.kategori_distribusi || {});
   const statusEntries = Object.entries(data?.status_distribusi || {});
 
   return (
     <div className="space-y-6">
-      <div>
-        <Link href="/dashboard/kelola/aduan" className="text-xs text-slate-500 hover:text-slate-800 inline-flex items-center gap-1 font-medium">
-          <ArrowLeft size={14} /> Kembali ke Antrean Aduan
-        </Link>
-      </div>
-
       <PageHeader
         title="Rekap Statistik Aduan"
         description="Statistik agregat penyelesaian tiket dan tingkat kepuasan pelapor tanpa memuat narasi individual."
+        backHref="/dashboard/kelola/aduan"
+        backLabel="Kembali ke Antrean Aduan"
         actions={<ExportMenu exportEndpoint="/aduan/recap" filename="rekap-statistik-aduan" />}
       />
 
@@ -50,13 +40,6 @@ export default function Page() {
         <div className="card py-12 text-center text-sm text-slate-500">Memuat rekap statistik aduan...</div>
       ) : (
         <>
-          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
-            <SrmsStatCard index={0} label="Total Aduan Masuk" value={`${totalAduan} Tiket`} sublabel="Akumulasi seluruh kategori" tone="blue" icon={<MessageSquareHeart size={21} />} />
-            <SrmsStatCard index={1} label="Telah Diselesaikan" value={`${totalSelesai} Tiket`} sublabel="Status Selesai / Ditutup" tone="emerald" icon={<CheckCircle2 size={21} />} />
-            <SrmsStatCard index={2} label="Rata-Rata Durasi" value={`${avgDays.toFixed(1)} Hari`} sublabel="Waktu penyelesaian tiket" tone="violet" icon={<Clock size={21} />} />
-            <SrmsStatCard index={3} label="Indeks Kepuasan" value={`${avgRating.toFixed(1)} / 5.0`} sublabel="Umpan balik pelapor" tone="amber" icon={<Star size={21} />} />
-          </div>
-
           <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
             <MotionCard as="section" index={0} interactive={false} className="card space-y-3">
               <WordRevealHeading as="h2" text="Distribusi per Kategori Aduan" className="text-base font-semibold text-slate-900" />
@@ -69,7 +52,7 @@ export default function Page() {
                     return (
                       <div key={key} className="space-y-1">
                         <div className="flex justify-between text-xs">
-                          <span className="font-medium text-slate-700">{key.replaceAll('_', ' ')}</span>
+                          <span className="font-medium text-slate-700 capitalize">{key.replaceAll('_', ' ').toLowerCase()}</span>
                           <span className="font-semibold text-slate-900">{n} ({pct}%)</span>
                         </div>
                         <div className="w-full h-2 bg-slate-100 rounded-full overflow-hidden">
@@ -93,7 +76,7 @@ export default function Page() {
                     return (
                       <div key={key} className="space-y-1">
                         <div className="flex justify-between text-xs">
-                          <span className="font-medium text-slate-700">{key.replaceAll('_', ' ')}</span>
+                          <span className="font-medium text-slate-700 capitalize">{key.replaceAll('_', ' ').toLowerCase()}</span>
                           <span className="font-semibold text-slate-900">{n} ({pct}%)</span>
                         </div>
                         <div className="w-full h-2 bg-slate-100 rounded-full overflow-hidden">

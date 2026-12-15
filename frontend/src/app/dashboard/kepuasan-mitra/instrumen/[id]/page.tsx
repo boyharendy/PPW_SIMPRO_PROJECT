@@ -1,12 +1,10 @@
 'use client';
 
 import React, { useState, useEffect } from 'react';
-import Link from 'next/link';
 import { useParams, useRouter } from 'next/navigation';
-import { ArrowLeft, Plus, CheckCircle2, Edit2, Trash2, Copy, Save, Archive } from 'lucide-react';
+import { Plus, CheckCircle2, Edit2, Trash2, Copy, Save, Archive } from 'lucide-react';
 import PageHeader from '@/components/ui/PageHeader';
 import { DataTable, DataTableColumn } from '@/components/ui/DataTable';
-import { StatusBadge } from '@/components/ui/StatusBadge';
 import Modal from '@/components/ui/Modal';
 import { useApp } from '@/lib/context';
 import { surveyService } from '@/lib/api';
@@ -240,16 +238,11 @@ export default function Page() {
 
   return (
     <div className="space-y-6">
-      <div>
-        <Link href="/dashboard/kepuasan-mitra/instrumen" className="text-xs text-slate-500 hover:text-slate-800 inline-flex items-center gap-1 font-medium">
-          <ArrowLeft size={14} /> Kembali ke Daftar Instrumen
-        </Link>
-      </div>
-
       <PageHeader
         title="Kelola Template Instrumen"
         description={`${template.nama} — Konfigurasi skala penilaian dan bobot aspek program ${template.program}.`}
-        badge={<StatusBadge status={template.status} size="sm" />}
+        backHref="/dashboard/kepuasan-mitra/instrumen"
+        backLabel="Kembali ke Daftar Instrumen"
         actions={
           <div className="flex items-center gap-2 flex-wrap">
             {isEditable ? (

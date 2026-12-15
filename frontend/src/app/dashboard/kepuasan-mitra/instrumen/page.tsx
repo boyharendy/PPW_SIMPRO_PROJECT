@@ -3,7 +3,6 @@
 import React, { useState, useEffect, useCallback } from 'react';
 import Link from 'next/link';
 import {
-  ArrowLeft,
   Plus,
   Copy,
   FileEdit,
@@ -306,18 +305,11 @@ export default function Page() {
 
   return (
     <div className="space-y-6">
-      <div className="flex items-center gap-2">
-        <Link
-          href="/dashboard/kepuasan-mitra"
-          className="text-xs text-slate-500 hover:text-slate-800 inline-flex items-center gap-1 font-medium"
-        >
-          <ArrowLeft size={14} /> Kembali ke Kepuasan Mitra
-        </Link>
-      </div>
-
       <PageHeader
         title="Instrumen Kuesioner"
         description="Daftar template kuesioner evaluasi kepuasan mitra industri untuk program KP, PSI, dan PDLK."
+        backHref="/dashboard/kepuasan-mitra"
+        backLabel="Kembali ke Kepuasan Mitra"
         actions={
           isKoordinator ? (
             <button

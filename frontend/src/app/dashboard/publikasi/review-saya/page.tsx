@@ -2,7 +2,7 @@
 
 import React, { useState, useEffect, useCallback } from 'react';
 import Link from 'next/link';
-import { ArrowLeft, Eye, FileCheck, UserPlus } from 'lucide-react';
+import { Eye, FileCheck, UserPlus } from 'lucide-react';
 import PageHeader from '@/components/ui/PageHeader';
 import { DataTable, DataTableColumn } from '@/components/ui/DataTable';
 import { StatusBadge } from '@/components/ui/StatusBadge';
@@ -241,15 +241,11 @@ export default function Page() {
 
   return (
     <div className="space-y-6">
-      <div>
-        <Link href="/dashboard/publikasi" className="text-xs text-slate-500 hover:text-slate-800 inline-flex items-center gap-1 font-medium">
-          <ArrowLeft size={14} /> Kembali ke Daftar Publikasi
-        </Link>
-      </div>
-
       <PageHeader
         title="Review Internal Publikasi"
         description="Penugasan dan penelaahan sejawat internal manuskrip sebelum diajukan ke jurnal atau konferensi."
+        backHref="/dashboard/publikasi"
+        backLabel="Kembali ke Daftar Publikasi"
         actions={
           canAssign && (
             <button type="button" onClick={() => setAssignModalOpen(true)} className="btn-primary text-sm">
@@ -263,7 +259,17 @@ export default function Page() {
         {isLoading ? (
           <div className="py-12 text-center text-sm text-slate-500">Memuat daftar tugas review internal...</div>
         ) : (
-          <DataTable columns={columns} data={tasks} emptyMessage="Belum ada penugasan review internal publikasi." />
+          <DataTable
+            columns={columns}
+            data={tasks}
+            onRowClick={(r) => {
+              setActiveTask(r);
+              setRekomendasi(r.rekomendasi || 'LAYAK_DIAJUKAN');
+              setCatatan(r.catatan || '');
+              setErrorMsg(null);
+            }}
+            emptyMessage="Belum ada penugasan review internal publikasi."
+          />
         )}
       </MotionCard>
 

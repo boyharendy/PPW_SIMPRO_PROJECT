@@ -1,18 +1,21 @@
 'use client';
 
 import React, { useState, useEffect, useCallback } from 'react';
-import { Plus, ShieldAlert, Trash2, Shield, Award, History } from 'lucide-react';
+import { Plus, ShieldAlert, Trash2, Shield, Award } from 'lucide-react';
 import PageHeader from '@/components/ui/PageHeader';
 import { DataTable, DataTableColumn } from '@/components/ui/DataTable';
 import Modal from '@/components/ui/Modal';
 import { AddLecturerModal } from '@/components/srms/QuickReferenceModals';
-import { formatDateShort, formatDateTime } from '@/lib/utils';
+import AccountRoleSection from '@/components/pengaturan/AccountRoleSection';
+import { formatDateShort } from '@/lib/utils';
+import AuditLogSection from '@/components/pengaturan/AuditLogSection';
 import { useApp } from '@/lib/context';
 import {
   adminService,
   referenceService,
   type UserRoleAssignmentItem,
   type AuditLogItem,
+  type AccountRolesItem,
 } from '@/lib/api';
 import type { EligibleLecturerOption } from '@/lib/publication-verifiers';
 import MotionCard from '@/components/motion/MotionCard';
@@ -30,11 +33,27 @@ const ADMIN_PRODI_CANDIDATE: StaffOption = {
   email: 'admin.si@univ.ac.id',
 };
 
+async function loadAccounts(): Promise<{ data: AccountRolesItem[]; error: string | null }> {
+  try {
+    const res = await adminService.listAccounts();
+    return { data: res.data || [], error: null };
+  } catch (err) {
+    return {
+      data: [],
+      error: err instanceof Error ? `Daftar akun belum dapat dimuat: ${err.message}` : 'Daftar akun belum dapat dimuat.',
+    };
+  }
+}
+
 export default function Page() {
   const { user } = useApp();
   const isKaprodi = user.activeRole === 'KAPRODI';
+  const isAdminProdi = user.activeRole === 'ADMIN_PRODI';
+  const canManageRoles = isKaprodi || isAdminProdi;
 
   const [assignments, setAssignments] = useState<UserRoleAssignmentItem[]>([]);
+  const [accounts, setAccounts] = useState<AccountRolesItem[]>([]);
+  const [accountsError, setAccountsError] = useState<string | null>(null);
   const [auditLogs, setAuditLogs] = useState<AuditLogItem[]>([]);
   const [lecturers, setLecturers] = useState<EligibleLecturerOption[]>([]);
 
@@ -56,11 +75,15 @@ export default function Page() {
     let active = true;
     Promise.all([
       adminService.getUserRoles(),
-      adminService.getAuditLogs(1, 10),
+      // log audit hanya untuk Kaprodi; Admin Prodi tidak memanggil endpoint ini.
+      isKaprodi ? adminService.getAuditLogs(1, 10) : Promise.resolve({ data: [] as AuditLogItem[] }),
       referenceService.getLecturers(),
-    ]).then(([rolesRes, logsRes, lecRes]) => {
+      loadAccounts(),
+    ]).then(([rolesRes, logsRes, lecRes, accRes]) => {
       if (!active) return;
       setAssignments(rolesRes.data || []);
+      setAccounts(accRes.data);
+      setAccountsError(accRes.error);
       setAuditLogs(logsRes.data || []);
       setLecturers(lecRes.data || []);
     }).catch(() => {
@@ -71,7 +94,7 @@ export default function Page() {
     return () => {
       active = false;
     };
-  }, [user.activeRole, refreshTick]);
+  }, [user.activeRole, isKaprodi, refreshTick]);
 
   const pengelolaList = assignments.filter((a) => a.role === 'PENGELOLA_ADUAN');
   const verifikatorList = assignments.filter((a) => a.role === 'DOSEN_VERIFIKATOR');
@@ -107,8 +130,29 @@ export default function Page() {
     }
   };
 
+  const handleSaveAccountRoles = async (
+    account: AccountRolesItem,
+    roles: string[],
+    pglk: boolean
+  ): Promise<boolean> => {
+    if (!canManageRoles) return false;
+    setIsBusy(true);
+    setErrorMsg(null);
+    try {
+      await adminService.setAccountRoles(account.id, { roles, penanganan_kekerasan: pglk });
+      await loadAll();
+      setNotice(`Peran ${account.nama_lengkap} berhasil diperbarui.`);
+      return true;
+    } catch (err) {
+      setErrorMsg(err instanceof Error ? err.message : 'Gagal memperbarui peran akun.');
+      return false;
+    } finally {
+      setIsBusy(false);
+    }
+  };
+
   const handleRevoke = async (id: string, targetName?: string) => {
-    if (!isKaprodi) return;
+    if (!canManageRoles) return;
     if (
       typeof window !== 'undefined' &&
       !window.confirm(`Cabut penugasan peran khusus untuk ${targetName || 'petugas ini'}?`)
@@ -215,21 +259,15 @@ export default function Page() {
     },
   ];
 
-  const auditColumns: DataTableColumn<AuditLogItem>[] = [
-    { key: 'waktu', header: 'Waktu', render: (r) => <span className="text-xs text-slate-500">{formatDateTime(r.created_at)}</span> },
-    { key: 'aksi', header: 'Aktivitas', render: (r) => <span className="font-mono text-xs font-semibold text-blue-700">{r.aksi}</span> },
-    { key: 'tabel', header: 'Entitas', render: (r) => <span className="text-xs text-slate-700">{r.tabel}</span> },
-  ];
-
-  if (!isKaprodi) {
+  if (!canManageRoles) {
     return (
       <div className="space-y-6">
-        <PageHeader title="Pengaturan Peran & Penugasan" description="Penetapan mandat Pengelola Layanan Aduan dan Dosen Verifikator oleh Ketua Program Studi." />
+        <PageHeader title="Pengaturan Peran & Penugasan" description="Pengelolaan role akun operasional serta mandat khusus Program Studi." />
         <div className="card flex items-start gap-3 p-6">
           <ShieldAlert size={20} className="text-amber-600 shrink-0 mt-0.5" />
           <div>
-            <h2 className="text-base font-semibold text-slate-900">Wewenang Khusus Ketua Program Studi</h2>
-            <p className="text-sm text-slate-600 mt-1">Penunjukan dan pencabutan peran Pengelola Aduan serta Dosen Verifikator hanya dapat dilakukan oleh Kaprodi.</p>
+            <h2 className="text-base font-semibold text-slate-900">Akses Terbatas Admin Prodi &amp; Kaprodi</h2>
+            <p className="text-sm text-slate-600 mt-1">Pengaturan peran akun hanya dapat dilakukan oleh Admin Prodi (peran operasional) dan Kaprodi (termasuk mandat khusus).</p>
           </div>
         </div>
       </div>
@@ -240,13 +278,27 @@ export default function Page() {
     <div className="space-y-6">
       <PageHeader
         title="Pengaturan Peran & Penugasan"
-        description="Penunjukan resmi Pengelola Layanan Aduan (beserta mandat penanganan kekerasan) dan Dosen Verifikator tingkat Program Studi."
+        description={
+          isKaprodi
+            ? 'Kelola role akun operasional serta penetapan mandat resmi Pengelola Aduan (PGL-K) dan Dosen Verifikator.'
+            : 'Atur semua peran operasional setiap akun (Mahasiswa, Dosen, GKM, Koordinator, dan lainnya) dengan pencatatan audit otomatis.'
+        }
       />
 
       {notice && <div className="p-3 rounded-xl bg-emerald-50 border border-emerald-200 text-xs font-medium text-emerald-800">{notice}</div>}
       {errorMsg && <div className="p-3 rounded-xl bg-rose-50 border border-rose-200 text-xs font-medium text-rose-700">{errorMsg}</div>}
 
-      <MotionCard index={0} interactive={false} className="card space-y-4">
+      <AccountRoleSection
+        accounts={accounts}
+        actorRole={user.activeRole}
+        currentUserId={user.id}
+        isBusy={isBusy}
+        loadError={accountsError}
+        onSave={handleSaveAccountRoles}
+      />
+
+      {isKaprodi && (
+      <MotionCard index={1} interactive={false} className="card space-y-4">
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
           <div>
             <div className="flex items-center gap-2">
@@ -271,8 +323,10 @@ export default function Page() {
         </div>
         <DataTable columns={pengelolaColumns} data={pengelolaList} emptyMessage="Belum ada Pengelola Aduan yang ditunjuk." />
       </MotionCard>
+      )}
 
-      <MotionCard index={1} interactive={false} className="card space-y-4">
+      {isKaprodi && (
+      <MotionCard index={2} interactive={false} className="card space-y-4">
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
           <div>
             <div className="flex items-center gap-2">
@@ -296,16 +350,9 @@ export default function Page() {
         </div>
         <DataTable columns={verifikatorColumns} data={verifikatorList} emptyMessage="Belum ada Dosen Verifikator yang ditunjuk." />
       </MotionCard>
-
-      {auditLogs.length > 0 && (
-        <MotionCard index={2} interactive={false} className="card space-y-3">
-          <div className="flex items-center gap-2">
-            <History size={16} className="text-slate-500" />
-            <h3 className="text-base font-semibold text-slate-900">Jejak Audit Perubahan Konfigurasi &amp; Peran</h3>
-          </div>
-          <DataTable columns={auditColumns} data={auditLogs} />
-        </MotionCard>
       )}
+
+      {isKaprodi && <AuditLogSection logs={auditLogs} />}
 
       <Modal open={modalPengelola} onClose={() => setModalPengelola(false)} title="Tunjuk Pengelola Layanan Aduan" size="md">
         <form

@@ -1,9 +1,8 @@
 'use client';
 
 import React, { useState, useEffect } from 'react';
-import Link from 'next/link';
 import { useRouter } from 'next/navigation';
-import { ArrowLeft, UploadCloud, CheckCircle2, Send, Save, AlertCircle, Plus, Trash2, Paperclip } from 'lucide-react';
+import { UploadCloud, CheckCircle2, Send, Save, AlertCircle, Plus, Trash2, Paperclip } from 'lucide-react';
 import PageHeader from '@/components/ui/PageHeader';
 import { AddCourseModal, AddPeriodModal } from '@/components/srms/QuickReferenceModals';
 import { useApp } from '@/lib/context';
@@ -192,15 +191,11 @@ export default function Page() {
 
   return (
     <div className="w-full space-y-6">
-      <div>
-        <Link href="/dashboard/rps" className="text-xs text-slate-500 hover:text-slate-800 inline-flex items-center gap-1 font-medium">
-          <ArrowLeft size={14} /> Kembali ke Daftar RPS
-        </Link>
-      </div>
-
       <PageHeader
         title="Formulir Pengajuan RPS"
         description="Unggah dokumen Rencana Pembelajaran Semester baru atau pembaruan berbasis evaluasi perkuliahan."
+        backHref="/dashboard/rps"
+        backLabel="Kembali ke Daftar RPS"
       />
 
       <form

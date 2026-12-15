@@ -2,9 +2,9 @@
 
 import React, { useState, useEffect, useMemo } from 'react';
 import Link from 'next/link';
-import { Plus, BookOpen, CheckCircle2, Clock, Eye, FileCheck, BarChart3 } from 'lucide-react';
+import { useRouter } from 'next/navigation';
+import { Plus, Eye, FileCheck, BarChart3, Search } from 'lucide-react';
 import PageHeader from '@/components/ui/PageHeader';
-import { SrmsStatCard } from '@/components/srms/SrmsComponents';
 import { DataTable, DataTableColumn } from '@/components/ui/DataTable';
 import { StatusBadge } from '@/components/ui/StatusBadge';
 import { useApp } from '@/lib/context';
@@ -27,13 +27,18 @@ const RPS_TAB_LABELS: Record<string, string> = {
 };
 
 export default function Page() {
+  const router = useRouter();
   const { user } = useApp();
   const isDosen = user.activeRole === 'DOSEN' || user.activeRole === 'DOSEN_VERIFIKATOR';
-  const isGkmOrKaprodi = user.activeRole === 'GKM' || user.activeRole === 'KAPRODI';
+  const isGkm = user.activeRole === 'GKM';
+  const isKaprodi = user.activeRole === 'KAPRODI';
+  const isGkmOrKaprodi = isGkm || isKaprodi;
 
   const [submissions, setSubmissions] = useState<EnrichedRpsSubmission[]>([]);
   const [courses, setCourses] = useState<Course[]>([]);
   const [filterStatus, setFilterStatus] = useState<string>('ALL');
+  const [dosenScope, setDosenScope] = useState<'ALL' | 'MINE'>('ALL');
+  const [searchQuery, setSearchQuery] = useState<string>('');
   const [isLoading, setIsLoading] = useState(true);
 
   useEffect(() => {
@@ -57,15 +62,31 @@ export default function Page() {
 
   const courseMap = useMemo(() => new Map(courses.map((c) => [c.id, c])), [courses]);
 
-  const filtered = useMemo(() => {
-    if (filterStatus === 'ALL') return submissions;
-    return submissions.filter((r) => r.status === filterStatus);
-  }, [submissions, filterStatus]);
+  const scopedSubmissions = useMemo(() => {
+    if (!isDosen || dosenScope === 'ALL') return submissions;
+    const own = submissions.filter(
+      (r) =>
+        r.dosen_pengampu_id === user.id ||
+        (r.dosen_pengampu_nama || r.dosen_pengampu?.nama_lengkap || '')
+          .toLowerCase()
+          .includes((user.nama_lengkap || '').toLowerCase())
+    );
+    return own;
+  }, [submissions, isDosen, dosenScope, user.id, user.nama_lengkap]);
 
-  const totalRps = submissions.length;
-  const disahkanCount = submissions.filter((r) => r.status === 'DISAHKAN').length;
-  const reviewCount = submissions.filter((r) => r.status === 'DIAJUKAN' || r.status === 'DIREVIEW' || r.status === 'DISETUJUI').length;
-  const revisiCount = submissions.filter((r) => r.status === 'PERLU_REVISI' || r.status === 'DRAF').length;
+  const filtered = useMemo(() => {
+    const byStatus = filterStatus === 'ALL' ? scopedSubmissions : scopedSubmissions.filter((r) => r.status === filterStatus);
+    const q = searchQuery.trim().toLowerCase();
+    if (!q) return byStatus;
+    return byStatus.filter((r) => {
+      const c = r.course || courseMap.get(r.course_id);
+      const code = (c?.kode_mk || r.course_id || '').toLowerCase();
+      const name = (c?.nama_mk || r.course_name || '').toLowerCase();
+      const dosen = (r.dosen_pengampu_nama || r.dosen_pengampu?.nama_lengkap || '').toLowerCase();
+      return code.includes(q) || name.includes(q) || dosen.includes(q);
+    });
+  }, [scopedSubmissions, filterStatus, searchQuery, courseMap]);
+
 
   const columns: DataTableColumn<EnrichedRpsSubmission>[] = [
     {
@@ -134,16 +155,25 @@ export default function Page() {
     <div className="space-y-6">
       <PageHeader
         title="Pengajuan & Review RPS"
-        description="Pengelolaan dokumen Rencana Pembelajaran Semester (RPS), telaah 5 komponen mutu oleh GKM/Reviewer, dan pengesahan Kaprodi."
+        description={
+          isDosen
+            ? 'Ajukan RPS mata kuliah yang Anda ampu, lengkapi revisi hasil review, dan kerjakan penugasan review sejawat.'
+            : isGkm
+              ? 'Tetapkan reviewer RPS, pantau progres telaah 5 pilar mutu, dan rekap kepatuhan mata kuliah prodi.'
+              : 'Tinjau RPS yang telah disetujui reviewer, lakukan pengesahan resmi Kaprodi, dan pantau rekap kepatuhan.'
+        }
         actions={
           <div className="flex items-center gap-2 flex-wrap">
-            {(isDosen || user.activeRole === 'GKM') && (
+            {(isDosen || isGkm) && (
               <Link href="/dashboard/rps/review-saya" className="btn-secondary text-sm">
                 <FileCheck size={15} /> Tugas Review
               </Link>
             )}
             {isGkmOrKaprodi && (
-              <Link href="/dashboard/rps/rekap" className="btn-secondary text-sm">
+              <Link
+                href="/dashboard/rps/rekap"
+                className={isKaprodi ? 'btn-primary text-sm' : 'btn-secondary text-sm'}
+              >
                 <BarChart3 size={15} /> Rekap Kepatuhan
               </Link>
             )}
@@ -156,15 +186,8 @@ export default function Page() {
         }
       />
 
-      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
-        <SrmsStatCard index={0} label="Total Dokumen RPS" value={`${totalRps} MK`} sublabel="Semester Ganjil 24/25" tone="blue" icon={<BookOpen size={21} />} />
-        <SrmsStatCard index={1} label="Telah Disahkan" value={`${disahkanCount} MK`} sublabel="Disahkan Kaprodi" tone="emerald" icon={<CheckCircle2 size={21} />} />
-        <SrmsStatCard index={2} label="Proses Telaah" value={`${reviewCount} MK`} sublabel="Menunggu review / sah" tone="violet" icon={<FileCheck size={21} />} />
-        <SrmsStatCard index={3} label="Draf & Revisi" value={`${revisiCount} MK`} sublabel="Perlu kelengkapan dosen" tone="amber" icon={<Clock size={21} />} />
-      </div>
-
       <MotionCard index={0} interactive={false} className="card space-y-4">
-        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+        <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-3">
           <MorphingTabBar
             layoutId="rps-status-filter"
             value={filterStatus}
@@ -174,14 +197,42 @@ export default function Page() {
               label: RPS_TAB_LABELS[st] || st,
             }))}
           />
-          <span className="text-xs text-slate-500 font-medium">Menampilkan {filtered.length} dokumen RPS</span>
+          <div className="flex flex-col sm:flex-row sm:items-center gap-2 shrink-0">
+            {isDosen && (
+              <MorphingTabBar
+                layoutId="rps-dosen-scope"
+                value={dosenScope}
+                onChange={(v) => setDosenScope(v as 'ALL' | 'MINE')}
+                options={[
+                  { value: 'ALL', label: 'Semua Prodi' },
+                  { value: 'MINE', label: 'Mata Kuliah Saya' },
+                ]}
+              />
+            )}
+            <div className="relative w-full sm:w-60 shrink-0">
+              <Search size={15} aria-hidden="true" className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400" />
+              <input
+                type="search"
+                aria-label="Cari kode MK, mata kuliah, atau dosen"
+                placeholder="Cari mata kuliah atau dosen…"
+                value={searchQuery}
+                onChange={(e) => setSearchQuery(e.target.value)}
+                className="input-field pl-9 py-1.5 text-sm"
+              />
+            </div>
+          </div>
         </div>
 
         <MorphingTabContent activeKey={filterStatus} orderedKeys={RPS_STATUS_KEYS}>
           {isLoading ? (
             <div className="py-12 text-center text-sm text-slate-500">Memuat daftar dokumen RPS...</div>
           ) : (
-            <DataTable columns={columns} data={filtered} emptyMessage="Belum ada dokumen RPS untuk filter ini." />
+            <DataTable
+              columns={columns}
+              data={filtered}
+              onRowClick={(row) => router.push(`/dashboard/rps/${row.id}`)}
+              emptyMessage="Belum ada dokumen RPS untuk filter ini."
+            />
           )}
         </MorphingTabContent>
       </MotionCard>

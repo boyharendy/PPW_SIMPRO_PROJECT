@@ -1,12 +1,10 @@
 'use client';
 
 import React, { useMemo, useState } from 'react';
-import Link from 'next/link';
 import { useParams, useRouter } from 'next/navigation';
 import {
   AlertCircle,
   AlertTriangle,
-  ArrowLeft,
   CheckCircle2,
   Clock,
   Paperclip,
@@ -88,12 +86,11 @@ export default function LaporanPerjalananDinasPage() {
   if (!trip) {
     return (
       <div className="w-full space-y-4">
-        <Link
-          href="/dashboard/perjalanan-dinas"
-          className="text-xs text-slate-500 hover:text-slate-800 inline-flex items-center gap-1 font-medium"
-        >
-          <ArrowLeft size={14} /> Kembali ke Daftar Perjalanan Dinas
-        </Link>
+        <PageHeader
+          title="Perjalanan Dinas Tidak Ditemukan"
+          backHref="/dashboard/perjalanan-dinas"
+          backLabel="Kembali ke Daftar Perjalanan Dinas"
+        />
         <div className="card text-center py-12">
           <p className="text-sm font-semibold text-slate-800">Data perjalanan dinas tidak ditemukan.</p>
         </div>
@@ -179,20 +176,13 @@ export default function LaporanPerjalananDinasPage() {
 
   return (
     <div className="w-full space-y-6">
-      <div className="flex items-center gap-2">
-        <Link
-          href={`/dashboard/perjalanan-dinas/${trip.id}`}
-          className="text-xs text-slate-500 hover:text-slate-800 inline-flex items-center gap-1 font-medium"
-        >
-          <ArrowLeft size={14} /> Kembali ke Detail Perjalanan
-        </Link>
-      </div>
-
       <PageHeader
         title={`Laporan Realisasi Perjalanan Dinas: ${trip.tujuan}`}
         description={`No. Surat Tugas: ${trip.nomor_surat_tugas || '-'} • Jadwal: ${formatDateShort(
           trip.tanggal_berangkat
         )} – ${formatDateShort(trip.tanggal_kembali)}`}
+        backHref={`/dashboard/perjalanan-dinas/${trip.id}`}
+        backLabel="Kembali ke Detail Perjalanan"
         badge={
           trip.batas_laporan ? (
             <span
@@ -229,7 +219,7 @@ export default function LaporanPerjalananDinasPage() {
       <form onSubmit={handleSubmit} className="grid grid-cols-1 xl:grid-cols-12 gap-6 items-start">
         <MotionCard index={0} interactive={false} className="card space-y-4 xl:col-span-7">
           <div className="flex flex-wrap items-center justify-between gap-2">
-            <WordRevealHeading as="h3" text="Realisasi Biaya & Bukti Pengeluaran" className="text-sm font-bold text-slate-800 uppercase tracking-wider" />
+            <WordRevealHeading as="h3" text="Realisasi Biaya & Bukti Pengeluaran" className="text-sm font-semibold text-slate-900" />
             <div className="text-xs text-slate-500">
               Estimasi: <strong>{formatRupiah(totalEstimasi)}</strong> &bull; Total Realisasi:{' '}
               <strong className="text-blue-700 font-mono text-sm">{formatRupiah(totalRealisasi)}</strong>
@@ -296,7 +286,7 @@ export default function LaporanPerjalananDinasPage() {
 
         {/* 2. Laporan Naratif Hasil & Dokumentasi */}
         <MotionCard index={1} interactive={false} className="card space-y-4 xl:col-span-5">
-          <WordRevealHeading as="h3" text="Laporan Hasil Perjalanan" className="text-sm font-bold text-slate-800 uppercase tracking-wider" />
+          <WordRevealHeading as="h3" text="Laporan Hasil Perjalanan" className="text-sm font-semibold text-slate-900" />
           <textarea
             rows={6}
             value={laporanHasil}
@@ -307,7 +297,7 @@ export default function LaporanPerjalananDinasPage() {
           />
 
           <div className="space-y-1.5 pt-1">
-            <label className="text-xs font-semibold uppercase tracking-wide text-slate-600 block">
+            <label className="text-xs font-semibold text-slate-700 block">
               Foto Kegiatan <span className="text-rose-500">*</span>
             </label>
             <input
@@ -324,7 +314,7 @@ export default function LaporanPerjalananDinasPage() {
           </div>
 
           <div className="space-y-1.5 pt-1">
-            <label className="text-xs font-semibold uppercase tracking-wide text-slate-500 block">
+            <label className="text-xs font-medium text-slate-600 block">
               Berkas Laporan (Opsional)
             </label>
             <input

@@ -1,11 +1,9 @@
 'use client';
 
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
-import Link from 'next/link';
 import { useParams, useRouter } from 'next/navigation';
-import { ArrowLeft, CheckCircle2, GitCompare } from 'lucide-react';
+import { CheckCircle2, GitCompare } from 'lucide-react';
 import PageHeader from '@/components/ui/PageHeader';
-import { StatusBadge } from '@/components/ui/StatusBadge';
 import { rkaService } from '@/lib/api';
 import { useUser } from '@/lib/context';
 import { mockProfiles } from '@/lib/mock-data';
@@ -79,12 +77,11 @@ export default function Page() {
   if (!doc || !version) {
     return (
       <div className="space-y-4">
-        <Link
-          href={`/dashboard/rka/${tahun || '2025'}`}
-          className="text-xs text-slate-500 hover:text-slate-800 inline-flex items-center gap-1 font-medium"
-        >
-          <ArrowLeft size={14} /> Kembali ke RKA {tahun || '2025'}
-        </Link>
+        <PageHeader
+          title={`Versi #${targetNum} Tidak Ditemukan`}
+          backHref={`/dashboard/rka/${tahun || '2025'}`}
+          backLabel={`Kembali ke RKA ${tahun || '2025'}`}
+        />
         <div className="card p-6 text-center text-sm text-slate-500">
           Versi #{targetNum} tidak ditemukan.
         </div>
@@ -94,19 +91,11 @@ export default function Page() {
 
   return (
     <div className="space-y-6">
-      <div className="flex items-center gap-2">
-        <Link
-          href={`/dashboard/rka/${doc.tahun_anggaran}`}
-          className="text-xs text-slate-500 hover:text-slate-800 inline-flex items-center gap-1 font-medium"
-        >
-          <ArrowLeft size={14} /> Kembali ke RKA {doc.tahun_anggaran}
-        </Link>
-      </div>
-
       <PageHeader
         title={`Riwayat Versi RKA — Versi ${version.nomor_versi} (${doc.tahun_anggaran})`}
         description="Perbandingan perubahan antar versi rencana kerja dan anggaran."
-        badge={<StatusBadge status={version.status} size="sm" />}
+        backHref={`/dashboard/rka/${doc.tahun_anggaran}`}
+        backLabel={`Kembali ke RKA ${doc.tahun_anggaran}`}
         actions={
           isKaprodi && (version.status === 'DRAF' || version.status === 'DIAJUKAN') ? (
             <button
@@ -120,7 +109,7 @@ export default function Page() {
       />
 
       <MotionCard index={0} interactive={false} className="card space-y-3">
-        <WordRevealHeading as="h3" text="Informasi Versi" className="text-sm font-bold text-slate-800 uppercase tracking-wider" />
+        <WordRevealHeading as="h3" text="Informasi Versi" className="text-sm font-semibold text-slate-900" />
         <div className="grid grid-cols-2 md:grid-cols-4 gap-4 text-xs">
           <div>
             <span className="text-slate-400 block mb-0.5">Nomor Versi:</span>
@@ -161,7 +150,7 @@ export default function Page() {
               <WordRevealHeading
                 as="h3"
                 text={`Perbandingan terhadap ${prevVersion ? `Versi #${prevVersion.nomor_versi}` : 'Awal'}`}
-                className="text-sm font-bold text-slate-800 uppercase tracking-wider"
+                className="text-sm font-semibold text-slate-900"
               />
             </div>
             <span className="text-xs font-mono font-bold text-slate-700">

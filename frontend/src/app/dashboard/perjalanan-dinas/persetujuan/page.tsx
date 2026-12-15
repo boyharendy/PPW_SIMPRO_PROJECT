@@ -1,19 +1,13 @@
 'use client';
 
 import React, { useMemo, useState } from 'react';
-import Link from 'next/link';
 import {
   AlertTriangle,
-  ArrowLeft,
   CheckCircle2,
-  Clock,
   Eye,
-  RotateCcw,
-  Wallet,
 } from 'lucide-react';
 import PageHeader from '@/components/ui/PageHeader';
 import { DataTable, DataTableColumn } from '@/components/ui/DataTable';
-import { SrmsStatCard } from '@/components/srms/SrmsComponents';
 import { StatusBadge } from '@/components/ui/StatusBadge';
 import TripApprovalModal, { type TripDecision } from '@/components/perjalanan-dinas/TripApprovalModal';
 import { useBusinessTrips } from '@/lib/use-business-trips';
@@ -41,22 +35,6 @@ export default function PersetujuanPerjalananDinasPage() {
     });
   }, [trips]);
 
-  const stats = useMemo(() => {
-    const pending = approvalRows.filter((t) => t.status === 'DIAJUKAN');
-    const approved = approvalRows.filter(
-      (t) => t.status === 'DISETUJUI' || t.status === 'DILAPORKAN' || t.status === 'SELESAI'
-    );
-    const revisedOrRejected = approvalRows.filter(
-      (t) => t.status === 'PERLU_REVISI' || t.status === 'DITOLAK'
-    );
-    const pendingBudget = pending.reduce((sum, t) => sum + getTripTotalEstimasi(t), 0);
-    return {
-      pendingCount: pending.length,
-      approvedCount: approved.length,
-      revisedOrRejectedCount: revisedOrRejected.length,
-      pendingBudget,
-    };
-  }, [approvalRows]);
 
   const handleDecided = (updatedTrip: BusinessTrip, decision: TripDecision) => {
     setSelectedTrip(null);
@@ -85,7 +63,7 @@ export default function PersetujuanPerjalananDinasPage() {
             {warnings.map((w, idx) => (
               <div
                 key={idx}
-                className="inline-flex items-center gap-1 text-[10px] font-semibold text-amber-700 bg-amber-50 border border-amber-200 px-2 py-0.5 rounded mt-1 mr-1"
+                className="inline-flex items-center gap-1 text-[11px] font-semibold text-amber-700 bg-amber-50 border border-amber-200 px-2 py-0.5 rounded mt-1 mr-1"
               >
                 <AlertTriangle size={11} /> {w}
               </div>
@@ -143,7 +121,7 @@ export default function PersetujuanPerjalananDinasPage() {
         <div className="space-y-1">
           <StatusBadge status={r.status} size="sm" />
           {r.nomor_surat_tugas && (
-            <div className="text-[10px] font-mono text-slate-500">{r.nomor_surat_tugas}</div>
+            <div className="text-[11px] font-mono text-slate-500">{r.nomor_surat_tugas}</div>
           )}
         </div>
       ),
@@ -180,14 +158,8 @@ export default function PersetujuanPerjalananDinasPage() {
       <PageHeader
         title="Persetujuan Perjalanan Dinas"
         description="Tinjauan, validasi estimasi biaya, dan keputusan persetujuan rencana perjalanan dinas."
-        actions={
-          <Link
-            href="/dashboard/perjalanan-dinas"
-            className="btn-secondary text-xs px-3.5 py-2 inline-flex items-center gap-1.5"
-          >
-            <ArrowLeft size={14} /> Daftar Perjalanan Dinas
-          </Link>
-        }
+        backHref="/dashboard/perjalanan-dinas"
+        backLabel="Kembali ke Daftar Perjalanan Dinas"
       />
 
       {successToast && (
@@ -205,46 +177,11 @@ export default function PersetujuanPerjalananDinasPage() {
         </div>
       )}
 
-      {/* Ringkasan Antrean Persetujuan */}
-      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
-        <SrmsStatCard
-          index={0}
-          label="Menunggu Persetujuan"
-          value={stats.pendingCount}
-          sublabel="Usulan berstatus Diajukan"
-          tone="amber"
-          icon={<Clock size={21} />}
-        />
-        <SrmsStatCard
-          index={1}
-          label="Telah Disetujui"
-          value={stats.approvedCount}
-          sublabel="Disetujui / Berjalan / Selesai"
-          tone="emerald"
-          icon={<CheckCircle2 size={21} />}
-        />
-        <SrmsStatCard
-          index={2}
-          label="Revisi / Ditolak"
-          value={stats.revisedOrRejectedCount}
-          sublabel="Dikembalikan atau ditolak"
-          tone="rose"
-          icon={<RotateCcw size={21} />}
-        />
-        <SrmsStatCard
-          index={3}
-          label="Estimasi Antrean"
-          value={formatRupiah(stats.pendingBudget)}
-          sublabel="Total pagu menunggu persetujuan"
-          tone="blue"
-          icon={<Wallet size={21} />}
-        />
-      </div>
-
       <MotionCard index={0} interactive={false} className="card">
         <DataTable
           columns={columns}
           data={approvalRows}
+          onRowClick={(row) => setSelectedTrip(row)}
           emptyMessage="Tidak ada usulan perjalanan dinas yang perlu ditinjau."
         />
       </MotionCard>

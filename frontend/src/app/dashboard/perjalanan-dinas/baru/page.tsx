@@ -1,7 +1,6 @@
 'use client';
 
 import React, { Suspense, useEffect, useMemo, useState } from 'react';
-import Link from 'next/link';
 import { useRouter, useSearchParams } from 'next/navigation';
 import PageHeader from '@/components/ui/PageHeader';
 import { AddLecturerModal } from '@/components/srms/QuickReferenceModals';
@@ -14,7 +13,7 @@ import { useLecturers } from '@/lib/hooks/useLecturers';
 import { apiClient } from '@/lib/api/client';
 import { useBusinessTrips } from '@/lib/use-business-trips';
 import type { BusinessTripCost, BusinessTripParticipant, TripCostComponent, TripFundingSource } from '@/lib/types';
-import { AlertCircle, AlertTriangle, ArrowLeft, Save, Send } from 'lucide-react';
+import { AlertCircle, AlertTriangle, Save, Send } from 'lucide-react';
 
 const COST_LABELS = TRIP_COST_LABELS;
 
@@ -234,17 +233,10 @@ function TripFormContent() {
 
   return (
     <div className="w-full space-y-6">
-      <div>
-        <Link
-          href="/dashboard/perjalanan-dinas"
-          className="text-xs text-slate-500 hover:text-slate-800 inline-flex items-center gap-1 font-medium"
-        >
-          <ArrowLeft size={14} /> Kembali ke Daftar Perjalanan Dinas
-        </Link>
-      </div>
-
       <PageHeader
         title={editingTrip ? 'Perbarui Pengajuan Perjalanan Dinas' : 'Pengajuan Perjalanan Dinas'}
+        backHref="/dashboard/perjalanan-dinas"
+        backLabel="Kembali ke Daftar Perjalanan Dinas"
         description={
           currentRole === 'ADMIN_PRODI'
             ? 'Buat atau lengkapi pengajuan perjalanan dinas dosen untuk diajukan ke Kaprodi.'

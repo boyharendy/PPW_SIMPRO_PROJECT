@@ -11,7 +11,6 @@ import {
   XCircle,
 } from 'lucide-react';
 import PageHeader from '@/components/ui/PageHeader';
-import { StatusBadge } from '@/components/ui/StatusBadge';
 import RkaActivityFormModal from '@/components/rka/RkaActivityFormModal';
 import RkaVersionHistoryModal from '@/components/rka/RkaVersionHistoryModal';
 import RkaActivityList from '@/components/rka/RkaActivityList';
@@ -22,13 +21,8 @@ import RkaVersionSummarySection, {
 } from '@/components/rka/RkaVersionSummarySection';
 import { rkaService } from '@/lib/api';
 import { useUser } from '@/lib/context';
-import {
-  computeDocumentTotalPagu,
-  getVersionSnapshot,
-  validateRkaForApproval,
-} from '@/lib/rka-utils';
+import { getVersionSnapshot, validateRkaForApproval } from '@/lib/rka-utils';
 import type { RkaActivity, RkaDocument } from '@/lib/types';
-import { calculateAbsorptionPercentage, getStatusLabel } from '@/lib/utils';
 
 export default function Page() {
   const { tahun } = useParams<{ tahun: string }>();
@@ -137,13 +131,6 @@ export default function Page() {
     return getVersionSnapshot(doc, selectedVersion).activities || [];
   }, [doc, selectedVersion, activeVersion]);
 
-  const displayedTotalPagu = useMemo(
-    () => computeDocumentTotalPagu(displayedActivities),
-    [displayedActivities]
-  );
-
-  const totalRealisasi = doc?.total_realisasi ?? 0;
-  const serapanPct = calculateAbsorptionPercentage(totalRealisasi, displayedTotalPagu);
 
   const validation = useMemo(
     () => validateRkaForApproval(displayedActivities),
@@ -267,16 +254,8 @@ export default function Page() {
       <PageHeader
         title={`${doc.judul}`}
         description={`Tahun Anggaran ${doc.tahun_anggaran} • Total pagu dihitung otomatis dari seluruh pos anggaran kegiatan.`}
-        badge={
-          <div className="flex items-center gap-2">
-            <StatusBadge status={doc.status} size="sm" />
-            {selectedVersion && (
-              <span className="inline-flex items-center px-2.5 py-0.5 rounded-full bg-blue-50 text-blue-700 text-xs font-bold border border-blue-200">
-                v{selectedVersion.nomor_versi} ({getStatusLabel(selectedVersion.status)})
-              </span>
-            )}
-          </div>
-        }
+        backHref="/dashboard/rka"
+        backLabel="Kembali ke Daftar Dokumen RKA"
         actions={
           <div className="flex items-center gap-2 flex-wrap">
             {canEditRka && isViewingEditableVersion && (
@@ -340,7 +319,7 @@ export default function Page() {
             <button
               type="button"
               onClick={() => router.push(`/dashboard/rka/${doc.tahun_anggaran}/realisasi`)}
-              className="btn-success text-xs px-3.5 py-2"
+              className="btn-secondary text-xs px-3 py-2"
             >
               <Receipt size={14} aria-hidden="true" /> Catat Realisasi
             </button>
@@ -359,10 +338,6 @@ export default function Page() {
         selectedVersion={selectedVersion}
         activeVersion={activeVersion}
         onSelectVersion={setSelectedVersionNum}
-        displayedTotalPagu={displayedTotalPagu}
-        displayedActivityCount={displayedActivities.length}
-        totalRealisasi={totalRealisasi}
-        serapanPct={serapanPct}
       />
 
       <RkaActivityList

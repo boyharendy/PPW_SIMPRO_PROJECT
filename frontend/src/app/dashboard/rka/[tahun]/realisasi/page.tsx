@@ -3,16 +3,13 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import Link from 'next/link';
 import { useParams, useRouter } from 'next/navigation';
-import { ArrowLeft, CheckCircle2, Lock, Plane, Plus } from 'lucide-react';
+import { CheckCircle2, Lock, Plane, Plus } from 'lucide-react';
 import PageHeader from '@/components/ui/PageHeader';
 import { ExportMenu } from '@/components/ui/ExportMenu';
 import { DataTable } from '@/components/ui/DataTable';
 import { StatusBadge } from '@/components/ui/StatusBadge';
 import RkaRealizationModal from '@/components/rka/RkaRealizationModal';
-import {
-  buildRkaRealizationColumns,
-  RkaRealizationSummaryCards,
-} from '@/components/rka/RkaRealizationOverview';
+import { buildRkaRealizationColumns } from '@/components/rka/RkaRealizationOverview';
 import { rkaService, tripService } from '@/lib/api';
 import { useUser } from '@/lib/context';
 import { validateProofFile } from '@/lib/rka-utils';
@@ -260,9 +257,6 @@ export default function Page() {
     return realizations;
   }, [activeTab, realizations, manualList, tripLinkedList]);
 
-  const totalRealisasi = realizations.reduce((s, r) => s + (Number(r.nominal_realisasi) || 0), 0);
-  const totalManual = manualList.reduce((s, r) => s + (Number(r.nominal_realisasi) || 0), 0);
-  const totalTrip = tripLinkedList.reduce((s, r) => s + (Number(r.nominal_realisasi) || 0), 0);
 
   const canRecord = doc?.status === 'AKTIF';
 
@@ -270,40 +264,30 @@ export default function Page() {
 
   return (
     <div className="space-y-6">
-      <div className="flex items-center justify-between gap-3 flex-wrap">
-        <Link
-          href={`/dashboard/rka/${doc?.tahun_anggaran || tahun || '2025'}`}
-          className="text-xs text-slate-500 hover:text-slate-800 inline-flex items-center gap-1 font-medium"
-        >
-          <ArrowLeft size={14} /> Kembali ke Detail RKA {doc?.tahun_anggaran || tahun || '2025'}
-        </Link>
-
-        {/* Switcher Tahun Anggaran */}
-        {allDocs.length > 0 && (
-          <div className="flex items-center gap-2 bg-white border border-slate-200 rounded-xl px-3 py-1.5 text-xs">
-            <span className="text-slate-500 font-medium">Tahun RKA:</span>
-            <select
-              value={doc?.tahun_anggaran ?? Number(tahun || 2025)}
-              onChange={(e) => router.push(`/dashboard/rka/${e.target.value}/realisasi`)}
-              className="bg-transparent font-bold text-slate-800 focus:outline-none cursor-pointer"
-            >
-              {allDocs.map((d) => (
-                <option key={d.id} value={d.tahun_anggaran}>
-                  TA {d.tahun_anggaran} ({getStatusLabel(d.status)})
-                </option>
-              ))}
-            </select>
-          </div>
-        )}
-      </div>
-
       <PageHeader
         title={`Realisasi Anggaran RKA ${doc?.tahun_anggaran || tahun || '2025'}`}
         description="Pencatatan realisasi belanja per butir kegiatan dan sinkronisasi dari Perjalanan Dinas."
-        badge={doc ? <StatusBadge status={doc.status} size="sm" /> : undefined}
+        backHref={`/dashboard/rka/${doc?.tahun_anggaran || tahun || '2025'}`}
+        backLabel={`Kembali ke Detail RKA ${doc?.tahun_anggaran || tahun || '2025'}`}
         actions={
           <div className="flex items-center gap-2 flex-wrap">
-            <ExportMenu filename={`realisasi-rka-${doc?.tahun_anggaran || tahun || '2025'}`} />
+            {allDocs.length > 0 && (
+              <div className="flex items-center gap-2 bg-white border border-slate-200 rounded-xl px-3 py-1.5 text-xs">
+                <span className="text-slate-500 font-medium">Tahun RKA:</span>
+                <select
+                  value={doc?.tahun_anggaran ?? Number(tahun || 2025)}
+                  onChange={(e) => router.push(`/dashboard/rka/${e.target.value}/realisasi`)}
+                  className="bg-transparent font-bold text-slate-800 focus:outline-none cursor-pointer"
+                >
+                  {allDocs.map((d) => (
+                    <option key={d.id} value={d.tahun_anggaran}>
+                      TA {d.tahun_anggaran} ({getStatusLabel(d.status)})
+                    </option>
+                  ))}
+                </select>
+              </div>
+            )}
+            <ExportMenu serverRender filename={`realisasi-rka-${doc?.tahun_anggaran || tahun || '2025'}`} />
             <button
               type="button"
               disabled={!canRecord || activities.length === 0}
@@ -333,16 +317,6 @@ export default function Page() {
           </span>
         </div>
       )}
-
-      <RkaRealizationSummaryCards
-        totalPagu={doc?.total_anggaran || 0}
-        totalRealisasi={totalRealisasi}
-        realizationCount={realizations.length}
-        totalManual={totalManual}
-        manualCount={manualList.length}
-        totalTrip={totalTrip}
-        tripCount={tripLinkedList.length}
-      />
 
       {/* Tabs & Table */}
       <MotionCard index={0} interactive={false} className="card space-y-4">

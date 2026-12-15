@@ -483,3 +483,338 @@ html.lenis body {
 .lenis.lenis-stopped {
   overflow: hidden;
 }
+
+/* ==========================================================================
+   Fitur mutu & tata kelola — penyesuaian tampilan (hanya berlaku di dalam .governance-ui)
+   Pembungkus dipasang lewat layout.tsx tiap modul (lihat GovernanceScope.tsx).
+   Mengikuti DESIGN.md: biru solid, sudut rounded-xl, aksen warna hanya untuk status.
+   ========================================================================== */
+
+/* Tombol: di @layer components agar utilitas Tailwind (px-3, text-xs, w-full) tetap menang. */
+@layer components {
+  .governance-ui .btn-primary {
+    background: #2563EB;
+    border: 1px solid #2563EB;
+    border-radius: 12px;
+    box-shadow: 0 1px 2px 0 rgba(15, 23, 42, 0.06);
+  }
+  .governance-ui .btn-primary:hover {
+    background: #1D4ED8;
+    border-color: #1D4ED8;
+    opacity: 1;
+    transform: none;
+    box-shadow: 0 1px 2px 0 rgba(15, 23, 42, 0.06);
+  }
+  .governance-ui .btn-primary:disabled {
+    opacity: 0.6;
+    cursor: not-allowed;
+  }
+  .governance-ui .btn-secondary {
+    border-radius: 12px;
+  }
+  /* Hijau hanya untuk tindakan persetujuan/pengesahan, merah hanya untuk tindakan berisiko. */
+  .governance-ui .btn-success,
+  .governance-ui .btn-danger {
+    border-radius: 12px;
+    box-shadow: 0 1px 2px 0 rgba(15, 23, 42, 0.06);
+  }
+  .governance-ui .btn-success {
+    background: #059669;
+  }
+  .governance-ui .btn-success:hover {
+    background: #047857;
+  }
+  .governance-ui .btn-danger {
+    background: #DC2626;
+  }
+  .governance-ui .btn-danger:hover {
+    background: #B91C1C;
+  }
+}
+
+/* Kartu statistik: ikon di atas, satu aksen biru, keterangan abu netral, angka tidak terpotong.
+   Ukuran angka mengikuti lebar kartu (container query) agar "Rp 250.000.000" muat utuh. */
+.governance-ui .srms-stat {
+  container-type: inline-size;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 0.75rem;
+}
+.governance-ui .srms-stat-icon {
+  background: #EFF6FF;
+  color: #2563EB;
+  width: 2.25rem;
+  height: 2.25rem;
+  border-radius: 0.625rem;
+}
+.governance-ui .srms-stat-icon svg {
+  width: 18px;
+  height: 18px;
+}
+.governance-ui .srms-stat-sub {
+  color: #64748B;
+  font-weight: 500;
+  white-space: normal;
+  overflow: visible;
+  text-overflow: clip;
+}
+.governance-ui .srms-stat-label {
+  white-space: normal;
+  overflow: visible;
+  text-overflow: clip;
+}
+.governance-ui .srms-stat-value {
+  font-size: clamp(1.125rem, 11cqi, 1.5rem);
+  white-space: normal;
+  overflow: visible;
+  text-overflow: clip;
+  font-variant-numeric: tabular-nums;
+}
+
+/* Angka & kode memakai font utama dengan digit rata, bukan font gaya kode. */
+.governance-ui .font-mono {
+  font-family: var(--font-sans);
+  font-variant-numeric: tabular-nums;
+  letter-spacing: 0;
+}
+
+/* Laptop kecil (sidebar terbuka): empat kartu terlalu sempit, jadi dua kolom sampai layar ≥ 1280px. */
+@media (min-width: 640px) and (max-width: 1279px) {
+  .governance-ui .grid:has(> .srms-stat) {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+/* HP: kartu statistik dua kolom agar tabel cepat terlihat. */
+@media (max-width: 639px) {
+  .governance-ui .grid:has(> .srms-stat) {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 0.75rem;
+  }
+  .governance-ui .srms-stat {
+    gap: 0.5rem;
+    padding: 0.875rem;
+  }
+}
+
+/* --------------------------------------------------------------------------
+   Fitur mutu & tata kelola — kenyamanan di berbagai perangkat
+   -------------------------------------------------------------------------- */
+
+/* Teks 10px terlalu kecil di layar mana pun; naikkan ke ukuran keterangan minimum (DESIGN.md: 11–12px). */
+.governance-ui .text-\[10px\] {
+  font-size: 11px;
+}
+
+/* Lencana pendek (KP, status, kode) di samping teks tidak boleh terjepit sampai hurufnya bertumpuk. */
+.governance-ui td :is(.flex, .inline-flex) > span[class*='rounded'] {
+  flex-shrink: 0;
+  white-space: nowrap;
+}
+
+/* Tab filter (Semua / Draf / Review Internal …): label tidak terlipat dua baris; bila tidak muat,
+   barisan tab digeser ke samping, bukan dijepit. */
+.governance-ui [role='tablist'] {
+  max-width: 100%;
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+.governance-ui [role='tablist']::-webkit-scrollbar {
+  display: none;
+}
+.governance-ui [role='tablist'] > [role='tab'] {
+  flex-shrink: 0;
+  white-space: nowrap;
+}
+
+/* Tabel → kartu bila wadahnya sempit (HP, tablet, laptop kecil dengan sidebar terbuka).
+   Diukur dari lebar wadah tabel (container query), bukan lebar layar. Kolom pertama menjadi
+   judul kartu, kolom lain tampil sebagai pasangan "label — nilai", sehingga status & tombol
+   aksi tidak tersembunyi di balik geser horizontal. */
+.governance-ui :has(> table.dt-responsive) {
+  container-type: inline-size;
+  container-name: dt;
+}
+@container dt (max-width: 759px) {
+  .governance-ui .dt-responsive thead {
+    display: none;
+  }
+  .governance-ui .dt-responsive,
+  .governance-ui .dt-responsive tbody,
+  .governance-ui .dt-responsive tr,
+  .governance-ui .dt-responsive td {
+    display: block;
+    width: 100%;
+  }
+  .governance-ui .dt-responsive tbody {
+    display: flex;
+    flex-direction: column;
+    gap: 0.75rem;
+  }
+  .governance-ui .dt-responsive tbody > tr {
+    border: 1px solid #E2E8F0;
+    border-radius: 14px;
+    padding: 0.125rem 0.875rem 0.375rem;
+    background: #FFFFFF;
+  }
+  .governance-ui .dt-responsive tbody > tr:has(> td.dt-empty) {
+    border: 0;
+    padding: 0;
+  }
+  .governance-ui .dt-responsive td {
+    display: flex;
+    align-items: flex-start;
+    justify-content: space-between;
+    gap: 0.75rem;
+    padding: 0.5rem 0 !important;
+    text-align: right !important;
+    border-top: 1px solid #F1F5F9;
+    overflow-wrap: anywhere;
+  }
+  .governance-ui .dt-responsive td::before {
+    content: attr(data-label);
+    flex: 0 0 auto;
+    max-width: 42%;
+    padding-top: 0.125rem;
+    text-align: left;
+    font-size: 12px;
+    font-weight: 600;
+    color: #64748B;
+  }
+  .governance-ui .dt-responsive td:not([data-label])::before {
+    content: none;
+  }
+  .governance-ui .dt-responsive td > * {
+    min-width: 0;
+  }
+  .governance-ui .dt-responsive td > :is(div, span).flex,
+  .governance-ui .dt-responsive td > :is(div, span).inline-flex {
+    justify-content: flex-end;
+    flex-wrap: wrap;
+  }
+  /* Judul kartu: kolom pertama, rata kiri, tanpa label. */
+  .governance-ui .dt-responsive td:first-child {
+    display: block;
+    border-top: 0;
+    padding-top: 0.75rem !important;
+    text-align: left !important;
+  }
+  .governance-ui .dt-responsive td:first-child::before {
+    content: none;
+  }
+  .governance-ui .dt-responsive td:first-child > :is(div, span).flex {
+    justify-content: flex-start;
+  }
+  .governance-ui .dt-responsive td.dt-empty {
+    display: block;
+    border: 0;
+    text-align: center !important;
+    padding: 2.5rem 0 !important;
+  }
+  /* Tabel isian (dt-form): setiap baris menjadi kartu formulir dua kolom, label di atas isian. */
+  .governance-ui .dt-responsive.dt-form tbody > tr {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    column-gap: 0.75rem;
+    padding: 0.5rem 0.875rem 0.75rem;
+  }
+  .governance-ui .dt-responsive.dt-form td {
+    display: block;
+    border-top: 0;
+    padding: 0.375rem 0 !important;
+    text-align: left !important;
+  }
+  .governance-ui .dt-responsive.dt-form td.dt-wide {
+    grid-column: 1 / -1;
+  }
+  .governance-ui .dt-responsive.dt-form td[data-label]::before,
+  .governance-ui .dt-responsive.dt-form td[data-label]:first-child::before {
+    content: attr(data-label);
+    display: block;
+    max-width: none;
+    margin-bottom: 0.25rem;
+    padding-top: 0;
+  }
+  .governance-ui .dt-responsive.dt-form td :is(input, select, textarea) {
+    width: 100% !important;
+    margin-left: 0;
+    text-align: left;
+  }
+  .governance-ui .dt-responsive.dt-form td:not([data-label]) {
+    grid-column: 1 / -1;
+    display: flex;
+    align-items: flex-end;
+    justify-content: flex-end;
+  }
+  .governance-ui .overflow-x-auto:has(> .dt-responsive) {
+    overflow: visible;
+    background: transparent;
+  }
+}
+
+/* Wadah cukup lebar (tablet): kartu tampil dua kolom agar tidak terlalu memanjang. */
+@container dt (min-width: 560px) and (max-width: 759px) {
+  .governance-ui .dt-responsive tbody {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    align-items: start;
+  }
+  .governance-ui .dt-responsive tbody > tr:has(> td.dt-empty) {
+    grid-column: 1 / -1;
+  }
+}
+
+@media (max-width: 639px) {
+  /* Teks kecil tetap terbaca di HP. */
+  .governance-ui .text-\[10px\],
+  .governance-ui .text-\[11px\] {
+    font-size: 12px;
+  }
+  /* Kolom isian ≥ 16px agar iOS tidak memperbesar halaman saat mengetik. */
+  .governance-ui :is(input, select, textarea):not([type='checkbox']):not([type='radio']):not([type='range']) {
+    font-size: 16px;
+  }
+}
+
+/* Layar sentuh & HP: target sentuh minimal 40px (tombol, pilihan, tab, kolom isian). */
+@media (max-width: 639px), (pointer: coarse) {
+  .governance-ui :is(.btn-primary, .btn-secondary, .btn-success, .btn-danger) {
+    min-height: 40px;
+  }
+  .governance-ui .select-compact {
+    height: 40px;
+  }
+  .governance-ui [role='tab'] {
+    min-height: 36px;
+  }
+  .governance-ui :is(input, select):not([type='checkbox']):not([type='radio']):not([type='range']) {
+    min-height: 40px;
+  }
+  /* Pilihan radio (mis. Sesuai / Perlu Perbaikan / Tidak Sesuai) menjadi pil yang mudah disentuh. */
+  .governance-ui :has(> label > input[type='radio']) {
+    flex-wrap: wrap;
+    row-gap: 0.5rem;
+    column-gap: 0.5rem;
+  }
+  .governance-ui label:has(> input[type='radio']) {
+    min-height: 36px;
+    padding: 0 0.75rem;
+    border: 1px solid #E2E8F0;
+    border-radius: 9999px;
+    background: #FFFFFF;
+  }
+  .governance-ui label:has(> input[type='radio']:checked) {
+    border-color: #93C5FD;
+    background: #EFF6FF;
+  }
+  .governance-ui :is(input[type='radio'], input[type='checkbox']) {
+    width: 18px;
+    height: 18px;
+    accent-color: #2563EB;
+  }
+  .governance-ui .dt-responsive td button.w-8.h-8 {
+    width: 2.5rem;
+    height: 2.5rem;
+  }
+}
+

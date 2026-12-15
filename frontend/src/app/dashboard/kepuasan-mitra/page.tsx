@@ -2,22 +2,22 @@
 
 import React, { useState, useEffect, useMemo } from 'react';
 import Link from 'next/link';
-import { Eye, FileText, Send, Star, CheckCircle2, Building2, Layers, ShieldAlert } from 'lucide-react';
+import { Eye, FileText, Send, Star, ShieldAlert, Search } from 'lucide-react';
 import PageHeader from '@/components/ui/PageHeader';
-import { SrmsStatCard } from '@/components/srms/SrmsComponents';
 import { DataTable, DataTableColumn } from '@/components/ui/DataTable';
 import { StatusBadge } from '@/components/ui/StatusBadge';
 import { ExportMenu } from '@/components/ui/ExportMenu';
 import Modal from '@/components/ui/Modal';
 import { formatDateShort } from '@/lib/utils';
 import { useApp } from '@/lib/context';
-import { surveyService } from '@/lib/api';
+import { referenceService, surveyService } from '@/lib/api';
 import type { SurveyRecap } from '@/lib/types/api';
-import type { PartnerSurveyResponse, PartnerSurveyInvitation, PartnerSurveyTemplate, SurveyProgram } from '@/lib/types';
+import type { Partner, PartnerSurveyResponse, PartnerSurveyInvitation, PartnerSurveyTemplate, SurveyProgram } from '@/lib/types';
 import MotionCard from '@/components/motion/MotionCard';
 import WordRevealHeading from '@/components/motion/WordRevealHeading';
 import MorphingTabBar from '@/components/motion/MorphingTabBar';
 import MorphingTabContent from '@/components/motion/MorphingTabContent';
+import SurveyRecapPanel from '@/components/kepuasan-mitra/SurveyRecapPanel';
 
 type EnrichedInvitation = PartnerSurveyInvitation & {
   nama_mitra?: string;
@@ -59,6 +59,7 @@ export default function Page() {
   const [selectedId, setSelectedId] = useState<string>('');
   const [recap, setRecap] = useState<SurveyRecap | null>(null);
   const [selectedProgram, setSelectedProgram] = useState<ProgramFilter>('SEMUA');
+  const [searchQuery, setSearchQuery] = useState('');
   const [detailRow, setDetailRow] = useState<OverviewRow | null>(null);
 
   useEffect(() => {
@@ -84,21 +85,63 @@ export default function Page() {
     };
   }, [user.activeRole]);
 
+  const [recapLoading, setRecapLoading] = useState(false);
+
   useEffect(() => {
     if (!selectedId) return;
     let active = true;
+    queueMicrotask(() => {
+      if (active) setRecapLoading(true);
+    });
     surveyService
       .getRecap(selectedId)
       .then((res) => {
-        if (active && res.data) setRecap(res.data);
+        if (active) setRecap(res.success && res.data ? res.data : null);
       })
       .catch(() => {
         if (active) setRecap(null);
+      })
+      .finally(() => {
+        if (active) setRecapLoading(false);
       });
     return () => {
       active = false;
     };
   }, [selectedId, user.activeRole]);
+
+  // Data induk mitra (referensi) untuk menamai indeks per mitra pada rekap.
+  const [refPartners, setRefPartners] = useState<Partner[]>([]);
+  useEffect(() => {
+    let active = true;
+    referenceService
+      .getPartners()
+      .then((res) => {
+        if (active && Array.isArray(res.data)) setRefPartners(res.data);
+      })
+      .catch(() => undefined);
+    return () => {
+      active = false;
+    };
+  }, []);
+
+  // partner_id → nama mitra untuk indeks per mitra pada rekap.
+  const partnerNames = useMemo(() => {
+    const map = new Map<string, string>();
+    refPartners.forEach((p) => {
+      if (p.id && p.nama_mitra) map.set(p.id, p.nama_mitra);
+    });
+    invitations.forEach((inv) => {
+      const partner = inv.placement?.partner;
+      const id = inv.placement?.partner_id || partner?.id;
+      const name = inv.nama_mitra || partner?.nama_mitra;
+      if (id && name) map.set(id, name);
+    });
+    responses.forEach((r) => {
+      const partner = r.placement?.partner;
+      if (partner?.id && partner.nama_mitra) map.set(partner.id, partner.nama_mitra);
+    });
+    return map;
+  }, [invitations, responses, refPartners]);
 
   const overviewRows: OverviewRow[] = useMemo(() => {
     const validResponses = responses.filter((r) => r.status !== 'VOID');
@@ -190,18 +233,17 @@ export default function Page() {
     return [...standalone, ...rowsFromInv];
   }, [invitations, responses, templates]);
 
-  const filteredRows = selectedProgram === 'SEMUA' ? overviewRows : overviewRows.filter((r) => r.program === selectedProgram);
-  const activeTemplatesCount = templates.filter((t) => t.status === 'AKTIF').length;
-  const maxScale = recap?.skala_maks || templates.find((t) => t.id === selectedId)?.skala_maks || 5;
-  const avgScore = recap?.rata_rata_skor || 0;
-  const filledInvCount = invitations.filter((i) => i.status === 'DIISI').length;
-  const totalRespondents = recap?.total_responden || Math.max(filledInvCount, responses.filter((r) => r.status !== 'VOID').length);
-  const totalInvitations = recap?.total_undangan || invitations.length;
-  const responseRate = recap?.response_rate
-    ? Math.round(recap.response_rate)
-    : totalInvitations > 0
-      ? Math.round((filledInvCount / totalInvitations) * 100)
-      : 0;
+  const filteredRows = useMemo(() => {
+    const byProgram = selectedProgram === 'SEMUA' ? overviewRows : overviewRows.filter((r) => r.program === selectedProgram);
+    const q = searchQuery.trim().toLowerCase();
+    if (!q) return byProgram;
+    return byProgram.filter(
+      (r) =>
+        r.mitra.toLowerCase().includes(q) ||
+        r.mahasiswa.toLowerCase().includes(q) ||
+        r.penilai.toLowerCase().includes(q)
+    );
+  }, [overviewRows, selectedProgram, searchQuery]);
 
   const columns: DataTableColumn<OverviewRow>[] = [
     {
@@ -278,10 +320,14 @@ export default function Page() {
     <div className="space-y-6">
       <PageHeader
         title="Kepuasan Mitra"
-        description="Pemantauan indeks kepuasan dan hasil evaluasi mitra industri untuk program KP, PSI, dan PDLK."
+        description={
+          isKoordinator
+            ? 'Kelola instrumen kuesioner, distribusi tautan evaluasi, dan pencatatan respons mitra KP, PSI, serta PDLK.'
+            : 'Pemantauan indeks kepuasan, tingkat respons, dan hasil evaluasi mitra industri lintas program prodi.'
+        }
         actions={
           <div className="flex items-center gap-2 flex-wrap">
-            {!isKaprodi && (
+            {isKoordinator ? (
               <>
                 <Link href="/dashboard/kepuasan-mitra/instrumen" className="btn-secondary text-sm">
                   <FileText size={15} /> Instrumen
@@ -290,35 +336,55 @@ export default function Page() {
                   <Send size={15} /> Pengiriman &amp; Input
                 </Link>
               </>
-            )}
+            ) : null}
             <ExportMenu exportEndpoint={selectedId ? `/surveys/${selectedId}/recap` : undefined} filename="rekap-kepuasan-mitra" />
           </div>
         }
       />
 
-      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
-        <SrmsStatCard index={0} label="Rata-Rata Kepuasan" value={`${avgScore.toFixed(2)} / ${maxScale}.0`} sublabel="Indeks instrumen terpilih" tone="amber" icon={<Star size={21} />} />
-        <SrmsStatCard index={1} label="Total Responden" value={`${totalRespondents} Mitra`} sublabel="Evaluasi mitra masuk" tone="blue" icon={<Building2 size={21} />} />
-        <SrmsStatCard index={2} label="Tingkat Respons" value={`${responseRate}%`} sublabel={`${filledInvCount} dari ${totalInvitations} undangan`} tone="emerald" icon={<CheckCircle2 size={21} />} />
-        <SrmsStatCard index={3} label="Instrumen Aktif" value={`${activeTemplatesCount} Template`} sublabel={`Total ${templates.length} kuesioner`} tone="violet" icon={<Layers size={21} />} />
-      </div>
+      <SurveyRecapPanel
+        recap={recap}
+        loading={recapLoading}
+        templates={templates}
+        selectedId={selectedId}
+        onSelect={setSelectedId}
+        partnerNames={partnerNames}
+      />
 
-      <MotionCard index={0} interactive={false} className="card space-y-4">
-        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+      <MotionCard index={1} interactive={false} className="card space-y-4">
+        <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-3">
           <div>
             <WordRevealHeading as="h2" text="Ikhtisar Undangan & Respons Mitra" className="text-base font-semibold text-slate-900" />
-            <p className="text-xs text-slate-500 mt-0.5">Daftar status pengisian dan evaluasi kinerja mahasiswa per program penempatan</p>
+            <p className="text-xs text-slate-500 mt-0.5">Klik baris untuk melihat rincian evaluasi kinerja mahasiswa</p>
           </div>
-          <MorphingTabBar
-            layoutId="kepuasan-mitra-program"
-            value={selectedProgram}
-            onChange={setSelectedProgram}
-            options={PROGRAM_KEYS.map((prog) => ({ value: prog, label: prog === 'SEMUA' ? 'Semua Program' : prog }))}
-          />
+          <div className="flex flex-col sm:flex-row sm:items-center gap-2.5">
+            <div className="relative w-full sm:w-60">
+              <Search size={15} aria-hidden="true" className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400" />
+              <input
+                type="search"
+                aria-label="Cari mitra, mahasiswa, atau pembimbing"
+                placeholder="Cari mitra atau mahasiswa…"
+                value={searchQuery}
+                onChange={(e) => setSearchQuery(e.target.value)}
+                className="input-field pl-9 py-1.5 text-sm"
+              />
+            </div>
+            <MorphingTabBar
+              layoutId="kepuasan-mitra-program"
+              value={selectedProgram}
+              onChange={setSelectedProgram}
+              options={PROGRAM_KEYS.map((prog) => ({ value: prog, label: prog === 'SEMUA' ? 'Semua Program' : prog }))}
+            />
+          </div>
         </div>
 
         <MorphingTabContent activeKey={selectedProgram} orderedKeys={PROGRAM_KEYS}>
-          <DataTable columns={columns} data={filteredRows} emptyMessage="Belum ada data undangan atau respons evaluasi untuk program ini." />
+          <DataTable
+            columns={columns}
+            data={filteredRows}
+            onRowClick={(row) => setDetailRow(row)}
+            emptyMessage="Belum ada data undangan atau respons evaluasi untuk filter ini."
+          />
         </MorphingTabContent>
       </MotionCard>
 
@@ -333,7 +399,7 @@ export default function Page() {
             </div>
             {detailRow.aspekScores.length > 0 && (
               <div className="space-y-2">
-                <h4 className="text-xs font-semibold text-slate-700 uppercase tracking-wider">Rincian Skor Aspek</h4>
+                <h4 className="text-xs font-semibold text-slate-700">Rincian Skor Aspek</h4>
                 {detailRow.aspekScores.map((a, idx) => (
                   <div key={idx} className="flex items-center justify-between p-2.5 rounded-lg border border-slate-200 bg-white text-sm">
                     <div>

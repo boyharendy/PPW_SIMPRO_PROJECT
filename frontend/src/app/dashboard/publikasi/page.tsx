@@ -2,13 +2,13 @@
 
 import { useEffect, useState } from 'react';
 import { useRouter } from 'next/navigation';
-import { Plus, Search, Eye, BarChart3, FileCheck, BookOpen, CheckCircle2, Clock, Award } from 'lucide-react';
+import { Plus, Search, Eye, BarChart3, FileCheck, BookOpen } from 'lucide-react';
 import Link from 'next/link';
 import PageHeader from '@/components/ui/PageHeader';
-import { SrmsStatCard } from '@/components/srms/SrmsComponents';
 import { DataTable, DataTableColumn } from '@/components/ui/DataTable';
 import { StatusBadge } from '@/components/ui/StatusBadge';
 import { useUser } from '@/lib/context';
+import { getStatusLabel } from '@/lib/utils';
 import { publicationService } from '@/lib/api/services/publication.service';
 import type { Publication } from '@/lib/types';
 import MotionCard from '@/components/motion/MotionCard';
@@ -17,7 +17,7 @@ import MorphingTabContent from '@/components/motion/MorphingTabContent';
 
 const JENIS_COLORS: Record<string, string> = {
   JURNAL: 'bg-blue-50 text-blue-700 border-blue-200',
-  PROSIDING: 'bg-violet-50 text-violet-700 border-violet-200',
+  PROSIDING: 'bg-slate-100 text-slate-700 border-slate-200',
   BUKU: 'bg-emerald-50 text-emerald-700 border-emerald-200',
   HKI: 'bg-amber-50 text-amber-800 border-amber-200',
 };
@@ -48,12 +48,14 @@ const TAB_LABELS: Record<string, string> = {
 
 export default function Page() {
   const router = useRouter();
-  const { currentRole } = useUser();
+  const { user, currentRole } = useUser();
   const isKaprodi = currentRole === 'KAPRODI';
+  const isMahasiswa = currentRole === 'MAHASISWA';
   const canVerify = currentRole === 'DOSEN' || currentRole === 'DOSEN_VERIFIKATOR';
 
   const [publications, setPublications] = useState<Publication[]>([]);
   const [activeTab, setActiveTab] = useState<string>('Semua');
+  const [dosenScope, setDosenScope] = useState<'ALL' | 'MINE'>('ALL');
   const [search, setSearch] = useState('');
 
   useEffect(() => {
@@ -73,7 +75,28 @@ export default function Page() {
     };
   }, [currentRole]);
 
-  const filtered = publications.filter((p) => {
+  const isOwnPublication = (p: Publication) => {
+    const userNameLower = (user.nama_lengkap || '').toLowerCase();
+    return (
+      p.dicatat_oleh === user.id ||
+      Boolean(
+        p.authors?.some(
+          (a) =>
+            a.user_id === user.id ||
+            (userNameLower && (a.nama_penulis || '').toLowerCase().includes(userNameLower))
+        )
+      )
+    );
+  };
+
+  // Mahasiswa hanya melihat publikasinya sendiri; Dosen dapat beralih Karya Saya / Semua
+  const scopedPublications = isMahasiswa
+    ? publications.filter((p) => isOwnPublication(p))
+    : canVerify && dosenScope === 'MINE'
+      ? publications.filter((p) => isOwnPublication(p))
+      : publications;
+
+  const filtered = scopedPublications.filter((p) => {
     const matchTab = activeTab === 'Semua' || p.status === activeTab;
     const primaryAuthor = p.authors?.[0]?.nama_penulis || '';
     const q = search.toLowerCase();
@@ -119,7 +142,7 @@ export default function Page() {
       key: 'peringkat',
       header: 'Indeks / Peringkat',
       render: (r) => (
-        <span className="text-xs font-semibold px-2.5 py-1 rounded-lg bg-slate-100 text-slate-700 border border-slate-200">
+        <span className="text-xs font-semibold px-2.5 py-1 rounded-lg bg-slate-100 text-slate-700 border border-slate-200 whitespace-nowrap">
           {(r.peringkat || 'NON_PERINGKAT').replace(/_/g, ' ')}
         </span>
       ),
@@ -133,7 +156,7 @@ export default function Page() {
           <StatusBadge status={r.status} size="sm" />
           {(r.tipe_pencatat === 'MAHASISWA' || r.status_verifikasi === 'MENUNGGU' || r.status_verifikasi === 'DITOLAK') && (
             <span className="text-[11px] text-slate-500">
-              Verifikasi: <strong className="text-slate-700">{r.status_verifikasi}</strong>
+              Verifikasi: <strong className="text-slate-700">{getStatusLabel(r.status_verifikasi || '')}</strong>
             </span>
           )}
         </div>
@@ -159,38 +182,45 @@ export default function Page() {
   return (
     <div className="space-y-5 sm:space-y-6">
       <PageHeader
-        title="Publikasi Dosen & Mahasiswa"
-        description="Pencatatan, pemantauan tahapan naskah, serta verifikasi luaran publikasi ilmiah program studi."
+        title={isMahasiswa ? 'Publikasi Ilmiah Saya' : 'Publikasi Dosen & Mahasiswa'}
+        description={
+          isMahasiswa
+            ? 'Catat luaran publikasi ilmiah Anda, unggah bukti tahapan, dan pantau status verifikasi dosen pembimbing.'
+            : isKaprodi
+              ? 'Pemantauan capaian publikasi dosen dan mahasiswa, reputasi jurnal, serta rekapitulasi prodi.'
+              : 'Pencatatan publikasi dosen, verifikasi karya mahasiswa, serta penelaahan review internal naskah.'
+        }
         actions={
           <div className="flex items-center gap-2 flex-wrap w-full sm:w-auto">
             {canVerify && (
-              <Link href="/dashboard/publikasi/verifikasi" className="btn-secondary flex-1 sm:flex-initial">
-                <FileCheck size={15} aria-hidden="true" /> Antrean Verifikasi
-              </Link>
+              <>
+                <Link href="/dashboard/publikasi/verifikasi" className="btn-secondary flex-1 sm:flex-initial">
+                  <FileCheck size={15} aria-hidden="true" /> Antrean Verifikasi
+                </Link>
+                {currentRole === 'DOSEN' && (
+                  <Link href="/dashboard/publikasi/review-saya" className="btn-secondary flex-1 sm:flex-initial">
+                    <BookOpen size={15} aria-hidden="true" /> Review Internal
+                  </Link>
+                )}
+              </>
             )}
-            {isKaprodi && (
-              <Link href="/dashboard/publikasi/rekap" className="btn-secondary flex-1 sm:flex-initial">
-                <BarChart3 size={15} aria-hidden="true" /> Rekapitulasi
+            {isKaprodi ? (
+              <Link href="/dashboard/publikasi/rekap" className="btn-primary flex-1 sm:flex-initial">
+                <BarChart3 size={15} aria-hidden="true" /> Rekapitulasi Publikasi
               </Link>
+            ) : (
+              <button
+                type="button"
+                onClick={() => router.push('/dashboard/publikasi/baru')}
+                className="btn-primary flex-1 sm:flex-initial"
+              >
+                <Plus size={16} aria-hidden="true" />
+                Catat Publikasi Baru
+              </button>
             )}
-            <button
-              type="button"
-              onClick={() => router.push('/dashboard/publikasi/baru')}
-              className="btn-primary flex-1 sm:flex-initial"
-            >
-              <Plus size={16} aria-hidden="true" />
-              Catat Publikasi Baru
-            </button>
           </div>
         }
       />
-
-      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
-        <SrmsStatCard index={0} label="Total Publikasi" value={`${publications.length} Karya`} sublabel="Jurnal, Prosiding, Buku & HKI" tone="blue" icon={<BookOpen size={21} />} />
-        <SrmsStatCard index={1} label="Telah Terbit" value={`${publications.filter((p) => p.status === 'TERBIT').length} Karya`} sublabel="Status naskah terbit" tone="emerald" icon={<CheckCircle2 size={21} />} />
-        <SrmsStatCard index={2} label="Menunggu Verifikasi" value={`${publications.filter((p) => p.status_verifikasi === 'MENUNGGU').length} Karya`} sublabel="Antrean pembimbing" tone="amber" icon={<Clock size={21} />} />
-        <SrmsStatCard index={3} label="Bereputasi Tinggi" value={`${publications.filter((p) => p.peringkat?.startsWith('SCOPUS') || p.peringkat === 'SINTA_1' || p.peringkat === 'SINTA_2').length} Karya`} sublabel="Scopus & SINTA 1–2" tone="violet" icon={<Award size={21} />} />
-      </div>
 
       <MotionCard index={0} interactive={false} className="card space-y-4">
         <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-3">
@@ -203,16 +233,29 @@ export default function Page() {
               label: TAB_LABELS[tab] || tab,
             }))}
           />
-          <div className="relative w-full lg:w-72 shrink-0">
-            <Search size={15} aria-hidden="true" className="absolute left-3.5 top-1/2 -translate-y-1/2 text-slate-400" />
-            <input
-              type="search"
-              aria-label="Cari judul atau penulis publikasi"
-              placeholder="Cari judul atau penulis…"
-              value={search}
-              onChange={(e) => setSearch(e.target.value)}
-              className="input-field pl-9"
-            />
+          <div className="flex flex-col sm:flex-row sm:items-center gap-2 shrink-0">
+            {canVerify && (
+              <MorphingTabBar
+                layoutId="publikasi-dosen-scope"
+                value={dosenScope}
+                onChange={(v) => setDosenScope(v as 'ALL' | 'MINE')}
+                options={[
+                  { value: 'ALL', label: 'Semua / Bimbingan' },
+                  { value: 'MINE', label: 'Karya Saya' },
+                ]}
+              />
+            )}
+            <div className="relative w-full sm:w-64 shrink-0">
+              <Search size={15} aria-hidden="true" className="absolute left-3.5 top-1/2 -translate-y-1/2 text-slate-400" />
+              <input
+                type="search"
+                aria-label="Cari judul atau penulis publikasi"
+                placeholder="Cari judul atau penulis…"
+                value={search}
+                onChange={(e) => setSearch(e.target.value)}
+                className="input-field pl-9"
+              />
+            </div>
           </div>
         </div>
 
@@ -220,6 +263,7 @@ export default function Page() {
           <DataTable
             columns={columns}
             data={filtered}
+            onRowClick={(row) => router.push(`/dashboard/publikasi/${row.id}`)}
             emptyMessage="Belum ada data publikasi ilmiah untuk filter ini."
           />
         </MorphingTabContent>

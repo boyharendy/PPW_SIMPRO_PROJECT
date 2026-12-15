@@ -18,6 +18,8 @@ export default function Page() {
       <PageHeader
         title="Aduan Sensitif & Kekerasan"
         description="Penanganan khusus laporan kategori perundungan dan kekerasan dengan perlindungan kerahasiaan ketat."
+        backHref="/dashboard/kelola/aduan"
+        backLabel="Kembali ke Antrean Aduan"
       />
 
       {isPglK ? (

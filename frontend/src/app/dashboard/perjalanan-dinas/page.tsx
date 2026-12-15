@@ -8,16 +8,16 @@ import {
   FileCheck,
   FileSpreadsheet,
   Plus,
+  Search,
 } from 'lucide-react';
 import PageHeader from '@/components/ui/PageHeader';
 import { DataTable } from '@/components/ui/DataTable';
 import TripApprovalModal, { type TripDecision } from '@/components/perjalanan-dinas/TripApprovalModal';
 import TripCompletenessModal from '@/components/perjalanan-dinas/TripCompletenessModal';
-import TripRoleStats from '@/components/perjalanan-dinas/TripRoleStats';
 import { buildTripTableColumns } from '@/components/perjalanan-dinas/tripTableColumns';
 import { useUser } from '@/lib/context';
 import { useBusinessTrips } from '@/lib/use-business-trips';
-import { getTripTotalEstimasi, isTripOwnedByUser } from '@/lib/trip-utils';
+import { getTripLeadName, getTripTotalEstimasi, isTripOwnedByUser } from '@/lib/trip-utils';
 import type { BusinessTrip } from '@/lib/types';
 import MotionCard from '@/components/motion/MotionCard';
 import MorphingTabBar from '@/components/motion/MorphingTabBar';
@@ -57,6 +57,7 @@ export default function PerjalananDinasPage() {
 
   const { trips, rkaDocs, reload } = useBusinessTrips();
   const [activeTab, setActiveTab] = useState<string>('Semua');
+  const [searchQuery, setSearchQuery] = useState<string>('');
   const [dosenScope, setDosenScope] = useState<'MINE' | 'ALL'>('MINE');
   const [contentDirection, setContentDirection] = useState<-1 | 0 | 1>(0);
 
@@ -130,13 +131,23 @@ export default function PerjalananDinasPage() {
     };
   }, [scopedTrips]);
 
-  const filtered = useMemo(
-    () =>
+  const filtered = useMemo(() => {
+    const byTab =
       activeTab === 'Semua'
         ? scopedTrips
-        : scopedTrips.filter((d) => d.status === activeTab),
-    [activeTab, scopedTrips]
-  );
+        : scopedTrips.filter((d) => d.status === activeTab);
+    const q = searchQuery.trim().toLowerCase();
+    if (!q) return byTab;
+    return byTab.filter((d) => {
+      const lead = getTripLeadName(d).toLowerCase();
+      return (
+        (d.tujuan || '').toLowerCase().includes(q) ||
+        (d.maksud_kegiatan || '').toLowerCase().includes(q) ||
+        (d.nomor_surat_tugas || '').toLowerCase().includes(q) ||
+        lead.includes(q)
+      );
+    });
+  }, [activeTab, scopedTrips, searchQuery]);
 
   const showToast = (message: string) => {
     setSuccessToast(message);
@@ -243,14 +254,6 @@ export default function PerjalananDinasPage() {
         </div>
       )}
 
-      {/* Ringkasan StatCard sesuai Peran */}
-      <TripRoleStats
-        isKaprodi={isKaprodi}
-        isAdminProdi={isAdminProdi}
-        isDosen={isDosen}
-        roleStats={roleStats}
-      />
-
       {/* Filter Bar & Data Table */}
       <MotionCard index={0} interactive={false} className="card space-y-4">
         <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-3">
@@ -276,7 +279,7 @@ export default function PerjalananDinasPage() {
                     <span>{TAB_LABELS[tab]}</span>
                     {count > 0 && (
                       <span
-                        className={`px-1.5 py-0.5 rounded-full text-[10px] font-bold tabular-nums ${
+                        className={`px-1.5 py-0.5 rounded-full text-[11px] font-bold tabular-nums ${
                           highlightTab
                             ? 'bg-amber-100 text-amber-800'
                             : 'bg-slate-200/80 text-slate-600'
@@ -291,28 +294,43 @@ export default function PerjalananDinasPage() {
             })}
           />
 
-          {isDosen && (
-            <MorphingTabBar
-              layoutId="trips-dosen-scope"
-              value={dosenScope}
-              onChange={handleScopeChange}
-              containerClassName="inline-flex items-center gap-1 bg-slate-100 rounded-xl p-1 shrink-0"
-              buttonClassName="min-h-[36px] px-3 py-1.5 rounded-lg text-xs font-semibold whitespace-nowrap"
-              activePillClassName="bg-white rounded-lg shadow-xs"
-              activeTextClassName="text-blue-700"
-              inactiveTextClassName="text-slate-600 hover:text-slate-900"
-              options={[
-                { value: 'MINE', label: 'Perjalanan Saya' },
-                { value: 'ALL', label: 'Semua Perjalanan Prodi' },
-              ]}
-            />
-          )}
+          <div className="flex flex-col sm:flex-row sm:items-center gap-2.5 shrink-0">
+            <div className="relative w-full sm:w-60">
+              <Search size={15} aria-hidden="true" className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400" />
+              <input
+                type="search"
+                aria-label="Cari tujuan, pelaksana, atau nomor surat tugas"
+                placeholder="Cari tujuan atau surat tugas…"
+                value={searchQuery}
+                onChange={(e) => setSearchQuery(e.target.value)}
+                className="input-field pl-9 py-1.5 text-sm"
+              />
+            </div>
+
+            {isDosen && (
+              <MorphingTabBar
+                layoutId="trips-dosen-scope"
+                value={dosenScope}
+                onChange={handleScopeChange}
+                containerClassName="inline-flex items-center gap-1 bg-slate-100 rounded-xl p-1 shrink-0"
+                buttonClassName="min-h-[36px] px-3 py-1.5 rounded-lg text-xs font-semibold whitespace-nowrap"
+                activePillClassName="bg-white rounded-lg shadow-xs"
+                activeTextClassName="text-blue-700"
+                inactiveTextClassName="text-slate-600 hover:text-slate-900"
+                options={[
+                  { value: 'MINE', label: 'Perjalanan Saya' },
+                  { value: 'ALL', label: 'Semua Perjalanan Prodi' },
+                ]}
+              />
+            )}
+          </div>
         </div>
 
         <MorphingTabContent activeKey={`${dosenScope}:${activeTab}`} direction={contentDirection}>
           <DataTable
             columns={columns}
             data={filtered}
+            onRowClick={(row) => router.push(`/dashboard/perjalanan-dinas/${row.id}`)}
             emptyMessage="Belum ada data perjalanan dinas untuk filter ini."
           />
         </MorphingTabContent>

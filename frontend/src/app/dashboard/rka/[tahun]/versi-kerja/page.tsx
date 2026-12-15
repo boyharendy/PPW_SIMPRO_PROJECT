@@ -1,9 +1,8 @@
 'use client';
 
 import React, { useCallback, useEffect, useState } from 'react';
-import Link from 'next/link';
 import { useParams, useRouter } from 'next/navigation';
-import { AlertCircle, ArrowLeft, CheckCircle2, Lock, Plus } from 'lucide-react';
+import { AlertCircle, CheckCircle2, Lock, Plus } from 'lucide-react';
 import PageHeader from '@/components/ui/PageHeader';
 import RkaWorkingActivityCard from '@/components/rka/RkaWorkingActivityCard';
 import { rkaService } from '@/lib/api';
@@ -202,12 +201,11 @@ export default function Page() {
   if (!canEditRka) {
     return (
       <div className="space-y-4">
-        <Link
-          href={`/dashboard/rka/${tahun || '2025'}`}
-          className="text-xs text-slate-500 hover:text-slate-800 inline-flex items-center gap-1 font-medium"
-        >
-          <ArrowLeft size={14} /> Kembali ke RKA {tahun || '2025'}
-        </Link>
+        <PageHeader
+          title={`Penyusunan Versi Kerja RKA ${tahun || '2025'}`}
+          backHref={`/dashboard/rka/${tahun || '2025'}`}
+          backLabel={`Kembali ke RKA ${tahun || '2025'}`}
+        />
         <div className="card p-8 text-center space-y-2">
           <Lock className="mx-auto text-slate-400" size={28} />
           <h2 className="text-base font-bold text-slate-800">Akses Terbatas (Admin Prodi &amp; Kaprodi)</h2>
@@ -221,18 +219,11 @@ export default function Page() {
 
   return (
     <div className="space-y-6">
-      <div className="flex items-center gap-2">
-        <Link
-          href={`/dashboard/rka/${tahun || '2025'}`}
-          className="text-xs text-slate-500 hover:text-slate-800 inline-flex items-center gap-1 font-medium"
-        >
-          <ArrowLeft size={14} /> Kembali ke RKA {tahun || '2025'}
-        </Link>
-      </div>
-
       <PageHeader
         title={`Penyusunan Versi Kerja RKA ${tahun || '2025'}`}
         description="Penyusunan dan pengeditan draf pagu RKA. Total pagu dihitung otomatis dari seluruh pos anggaran."
+        backHref={`/dashboard/rka/${tahun || '2025'}`}
+        backLabel={`Kembali ke RKA ${tahun || '2025'}`}
         actions={
           <div className="flex items-center gap-3 flex-wrap">
             <span className="text-xs text-slate-500">
@@ -254,7 +245,7 @@ export default function Page() {
       )}
 
       <MotionCard index={0} interactive={false} className="card space-y-2">
-        <label className="text-xs font-bold text-slate-700 uppercase tracking-wider block">
+        <label className="text-xs font-semibold text-slate-700 block">
           Alasan Revisi / Catatan Versi
         </label>
         <textarea

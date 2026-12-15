@@ -1,9 +1,8 @@
 'use client';
 
-import Link from 'next/link';
 import { useParams } from 'next/navigation';
 import { useState, useEffect, type FormEvent } from 'react';
-import { ArrowLeft, CheckCircle2, Lock, Paperclip, Plus, Send, ShieldAlert } from 'lucide-react';
+import { CheckCircle2, Lock, Paperclip, Plus, Send, ShieldAlert } from 'lucide-react';
 import PageHeader from '@/components/ui/PageHeader';
 import { AddLecturerModal } from '@/components/srms/QuickReferenceModals';
 import { StatusBadge } from '@/components/ui/StatusBadge';
@@ -102,15 +101,11 @@ export default function Page() {
 
   return (
     <div className="space-y-6">
-      <div>
-        <Link href="/dashboard/kelola/aduan" className="text-xs text-slate-500 hover:text-slate-800 inline-flex items-center gap-1 font-medium">
-          <ArrowLeft size={14} /> Kembali ke Daftar Aduan
-        </Link>
-      </div>
-
       <PageHeader
         title="Detail Aduan"
         description="Informasi tiket, riwayat komunikasi anonim, dan disposisi penyelesaian masalah."
+        backHref="/dashboard/kelola/aduan"
+        backLabel="Kembali ke Daftar Aduan"
         badge={data ? <StatusBadge status={data.status} size="sm" /> : undefined}
       />
 
@@ -142,7 +137,7 @@ export default function Page() {
                 )}
               </div>
               <span className="text-xs text-slate-500">
-                Kategori: <strong className="text-slate-800">{data.kategori.replaceAll('_', ' ')}</strong> • Masuk {formatDateShort(data.tanggal_pengaduan || data.tanggal_diterima || '')}
+                Kategori: <strong className="text-slate-800 capitalize">{data.kategori.replaceAll('_', ' ').toLowerCase()}</strong> • Masuk {formatDateShort(data.tanggal_pengaduan || data.tanggal_diterima || '')}
               </span>
             </div>
 
@@ -240,7 +235,7 @@ export default function Page() {
 
                     {isManager && !['SELESAI', 'DITUTUP'].includes(data.status) && (
                       <form onSubmit={(e) => postForm(e, 'dispositions')} className="p-3.5 rounded-xl border border-slate-200 bg-slate-50/50 space-y-3">
-                        <div className="text-xs font-semibold text-slate-800 uppercase tracking-wider">Disposisi Tindak Lanjut</div>
+                        <div className="text-xs font-semibold text-slate-800">Disposisi Tindak Lanjut</div>
                         <div>
                           <div className="flex items-center justify-between mb-1">
                             <label className="label mb-0">Unit / Pejabat Tujuan</label>
@@ -273,7 +268,7 @@ export default function Page() {
 
                     {isPglK && data.is_sensitif && (
                       <form onSubmit={(e) => postForm(e, 'forward-satgas')} className="p-3.5 rounded-xl border border-rose-200 bg-rose-50/40 space-y-3">
-                        <div className="text-xs font-semibold text-rose-900 uppercase tracking-wider">Rujukan Resmi Satgas PPKS</div>
+                        <div className="text-xs font-semibold text-rose-900">Rujukan Resmi Satgas PPKS</div>
                         <div>
                           <label className="label">Nomor Referensi Berkas</label>
                           <input className="input-field text-sm" name="nomor_referensi" placeholder="Contoh: REF-PPKS-2025-01" required />
@@ -288,7 +283,7 @@ export default function Page() {
 
                     {!['SELESAI', 'DITUTUP'].includes(data.status) && (
                       <form onSubmit={(e) => postForm(e, 'resolve')} className="p-3.5 rounded-xl border border-slate-200 bg-white space-y-3">
-                        <div className="text-xs font-semibold text-slate-800 uppercase tracking-wider">Tandai Aduan Selesai</div>
+                        <div className="text-xs font-semibold text-slate-800">Tandai Aduan Selesai</div>
                         <div>
                           <label className="label">Ringkasan Penyelesaian / Solusi</label>
                           <textarea className="textarea-field text-sm" rows={2} name="solusi" required />
@@ -299,7 +294,7 @@ export default function Page() {
 
                     {isManager && data.status === 'SELESAI' && (
                       <form onSubmit={(e) => postForm(e, 'close')} className="p-3.5 rounded-xl border border-slate-200 bg-slate-50 space-y-3">
-                        <div className="text-xs font-semibold text-slate-800 uppercase tracking-wider">Arsipkan &amp; Tutup Tiket</div>
+                        <div className="text-xs font-semibold text-slate-800">Arsipkan &amp; Tutup Tiket</div>
                         <div>
                           <label className="label">Catatan Penutupan</label>
                           <input className="input-field text-sm" name="alasan" required />

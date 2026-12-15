@@ -1,9 +1,8 @@
 'use client';
 
 import React, { useState, useEffect, useCallback, Suspense } from 'react';
-import Link from 'next/link';
 import { useSearchParams } from 'next/navigation';
-import { ArrowLeft, Send, MessageSquare, Copy, Check, Edit3, Plus, Bell, XCircle } from 'lucide-react';
+import { Send, MessageSquare, Copy, Check, Edit3, Plus, Bell, XCircle, Search } from 'lucide-react';
 import PageHeader from '@/components/ui/PageHeader';
 import { DataTable, DataTableColumn } from '@/components/ui/DataTable';
 import { StatusBadge } from '@/components/ui/StatusBadge';
@@ -45,6 +44,7 @@ function PengirimanMitraContent() {
   const [createModalOpen, setCreateModalOpen] = useState(false);
   const [copied, setCopied] = useState(false);
   const [notice, setNotice] = useState<string | null>(null);
+  const [searchQuery, setSearchQuery] = useState('');
 
   const reloadAll = useCallback(async () => {
     try {
@@ -74,9 +74,16 @@ function PengirimanMitraContent() {
     };
   }, [user.activeRole]);
 
-  const filtered = filterProgram === 'ALL'
-    ? invitations
-    : invitations.filter((i) => (i.program || i.placement?.program) === filterProgram);
+  const filtered = invitations.filter((i) => {
+    const matchProgram = filterProgram === 'ALL' || (i.program || i.placement?.program) === filterProgram;
+    if (!matchProgram) return false;
+    const q = searchQuery.trim().toLowerCase();
+    if (!q) return true;
+    const mitra = (i.nama_mitra || i.placement?.partner?.nama_mitra || '').toLowerCase();
+    const mhs = (i.nama_mahasiswa || i.placement?.student?.nama_lengkap || '').toLowerCase();
+    const pic = (i.nama_pembimbing || i.placement?.partner?.nama_kontak || '').toLowerCase();
+    return mitra.includes(q) || mhs.includes(q) || pic.includes(q);
+  });
 
   const getTemplateForInv = (inv: EnrichedInv) =>
     templates.find((t) => t.id === inv.template_id) || templates[0];
@@ -282,23 +289,37 @@ function PengirimanMitraContent() {
             <button type="button" onClick={() => void handleSendOrResend(r)} className="btn-primary text-xs px-3 py-1.5">
               <Send size={13} aria-hidden="true" /> {r.status === 'TERKIRIM' ? 'Lihat Tautan' : 'Kirim Tautan'}
             </button>
-            {r.status === 'TERKIRIM' && (
-              <button type="button" onClick={() => void handleRemind(r)} className="btn-secondary text-xs px-2.5 py-1.5">
-                <Bell size={13} aria-hidden="true" /> Ingatkan
-              </button>
-            )}
-            <button type="button" onClick={() => handleWhatsApp(r)} className="btn-secondary text-xs px-2.5 py-1.5">
-              <MessageSquare size={13} aria-hidden="true" /> WhatsApp
-            </button>
             <button type="button" onClick={() => setManualModalInv(r)} className="btn-secondary text-xs px-2.5 py-1.5">
               <Edit3 size={13} aria-hidden="true" /> Input Manual
+            </button>
+            {r.status === 'TERKIRIM' && (
+              <button
+                type="button"
+                onClick={() => void handleRemind(r)}
+                title="Kirim Pengingat"
+                aria-label="Kirim Pengingat"
+                className="w-8 h-8 rounded-lg border border-slate-200 bg-white text-slate-600 hover:bg-slate-50 hover:text-blue-600 inline-flex items-center justify-center transition-colors cursor-pointer"
+              >
+                <Bell size={14} aria-hidden="true" />
+              </button>
+            )}
+            <button
+              type="button"
+              onClick={() => handleWhatsApp(r)}
+              title="Bagikan via WhatsApp"
+              aria-label="Bagikan via WhatsApp"
+              className="w-8 h-8 rounded-lg border border-slate-200 bg-white text-slate-600 hover:bg-emerald-50 hover:text-emerald-700 hover:border-emerald-200 inline-flex items-center justify-center transition-colors cursor-pointer"
+            >
+              <MessageSquare size={14} aria-hidden="true" />
             </button>
             <button
               type="button"
               onClick={() => void handleCancel(r)}
-              className="btn-secondary text-xs px-2.5 py-1.5 text-rose-700 border-rose-200 hover:bg-rose-50"
+              title="Batalkan Undangan"
+              aria-label="Batalkan Undangan"
+              className="w-8 h-8 rounded-lg border border-rose-200 bg-white text-rose-600 hover:bg-rose-50 inline-flex items-center justify-center transition-colors cursor-pointer"
             >
-              <XCircle size={13} aria-hidden="true" /> Batalkan
+              <XCircle size={14} aria-hidden="true" />
             </button>
           </div>
         );
@@ -308,15 +329,11 @@ function PengirimanMitraContent() {
 
   return (
     <div className="space-y-6">
-      <div>
-        <Link href="/dashboard/kepuasan-mitra" className="text-xs text-slate-500 hover:text-slate-800 inline-flex items-center gap-1 font-medium">
-          <ArrowLeft size={14} /> Kembali ke Kepuasan Mitra
-        </Link>
-      </div>
-
       <PageHeader
         title="Pengiriman & Input Mitra"
         description="Distribusi tautan kuesioner unik ke pembimbing mitra industri serta pencatatan evaluasi manual terverifikasi."
+        backHref="/dashboard/kepuasan-mitra"
+        backLabel="Kembali ke Kepuasan Mitra"
         actions={
           isKoordinator ? (
             <button type="button" onClick={() => setCreateModalOpen(true)} className="btn-primary text-sm">
@@ -341,6 +358,17 @@ function PengirimanMitraContent() {
             onChange={setFilterProgram}
             options={PROGRAM_KEYS.map((prog) => ({ value: prog, label: prog === 'ALL' ? 'Semua Program' : prog }))}
           />
+          <div className="relative w-full sm:w-64 shrink-0">
+            <Search size={15} aria-hidden="true" className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400" />
+            <input
+              type="search"
+              aria-label="Cari mitra, mahasiswa, atau PIC"
+              placeholder="Cari mitra atau mahasiswa…"
+              value={searchQuery}
+              onChange={(e) => setSearchQuery(e.target.value)}
+              className="input-field pl-9 py-1.5 text-sm"
+            />
+          </div>
         </div>
 
         <MorphingTabContent activeKey={filterProgram} orderedKeys={PROGRAM_KEYS}>

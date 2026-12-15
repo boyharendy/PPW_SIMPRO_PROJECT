@@ -46,14 +46,6 @@ import {
   surveyService,
   tripService,
 } from '@/lib/api';
-import {
-  mockBusinessTrips,
-  mockComplaints,
-  mockPublications,
-  mockRkaDocuments,
-  mockRpsSubmissions,
-} from '@/lib/mock-data';
-import { STORAGE_KEYS, storageSync } from '@/lib/storage-sync';
 import type {
   BusinessTrip,
   PartnerSurveyTemplate,
@@ -62,6 +54,7 @@ import type {
   RpsSubmission,
 } from '@/lib/types';
 import { formatDateShort, formatRupiah, getStatusLabel } from '@/lib/utils';
+import { isTripOwnedByUser } from '@/lib/trip-utils';
 
 interface ComplaintSummaryItem {
   id: string;
@@ -89,6 +82,15 @@ function getSoftPillStyle(status: string): string {
   return 'bg-slate-100 text-slate-600';
 }
 
+const KPI_GRID_COLS: Record<number, string> = {
+  1: 'lg:grid-cols-1',
+  2: 'lg:grid-cols-2',
+  3: 'lg:grid-cols-3',
+  4: 'lg:grid-cols-4',
+  5: 'lg:grid-cols-5',
+  6: 'lg:grid-cols-3 xl:grid-cols-6',
+};
+
 export default function DashboardPage() {
   const { notifications } = useApp();
   const { user, currentRole } = useUser();
@@ -113,11 +115,7 @@ export default function DashboardPage() {
         const pubRes = await publicationService
           .getPublications()
           .then((r) => r.data ?? [])
-          .catch(() =>
-            storageSync
-              .get<Publication[]>(STORAGE_KEYS.PUBLICATIONS, mockPublications)
-              .filter((p) => p.dicatat_oleh === user.id || p.tipe_pencatat === 'MAHASISWA')
-          );
+          .catch(() => [] as Publication[]);
         if (!active) return;
         setPublications(pubRes);
         setTrips([]);
@@ -157,38 +155,28 @@ export default function DashboardPage() {
       setPublications(
         pubRes.status === 'fulfilled' && pubRes.value?.data
           ? pubRes.value.data
-          : canFetchPubs
-            ? storageSync.get<Publication[]>(STORAGE_KEYS.PUBLICATIONS, mockPublications)
-            : []
+          : []
       );
       setTrips(
         tripRes.status === 'fulfilled' && tripRes.value?.data
           ? tripRes.value.data
-          : canFetchTrips
-            ? storageSync.get<BusinessTrip[]>(STORAGE_KEYS.TRIPS, mockBusinessTrips)
-            : []
+          : []
       );
       setRpsList(
         rpsRes.status === 'fulfilled' && rpsRes.value?.data
           ? rpsRes.value.data
-          : canFetchRps
-            ? storageSync.get<RpsSubmission[]>(STORAGE_KEYS.RPS_SUBMISSIONS, mockRpsSubmissions)
-            : []
+          : []
       );
       setRkaDocs(
         rkaRes.status === 'fulfilled' && rkaRes.value?.data
           ? rkaRes.value.data
-          : canFetchRka
-            ? storageSync.get<RkaDocument[]>(STORAGE_KEYS.RKA_DOCUMENTS, mockRkaDocuments)
-            : []
+          : []
       );
       setSurveys(surveyRes.status === 'fulfilled' && surveyRes.value?.data ? surveyRes.value.data : []);
       setComplaints(
         compRes.status === 'fulfilled' && compRes.value?.data
           ? compRes.value.data
-          : canFetchAllComplaints
-            ? storageSync.get<ComplaintSummaryItem[]>(STORAGE_KEYS.COMPLAINTS, mockComplaints)
-            : []
+          : []
       );
     }
 
@@ -215,14 +203,61 @@ export default function DashboardPage() {
         { label: 'Periode Studi', value: '24/25', sublabel: 'Semester Ganjil', tone: 'rose', icon: <Calendar size={21} /> },
       ];
     }
-    return [
-      { label: 'Kepuasan Mitra', value: stats.kepuasanMitraAvg.toFixed(2), sublabel: `${stats.totalRespondenMitra} Responden Mitra`, tone: 'blue', icon: <Building2 size={21} /> },
-      { label: 'Publikasi Ilmiah', value: publications.length || stats.totalPublikasi, sublabel: 'Semester Ini', tone: 'emerald', icon: <BookOpen size={21} /> },
-      { label: 'Dokumen RPS', value: rpsList.length || stats.rpsDisahkan, sublabel: `${stats.rpsMenunggu} Antrean Review`, tone: 'violet', icon: <BookCheck size={21} /> },
-      { label: 'Perjalanan Dinas', value: trips.length || stats.perjalananAktif, sublabel: `${surveys.length || 2} Program Aktif`, tone: 'amber', icon: <Trophy size={21} /> },
-      { label: 'Serapan RKA', value: `${stats.serapanRkaPersen}%`, sublabel: rkaDocs[0] ? formatRupiah(rkaDocs[0].total_anggaran) : 'Tahun Berjalan', tone: 'rose', icon: <Coins size={21} /> },
-    ];
-  }, [isStudent, publications, stats, rpsList.length, trips.length, surveys.length, rkaDocs]);
+    // Kartu mengikuti matriks akses peran: data tingkat prodi hanya untuk peran pemantaunya,
+    // peran lain melihat angka miliknya sendiri.
+    const isKoordinator = currentRole.startsWith('KOORDINATOR_');
+    const isKaprodi = currentRole === 'KAPRODI';
+    const ownPubs = publications.filter(
+      (p) => p.dicatat_oleh === user.id || (p.authors || []).some((a) => a.user_id === user.id)
+    );
+    const ownRps = rpsList.filter((r) => r.dosen_pengampu_id === user.id);
+    const ownTrips = trips.filter((t) => isTripOwnedByUser(t, user.id));
+    const cards: Omit<SrmsStatCardProps, 'index'>[] = [];
+    if (isKaprodi || isKoordinator) {
+      cards.push({
+        label: 'Kepuasan Mitra',
+        value: stats.totalRespondenMitra > 0 ? stats.kepuasanMitraAvg.toFixed(2) : '-',
+        sublabel: `${stats.totalRespondenMitra} Responden Mitra`,
+        tone: 'blue',
+        icon: <Building2 size={21} />,
+      });
+    }
+    if (isKoordinator) {
+      cards.push({ label: 'Instrumen Survei', value: surveys.length, sublabel: 'Tersedia', tone: 'violet', icon: <ClipboardCheck size={21} /> });
+    }
+    if (isKaprodi) {
+      cards.push({ label: 'Publikasi Ilmiah', value: publications.length, sublabel: `${stats.publikasiMenunggu} Menunggu Verifikasi`, tone: 'emerald', icon: <BookOpen size={21} /> });
+    } else if (currentRole === 'DOSEN') {
+      cards.push({ label: 'Publikasi Saya', value: ownPubs.length, sublabel: 'Karya Tercatat', tone: 'emerald', icon: <BookOpen size={21} /> });
+    }
+    if (currentRole === 'DOSEN_VERIFIKATOR' || currentRole === 'DOSEN') {
+      const waiting = publications.filter((p) => p.verifikator_id === user.id && p.status_verifikasi === 'MENUNGGU').length;
+      if (currentRole === 'DOSEN_VERIFIKATOR' || waiting > 0) {
+        cards.push({ label: 'Verifikasi Publikasi', value: waiting, sublabel: 'Menunggu Anda', tone: 'amber', icon: <CheckCircle2 size={21} /> });
+      }
+    }
+    if (isKaprodi || currentRole === 'GKM') {
+      cards.push({ label: 'Dokumen RPS', value: rpsList.length, sublabel: `${stats.rpsMenunggu} Antrean Review`, tone: 'violet', icon: <BookCheck size={21} /> });
+    } else if (currentRole === 'DOSEN') {
+      const disahkan = ownRps.filter((r) => r.status === 'DISAHKAN').length;
+      cards.push({ label: 'RPS Saya', value: ownRps.length, sublabel: `${disahkan} Disahkan`, tone: 'violet', icon: <BookCheck size={21} /> });
+    }
+    if (currentRole === 'GKM') {
+      cards.push({ label: 'Evaluasi Kelas', value: `${stats.evaluasiPersen}%`, sublabel: 'Kuesioner Terkumpul', tone: 'blue', icon: <ClipboardCheck size={21} /> });
+    }
+    if (isKaprodi || currentRole === 'ADMIN_PRODI') {
+      cards.push({ label: 'Perjalanan Dinas', value: trips.length, sublabel: `${stats.perjalananAktif} Sedang Diproses`, tone: 'amber', icon: <Trophy size={21} /> });
+      cards.push({ label: 'Serapan RKA', value: `${stats.serapanRkaPersen}%`, sublabel: rkaDocs[0] ? formatRupiah(rkaDocs[0].total_anggaran) : 'Tahun Berjalan', tone: 'rose', icon: <Coins size={21} /> });
+    } else if (currentRole === 'DOSEN') {
+      cards.push({ label: 'Perjalanan Saya', value: ownTrips.length, sublabel: 'Diajukan / Diikuti', tone: 'amber', icon: <Trophy size={21} /> });
+    }
+    if (isKaprodi || currentRole === 'PENGELOLA_ADUAN' || currentRole === 'PETUGAS_KEKERASAN') {
+      cards.push({ label: 'Aduan Terbuka', value: stats.aduanTerbuka, sublabel: 'Belum Selesai', tone: 'rose', icon: <ShieldCheck size={21} /> });
+    } else if (['ADMIN_PRODI', 'GKM', 'DOSEN', 'DOSEN_WALI', 'DOSEN_PEMBINA'].includes(currentRole)) {
+      cards.push({ label: 'Tugas Aduan', value: complaints.length, sublabel: 'Disposisi untuk Anda', tone: 'rose', icon: <ShieldCheck size={21} /> });
+    }
+    return cards;
+  }, [isStudent, currentRole, user.id, publications, stats, rpsList, trips, surveys.length, rkaDocs, complaints.length]);
 
   const recentRows = useMemo(() => {
     if (isStudent) {
@@ -319,9 +354,9 @@ export default function DashboardPage() {
 
   const overallQuality = useMemo(() => {
     if (isStudent) return publications.length > 0 ? 88 : 80;
-    const mitraPct = Math.min(100, Math.round((stats.kepuasanMitraAvg / 5) * 100)) || 86;
-    const evalPct = stats.evaluasiPersen || 82;
-    const rkaPct = stats.serapanRkaPersen || 74;
+    const mitraPct = Math.min(100, Math.round((stats.kepuasanMitraAvg / 5) * 100));
+    const evalPct = stats.evaluasiPersen;
+    const rkaPct = stats.serapanRkaPersen;
     return Math.round((mitraPct + evalPct + rkaPct) / 3);
   }, [isStudent, publications.length, stats]);
 
@@ -339,7 +374,7 @@ export default function DashboardPage() {
       />
 
       {/* 2. Deretan 5 Kartu Metrik Pastel Horizontal (Referensi SRMS) */}
-      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-4">
+      <div className={`grid grid-cols-1 sm:grid-cols-2 gap-4 ${KPI_GRID_COLS[kpiCards.length] || 'lg:grid-cols-5'}`}>
         {kpiCards.map((card, idx) => (
           <SrmsStatCard
             key={card.label}
@@ -438,10 +473,10 @@ export default function DashboardPage() {
             centerSubtitle="Capaian Mutu"
             detailHref={isStudent ? '/dashboard/publikasi' : '/dashboard/kepuasan-mitra'}
             rows={[
-              { label: 'Kepuasan Mitra', pct: Math.min(100, Math.round((stats.kepuasanMitraAvg / 5) * 100)) || 88, color: '#22C55E' },
-              { label: 'Evaluasi Kelas', pct: stats.evaluasiPersen || 80, color: '#2563EB' },
-              { label: 'Serapan RKA', pct: stats.serapanRkaPersen || 72, color: '#F59E0B' },
-              { label: 'Antrean Tindak', pct: Math.max(6, stats.aduanTerbuka * 4), color: '#EF4444' },
+              { label: 'Kepuasan Mitra', pct: Math.min(100, Math.round((stats.kepuasanMitraAvg / 5) * 100)), color: '#22C55E' },
+              { label: 'Evaluasi Kelas', pct: stats.evaluasiPersen, color: '#2563EB' },
+              { label: 'Serapan RKA', pct: stats.serapanRkaPersen, color: '#F59E0B' },
+              { label: 'Antrean Tindak', pct: Math.min(100, stats.aduanTerbuka * 4), color: '#EF4444' },
             ]}
           />
         </div>

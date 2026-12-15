@@ -2,16 +2,14 @@
 
 import React, { useState, useEffect, useMemo } from 'react';
 import Link from 'next/link';
-import { ArrowLeft, CheckCircle2, Users, Award, Eye, Clock } from 'lucide-react';
+import {  Eye } from 'lucide-react';
 import PageHeader from '@/components/ui/PageHeader';
-import { SrmsStatCard } from '@/components/srms/SrmsComponents';
 import { ExportMenu } from '@/components/ui/ExportMenu';
 import { DataTable, DataTableColumn } from '@/components/ui/DataTable';
 import { StatusBadge } from '@/components/ui/StatusBadge';
 import { useApp } from '@/lib/context';
 import { evaluationService, referenceService } from '@/lib/api';
 import type { AcademicPeriod, CourseEvaluation, CourseClass, Course } from '@/lib/types';
-import type { EvaluationRecap } from '@/lib/types/api';
 import MotionCard from '@/components/motion/MotionCard';
 import MorphingTabBar from '@/components/motion/MorphingTabBar';
 import MorphingTabContent from '@/components/motion/MorphingTabContent';
@@ -46,7 +44,6 @@ interface CourseAggregateRow {
 
 export default function Page() {
   const { user } = useApp();
-  const [recap, setRecap] = useState<EvaluationRecap | null>(null);
   const [evaluations, setEvaluations] = useState<CourseEvaluation[]>([]);
   const [classes, setClasses] = useState<CourseClass[]>([]);
   const [courses, setCourses] = useState<Course[]>([]);
@@ -57,21 +54,18 @@ export default function Page() {
   useEffect(() => {
     let active = true;
     Promise.all([
-      evaluationService.getRecap(),
       evaluationService.getEvaluations(),
       referenceService.getCourseClasses(),
       referenceService.getCourses(),
       referenceService.getAcademicPeriods(),
-    ]).then(([recRes, evRes, clsRes, crsRes, perRes]) => {
+    ]).then(([evRes, clsRes, crsRes, perRes]) => {
       if (!active) return;
-      setRecap(recRes.data || null);
       setEvaluations(evRes.data || []);
       setClasses(clsRes.data || []);
       setCourses(crsRes.data || []);
       setPeriods(perRes.data || []);
     }).catch(() => {
       if (!active) return;
-      setRecap(null);
       setEvaluations([]);
     });
     return () => {
@@ -168,16 +162,6 @@ export default function Page() {
     }));
   }, [rows]);
 
-  const totalKelas = Math.max(rows.length, recap?.total_evaluasi || 0);
-  const reviewedCount = rows.filter((r) => r.status === 'DITINJAU' || r.status === 'TERKIRIM').length;
-  const draftCount = Math.max(0, totalKelas - reviewedCount);
-  const avgCpmk = useMemo(() => {
-    const reported = rows.filter((r) => r.status === 'DITINJAU' || r.status === 'TERKIRIM');
-    if (reported.length > 0) {
-      return (reported.reduce((s, r) => s + r.cpmkPct, 0) / reported.length).toFixed(1);
-    }
-    return recap?.rata_rata_cpmk ? recap.rata_rata_cpmk.toFixed(1) : '81.4';
-  }, [rows, recap]);
 
   const classColumns: DataTableColumn<RecapEvalRow>[] = [
     {
@@ -281,15 +265,11 @@ export default function Page() {
 
   return (
     <div className="space-y-6">
-      <div>
-        <Link href="/dashboard/evaluasi-perkuliahan" className="text-xs text-slate-500 hover:text-slate-800 inline-flex items-center gap-1 font-medium">
-          <ArrowLeft size={14} /> Kembali ke Evaluasi Perkuliahan
-        </Link>
-      </div>
-
       <PageHeader
         title="Rekap CPMK & Evaluasi"
         description="Rekapitulasi status pengisian evaluasi akhir perkuliahan dan ketercapaian CPMK per mata kuliah serta per semester."
+        backHref="/dashboard/evaluasi-perkuliahan"
+        backLabel="Kembali ke Evaluasi Perkuliahan"
         actions={
           <div className="flex items-center gap-2 flex-wrap">
             <select
@@ -309,13 +289,6 @@ export default function Page() {
           </div>
         }
       />
-
-      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
-        <SrmsStatCard index={0} label="Total Kelas Aktif" value={`${totalKelas} Kelas`} sublabel={`${courseRows.length} mata kuliah`} tone="blue" icon={<Users size={21} />} />
-        <SrmsStatCard index={1} label="Rata-Rata CPMK" value={`${avgCpmk}%`} sublabel="Ambang standar mutu 70%" tone="emerald" icon={<Award size={21} />} />
-        <SrmsStatCard index={2} label="Terkirim & Ditinjau" value={`${reviewedCount} Kelas`} sublabel="Telah dilaporkan dosen" tone="violet" icon={<CheckCircle2 size={21} />} />
-        <SrmsStatCard index={3} label="Draf / Belum Lapor" value={`${draftCount} Kelas`} sublabel="Menunggu penyelesaian" tone="amber" icon={<Clock size={21} />} />
-      </div>
 
       <MotionCard index={0} interactive={false} className="card space-y-4">
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">

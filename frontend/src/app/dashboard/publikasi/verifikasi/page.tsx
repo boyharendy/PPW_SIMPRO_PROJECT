@@ -2,7 +2,7 @@
 
 import React, { useState, useEffect, useCallback } from 'react';
 import Link from 'next/link';
-import { ArrowLeft, CheckCircle2, Eye, ExternalLink } from 'lucide-react';
+import { CheckCircle2, Eye, ExternalLink } from 'lucide-react';
 import PageHeader from '@/components/ui/PageHeader';
 import { DataTable, DataTableColumn } from '@/components/ui/DataTable';
 import { StatusBadge } from '@/components/ui/StatusBadge';
@@ -165,22 +165,28 @@ export default function Page() {
 
   return (
     <div className="space-y-6">
-      <div>
-        <Link href="/dashboard/publikasi" className="text-xs text-slate-500 hover:text-slate-800 inline-flex items-center gap-1 font-medium">
-          <ArrowLeft size={14} /> Kembali ke Daftar Publikasi
-        </Link>
-      </div>
-
       <PageHeader
         title="Verifikasi Publikasi Mahasiswa"
         description="Validasi keabsahan bukti capaian publikasi ilmiah mahasiswa oleh Dosen Pembimbing atau Dosen Verifikator."
+        backHref="/dashboard/publikasi"
+        backLabel="Kembali ke Daftar Publikasi"
       />
 
       <MotionCard index={0} interactive={false} className="card">
         {isLoading ? (
           <div className="py-12 text-center text-sm text-slate-500">Memuat antrean verifikasi publikasi...</div>
         ) : (
-          <DataTable columns={columns} data={items} emptyMessage="Tidak ada pengajuan publikasi mahasiswa dalam antrean." />
+          <DataTable
+            columns={columns}
+            data={items}
+            onRowClick={(r) => {
+              setSelectedPub(r);
+              setDecision('TERVERIFIKASI');
+              setCatatan(r.catatan_verifikasi || '');
+              setErrorMsg(null);
+            }}
+            emptyMessage="Tidak ada pengajuan publikasi mahasiswa dalam antrean."
+          />
         )}
       </MotionCard>
 

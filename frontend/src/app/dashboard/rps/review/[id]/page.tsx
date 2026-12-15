@@ -1,9 +1,8 @@
 'use client';
 
 import React, { useState, useEffect } from 'react';
-import Link from 'next/link';
 import { useParams, useRouter } from 'next/navigation';
-import { ArrowLeft, CheckCircle2, Send, AlertCircle } from 'lucide-react';
+import { CheckCircle2, Send, AlertCircle } from 'lucide-react';
 import PageHeader from '@/components/ui/PageHeader';
 import { useApp } from '@/lib/context';
 import { rpsService, type EnrichedRpsSubmission } from '@/lib/api';
@@ -157,21 +156,17 @@ export default function Page() {
 
   return (
     <div className="space-y-6">
-      <div>
-        <Link href="/dashboard/rps/review-saya" className="text-xs text-slate-500 hover:text-slate-800 inline-flex items-center gap-1 font-medium">
-          <ArrowLeft size={14} /> Kembali ke Tugas Review Saya
-        </Link>
-      </div>
-
       <PageHeader
         title="Formulir Review RPS 5 Pilar"
         description="Penelaahan terstruktur dokumen RPS berbasis 5 komponen penjaminan mutu akademik."
+        backHref="/dashboard/rps/review-saya"
+        backLabel="Kembali ke Tugas Review Saya"
       />
 
       <form onSubmit={(e) => void handleSubmit(e)} className="space-y-6">
         <MotionCard index={0} interactive={false} className="card bg-slate-50/70 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
           <div>
-            <div className="text-xs text-slate-500 font-semibold uppercase tracking-wider">Mata Kuliah Ditelaah</div>
+            <div className="text-xs text-slate-500 font-medium">Mata Kuliah Ditelaah</div>
             <div className="text-base font-bold text-slate-900 mt-0.5">
               {rps ? `${rps.course?.kode_mk || rps.course_id.toUpperCase()} — ${rps.course?.nama_mk || rps.course_name}` : 'Memuat Mata Kuliah...'}
             </div>

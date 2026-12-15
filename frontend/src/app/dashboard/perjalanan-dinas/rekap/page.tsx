@@ -8,12 +8,8 @@ import {
   CheckCircle2,
   Clock,
   Eye,
-  Plane,
-  TrendingDown,
-  Wallet,
 } from 'lucide-react';
 import PageHeader from '@/components/ui/PageHeader';
-import { SrmsStatCard } from '@/components/srms/SrmsComponents';
 import TripRecapBreakdowns from '@/components/perjalanan-dinas/TripRecapBreakdowns';
 import { ExportMenu } from '@/components/ui/ExportMenu';
 import { DataTable, DataTableColumn } from '@/components/ui/DataTable';
@@ -27,7 +23,9 @@ import {
   isTripIncomplete,
   isTripLateReport,
   isTripOverEstimate,
+  isTripOwnedByUser,
 } from '@/lib/trip-utils';
+import { useApp } from '@/lib/context';
 import type { BusinessTrip } from '@/lib/types';
 import { formatDateShort, formatRupiah } from '@/lib/utils';
 import MotionCard from '@/components/motion/MotionCard';
@@ -38,7 +36,14 @@ type RecapFilter = 'ALL' | 'ATTENTION' | 'OVER_ESTIMATE' | 'COMPLETE' | 'COMPONE
 const RECAP_FILTER_KEYS: readonly RecapFilter[] = ['ALL', 'ATTENTION', 'OVER_ESTIMATE', 'COMPLETE', 'COMPONENTS'];
 
 export default function RekapPerjalananDinasPage() {
-  const { trips } = useBusinessTrips();
+  const { user } = useApp();
+  const { trips: allTrips } = useBusinessTrips();
+  // Admin Prodi & Kaprodi melihat seluruh prodi, Dosen hanya perjalanan miliknya.
+  const isOwnScope = user.activeRole !== 'KAPRODI' && user.activeRole !== 'ADMIN_PRODI';
+  const trips = useMemo(
+    () => (isOwnScope ? allTrips.filter((t) => isTripOwnedByUser(t, user.id)) : allTrips),
+    [allTrips, isOwnScope, user.id]
+  );
   const [filterFlag, setFilterFlag] = useState<RecapFilter>('ALL');
   const [selectedYear, setSelectedYear] = useState<string>('ALL');
   const [selectedQuarter, setSelectedQuarter] = useState<string>('ALL');
@@ -105,27 +110,6 @@ export default function RekapPerjalananDinasPage() {
     );
   }, [yearFiltered, filterFlag]);
 
-  const summary = useMemo(() => {
-    const totalEstimasi = yearFiltered.reduce((sum, t) => sum + getTripTotalEstimasi(t), 0);
-    const totalRealisasi = yearFiltered.reduce((sum, t) => sum + getTripTotalRealisasi(t), 0);
-    const diff = totalEstimasi - totalRealisasi;
-    const efficiencyPct =
-      totalEstimasi > 0 && totalRealisasi > 0
-        ? Math.round(((totalEstimasi - totalRealisasi) / totalEstimasi) * 1000) / 10
-        : 0;
-    const attentionCount = yearFiltered.filter(
-      (t) => isTripIncomplete(t) || isTripLateReport(t) || isTripOverEstimate(t)
-    ).length;
-
-    return {
-      totalCount: yearFiltered.length,
-      totalEstimasi,
-      totalRealisasi,
-      diff,
-      efficiencyPct,
-      attentionCount,
-    };
-  }, [yearFiltered]);
 
   const columns: DataTableColumn<BusinessTrip>[] = [
     {
@@ -203,18 +187,18 @@ export default function RekapPerjalananDinasPage() {
         return (
           <div className="flex flex-wrap gap-1">
             {incomplete && (
-              <span className="inline-flex items-center gap-1 text-[10px] font-semibold text-amber-800 bg-amber-50 border border-amber-200 px-2 py-0.5 rounded-full">
-                <AlertTriangle size={10} /> Belum Lengkap
+              <span className="inline-flex items-center gap-1 text-[11px] font-semibold text-amber-800 bg-amber-50 border border-amber-200 px-2 py-0.5 rounded-full">
+                <AlertTriangle size={11} /> Belum Lengkap
               </span>
             )}
             {late && (
-              <span className="inline-flex items-center gap-1 text-[10px] font-semibold text-rose-700 bg-rose-50 border border-rose-200 px-2 py-0.5 rounded-full">
-                <Clock size={10} /> Terlambat
+              <span className="inline-flex items-center gap-1 text-[11px] font-semibold text-rose-700 bg-rose-50 border border-rose-200 px-2 py-0.5 rounded-full">
+                <Clock size={11} /> Terlambat
               </span>
             )}
             {over && (
-              <span className="inline-flex items-center gap-1 text-[10px] font-semibold text-rose-700 bg-rose-50 border border-rose-200 px-2 py-0.5 rounded-full">
-                <AlertCircle size={10} /> &gt; Estimasi
+              <span className="inline-flex items-center gap-1 text-[11px] font-semibold text-rose-700 bg-rose-50 border border-rose-200 px-2 py-0.5 rounded-full">
+                <AlertCircle size={11} /> &gt; Estimasi
               </span>
             )}
           </div>
@@ -244,35 +228,22 @@ export default function RekapPerjalananDinasPage() {
   return (
     <div className="space-y-6">
       <PageHeader
-        title="Rekapitulasi Perjalanan Dinas"
-        description="Rekapitulasi pelaksanaan, perbandingan estimasi vs realisasi biaya, dan penandaan kelengkapan bukti perjalanan dinas."
-        actions={<ExportMenu filename="rekap-perjalanan-dinas" exportEndpoint="/trips/recap" />}
+        title={isOwnScope ? 'Rekap Perjalanan Dinas Saya' : 'Rekapitulasi Perjalanan Dinas'}
+        description={
+          isOwnScope
+            ? 'Rekap perjalanan dinas yang Anda ajukan atau ikuti: estimasi vs realisasi biaya dan kelengkapan bukti.'
+            : 'Rekapitulasi pelaksanaan, perbandingan estimasi vs realisasi biaya, dan penandaan kelengkapan bukti perjalanan dinas.'
+        }
+        backHref="/dashboard/perjalanan-dinas"
+        backLabel="Kembali ke Daftar Perjalanan Dinas"
+        actions={
+          isOwnScope ? (
+            <ExportMenu serverRender filename="rekap-perjalanan-dinas-saya" />
+          ) : (
+            <ExportMenu filename="rekap-perjalanan-dinas" exportEndpoint="/trips/recap" />
+          )
+        }
       />
-
-      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
-        <SrmsStatCard index={0} label="Total Perjalanan" value={`${summary.totalCount} Tugas`} sublabel="Disetujui, dilaporkan & selesai" tone="blue" icon={<Plane size={21} />} />
-        <SrmsStatCard index={1} label="Total Estimasi Pagu" value={formatRupiah(summary.totalEstimasi)} sublabel="Alokasi pagu usulan" tone="violet" icon={<Wallet size={21} />} />
-        <SrmsStatCard
-          index={2}
-          label="Total Realisasi Riil"
-          value={formatRupiah(summary.totalRealisasi)}
-          sublabel={
-            summary.totalRealisasi > 0
-              ? `Efisiensi ${summary.efficiencyPct}% • ${summary.diff >= 0 ? 'Hemat' : 'Lebih'} ${formatRupiah(Math.abs(summary.diff))}`
-              : 'Belum ada realisasi'
-          }
-          tone="emerald"
-          icon={<TrendingDown size={21} />}
-        />
-        <SrmsStatCard
-          index={3}
-          label="Perlu Perhatian"
-          value={summary.attentionCount}
-          sublabel="Belum lengkap / terlambat / over"
-          tone={summary.attentionCount > 0 ? 'amber' : 'emerald'}
-          icon={<AlertTriangle size={21} />}
-        />
-      </div>
 
       {/* Filter Bar */}
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">

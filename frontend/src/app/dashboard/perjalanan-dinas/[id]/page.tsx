@@ -5,7 +5,6 @@ import Link from 'next/link';
 import { useParams } from 'next/navigation';
 import {
   AlertTriangle,
-  ArrowLeft,
   Calendar,
   CheckCircle2,
   Edit3,
@@ -65,12 +64,11 @@ export default function DetailPerjalananDinasPage() {
   if (!trip) {
     return (
       <div className="space-y-4">
-        <Link
-          href="/dashboard/perjalanan-dinas"
-          className="text-xs text-slate-500 hover:text-slate-800 inline-flex items-center gap-1 font-medium"
-        >
-          <ArrowLeft size={14} /> Kembali ke Daftar Perjalanan Dinas
-        </Link>
+        <PageHeader
+          title="Perjalanan Dinas Tidak Ditemukan"
+          backHref="/dashboard/perjalanan-dinas"
+          backLabel="Kembali ke Daftar Perjalanan Dinas"
+        />
         <div className="card text-center py-12">
           <p className="text-sm font-semibold text-slate-800">Data perjalanan dinas tidak ditemukan.</p>
         </div>
@@ -126,18 +124,11 @@ export default function DetailPerjalananDinasPage() {
 
   return (
     <div className="space-y-6">
-      <div className="flex items-center gap-2">
-        <Link
-          href="/dashboard/perjalanan-dinas"
-          className="text-xs text-slate-500 hover:text-slate-800 inline-flex items-center gap-1 font-medium"
-        >
-          <ArrowLeft size={14} /> Kembali ke Daftar Perjalanan Dinas
-        </Link>
-      </div>
-
       <PageHeader
         title={`Perjalanan Dinas ke ${trip.tujuan}`}
         description={`Nomor Surat Tugas: ${trip.nomor_surat_tugas || 'Belum Diterbitkan'}`}
+        backHref="/dashboard/perjalanan-dinas"
+        backLabel="Kembali ke Daftar Perjalanan Dinas"
         badge={<StatusBadge status={trip.status} size="sm" />}
         actions={
           <div className="flex flex-wrap items-center gap-2">
@@ -208,7 +199,7 @@ export default function DetailPerjalananDinasPage() {
                   : 'border-slate-200 bg-white text-slate-700'
               }`}
             >
-              <div className="font-bold uppercase tracking-wider text-[11px] flex items-center gap-1.5">
+              <div className="font-semibold text-xs flex items-center gap-1.5">
                 {trip.status === 'PERLU_REVISI' && <AlertTriangle size={14} className="text-amber-600" />}
                 Catatan Keputusan Kaprodi
               </div>
@@ -229,7 +220,7 @@ export default function DetailPerjalananDinasPage() {
                   : 'border-emerald-200 bg-emerald-50/70 text-emerald-900'
               }`}
             >
-              <div className="font-bold uppercase tracking-wider text-[11px] flex items-center gap-1.5">
+              <div className="font-semibold text-xs flex items-center gap-1.5">
                 <FileCheck size={14} /> Catatan Kelengkapan Admin Prodi
               </div>
               <p className="leading-relaxed">{trip.catatan_kelengkapan}</p>
@@ -246,7 +237,7 @@ export default function DetailPerjalananDinasPage() {
       {/* Rincian Kegiatan & Pembiayaan */}
       <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
         <MotionCard index={0} interactive={false} className="card md:col-span-2 space-y-4">
-          <WordRevealHeading as="h3" text="Informasi Surat Tugas & Jadwal" className="text-sm font-bold text-slate-800 uppercase tracking-wider" />
+          <WordRevealHeading as="h3" text="Informasi Surat Tugas & Jadwal" className="text-sm font-semibold text-slate-900" />
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 text-xs">
             <div>
               <span className="text-slate-400 block mb-0.5">Kota / Lokasi Tujuan:</span>
@@ -288,7 +279,7 @@ export default function DetailPerjalananDinasPage() {
 
         {/* Anggaran & Pos RKA */}
         <MotionCard index={1} interactive={false} className="card space-y-3">
-          <WordRevealHeading as="h3" text="Sumber Pembiayaan" className="text-sm font-bold text-slate-800 uppercase tracking-wider" />
+          <WordRevealHeading as="h3" text="Sumber Pembiayaan" className="text-sm font-semibold text-slate-900" />
           <div>
             <span className="text-xs text-slate-400 block mb-0.5">Sumber Dana:</span>
             <span className="text-xs font-bold text-blue-700 bg-blue-50 px-2.5 py-0.5 rounded border border-blue-100 inline-block">
@@ -333,7 +324,7 @@ export default function DetailPerjalananDinasPage() {
 
         {/* Komparasi Estimasi vs Realisasi Biaya */}
       <MotionCard index={2} interactive={false} className="card">
-        <WordRevealHeading as="h3" text="Rincian Estimasi vs Realisasi Biaya" className="text-sm font-bold text-slate-800 uppercase tracking-wider mb-3" />
+        <WordRevealHeading as="h3" text="Rincian Estimasi vs Realisasi Biaya" className="text-sm font-semibold text-slate-900 mb-3" />
         <div className="overflow-x-auto">
           <table className="w-full text-xs">
             <thead>

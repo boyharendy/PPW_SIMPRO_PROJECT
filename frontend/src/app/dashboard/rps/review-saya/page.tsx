@@ -2,7 +2,8 @@
 
 import React, { useState, useEffect } from 'react';
 import Link from 'next/link';
-import { ArrowLeft, Eye, FileCheck } from 'lucide-react';
+import { useRouter } from 'next/navigation';
+import { Eye, FileCheck } from 'lucide-react';
 import PageHeader from '@/components/ui/PageHeader';
 import { DataTable, DataTableColumn } from '@/components/ui/DataTable';
 import { StatusBadge } from '@/components/ui/StatusBadge';
@@ -12,6 +13,7 @@ import { rpsService, type EnrichedRpsSubmission } from '@/lib/api';
 import MotionCard from '@/components/motion/MotionCard';
 
 export default function Page() {
+  const router = useRouter();
   const { user } = useApp();
   const [tasks, setTasks] = useState<EnrichedRpsSubmission[]>([]);
   const [isLoading, setIsLoading] = useState(true);
@@ -106,22 +108,26 @@ export default function Page() {
 
   return (
     <div className="space-y-6">
-      <div>
-        <Link href="/dashboard/rps" className="text-xs text-slate-500 hover:text-slate-800 inline-flex items-center gap-1 font-medium">
-          <ArrowLeft size={14} /> Kembali ke Daftar RPS
-        </Link>
-      </div>
-
       <PageHeader
         title="Tugas Review RPS Saya"
         description="Daftar dokumen RPS yang memerlukan penelaahan 5 komponen mutu pembelajaran."
+        backHref="/dashboard/rps"
+        backLabel="Kembali ke Daftar RPS"
       />
 
       <MotionCard index={0} interactive={false} className="card">
         {isLoading ? (
           <div className="py-12 text-center text-sm text-slate-500">Memuat antrean review RPS...</div>
         ) : (
-          <DataTable columns={columns} data={tasks} emptyMessage="Tidak ada tugas review RPS aktif saat ini." />
+          <DataTable
+            columns={columns}
+            data={tasks}
+            onRowClick={(r) => {
+              const isDone = r.status === 'DISETUJUI' || r.status === 'DISAHKAN';
+              router.push(isDone ? `/dashboard/rps/${r.id}` : `/dashboard/rps/review/${r.id}`);
+            }}
+            emptyMessage="Tidak ada tugas review RPS aktif saat ini."
+          />
         )}
       </MotionCard>
     </div>

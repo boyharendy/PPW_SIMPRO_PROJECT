@@ -2,9 +2,9 @@
 
 import React, { useState, useEffect, useMemo } from 'react';
 import Link from 'next/link';
-import { Eye, Edit3, BarChart3, Users, CheckCircle2, Clock, Award, Plus } from 'lucide-react';
+import { useRouter } from 'next/navigation';
+import { Eye, Edit3, BarChart3, Plus, Search } from 'lucide-react';
 import PageHeader from '@/components/ui/PageHeader';
-import { SrmsStatCard } from '@/components/srms/SrmsComponents';
 import { AddCourseClassModal } from '@/components/srms/QuickReferenceModals';
 import { DataTable, DataTableColumn } from '@/components/ui/DataTable';
 import { StatusBadge } from '@/components/ui/StatusBadge';
@@ -39,9 +39,12 @@ interface KelasEvalRow {
 }
 
 export default function Page() {
+  const router = useRouter();
   const { user } = useApp();
   const isDosen = user.activeRole === 'DOSEN' || user.activeRole === 'DOSEN_VERIFIKATOR';
-  const isGkmOrKaprodi = user.activeRole === 'GKM' || user.activeRole === 'KAPRODI';
+  const isGkm = user.activeRole === 'GKM';
+  const isKaprodi = user.activeRole === 'KAPRODI';
+  const isGkmOrKaprodi = isGkm || isKaprodi;
 
   const [evaluations, setEvaluations] = useState<CourseEvaluation[]>([]);
   const [classes, setClasses] = useState<CourseClass[]>([]);
@@ -49,6 +52,7 @@ export default function Page() {
   const [periods, setPeriods] = useState<AcademicPeriod[]>([]);
   const [lecturers, setLecturers] = useState<EligibleLecturerOption[]>([]);
   const [filterStatus, setFilterStatus] = useState<string>('ALL');
+  const [searchQuery, setSearchQuery] = useState<string>('');
   const [isLoading, setIsLoading] = useState(true);
   const [addClassOpen, setAddClassOpen] = useState(false);
 
@@ -122,7 +126,18 @@ export default function Page() {
     return mappedFromClasses;
   }, [classes, courses, evaluations, isDosen, lecturers, user.id]);
 
-  const filtered = filterStatus === 'ALL' ? rows : rows.filter((k) => k.status === filterStatus);
+
+  const filtered = useMemo(() => {
+    const byStatus = filterStatus === 'ALL' ? rows : rows.filter((k) => k.status === filterStatus);
+    const q = searchQuery.trim().toLowerCase();
+    if (!q) return byStatus;
+    return byStatus.filter(
+      (k) =>
+        k.kodeMk.toLowerCase().includes(q) ||
+        k.namaMk.toLowerCase().includes(q) ||
+        k.dosen.toLowerCase().includes(q)
+    );
+  }, [rows, filterStatus, searchQuery]);
 
   const columns: DataTableColumn<KelasEvalRow>[] = [
     {
@@ -173,16 +188,25 @@ export default function Page() {
   return (
     <div className="space-y-6">
       <PageHeader
-        title="Evaluasi Perkuliahan"
-        description="Pelaporan ketercapaian CPMK, distribusi nilai akhir, dan rencana perbaikan berkelanjutan per kelas perkuliahan."
+        title={isDosen ? 'Evaluasi Kelas Saya' : 'Evaluasi Perkuliahan'}
+        description={
+          isDosen
+            ? 'Isi laporan ketercapaian CPMK, distribusi nilai, kesesuaian RPS, dan rencana perbaikan untuk kelas yang Anda ampu.'
+            : isGkm
+              ? 'Pantau laporan evaluasi perkuliahan yang masuk dan tinjau kelengkapan capaian CPMK per kelas.'
+              : 'Pemantauan kepatuhan pelaporan evaluasi perkuliahan dan ketercapaian CPMK seluruh kelas program studi.'
+        }
         actions={
           <div className="flex items-center gap-2 flex-wrap">
             {isGkmOrKaprodi && (
-              <Link href="/dashboard/evaluasi-perkuliahan/rekap" className="btn-secondary text-sm">
+              <Link
+                href="/dashboard/evaluasi-perkuliahan/rekap"
+                className={isKaprodi ? 'btn-primary text-sm' : 'btn-secondary text-sm'}
+              >
                 <BarChart3 size={15} /> Rekap CPMK &amp; Evaluasi
               </Link>
             )}
-            {(isDosen || isGkmOrKaprodi) && (
+            {(isDosen || isGkm) && (
               <button type="button" onClick={() => setAddClassOpen(true)} className="btn-primary text-sm">
                 <Plus size={16} /> Tambah Kelas Perkuliahan
               </button>
@@ -191,15 +215,8 @@ export default function Page() {
         }
       />
 
-      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
-        <SrmsStatCard index={0} label="Total Kelas" value={`${rows.length} Kelas`} sublabel="Semester Berjalan" tone="blue" icon={<Users size={21} />} />
-        <SrmsStatCard index={1} label="Sudah Dilaporkan" value={`${rows.filter((r) => r.status === 'TERKIRIM' || r.status === 'DITINJAU').length} Kelas`} sublabel="Evaluasi CPMK masuk" tone="emerald" icon={<CheckCircle2 size={21} />} />
-        <SrmsStatCard index={2} label="Selesai Ditinjau" value={`${rows.filter((r) => r.status === 'DITINJAU').length} Kelas`} sublabel="Telah direview GKM" tone="violet" icon={<Award size={21} />} />
-        <SrmsStatCard index={3} label="Draf / Belum Diisi" value={`${rows.filter((r) => r.status === 'BELUM' || r.status === 'DRAF').length} Kelas`} sublabel="Menunggu dosen pengampu" tone="amber" icon={<Clock size={21} />} />
-      </div>
-
       <MotionCard index={0} interactive={false} className="card space-y-4">
-        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+        <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-3">
           <MorphingTabBar
             layoutId="evaluasi-status-filter"
             value={filterStatus}
@@ -209,14 +226,29 @@ export default function Page() {
               label: EVAL_TAB_LABELS[st] || st,
             }))}
           />
-          <span className="text-xs text-slate-500 font-medium">Menampilkan {filtered.length} kelas</span>
+          <div className="relative w-full lg:w-64 shrink-0">
+            <Search size={15} aria-hidden="true" className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400" />
+            <input
+              type="search"
+              aria-label="Cari kode MK, mata kuliah, atau dosen"
+              placeholder="Cari mata kuliah atau dosen…"
+              value={searchQuery}
+              onChange={(e) => setSearchQuery(e.target.value)}
+              className="input-field pl-9 py-1.5 text-sm"
+            />
+          </div>
         </div>
 
         <MorphingTabContent activeKey={filterStatus} orderedKeys={EVAL_STATUS_KEYS}>
           {isLoading ? (
             <div className="py-12 text-center text-sm text-slate-500">Memuat daftar kelas perkuliahan...</div>
           ) : (
-            <DataTable columns={columns} data={filtered} emptyMessage="Tidak ada kelas perkuliahan untuk filter ini." />
+            <DataTable
+              columns={columns}
+              data={filtered}
+              onRowClick={(row) => router.push(`/dashboard/evaluasi-perkuliahan/${row.id}`)}
+              emptyMessage="Tidak ada kelas perkuliahan untuk filter ini."
+            />
           )}
         </MorphingTabContent>
       </MotionCard>

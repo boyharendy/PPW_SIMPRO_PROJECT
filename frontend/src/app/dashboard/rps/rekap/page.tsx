@@ -2,16 +2,14 @@
 
 import React, { useState, useEffect, useMemo } from 'react';
 import Link from 'next/link';
-import { ArrowLeft, BookOpen, CheckCircle2, Clock, AlertTriangle, Eye } from 'lucide-react';
+import {  Eye } from 'lucide-react';
 import PageHeader from '@/components/ui/PageHeader';
-import { SrmsStatCard } from '@/components/srms/SrmsComponents';
 import { ExportMenu } from '@/components/ui/ExportMenu';
 import { DataTable, DataTableColumn } from '@/components/ui/DataTable';
 import { StatusBadge } from '@/components/ui/StatusBadge';
 import { useApp } from '@/lib/context';
 import { rpsService, referenceService, type EnrichedRpsSubmission } from '@/lib/api';
 import type { AcademicPeriod, Course } from '@/lib/types';
-import type { RpsRecap } from '@/lib/types/api';
 import MotionCard from '@/components/motion/MotionCard';
 import MorphingTabBar from '@/components/motion/MorphingTabBar';
 import MorphingTabContent from '@/components/motion/MorphingTabContent';
@@ -32,7 +30,6 @@ interface RpsComplianceRow {
 
 export default function Page() {
   const { user } = useApp();
-  const [recap, setRecap] = useState<RpsRecap | null>(null);
   const [submissions, setSubmissions] = useState<EnrichedRpsSubmission[]>([]);
   const [courses, setCourses] = useState<Course[]>([]);
   const [periods, setPeriods] = useState<AcademicPeriod[]>([]);
@@ -42,19 +39,16 @@ export default function Page() {
   useEffect(() => {
     let active = true;
     Promise.all([
-      rpsService.getRecap(),
       rpsService.getSubmissions(),
       referenceService.getCourses(),
       referenceService.getAcademicPeriods(),
-    ]).then(([recRes, subRes, cRes, pRes]) => {
+    ]).then(([subRes, cRes, pRes]) => {
       if (!active) return;
-      setRecap(recRes.data || null);
       setSubmissions(subRes.data || []);
       setCourses(cRes.data || []);
       setPeriods(pRes.data || []);
     }).catch(() => {
       if (!active) return;
-      setRecap(null);
       setSubmissions([]);
     });
     return () => {
@@ -62,14 +56,19 @@ export default function Page() {
     };
   }, [user.activeRole]);
 
+  // Kaprodi & GKM memantau seluruh mata kuliah, Dosen hanya RPS miliknya.
+  const isOwnScope = user.activeRole !== 'KAPRODI' && user.activeRole !== 'GKM';
+
   const periodFilteredSubs = useMemo(() => {
-    if (selectedPeriod === 'ALL') return submissions;
-    return submissions.filter((s) => s.academic_period_id === selectedPeriod);
-  }, [submissions, selectedPeriod]);
+    const scoped = isOwnScope ? submissions.filter((s) => s.dosen_pengampu_id === user.id) : submissions;
+    if (selectedPeriod === 'ALL') return scoped;
+    return scoped.filter((s) => s.academic_period_id === selectedPeriod);
+  }, [submissions, selectedPeriod, isOwnScope, user.id]);
 
   const rows: RpsComplianceRow[] = useMemo(() => {
     const subByCourse = new Map(periodFilteredSubs.map((s) => [s.course_id, s]));
-    const courseRows: RpsComplianceRow[] = courses.map((c) => {
+    // Dosen tidak melihat mata kuliah lain yang belum diajukan; hanya pengajuannya sendiri.
+    const courseRows: RpsComplianceRow[] = (isOwnScope ? [] : courses).map((c) => {
       const sub = subByCourse.get(c.id);
       return {
         id: c.id,
@@ -85,7 +84,7 @@ export default function Page() {
     });
 
     const extraSubs: RpsComplianceRow[] = periodFilteredSubs
-      .filter((s) => !courses.some((c) => c.id === s.course_id))
+      .filter((s) => isOwnScope || !courses.some((c) => c.id === s.course_id))
       .map((s) => ({
         id: s.id,
         submissionId: s.id,
@@ -99,7 +98,7 @@ export default function Page() {
       }));
 
     return [...courseRows, ...extraSubs];
-  }, [courses, periodFilteredSubs]);
+  }, [courses, periodFilteredSubs, isOwnScope]);
 
   const filtered = useMemo(() => {
     if (filter === 'ALL') return rows;
@@ -108,18 +107,11 @@ export default function Page() {
     return rows.filter((r) => r.status === 'BELUM' || r.status === 'DRAF' || r.status === 'DIAJUKAN' || r.status === 'DIREVIEW');
   }, [rows, filter]);
 
-  const totalMk = rows.length || recap?.total_mata_kuliah || recap?.total_rps || 0;
   const disahkanCount = rows.filter((r) => r.status === 'DISAHKAN' || r.status === 'DISETUJUI').length;
   const revisiCount = rows.filter((r) => r.status === 'PERLU_REVISI').length;
   const dalamProsesCount = rows.filter((r) => ['DIAJUKAN', 'DIREVIEW', 'PERLU_REVISI', 'DRAF'].includes(r.status)).length;
   const belumCount = rows.filter((r) => r.status === 'BELUM').length;
-  const pctKepatuhan = totalMk > 0 ? Math.round((disahkanCount / totalMk) * 100) : Math.round(recap?.persentase_kepatuhan || 0);
 
-  const selectedPeriodLabel = useMemo(() => {
-    if (selectedPeriod === 'ALL') return 'Semua Semester';
-    const found = periods.find((p) => p.id === selectedPeriod);
-    return found ? `${found.tahun_ajaran || found.tahun_akademik || '2024/2025'} ${found.semester}` : 'Semester Terpilih';
-  }, [periods, selectedPeriod]);
 
   const columns: DataTableColumn<RpsComplianceRow>[] = [
     {
@@ -154,15 +146,15 @@ export default function Page() {
 
   return (
     <div className="space-y-6">
-      <div>
-        <Link href="/dashboard/rps" className="text-xs text-slate-500 hover:text-slate-800 inline-flex items-center gap-1 font-medium">
-          <ArrowLeft size={14} /> Kembali ke Daftar RPS
-        </Link>
-      </div>
-
       <PageHeader
-        title="Rekapitulasi Status RPS"
-        description="Pemantauan kepatuhan pengumpulan, status revisi 5 pilar mutu, dan pengesahan RPS seluruh mata kuliah per semester."
+        title={isOwnScope ? 'Rekap RPS Saya' : 'Rekapitulasi Status RPS'}
+        description={
+          isOwnScope
+            ? 'Status review, revisi, dan pengesahan RPS mata kuliah yang Anda ampu.'
+            : 'Pemantauan kepatuhan pengumpulan, status revisi 5 pilar mutu, dan pengesahan RPS seluruh mata kuliah per semester.'
+        }
+        backHref="/dashboard/rps"
+        backLabel="Kembali ke Daftar RPS"
         actions={
           <div className="flex items-center gap-2 flex-wrap">
             <select
@@ -178,17 +170,14 @@ export default function Page() {
                 </option>
               ))}
             </select>
-            <ExportMenu exportEndpoint="/rps/recap" filename="rekap-kepatuhan-rps-prodi" />
+            {isOwnScope ? (
+              <ExportMenu serverRender filename="rekap-rps-saya" />
+            ) : (
+              <ExportMenu exportEndpoint="/rps/recap" filename="rekap-kepatuhan-rps-prodi" />
+            )}
           </div>
         }
       />
-
-      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
-        <SrmsStatCard index={0} label="Total Mata Kuliah" value={`${totalMk} MK`} sublabel={selectedPeriodLabel} tone="blue" icon={<BookOpen size={21} />} />
-        <SrmsStatCard index={1} label="Disetujui / Disahkan" value={`${disahkanCount} MK`} sublabel={`${pctKepatuhan}% kepatuhan mutu`} tone="emerald" icon={<CheckCircle2 size={21} />} />
-        <SrmsStatCard index={2} label="Dalam Telaah / Revisi" value={`${dalamProsesCount} MK`} sublabel={`${revisiCount} MK belum direvisi`} tone="amber" icon={<Clock size={21} />} />
-        <SrmsStatCard index={3} label="Belum Mengajukan" value={`${belumCount} MK`} sublabel="Belum unggah dokumen" tone="rose" icon={<AlertTriangle size={21} />} />
-      </div>
 
       <MotionCard index={0} interactive={false} className="card space-y-4">
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">

@@ -102,6 +102,9 @@ export default function PublicLacakAduanPage() {
                 <Search size={15} aria-hidden="true" /> {busy ? 'Mencari…' : 'Cek Status Tiket'}
               </button>
             </div>
+            <p className="text-xs text-slate-500">
+              Kode tiket diberikan satu kali saat Anda mengirim aduan. Simpan kode tersebut untuk melihat status dan membalas petugas.
+            </p>
           </form>
         </MotionCard>
 
@@ -118,7 +121,7 @@ export default function PublicLacakAduanPage() {
                 <div>
                   <WordRevealHeading as="h2" text={record.nomor_aduan} className="text-lg font-bold text-slate-900 font-mono" />
                   <p className="text-xs text-slate-500 mt-0.5">
-                    Kategori: <strong className="text-slate-700">{record.kategori.replaceAll('_', ' ')}</strong> &middot; Diterima {formatDateShort(record.tanggal_diterima)}
+                    Kategori: <strong className="text-slate-700 capitalize">{record.kategori.replaceAll('_', ' ').toLowerCase()}</strong> &middot; Diterima {formatDateShort(record.tanggal_diterima)}
                   </p>
                 </div>
                 <StatusBadge status={record.status} size="sm" />

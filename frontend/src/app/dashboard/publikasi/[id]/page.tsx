@@ -1,10 +1,8 @@
 'use client';
 
 import React, { useEffect, useState } from 'react';
-import Link from 'next/link';
 import { useParams } from 'next/navigation';
 import {
-  ArrowLeft,
   CheckCircle2,
   ClipboardCheck,
   ExternalLink,
@@ -199,18 +197,11 @@ export default function Page() {
           {actionError}
         </div>
       )}
-      <div className="flex items-center gap-2">
-        <Link
-          href="/dashboard/publikasi"
-          className="text-xs text-slate-500 hover:text-slate-800 inline-flex items-center gap-1 font-medium"
-        >
-          <ArrowLeft size={14} /> Kembali ke Daftar Publikasi
-        </Link>
-      </div>
-
       <PageHeader
         title={pub.judul}
         description={`${pub.jenis} • Tahun ${pub.tahun}`}
+        backHref="/dashboard/publikasi"
+        backLabel="Kembali ke Daftar Publikasi"
         badge={<StatusBadge status={pub.status} size="sm" />}
         actions={
           <div className="flex items-center gap-2 flex-wrap">
@@ -258,7 +249,7 @@ export default function Page() {
       {/* Info Karya Ilmiah & Verifikasi Pembimbing */}
       <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
         <MotionCard index={0} interactive={false} className="card md:col-span-2 space-y-4">
-          <WordRevealHeading as="h3" text="Informasi Manuskrip & Target" className="text-sm font-bold text-slate-800 uppercase tracking-wider" />
+          <WordRevealHeading as="h3" text="Informasi Manuskrip & Target" className="text-sm font-semibold text-slate-900" />
           <div className="grid grid-cols-2 gap-4 text-xs">
             <div>
               <span className="text-slate-400 block mb-0.5">Jenis Publikasi:</span>
@@ -296,9 +287,9 @@ export default function Page() {
           </div>
         </MotionCard>
 
-        {/* Status Verifikasi Mahasiswa (FR-31) */}
+        {/* Status Verifikasi Mahasiswa */}
         <MotionCard index={1} interactive={false} className="card space-y-3">
-          <WordRevealHeading as="h3" text="Verifikasi Rekap" className="text-sm font-bold text-slate-800 uppercase tracking-wider" />
+          <WordRevealHeading as="h3" text="Verifikasi Rekap" className="text-sm font-semibold text-slate-900" />
           <div>
             <div className="text-xs text-slate-400 mb-1">Status Verifikasi:</div>
             <StatusBadge status={pub.status_verifikasi} size="md" />
@@ -324,10 +315,10 @@ export default function Page() {
         </MotionCard>
       </div>
 
-      {/* Review Internal Sebelum Diajukan (FR-31) */}
+      {/* Review Internal Sebelum Diajukan */}
       <MotionCard index={2} interactive={false} className="card space-y-3">
         <div>
-          <WordRevealHeading as="h3" text="Review Internal Naskah" className="text-sm font-bold text-slate-800 uppercase tracking-wider" />
+          <WordRevealHeading as="h3" text="Review Internal Naskah" className="text-sm font-semibold text-slate-900" />
           <p className="text-xs text-slate-500 mt-0.5">
             Catatan telaah dari dosen reviewer internal (bukan penulis) sebelum naskah diajukan.
           </p>
@@ -382,7 +373,7 @@ export default function Page() {
 
       {/* Daftar Penulis */}
       <MotionCard index={3} interactive={false} className="card">
-        <WordRevealHeading as="h3" text="Susunan Penulis Karya" className="text-sm font-bold text-slate-800 uppercase tracking-wider mb-3" />
+        <WordRevealHeading as="h3" text="Susunan Penulis Karya" className="text-sm font-semibold text-slate-900 mb-3" />
         <div className="divide-y divide-slate-100">
           {(pub.authors || []).map((p) => (
             <div key={p.id || p.urutan} className="py-2.5 flex items-center justify-between text-xs">
@@ -403,7 +394,7 @@ export default function Page() {
 
       {/* Riwayat Tahapan */}
       <MotionCard index={4} interactive={false} className="card">
-        <WordRevealHeading as="h3" text="Riwayat Tahapan Publikasi" className="text-sm font-bold text-slate-800 uppercase tracking-wider mb-4" />
+        <WordRevealHeading as="h3" text="Riwayat Tahapan Publikasi" className="text-sm font-semibold text-slate-900 mb-4" />
         <div className="space-y-4 relative before:absolute before:left-3.5 before:top-2 before:bottom-2 before:w-0.5 before:bg-slate-100">
           {(pub.stage_logs || []).map((t, i) => (
             <div key={t.id || i} className="flex items-start gap-4 relative">

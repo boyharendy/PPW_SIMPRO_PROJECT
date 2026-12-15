@@ -1,22 +1,15 @@
 'use client';
 
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
-import Link from 'next/link';
 import { useParams, useRouter } from 'next/navigation';
 import {
   AlertTriangle,
-  ArrowLeft,
   CalendarClock,
   Layers,
   ListChecks,
-  PieChart,
-  TrendingUp,
-  Wallet,
 } from 'lucide-react';
 import PageHeader from '@/components/ui/PageHeader';
-import { SrmsStatCard } from '@/components/srms/SrmsComponents';
 import { ExportMenu } from '@/components/ui/ExportMenu';
-import { StatusBadge } from '@/components/ui/StatusBadge';
 import RkaSerapanTable, {
   type CategoryAggregation,
   type QuarterAggregation,
@@ -26,7 +19,6 @@ import { rkaService } from '@/lib/api';
 import { useUser } from '@/lib/context';
 import {
   computeActivityTotal,
-  downloadSerapanExcel,
   evaluateActivityMonitoring,
   getActivityQuarters,
   getCurrentQuarterInfo,
@@ -42,7 +34,6 @@ import type {
 } from '@/lib/types';
 import {
   calculateAbsorptionPercentage,
-  formatRupiah,
   getStatusLabel,
 } from '@/lib/utils';
 import MotionCard from '@/components/motion/MotionCard';
@@ -128,7 +119,7 @@ export default function Page() {
     return activities.filter((a) => getActivityQuarters(a).includes(filterTW));
   }, [activities, filterTW]);
 
-  // Agregasi Dimensi 2: Per Kategori Pos Anggaran (FR-38)
+  // Agregasi Dimensi 2: Per Kategori Pos Anggaran
   const byCategory: CategoryAggregation[] = useMemo(() => {
     const buckets = new Map<RkaBudgetCategory, CategoryAggregation>();
     for (const opt of RKA_CATEGORY_OPTIONS) {
@@ -205,15 +196,6 @@ export default function Page() {
   }, [activities, realizations, doc?.tahun_anggaran, tahun, effectiveReference]);
 
   // Total ringkasan (mengikuti filter TW bila dipilih, atau keseluruhan RKA)
-  const totalPagu = useMemo(
-    () => filteredActivities.reduce((s, a) => s + computeActivityTotal(a), 0),
-    [filteredActivities]
-  );
-  const totalRealisasi = useMemo(
-    () => filteredActivities.reduce((s, a) => s + (a.total_realisasi || 0), 0),
-    [filteredActivities]
-  );
-  const pctTotal = calculateAbsorptionPercentage(totalRealisasi, totalPagu);
 
   const alertCounts = useMemo(() => {
     const rkaYear = doc?.tahun_anggaran || Number(tahun || 2025);
@@ -232,63 +214,38 @@ export default function Page() {
     return { overBudget, unexecutedOverdue };
   }, [activities, doc?.tahun_anggaran, tahun, effectiveReference]);
 
-  const handleExport = (format: 'xlsx' | 'pdf') => {
-    if (!doc || !isKaprodi) return;
-    if (format === 'xlsx') {
-      downloadSerapanExcel({
-        tahun: String(doc.tahun_anggaran),
-        judul: doc.judul,
-        activities,
-        byCategory,
-        byQuarter,
-      });
-    } else if (typeof window !== 'undefined') {
-      window.print();
-    }
-  };
-
   return (
     <div className="space-y-6">
-      <div className="flex items-center justify-between gap-3 flex-wrap">
-        <Link
-          href={`/dashboard/rka/${doc?.tahun_anggaran || tahun || '2025'}`}
-          className="text-xs text-slate-500 hover:text-slate-800 inline-flex items-center gap-1 font-medium"
-        >
-          <ArrowLeft size={14} /> Kembali ke RKA {doc?.tahun_anggaran || tahun || '2025'}
-        </Link>
-
-        {/* Switcher Tahun RKA */}
-        <div className="flex items-center gap-2 flex-wrap">
-          {allDocs.length > 0 && (
-            <div className="flex items-center gap-1.5 bg-white border border-slate-200 rounded-xl px-3 py-1.5 text-xs">
-              <span className="text-slate-500 font-medium">Tahun RKA:</span>
-              <select
-                value={doc?.tahun_anggaran ?? Number(tahun || 2025)}
-                onChange={(e) => router.push(`/dashboard/rka/${e.target.value}/serapan`)}
-                className="bg-transparent font-bold text-slate-800 focus:outline-none cursor-pointer"
-              >
-                {allDocs.map((d) => (
-                  <option key={d.id} value={d.tahun_anggaran}>
-                    TA {d.tahun_anggaran} ({getStatusLabel(d.status)})
-                  </option>
-                ))}
-              </select>
-            </div>
-          )}
-        </div>
-      </div>
-
       <PageHeader
         title={`Monitoring Serapan Anggaran RKA ${doc?.tahun_anggaran || tahun || '2025'}`}
         description="Analisis persentase serapan per kegiatan, per pos anggaran, dan per triwulan."
-        badge={doc ? <StatusBadge status={doc.status} size="sm" /> : undefined}
+        backHref={`/dashboard/rka/${doc?.tahun_anggaran || tahun || '2025'}`}
+        backLabel={`Kembali ke RKA ${doc?.tahun_anggaran || tahun || '2025'}`}
         actions={
-          isKaprodi ? (
-            <ExportMenu
-              onExport={handleExport}
-              filename={`serapan-rka-${doc?.tahun_anggaran || tahun || '2025'}`}
-            />
-          ) : undefined
+          <div className="flex items-center gap-2 flex-wrap">
+            {allDocs.length > 0 && (
+              <div className="flex items-center gap-1.5 bg-white border border-slate-200 rounded-xl px-3 py-1.5 text-xs">
+                <span className="text-slate-500 font-medium">Tahun RKA:</span>
+                <select
+                  value={doc?.tahun_anggaran ?? Number(tahun || 2025)}
+                  onChange={(e) => router.push(`/dashboard/rka/${e.target.value}/serapan`)}
+                  className="bg-transparent font-bold text-slate-800 focus:outline-none cursor-pointer"
+                >
+                  {allDocs.map((d) => (
+                    <option key={d.id} value={d.tahun_anggaran}>
+                      TA {d.tahun_anggaran} ({getStatusLabel(d.status)})
+                    </option>
+                  ))}
+                </select>
+              </div>
+            )}
+            {isKaprodi && (
+              <ExportMenu
+                exportEndpoint={`/rka/${doc?.tahun_anggaran || tahun}/serapan`}
+                filename={`serapan-rka-${doc?.tahun_anggaran || tahun || '2025'}`}
+              />
+            )}
+          </div>
         }
       />
 
@@ -312,45 +269,7 @@ export default function Page() {
         </div>
       )}
 
-      {/* 3 StatCards */}
-      <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
-        <SrmsStatCard
-          index={0}
-          label={filterTW === 'ALL' ? 'Total Pagu Aktif' : `Pagu Terjadwal (${filterTW})`}
-          value={formatRupiah(totalPagu)}
-          sublabel={`${filteredActivities.length} kegiatan ditampilkan`}
-          tone="blue"
-          icon={<Wallet size={21} />}
-        />
-        <SrmsStatCard
-          index={1}
-          label="Total Realisasi Belanja"
-          value={formatRupiah(totalRealisasi)}
-          sublabel={
-            totalPagu >= totalRealisasi
-              ? `Sisa pagu: ${formatRupiah(totalPagu - totalRealisasi)}`
-              : `Melebihi pagu: ${formatRupiah(totalRealisasi - totalPagu)}`
-          }
-          tone={totalRealisasi > totalPagu ? 'rose' : 'emerald'}
-          icon={<PieChart size={21} />}
-        />
-        <SrmsStatCard
-          index={2}
-          label="Persentase Serapan Pagu"
-          value={`${pctTotal}%`}
-          sublabel={
-            pctTotal > 100
-              ? 'Over-Pagu • Kalkulasi aktual'
-              : pctTotal >= 50
-              ? 'Baik • Kalkulasi aktual'
-              : 'Perlu Dorongan • Kalkulasi aktual'
-          }
-          tone={pctTotal > 100 ? 'rose' : pctTotal >= 50 ? 'emerald' : 'amber'}
-          icon={<TrendingUp size={21} />}
-        />
-      </div>
-
-      {/* View Switcher (3 Dimensi FR-38) + Filter Triwulan + Tabel */}
+      {/* View Switcher (3 Dimensi) + Filter Triwulan + Tabel */}
       <MotionCard index={0} interactive={false} className="card space-y-4">
         <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-3">
           <MorphingTabBar
