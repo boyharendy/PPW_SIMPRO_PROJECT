@@ -81,3 +81,55 @@ func TestEvaluationUsecase(t *testing.T) {
 		t.Fatalf("GetRecap failed: %v", err)
 	}
 }
+
+func TestEvaluationUsecase_EditAllowedBeforeReviewedAndBlockedAfter(t *testing.T) {
+	repo := repository.NewMemoryEvaluationRepository()
+	uc := usecase.NewEvaluationUsecase(repo)
+
+	// 1. Save DRAF
+	saved, err := uc.SaveEvaluation(&model.CourseEvaluation{
+		CourseClassID: "cc-edit-1",
+		Status:        "DRAF",
+		Kendala:       "Kendala awal",
+	})
+	if err != nil {
+		t.Fatalf("initial SaveEvaluation failed: %v", err)
+	}
+
+	// 2. Submit -> SUBMITTED/TERKIRIM
+	if err := uc.SubmitEvaluation("cc-edit-1"); err != nil {
+		t.Fatalf("SubmitEvaluation failed: %v", err)
+	}
+
+	// 3. Edit while TERKIRIM/SUBMITTED (before DITINJAU) -> allowed
+	edited, err := uc.SaveEvaluation(&model.CourseEvaluation{
+		ID:            saved.ID,
+		CourseClassID: "cc-edit-1",
+		Status:        "TERKIRIM",
+		Kendala:       "Kendala diperbarui sebelum ditinjau",
+	})
+	if err != nil {
+		t.Fatalf("expected SaveEvaluation to succeed while TERKIRIM, got: %v", err)
+	}
+	if edited.Kendala != "Kendala diperbarui sebelum ditinjau" {
+		t.Errorf("expected updated Kendala, got %q", edited.Kendala)
+	}
+
+	// 4. Review by GKM -> DITINJAU
+	if err := uc.ReviewEvaluation(saved.ID, "gkm-1", "Sudah ditinjau dengan baik", "SESUAI", nil); err != nil {
+		t.Fatalf("ReviewEvaluation failed: %v", err)
+	}
+
+	// 5. Edit after DITINJAU -> must be rejected
+	if _, err := uc.SaveEvaluation(&model.CourseEvaluation{
+		ID:            saved.ID,
+		CourseClassID: "cc-edit-1",
+		Status:        "TERKIRIM",
+		Kendala:       "Tidak boleh tersimpan",
+	}); err == nil {
+		t.Errorf("expected SaveEvaluation to fail once status is DITINJAU")
+	}
+	if err := uc.SubmitEvaluation("cc-edit-1"); err == nil {
+		t.Errorf("expected SubmitEvaluation to fail once status is DITINJAU")
+	}
+}

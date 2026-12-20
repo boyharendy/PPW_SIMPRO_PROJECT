@@ -78,7 +78,7 @@ func (h *RpsHandler) CreateSubmission(c *gin.Context) {
 }
 
 func (h *RpsHandler) UpdateSubmission(c *gin.Context) {
-	if !h.permit(c, false) {
+	if !h.permit(c, "edit") {
 		return
 	}
 	id := c.Param("id")
@@ -86,6 +86,15 @@ func (h *RpsHandler) UpdateSubmission(c *gin.Context) {
 	if err := c.ShouldBindJSON(&req); err != nil {
 		response.BadRequest(c, "Format data pembaruan RPS tidak valid", err.Error())
 		return
+	}
+	req = model.RpsSubmission{
+		CourseID:          req.CourseID,
+		CourseName:        req.CourseName,
+		AcademicPeriodID:  req.AcademicPeriodID,
+		TahunAkademik:     req.TahunAkademik,
+		DokumenURL:        req.DokumenURL,
+		CatatanPengaju:    req.CatatanPengaju,
+		CatatanPengesahan: req.CatatanPengesahan,
 	}
 	updated, err := h.usecase.UpdateSubmission(id, &req)
 	if err != nil {
@@ -96,7 +105,7 @@ func (h *RpsHandler) UpdateSubmission(c *gin.Context) {
 }
 
 func (h *RpsHandler) SubmitForReview(c *gin.Context) {
-	if !h.permit(c, false) {
+	if !h.permit(c, "submit") {
 		return
 	}
 	id := c.Param("id")
@@ -134,7 +143,7 @@ func (h *RpsHandler) AssignReviewer(c *gin.Context) {
 }
 
 func (h *RpsHandler) ReviewSubmission(c *gin.Context) {
-	if !h.permit(c, true) {
+	if !h.permit(c, "review") {
 		return
 	}
 	id := c.Param("id")
@@ -202,7 +211,7 @@ func (h *RpsHandler) CompleteReview(c *gin.Context) {
 
 // PUT /rps/submissions/:id/improvement-plans
 func (h *RpsHandler) UpdateImprovementPlans(c *gin.Context) {
-	if !h.permit(c, false) {
+	if !h.permit(c, "plans") {
 		return
 	}
 	id := c.Param("id")
@@ -241,19 +250,30 @@ func (h *RpsHandler) GetRecap(c *gin.Context) {
 	response.Success(c, http.StatusOK, "Rekapitulasi RPS", recap)
 }
 
-func (h *RpsHandler) permit(c *gin.Context, review bool) bool {
+func (h *RpsHandler) permit(c *gin.Context, action string) bool {
 	s, err := h.usecase.GetSubmissionByID(c.Param("id"))
-	id := c.GetString(middleware.CtxUserID)
 	if err != nil {
 		response.NotFound(c, "Pengajuan RPS tidak ditemukan")
 		return false
 	}
-	ok := s.DosenPenyusunID == id
-	if review {
-		ok = s.Reviewer(id) && s.DosenPenyusunID != id
+	id := c.GetString(middleware.CtxUserID)
+	role := middleware.NormalizeRole(middleware.ActiveRole(c))
+	principal, _ := c.Get("principal")
+	user, _ := principal.(*model.User)
+	isAuthor := s.Author(id) || s.AuthorUser(user)
+	ok := false
+	switch action {
+	case "edit":
+		ok = s.Editable() && (isAuthor || role == model.RoleKaprodi || role == model.RoleAdminProdi)
+	case "submit":
+		ok = isAuthor
+	case "plans":
+		ok = isAuthor || role == model.RoleKaprodi || role == model.RoleAdminProdi
+	case "review":
+		ok = s.Reviewer(id) && !isAuthor
 	}
 	if !ok {
-		response.Forbidden(c, "Bukan pengampu atau reviewer yang ditugaskan")
+		response.Forbidden(c, "Tidak berwenang untuk tindakan pengajuan RPS ini")
 	}
 	return ok
 }

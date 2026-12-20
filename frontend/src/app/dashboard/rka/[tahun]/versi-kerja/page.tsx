@@ -7,7 +7,12 @@ import PageHeader from '@/components/ui/PageHeader';
 import RkaWorkingActivityCard from '@/components/rka/RkaWorkingActivityCard';
 import { rkaService } from '@/lib/api';
 import { useUser } from '@/lib/context';
-import { computeDocumentTotalPagu, validateRkaForApproval } from '@/lib/rka-utils';
+import {
+  canEditRkaMetadata,
+  computeDocumentTotalPagu,
+  isRkaWorkingVersionEditable,
+  validateRkaForApproval,
+} from '@/lib/rka-utils';
 import type { RkaActivity, RkaBudgetItem, RkaDocument } from '@/lib/types';
 import { formatRupiah } from '@/lib/utils';
 import MotionCard from '@/components/motion/MotionCard';
@@ -20,6 +25,7 @@ export default function Page() {
   const canEditRka = isKaprodi || currentRole === 'ADMIN_PRODI';
 
   const [doc, setDoc] = useState<RkaDocument | null>(null);
+  const [judulRka, setJudulRka] = useState('');
   const [kegiatan, setKegiatan] = useState<RkaActivity[]>([]);
   const [alasanRevisi, setAlasanRevisi] = useState('');
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
@@ -30,8 +36,9 @@ export default function Page() {
       const res = await rkaService.getRkaByYear(tahun || '2025');
       if (res.data) {
         setDoc(res.data);
+        setJudulRka(res.data.judul || '');
         const working = (res.data.versions || []).find(
-          (v) => v.id === res.data?.versi_kerja_id || v.status === 'DRAF'
+          (v) => v.id === res.data?.versi_kerja_id || isRkaWorkingVersionEditable(v)
         );
         const acts =
           (working?.draft_payload?.activities as RkaActivity[] | undefined) ||
@@ -173,8 +180,10 @@ export default function Page() {
     }
 
     const saveRes = await rkaService.saveDraftActivities(doc.tahun_anggaran, kegiatan, {
+      judul: canEditRkaMetadata(doc, currentRole) ? judulRka.trim() : undefined,
       alasanRevisi,
       actorName: user.name,
+      actorRole: currentRole,
     });
     if (!saveRes.success) {
       setErrorMsg(saveRes.message);
@@ -198,7 +207,8 @@ export default function Page() {
     return <div className="p-8 text-center text-sm text-slate-400">Memuat editor versi kerja...</div>;
   }
 
-  if (!canEditRka) {
+  if (!canEditRka || doc?.status === 'DITUTUP' || doc?.status === 'ARSIP') {
+    const isClosedDoc = doc?.status === 'DITUTUP' || doc?.status === 'ARSIP';
     return (
       <div className="space-y-4">
         <PageHeader
@@ -208,14 +218,20 @@ export default function Page() {
         />
         <div className="card p-8 text-center space-y-2">
           <Lock className="mx-auto text-slate-400" size={28} />
-          <h2 className="text-base font-bold text-slate-800">Akses Terbatas (Admin Prodi &amp; Kaprodi)</h2>
+          <h2 className="text-base font-bold text-slate-800">
+            {isClosedDoc ? 'Dokumen RKA Sudah Ditutup / Diarsipkan' : 'Akses Terbatas (Admin Prodi & Kaprodi)'}
+          </h2>
           <p className="text-xs text-slate-500">
-            Hanya Admin Prodi dan Kaprodi yang dapat menyusun serta mengajukan versi kerja RKA.
+            {isClosedDoc
+              ? 'Dokumen RKA yang sudah ditutup atau diarsipkan bersifat baca-saja dan tidak dapat diedit.'
+              : 'Hanya Admin Prodi dan Kaprodi yang dapat menyusun serta mengajukan versi kerja RKA.'}
           </p>
         </div>
       </div>
     );
   }
+
+  const canEditMetadata = canEditRkaMetadata(doc, currentRole);
 
   return (
     <div className="space-y-6">
@@ -244,17 +260,33 @@ export default function Page() {
         </div>
       )}
 
-      <MotionCard index={0} interactive={false} className="card space-y-2">
-        <label className="text-xs font-semibold text-slate-700 block">
-          Alasan Revisi / Catatan Versi
-        </label>
-        <textarea
-          rows={2}
-          value={alasanRevisi}
-          onChange={(e) => setAlasanRevisi(e.target.value)}
-          placeholder="Tuliskan justifikasi perubahan kegiatan atau pos anggaran..."
-          className="input-field text-xs resize-none"
-        />
+      <MotionCard index={0} interactive={false} className="card space-y-3">
+        {canEditMetadata && (
+          <div>
+            <label className="text-xs font-semibold text-slate-700 block mb-1">
+              Judul Dokumen RKA
+            </label>
+            <input
+              type="text"
+              value={judulRka}
+              onChange={(e) => setJudulRka(e.target.value)}
+              placeholder={`RKA Program Studi Tahun Anggaran ${tahun || '2025'}`}
+              className="input-field text-xs"
+            />
+          </div>
+        )}
+        <div>
+          <label className="text-xs font-semibold text-slate-700 block mb-1">
+            Alasan Revisi / Catatan Versi
+          </label>
+          <textarea
+            rows={2}
+            value={alasanRevisi}
+            onChange={(e) => setAlasanRevisi(e.target.value)}
+            placeholder="Tuliskan justifikasi perubahan kegiatan atau pos anggaran..."
+            className="input-field text-xs resize-none"
+          />
+        </div>
       </MotionCard>
 
       <div className="space-y-4">

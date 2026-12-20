@@ -70,9 +70,20 @@ func (u *rpsUsecase) CreateSubmission(userID string, sub *model.RpsSubmission) (
 }
 
 func (u *rpsUsecase) UpdateSubmission(id string, sub *model.RpsSubmission) (*model.RpsSubmission, error) {
-	if _, err := u.repo.FindByID(id); err != nil {
+	existing, err := u.repo.FindByID(id)
+	if err != nil {
 		return nil, err
 	}
+	if !existing.Editable() {
+		return nil, errors.New("pengajuan RPS hanya dapat diedit saat status Draf, Diajukan, atau Perlu Revisi")
+	}
+	// Jaga integritas alur status & pengesahan: endpoint edit tidak boleh menimpa status/pengesahan.
+	sub.Status = ""
+	sub.DisahkanOleh = ""
+	sub.DisahkanAt = nil
+	sub.ReviewerIDs = nil
+	sub.GkmReviewerID = ""
+	sub.DosenPenyusunID = ""
 	return u.repo.Update(id, sub)
 }
 

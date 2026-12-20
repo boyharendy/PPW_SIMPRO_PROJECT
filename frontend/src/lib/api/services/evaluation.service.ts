@@ -78,8 +78,32 @@ export const evaluationService = {
     // ID dan pengisi ditentukan database/sesi login; jangan kirim ID buatan browser.
     const { id, diisi_oleh: _diisiOleh, ...rest } = data;
     const payload: Partial<CourseEvaluation> = { status: 'DRAF', kesesuaian_rps: 'SESUAI', ...rest };
-    if (id && isUuid(id)) payload.id = id;
+    if (id && isUuid(id)) {
+      payload.id = id;
+      return apiRequest<CourseEvaluation>(API_ENDPOINTS.EVALUATIONS.DETAIL(id), {
+        method: 'PUT',
+        body: payload,
+      });
+    }
     return apiRequest<CourseEvaluation>(API_ENDPOINTS.EVALUATIONS.SAVE, { method: 'POST', body: payload });
+  },
+
+  updateEvaluation: async (
+    id: string,
+    data: Partial<CourseEvaluation>
+  ): Promise<ApiResponse<CourseEvaluation>> => {
+    if (!data.course_class_id && !id) throw new Error('Identitas evaluasi belum dipilih');
+    const { diisi_oleh: _diisiOleh, ...rest } = data;
+    if (id && isUuid(id)) {
+      return apiRequest<CourseEvaluation>(API_ENDPOINTS.EVALUATIONS.DETAIL(id), {
+        method: 'PUT',
+        body: { ...rest, id },
+      });
+    }
+    return apiRequest<CourseEvaluation>(API_ENDPOINTS.EVALUATIONS.SAVE, {
+      method: 'POST',
+      body: rest,
+    });
   },
 
   submitEvaluation: async (classId: string): Promise<ApiResponse<CourseEvaluation>> => {

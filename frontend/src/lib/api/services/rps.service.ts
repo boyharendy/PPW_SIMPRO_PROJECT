@@ -19,6 +19,7 @@ export interface EnrichedRpsSubmission extends RpsSubmission {
   gkm_reviewer_id?: string;
   reviewer_ids?: string[];
   dokumen_url?: string;
+  catatan_pengaju?: string;
   nomor_versi?: number;
   reviews?: RpsReview[];
 }
@@ -82,6 +83,7 @@ interface RawRpsSubmission {
   versi_terbaru?: number;
   nomor_versi?: number;
   dokumen_url?: string;
+  catatan_pengaju?: string;
   diajukan_at?: string;
   disahkan_oleh?: string;
   disahkan_at?: string;
@@ -221,6 +223,7 @@ function normalizeSubmission(raw: RawRpsSubmission): EnrichedRpsSubmission {
     versi_terbaru: latestVer,
     nomor_versi: latestVer,
     dokumen_url: raw.dokumen_url || versions[versions.length - 1]?.file_path,
+    catatan_pengaju: raw.catatan_pengaju || versions[versions.length - 1]?.catatan_perubahan,
     diajukan_at: raw.diajukan_at,
     disahkan_oleh: raw.disahkan_oleh,
     disahkan_at: raw.disahkan_at,
@@ -329,17 +332,31 @@ export const rpsService = {
   updateSubmission: async (
     id: string,
     data: {
+      course_id?: string;
+      course_name?: string;
+      academic_period_id?: string;
+      tahun_akademik?: string;
       dokumen_url?: string;
       nama_berkas?: string;
+      catatan_pengaju?: string;
       catatan_pengesahan?: string;
     }
   ): Promise<ApiResponse<EnrichedRpsSubmission>> => {
+    const resolvedDocUrl =
+      data.dokumen_url?.trim() ||
+      (data.nama_berkas?.trim() ? `/uploads/rps/${data.nama_berkas.trim()}` : undefined);
+    const body: Record<string, unknown> = {};
+    if (data.course_id) body.course_id = data.course_id;
+    if (data.course_name) body.course_name = data.course_name;
+    if (data.academic_period_id) body.academic_period_id = data.academic_period_id;
+    if (data.tahun_akademik) body.tahun_akademik = data.tahun_akademik;
+    if (resolvedDocUrl) body.dokumen_url = resolvedDocUrl;
+    if (data.catatan_pengaju !== undefined) body.catatan_pengaju = data.catatan_pengaju;
+    if (data.catatan_pengesahan !== undefined) body.catatan_pengesahan = data.catatan_pengesahan;
+
     const res = await apiRequest<RawRpsSubmission>(API_ENDPOINTS.RPS.UPDATE(id), {
       method: 'PUT',
-      body: {
-        dokumen_url: data.dokumen_url || `/uploads/rps/${data.nama_berkas || 'RPS_Revisi.pdf'}`,
-        catatan_pengesahan: data.catatan_pengesahan,
-      },
+      body,
     });
     return { ...res, data: res.data ? normalizeSubmission(res.data) : ({} as EnrichedRpsSubmission) };
   },
@@ -396,7 +413,14 @@ export const rpsService = {
 
   updateImprovementPlans: async (
     submissionId: string,
-    plans: Array<{ id: string; status_penerapan: string; catatan_penerapan?: string }>
+    plans: Array<{
+      id: string;
+      uraian?: string;
+      target_komponen_rps?: string;
+      status?: string;
+      status_penerapan: string;
+      catatan_penerapan?: string;
+    }>
   ): Promise<ApiResponse<void>> => {
     return apiRequest<void>(API_ENDPOINTS.RPS.IMPROVEMENT_PLANS(submissionId), {
       method: 'PUT',

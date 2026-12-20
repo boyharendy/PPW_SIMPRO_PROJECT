@@ -62,7 +62,14 @@ test('RKA: Admin Prodi & Kaprodi dapat menyusun draf/versi kerja RKA, dan Kaprod
   assert.match(rkaList, /ADMIN_PRODI/, 'Admin Prodi berhak membuat dokumen RKA tahun anggaran baru');
   assert.match(rkaVersiKerja, /ADMIN_PRODI/, 'Admin Prodi berhak menyusun dan mengajukan versi kerja RKA');
   assert.match(rkaDetail, /closeRka/, 'Kaprodi dapat menutup RKA aktif (AKTIF -> DITUTUP)');
+  assert.match(rkaDetail, /updateRkaMetadata/, 'Halaman detail RKA mendukung edit judul & metadata selama status masih DRAF');
   assert.match(rkaService, /closeRka\s*:/, 'rkaService menyediakan metode closeRka');
+  assert.match(rkaService, /updateRkaMetadata\s*:/, 'rkaService menyediakan metode updateRkaMetadata');
+  assert.match(rkaService, /API_ENDPOINTS\.RKA\.WORKING_VERSION/, 'rkaService menyinkronkan versi kerja melalui PUT /rka/:id/working-version');
+
+  const rkaUtils = readSrc('lib/rka-utils.ts');
+  assert.match(rkaUtils, /DIAJUKAN/, 'Versi kerja RKA berstatus DIAJUKAN tetap diizinkan untuk diedit oleh ADMIN_PRODI / KAPRODI');
+  assert.match(rkaUtils, /canEditRkaMetadata/, 'Utility RKA membatasi edit judul/metadata hanya pada status DRAF');
 });
 
 test('Review RPS: Checklist 3 hasil termasuk TIDAK_SESUAI, pengesahan hanya dari DISETUJUI, & sembunyikan review sebelum SELESAI', () => {
@@ -84,6 +91,26 @@ test('Review RPS: Checklist 3 hasil termasuk TIDAK_SESUAI, pengesahan hanya dari
     /canViewReviewDetails/,
     'Dosen pengampu tidak dapat melihat isi review sebelum review berstatus SELESAI'
   );
+  assert.match(
+    rpsDetail,
+    /Edit Pengajuan RPS/,
+    'Halaman detail RPS menyediakan tombol Edit Pengajuan RPS pada status editable'
+  );
+
+  const rpsUtils = readSrc('lib/rps-utils.ts');
+  const rpsEdit = readSrc('app/dashboard/rps/[id]/edit/page.tsx');
+  assert.match(rpsUtils, /isRpsEditable/, 'Utility RPS mengekspor guard status isRpsEditable');
+  assert.match(rpsUtils, /canUserEditRps/, 'Utility RPS mengekspor guard otorisasi canUserEditRps');
+  assert.match(
+    rpsEdit,
+    /rpsService\.updateSubmission/,
+    'Halaman edit RPS menyimpan perubahan melalui rpsService.updateSubmission (PUT /api/v1/rps/:id)'
+  );
+  assert.match(
+    rpsEdit,
+    /router\.push\(`\/dashboard\/rps\/\$\{rps\.id\}`\)/,
+    'Halaman edit RPS mengarahkan kembali ke halaman detail RPS setelah berhasil disimpan'
+  );
 });
 
 test('Evaluasi Perkuliahan: Formulir evaluasi perkuliahan mewajibkan penjelasan_kesesuaian bila kesesuaian RPS bukan SESUAI', () => {
@@ -97,5 +124,15 @@ test('Evaluasi Perkuliahan: Formulir evaluasi perkuliahan mewajibkan penjelasan_
     evalForm,
     /kesesuaianRps\s*!==\s*'SESUAI'/,
     'Input penjelasan kesesuaian muncul dan wajib diisi saat pelaksanaan tidak sepenuhnya SESUAI'
+  );
+  assert.match(
+    evalForm,
+    /evalStatus\s*!==\s*'DITINJAU'/,
+    'Evaluasi perkuliahan tetap dapat diedit pada status DRAF dan TERKIRIM selama belum DITINJAU'
+  );
+  assert.match(
+    evalForm,
+    /Edit Evaluasi/,
+    'Halaman evaluasi menyediakan tombol Edit Evaluasi ketika status TERKIRIM'
   );
 });

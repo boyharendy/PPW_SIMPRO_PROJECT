@@ -111,6 +111,35 @@ func (t *TravelOrder) Editable() bool {
 func (t *TravelOrder) Approved() bool {
 	return t.Status == TripStatusDisetujui || t.Status == TripStatusDisetujuiKaprodi
 }
+func (s *RpsSubmission) Author(id string) bool {
+	cleanID := strings.TrimSpace(id)
+	return cleanID != "" && strings.EqualFold(strings.TrimSpace(s.DosenPenyusunID), cleanID)
+}
+func (s *RpsSubmission) AuthorUser(u *User) bool {
+	if u == nil {
+		return false
+	}
+	if s.Author(u.ID) {
+		return true
+	}
+	cleanName := strings.TrimSpace(u.NamaLengkap)
+	return cleanName != "" && strings.EqualFold(strings.TrimSpace(s.DosenPengampuNama), cleanName)
+}
+func (s *RpsSubmission) Editable() bool {
+	if s == nil {
+		return false
+	}
+	switch s.Status {
+	case RpsStatusDraft,
+		RpsStatusDraf,
+		RpsStatusDiajukan,
+		RpsStatusPerluRevisi,
+		RpsStatusRevisi:
+		return true
+	default:
+		return false
+	}
+}
 func (s *RpsSubmission) Reviewer(id string) bool {
 	if slices.Contains(s.ReviewerIDs, id) || s.GkmReviewerID == id {
 		return true

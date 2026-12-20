@@ -5,12 +5,14 @@ import { useParams, useRouter } from 'next/navigation';
 import {
   BarChart3,
   CheckCircle2,
+  Edit3,
   FilePlus,
   Plus,
   Receipt,
   XCircle,
 } from 'lucide-react';
 import PageHeader from '@/components/ui/PageHeader';
+import RkaMetadataModal from '@/components/rka/RkaMetadataModal';
 import RkaActivityFormModal from '@/components/rka/RkaActivityFormModal';
 import RkaVersionHistoryModal from '@/components/rka/RkaVersionHistoryModal';
 import RkaActivityList from '@/components/rka/RkaActivityList';
@@ -21,7 +23,12 @@ import RkaVersionSummarySection, {
 } from '@/components/rka/RkaVersionSummarySection';
 import { rkaService } from '@/lib/api';
 import { useUser } from '@/lib/context';
-import { getVersionSnapshot, validateRkaForApproval } from '@/lib/rka-utils';
+import {
+  canEditRkaMetadata,
+  getVersionSnapshot,
+  isRkaWorkingVersionEditable,
+  validateRkaForApproval,
+} from '@/lib/rka-utils';
 import type { RkaActivity, RkaDocument } from '@/lib/types';
 
 export default function Page() {
@@ -39,10 +46,8 @@ export default function Page() {
   const [editingActivity, setEditingActivity] = useState<RkaActivity | null>(null);
   const [historyModalOpen, setHistoryModalOpen] = useState(false);
   const [revisionModalOpen, setRevisionModalOpen] = useState(false);
-  const [bannerMessage, setBannerMessage] = useState<{
-    tone: 'success' | 'error';
-    text: string;
-  } | null>(null);
+  const [metadataModalOpen, setMetadataModalOpen] = useState(false);
+  const [bannerMessage, setBannerMessage] = useState<{ tone: 'success' | 'error'; text: string } | null>(null);
 
   const loadData = useCallback(async () => {
     try {
@@ -54,7 +59,7 @@ export default function Page() {
             return prev;
           }
           const working = (res.data?.versions || []).find(
-            (v) => v.id === res.data?.versi_kerja_id || v.status === 'DRAF'
+            (v) => v.id === res.data?.versi_kerja_id || isRkaWorkingVersionEditable(v)
           );
           if (working) return working.nomor_versi;
           const active = (res.data?.versions || []).find(
@@ -91,7 +96,7 @@ export default function Page() {
   const workingVersion = useMemo(
     () =>
       versions.find(
-        (v) => v.id === doc?.versi_kerja_id || v.status === 'DRAF' || v.status === 'PERLU_REVISI'
+        (v) => v.id === doc?.versi_kerja_id || isRkaWorkingVersionEditable(v)
       ),
     [versions, doc?.versi_kerja_id]
   );
@@ -113,10 +118,19 @@ export default function Page() {
     if (!doc || !canEditRka) return false;
     if (doc.status === 'DITUTUP' || doc.status === 'ARSIP') return false;
     if (doc.status === 'DRAF') {
-      return !selectedVersion || selectedVersion.status === 'DRAF' || selectedVersion.id === workingVersion?.id;
+      return !selectedVersion || isRkaWorkingVersionEditable(selectedVersion) || selectedVersion.id === workingVersion?.id;
     }
-    return Boolean(workingVersion && selectedVersion?.id === workingVersion.id);
+    return Boolean(
+      workingVersion &&
+        selectedVersion?.id === workingVersion.id &&
+        isRkaWorkingVersionEditable(workingVersion)
+    );
   }, [doc, canEditRka, selectedVersion, workingVersion]);
+
+  const canEditMetadata = useMemo(
+    () => canEditRkaMetadata(doc, currentRole),
+    [doc, currentRole]
+  );
 
   const displayedActivities: RkaActivity[] = useMemo(() => {
     if (!doc) return [];
@@ -124,7 +138,7 @@ export default function Page() {
     if (selectedVersion.id === activeVersion?.id && doc.status === 'AKTIF') {
       return doc.activities || [];
     }
-    if (selectedVersion.id === doc.versi_kerja_id || selectedVersion.status === 'DRAF') {
+    if (selectedVersion.id === doc.versi_kerja_id || isRkaWorkingVersionEditable(selectedVersion)) {
       const draftActs = selectedVersion.draft_payload?.activities as RkaActivity[] | undefined;
       return draftActs || doc.activities || [];
     }
@@ -229,6 +243,22 @@ export default function Page() {
     }
   };
 
+  const handleSaveMetadata = async (payload: { judul: string; catatan_revisi: string }) => {
+    if (!doc || !canEditMetadata) return;
+    try {
+      const res = await rkaService.updateRkaMetadata(doc.tahun_anggaran, { ...payload, actorName: user.name, actorRole: currentRole });
+      if (res.success && res.data) {
+        setDoc(res.data);
+        setMetadataModalOpen(false);
+        setBannerMessage({ tone: 'success', text: res.message });
+      } else {
+        setBannerMessage({ tone: 'error', text: res.message });
+      }
+    } catch (err) {
+      setBannerMessage({ tone: 'error', text: err instanceof Error ? err.message : 'Gagal memperbarui metadata dokumen RKA.' });
+    }
+  };
+
   if (isLoading) {
     return <div className="p-8 text-center text-sm text-slate-400">Memuat detail RKA...</div>;
   }
@@ -258,6 +288,15 @@ export default function Page() {
         backLabel="Kembali ke Daftar Dokumen RKA"
         actions={
           <div className="flex items-center gap-2 flex-wrap">
+            {canEditMetadata && (
+              <button
+                type="button"
+                onClick={() => setMetadataModalOpen(true)}
+                className="btn-secondary text-xs px-3 py-2 inline-flex items-center gap-1.5"
+              >
+                <Edit3 size={14} /> Edit Judul &amp; Metadata
+              </button>
+            )}
             {canEditRka && isViewingEditableVersion && (
               <>
                 <button
@@ -388,6 +427,17 @@ export default function Page() {
         selectedVersionNumber={selectedVersion?.nomor_versi ?? 1}
         onSelectVersion={(num) => setSelectedVersionNum(num)}
       />
+
+      {canEditMetadata && (
+        <RkaMetadataModal
+          open={metadataModalOpen}
+          tahunAnggaran={doc.tahun_anggaran}
+          initialJudul={doc.judul || ''}
+          initialCatatan={workingVersion?.alasan_revisi || ''}
+          onClose={() => setMetadataModalOpen(false)}
+          onSubmit={handleSaveMetadata}
+        />
+      )}
     </div>
   );
 }

@@ -4,6 +4,7 @@ import {
   computeDocumentTotalPagu,
   enrichRkaDocument,
   getDocumentRealizations,
+  isRkaWorkingVersionEditable,
   validateRkaForApproval,
 } from '@/lib/rka-utils';
 import {
@@ -110,6 +111,21 @@ async function persist(doc: RkaDocument): Promise<RkaDocument> {
     body: { ...toBackendRkaPayload(doc), workflow_state: doc },
   });
   return enrich(res.data && res.data.id ? fromServer(res.data) : doc);
+}
+
+/** Sinkronkan payload versi kerja ke endpoint PUT /api/v1/rka/:id/working-version. */
+async function syncWorkingVersionEndpoint(
+  doc: RkaDocument,
+  payload: Record<string, unknown>
+): Promise<void> {
+  try {
+    await apiRequest(API_ENDPOINTS.RKA.WORKING_VERSION(String(doc.tahun_anggaran)), {
+      method: 'PUT',
+      body: payload,
+    });
+  } catch {
+    // Tetap gunakan hasil PUT /api/v1/rka/:id bila optimistic-lock/versinya belum tersinkron.
+  }
 }
 
 function notFound(tahun: string | number): ApiResponse<RkaDocument> {
@@ -226,20 +242,33 @@ export const rkaService = {
     };
   },
 
-  /** Simpan perubahan butir kegiatan & pos anggaran pada Draf atau Versi Kerja Revisi. */
+  /** Simpan perubahan butir kegiatan & pos anggaran pada Draf atau Versi Kerja (DRAF / PERLU_REVISI / DIAJUKAN). */
   saveDraftActivities: async (
     tahun: string | number,
     activities: RkaActivity[],
-    options?: { alasanRevisi?: string; actorName?: string; summary?: string }
+    options?: {
+      judul?: string;
+      alasanRevisi?: string;
+      actorName?: string;
+      actorRole?: string;
+      summary?: string;
+    }
   ): Promise<ApiResponse<RkaDocument>> => {
     const doc = await fetchDoc(tahun);
     if (!doc) return notFound(tahun);
+    if (doc.status === 'DITUTUP' || doc.status === 'ARSIP') {
+      return {
+        success: false,
+        message: 'Dokumen RKA sudah ditutup/diarsipkan dan tidak dapat diubah.',
+        data: doc,
+      };
+    }
 
     const cloned = cloneActivities(activities);
     const totalOtomatis = computeDocumentTotalPagu(cloned);
     const versions = [...(doc.versions || [])];
     const workingIdx = versions.findIndex(
-      (v) => v.id === doc.versi_kerja_id || v.status === 'DRAF' || v.status === 'PERLU_REVISI'
+      (v) => v.id === doc.versi_kerja_id || isRkaWorkingVersionEditable(v)
     );
     if (doc.status !== 'DRAF' && !(doc.status === 'AKTIF' && workingIdx >= 0)) {
       return {
@@ -259,15 +288,18 @@ export const rkaService = {
     }
 
     const isDraft = doc.status === 'DRAF';
+    const nextJudul =
+      isDraft && options?.judul?.trim() ? options.judul.trim() : doc.judul;
     const updatedDoc: RkaDocument = {
       ...doc,
+      judul: nextJudul,
       activities: isDraft ? cloned : doc.activities,
       total_anggaran: isDraft ? totalOtomatis : doc.total_anggaran,
       versions,
       updated_at: new Date().toISOString(),
       audit_logs: appendAudit(doc, {
         aktor: options?.actorName || 'Kaprodi',
-        peran: 'KAPRODI',
+        peran: options?.actorRole || 'KAPRODI',
         aksi: 'SIMPAN_DRAF_KEGIATAN',
         versi: workingIdx >= 0 ? versions[workingIdx].nomor_versi : undefined,
         ringkasan:
@@ -275,7 +307,83 @@ export const rkaService = {
           `Memperbarui daftar butir kegiatan (${cloned.length} kegiatan, Total Pagu otomatis Rp ${totalOtomatis.toLocaleString('id-ID')}).`,
       }),
     };
-    return { success: true, message: 'Draf butir kegiatan berhasil disimpan', data: await persist(updatedDoc) };
+    const saved = await persist(updatedDoc);
+    const backendPayload = toBackendRkaPayload(updatedDoc);
+    await syncWorkingVersionEndpoint(updatedDoc, {
+      ...(isDraft ? { judul: nextJudul } : {}),
+      catatan_perubahan:
+        options?.alasanRevisi ||
+        (workingIdx >= 0 ? versions[workingIdx].alasan_revisi : undefined) ||
+        'Pembaruan draf versi kerja RKA',
+      activities: backendPayload.activities,
+      budget_items: backendPayload.budget_items,
+    });
+    return { success: true, message: 'Draf butir kegiatan berhasil disimpan', data: saved };
+  },
+
+  /** Perbarui judul & catatan metadata dokumen RKA selama status masih DRAF (belum AKTIF/DISETUJUI/DITUTUP/ARSIP). */
+  updateRkaMetadata: async (
+    tahun: string | number,
+    data: {
+      judul: string;
+      catatan_revisi?: string;
+      actorName?: string;
+      actorRole?: string;
+    }
+  ): Promise<ApiResponse<RkaDocument>> => {
+    const doc = await fetchDoc(tahun);
+    if (!doc) return notFound(tahun);
+    if (doc.status !== 'DRAF') {
+      return {
+        success: false,
+        message: 'Judul dan metadata dokumen RKA hanya dapat diedit saat status masih Draf.',
+        data: doc,
+      };
+    }
+    const cleanJudul = data.judul.trim();
+    if (!cleanJudul) {
+      return { success: false, message: 'Judul dokumen RKA wajib diisi.', data: doc };
+    }
+
+    const versions = [...(doc.versions || [])];
+    const workingIdx = versions.findIndex(
+      (v) => v.id === doc.versi_kerja_id || isRkaWorkingVersionEditable(v)
+    );
+    if (workingIdx >= 0 && data.catatan_revisi !== undefined) {
+      versions[workingIdx] = {
+        ...versions[workingIdx],
+        alasan_revisi: data.catatan_revisi.trim(),
+        row_version: (versions[workingIdx].row_version || 1) + 1,
+      };
+    }
+
+    const updatedDoc: RkaDocument = {
+      ...doc,
+      judul: cleanJudul,
+      versions,
+      updated_at: new Date().toISOString(),
+      audit_logs: appendAudit(doc, {
+        aktor: data.actorName || 'Admin Prodi',
+        peran: data.actorRole || 'ADMIN_PRODI',
+        aksi: 'UBAH_METADATA_RKA',
+        versi: workingIdx >= 0 ? versions[workingIdx].nomor_versi : 1,
+        ringkasan: `Memperbarui metadata dokumen RKA menjadi "${cleanJudul}".`,
+      }),
+    };
+
+    const saved = await persist(updatedDoc);
+    const backendPayload = toBackendRkaPayload(updatedDoc);
+    await syncWorkingVersionEndpoint(updatedDoc, {
+      judul: cleanJudul,
+      catatan_perubahan: data.catatan_revisi?.trim() || 'Pembaruan metadata dokumen RKA',
+      activities: backendPayload.activities,
+      budget_items: backendPayload.budget_items,
+    });
+    return {
+      success: true,
+      message: 'Judul dan metadata dokumen RKA berhasil diperbarui.',
+      data: saved,
+    };
   },
 
   /** Buka revisi baru dari RKA berstatus AKTIF; versi aktif disimpan sebagai snapshot baca-saja. */
@@ -294,7 +402,7 @@ export const rkaService = {
       return { success: false, message: 'Alasan revisi wajib diisi.', data: doc };
     }
 
-    const existingWorking = (doc.versions || []).find((v) => v.status === 'DRAF' || v.status === 'PERLU_REVISI');
+    const existingWorking = (doc.versions || []).find((v) => isRkaWorkingVersionEditable(v));
     if (existingWorking) {
       return {
         success: true,
@@ -342,7 +450,9 @@ export const rkaService = {
   cancelRevision: async (tahun: string | number, actorName: string): Promise<ApiResponse<RkaDocument>> => {
     const doc = await fetchDoc(tahun);
     if (!doc) return notFound(tahun);
-    const working = (doc.versions || []).find((v) => v.id === doc.versi_kerja_id && v.status === 'DRAF');
+    const working = (doc.versions || []).find(
+      (v) => v.id === doc.versi_kerja_id && isRkaWorkingVersionEditable(v)
+    );
     if (!working || doc.status !== 'AKTIF') {
       return { success: false, message: 'Tidak ada draf revisi aktif untuk dibatalkan.', data: doc };
     }

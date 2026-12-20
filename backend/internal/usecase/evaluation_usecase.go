@@ -2,6 +2,7 @@ package usecase
 
 import (
 	"errors"
+	"strings"
 
 	"simpro-backend/internal/model"
 	"simpro-backend/internal/repository"
@@ -41,10 +42,51 @@ func (u *evaluationUsecase) GetEvaluationByClass(classID string) (*model.CourseE
 	return u.repo.FindByClassID(classID)
 }
 
+func isEvaluationReviewed(status string) bool {
+	return strings.EqualFold(strings.TrimSpace(status), "DITINJAU")
+}
+
 func (u *evaluationUsecase) SaveEvaluation(eval *model.CourseEvaluation) (*model.CourseEvaluation, error) {
+	if eval.CourseClassID == "" && eval.ID != "" {
+		if byID, err := u.repo.FindByID(eval.ID); err == nil && byID != nil {
+			eval.CourseClassID = byID.CourseClassID
+		}
+	}
 	if eval.CourseClassID == "" {
 		return nil, errors.New("course_class_id wajib diisi")
 	}
+
+	var existing *model.CourseEvaluation
+	if eval.ID != "" {
+		if byID, err := u.repo.FindByID(eval.ID); err == nil {
+			existing = byID
+		}
+	}
+	if existing == nil {
+		if byClass, err := u.repo.FindByClassID(eval.CourseClassID); err == nil {
+			existing = byClass
+		}
+	}
+	if existing != nil {
+		if isEvaluationReviewed(existing.Status) {
+			return nil, errors.New("evaluasi perkuliahan sudah ditinjau dan tidak dapat diubah lagi")
+		}
+		if eval.ID == "" {
+			eval.ID = existing.ID
+		}
+		if eval.DiisiOleh == "" {
+			eval.DiisiOleh = existing.DiisiOleh
+		}
+	}
+
+	normStatus := strings.ToUpper(strings.TrimSpace(eval.Status))
+	if normStatus == "DITINJAU" {
+		return nil, errors.New("status DITINJAU hanya dapat ditetapkan melalui peninjauan GKM/Kaprodi")
+	}
+	if normStatus == "TERKIRIM" || normStatus == "SUBMITTED" {
+		eval.IsSubmitted = true
+	}
+
 	return u.repo.Save(eval)
 }
 
@@ -52,6 +94,9 @@ func (u *evaluationUsecase) SubmitEvaluation(classID string) error {
 	existing, err := u.repo.FindByClassID(classID)
 	if err != nil {
 		return err
+	}
+	if isEvaluationReviewed(existing.Status) {
+		return errors.New("evaluasi perkuliahan sudah ditinjau dan tidak dapat dikirim ulang")
 	}
 	existing.IsSubmitted = true
 	existing.Status = "SUBMITTED"

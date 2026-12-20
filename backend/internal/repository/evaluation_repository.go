@@ -344,8 +344,13 @@ func (r *memoryEvaluationRepository) Save(eval *model.CourseEvaluation) (*model.
 		p.EvaluationID = eval.ID
 		r.plans[p.ID] = p
 	}
-	eval.CreatedAt = time.Now()
-	eval.UpdatedAt = time.Now()
+	now := time.Now()
+	if prev, ok := r.evals[eval.CourseClassID]; ok && !prev.CreatedAt.IsZero() {
+		eval.CreatedAt = prev.CreatedAt
+	} else {
+		eval.CreatedAt = now
+	}
+	eval.UpdatedAt = now
 	r.evals[eval.CourseClassID] = eval
 	return eval, nil
 }

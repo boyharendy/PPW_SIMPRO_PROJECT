@@ -148,7 +148,7 @@ func (r *supabaseRkaRepository) Create(doc *model.RkaDocument) (*model.RkaDocume
 // Update menyimpan keadaan dokumen (status, pagu, alur kerja lengkap) lalu menyelaraskan
 // tabel kegiatan & pos anggaran yang dipakai realisasi dan perjalanan dinas.
 func (r *supabaseRkaRepository) Update(tahun string, doc *model.RkaDocument) (*model.RkaDocument, error) {
-	existing, err := r.FindByYear(tahun)
+	existing, err := r.resolveDoc(tahun)
 	if err != nil {
 		return nil, err
 	}
@@ -430,7 +430,7 @@ func (r *supabaseRkaRepository) GetWorkingVersion(rkaIDOrYear string) (*model.Rk
 	var versions []*model.RkaVersion
 	_ = r.client.Select("rka_versions", map[string]string{
 		"rka_id": fmt.Sprintf("eq.%s", doc.ID),
-		"status": "in.(DRAFT,DIAJUKAN)",
+		"status": "in.(DRAFT,DRAF,PERLU_REVISI,DIAJUKAN)",
 		"order":  "nomor_versi.desc",
 		"limit":  "1",
 	}, &versions)
@@ -463,6 +463,10 @@ func (r *supabaseRkaRepository) GetWorkingVersion(rkaIDOrYear string) (*model.Rk
 }
 
 func (r *supabaseRkaRepository) UpdateWorkingVersion(rkaIDOrYear string, ifMatchVersion int, payload map[string]interface{}) (*model.RkaVersion, error) {
+	doc, err := r.resolveDoc(rkaIDOrYear)
+	if err != nil {
+		return nil, err
+	}
 	ver, err := r.GetWorkingVersion(rkaIDOrYear)
 	if err != nil {
 		return nil, err
@@ -475,7 +479,9 @@ func (r *supabaseRkaRepository) UpdateWorkingVersion(rkaIDOrYear string, ifMatch
 
 	ver.RowVersion++
 	ver.DraftPayload = payload
-	ver.Status = "DRAFT"
+	if ver.Status != "DIAJUKAN" && ver.Status != "PERLU_REVISI" {
+		ver.Status = "DRAFT"
+	}
 
 	updatePayload := map[string]interface{}{
 		"row_version":   ver.RowVersion,
@@ -492,6 +498,16 @@ func (r *supabaseRkaRepository) UpdateWorkingVersion(rkaIDOrYear string, ifMatch
 	}, updatePayload, nil)
 	if err != nil {
 		return nil, err
+	}
+
+	if judul, ok := payload["judul"].(string); ok && strings.TrimSpace(judul) != "" &&
+		(doc.Status == model.BudgetStatusDraft || doc.Status == model.BudgetStatusDraf) {
+		_ = r.client.Update("rka_documents", map[string]string{
+			"id": fmt.Sprintf("eq.%s", doc.ID),
+		}, map[string]interface{}{
+			"judul":      strings.TrimSpace(judul),
+			"updated_at": time.Now().UTC().Format(time.RFC3339),
+		}, nil)
 	}
 
 	return ver, nil
@@ -672,8 +688,8 @@ func (r *memoryRkaRepository) Create(doc *model.RkaDocument) (*model.RkaDocument
 func (r *memoryRkaRepository) Update(tahun string, doc *model.RkaDocument) (*model.RkaDocument, error) {
 	r.mu.Lock()
 	defer r.mu.Unlock()
-	existing, ok := r.docs[tahun]
-	if !ok {
+	existing := r.resolveDocInternal(tahun)
+	if existing == nil {
 		return nil, errors.New("dokumen RKA tidak ditemukan")
 	}
 	if doc.Judul != "" {
@@ -785,7 +801,7 @@ func (r *memoryRkaRepository) GetWorkingVersion(rkaIDOrYear string) (*model.RkaV
 
 	for i := len(doc.Versions) - 1; i >= 0; i-- {
 		v := doc.Versions[i]
-		if v.Status == "DRAFT" || v.Status == "DIAJUKAN" {
+		if v.Status == "DRAFT" || v.Status == "DRAF" || v.Status == "PERLU_REVISI" || v.Status == "DIAJUKAN" {
 			return v, nil
 		}
 	}
@@ -820,7 +836,7 @@ func (r *memoryRkaRepository) UpdateWorkingVersion(rkaIDOrYear string, ifMatchVe
 	var working *model.RkaVersion
 	for i := len(doc.Versions) - 1; i >= 0; i-- {
 		v := doc.Versions[i]
-		if v.Status == "DRAFT" || v.Status == "DIAJUKAN" {
+		if v.Status == "DRAFT" || v.Status == "DRAF" || v.Status == "PERLU_REVISI" || v.Status == "DIAJUKAN" {
 			working = v
 			break
 		}
@@ -846,9 +862,16 @@ func (r *memoryRkaRepository) UpdateWorkingVersion(rkaIDOrYear string, ifMatchVe
 
 	working.RowVersion++
 	working.DraftPayload = payload
-	working.Status = "DRAFT"
+	if working.Status != "DIAJUKAN" && working.Status != "PERLU_REVISI" {
+		working.Status = "DRAFT"
+	}
 	if cat, ok := payload["catatan_perubahan"].(string); ok && cat != "" {
 		working.CatatanPerubahan = cat
+	}
+	if judul, ok := payload["judul"].(string); ok && strings.TrimSpace(judul) != "" &&
+		(doc.Status == model.BudgetStatusDraft || doc.Status == model.BudgetStatusDraf) {
+		doc.Judul = strings.TrimSpace(judul)
+		doc.UpdatedAt = time.Now()
 	}
 	return working, nil
 }
@@ -862,7 +885,7 @@ func (r *memoryRkaRepository) SubmitWorkingVersion(rkaIDOrYear string) error {
 	}
 	for i := len(doc.Versions) - 1; i >= 0; i-- {
 		v := doc.Versions[i]
-		if v.Status == "DRAFT" {
+		if v.Status == "DRAFT" || v.Status == "DRAF" || v.Status == "PERLU_REVISI" || v.Status == "DIAJUKAN" {
 			v.Status = "DIAJUKAN"
 			return nil
 		}

@@ -76,6 +76,7 @@ type RpsSubmission struct {
 	DisahkanOleh      string                   `json:"disahkan_oleh,omitempty"`
 	DisahkanAt        *time.Time               `json:"disahkan_at,omitempty"`
 	CatatanPengesahan string                   `json:"catatan_pengesahan,omitempty"`
+	CatatanPengaju    string                   `json:"catatan_pengaju,omitempty"`
 	DokumenURL        string                   `json:"dokumen_url,omitempty"`
 	NomorVersi        int                      `json:"nomor_versi"`
 	Versions          []*RpsVersion            `json:"versions,omitempty"`

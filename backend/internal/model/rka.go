@@ -49,6 +49,7 @@ const (
 	BudgetStatusAktif     BudgetStatus = "AKTIF"
 	BudgetStatusRevisi    BudgetStatus = "REVISI"
 	BudgetStatusDitutup   BudgetStatus = "DITUTUP"
+	BudgetStatusArsip     BudgetStatus = "ARSIP"
 )
 
 type RkaActivity struct {

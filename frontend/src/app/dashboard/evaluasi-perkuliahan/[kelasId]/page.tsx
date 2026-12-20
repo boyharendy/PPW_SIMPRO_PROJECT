@@ -2,7 +2,7 @@
 
 import React, { useState, useEffect } from 'react';
 import { useParams, useRouter } from 'next/navigation';
-import { Save, Send, CheckCircle2, AlertTriangle, Plus, Trash2 } from 'lucide-react';
+import { Save, Send, CheckCircle2, AlertTriangle, Plus, Trash2, Edit3 } from 'lucide-react';
 import PageHeader from '@/components/ui/PageHeader';
 import { EvalCpmkSection, EvalEdomSummaryCard, EvalGkmReviewCard, type CpmkRowItem } from '@/components/evaluasi/EvalSidebarCards';
 import { useApp } from '@/lib/context';
@@ -46,6 +46,7 @@ export default function Page() {
   ]);
   const [catatanGkm, setCatatanGkm] = useState('');
   const [feedback, setFeedback] = useState<StudentFeedbackSummary | null>(null);
+  const [isEditingSubmitted, setIsEditingSubmitted] = useState(false);
   const [isSaving, setIsSaving] = useState(false);
   const [notice, setNotice] = useState<string | null>(null);
 
@@ -72,6 +73,7 @@ export default function Page() {
         setEvalId(ev.id);
         const st = ev.status === 'DITINJAU' ? 'DITINJAU' : ev.status === 'TERKIRIM' || (ev.status as string) === 'SUBMITTED' ? 'TERKIRIM' : 'DRAF';
         setEvalStatus(st);
+        setIsEditingSubmitted(false);
         setKesesuaianRps(ev.kesesuaian_rps === 'TIDAK_SESUAI' ? 'TIDAK_SESUAI' : ev.kesesuaian_rps === 'SEBAGIAN' ? 'SEBAGIAN' : 'SESUAI');
         setPenjelasanKesesuaian(ev.penjelasan_kesesuaian || '');
         setKendala(ev.kendala || '');
@@ -126,7 +128,9 @@ export default function Page() {
     };
   }, [kelasId, user.activeRole]);
 
-  const isLockedForDosen = evalStatus !== 'DRAF' || !isDosen;
+  // Status DRAF dan TERKIRIM tetap dapat diedit oleh dosen selama belum DITINJAU oleh GKM/Kaprodi.
+  const canEditEvaluation = isDosen && evalStatus !== 'DITINJAU';
+  const isLockedForDosen = !canEditEvaluation || (evalStatus === 'TERKIRIM' && !isEditingSubmitted);
   const totalDistribusi = GRADE_KEYS.reduce((sum, g) => sum + (distribusiNilai[g] || 0), 0);
   const gradeMismatch = totalDistribusi !== jumlahMhs;
 
@@ -164,8 +168,11 @@ export default function Page() {
       evaluation_id: evalId || `eval-${kelasId}`,
       kode_cpmk: c.kode,
       deskripsi_cpmk: c.deskripsi,
+      deskripsi: c.deskripsi,
       target_persen: c.target,
+      target_ketercapaian: c.target,
       capaian_persen: c.capaian,
+      realisasi_ketercapaian: c.capaian,
       tercapai: c.capaian >= c.target,
     })),
     grades: GRADE_KEYS.map((g, idx) => ({
@@ -181,6 +188,7 @@ export default function Page() {
         evaluation_id: evalId || `eval-${kelasId}`,
         uraian: r.uraian.trim(),
         kategori: (r.kategori || 'CPMK_RPS') as 'CPMK_RPS',
+        target_komponen_rps: r.kategori || 'CPMK_RPS',
         status: 'BARU' as const,
         created_at: new Date().toISOString(),
       })),
@@ -191,6 +199,8 @@ export default function Page() {
     try {
       const saved = await evaluationService.saveEvaluation(buildPayload('DRAF'));
       if (saved.data?.id) setEvalId(saved.data.id);
+      setEvalStatus('DRAF');
+      setIsEditingSubmitted(false);
       setNotice('Draf evaluasi perkuliahan berhasil disimpan.');
     } catch (err) {
       setNotice(err instanceof Error ? err.message : 'Gagal menyimpan draf evaluasi.');
@@ -208,11 +218,19 @@ export default function Page() {
     }
     setIsSaving(true);
     try {
+      const wasSubmitted = evalStatus === 'TERKIRIM';
       const saved = await evaluationService.saveEvaluation(buildPayload('TERKIRIM'));
       if (saved.data?.id) setEvalId(saved.data.id);
-      await evaluationService.submitEvaluation(kelasId);
+      if (!wasSubmitted) {
+        await evaluationService.submitEvaluation(kelasId);
+      }
       setEvalStatus('TERKIRIM');
-      setNotice('Laporan evaluasi perkuliahan berhasil dikirimkan untuk ditinjau GKM.');
+      setIsEditingSubmitted(false);
+      setNotice(
+        wasSubmitted
+          ? 'Perubahan evaluasi perkuliahan berhasil disimpan.'
+          : 'Laporan evaluasi perkuliahan berhasil dikirimkan untuk ditinjau GKM.'
+      );
     } catch (err) {
       setNotice(err instanceof Error ? err.message : 'Gagal mengirim evaluasi perkuliahan.');
     } finally {
@@ -238,10 +256,26 @@ export default function Page() {
     <div className="space-y-6">
       <PageHeader
         title="Formulir Evaluasi Perkuliahan Kelas"
-        description={`${classLabel} • ${jumlahMhs} Mahasiswa Terdaftar`}
+        description={`${classLabel} • ${jumlahMhs} Mahasiswa Terdaftar • Status: ${evalStatus}`}
         backHref="/dashboard/evaluasi-perkuliahan"
         backLabel="Kembali ke Daftar Evaluasi"
+        actions={
+          canEditEvaluation && evalStatus === 'TERKIRIM' ? (
+            <button type="button" onClick={() => setIsEditingSubmitted((v) => !v)} className="btn-secondary text-sm">
+              {isEditingSubmitted ? 'Batal Edit' : <><Edit3 size={15} /> Edit Evaluasi</>}
+            </button>
+          ) : undefined
+        }
       />
+
+      {canEditEvaluation && evalStatus === 'TERKIRIM' && !isEditingSubmitted && (
+        <div className="p-3 rounded-xl bg-blue-50 border border-blue-200 text-xs text-blue-800 flex items-center justify-between gap-3 flex-wrap">
+          <span>Evaluasi sudah dikirim ke GKM namun masih dapat diperbarui selama belum berstatus <strong>Ditinjau</strong>.</span>
+          <button type="button" onClick={() => setIsEditingSubmitted(true)} className="font-semibold text-blue-700 hover:underline inline-flex items-center gap-1">
+            <Edit3 size={13} /> Edit Evaluasi
+          </button>
+        </div>
+      )}
 
       {notice && (
         <div className="p-3 rounded-xl bg-emerald-50 border border-emerald-200 text-xs font-medium text-emerald-800">
@@ -381,13 +415,17 @@ export default function Page() {
 
           {!isLockedForDosen && (
             <div className="flex justify-end gap-2.5">
-              <button type="button" onClick={() => router.back()} className="btn-secondary text-sm">Batal</button>
-              <button type="button" disabled={isSaving} onClick={() => void handleSaveDraft()} className="btn-secondary text-sm">
-                <Save size={15} /> Simpan Draf
+              <button type="button" onClick={() => (evalStatus === 'TERKIRIM' ? setIsEditingSubmitted(false) : router.back())} className="btn-secondary text-sm">
+                {evalStatus === 'TERKIRIM' ? 'Batal Edit' : 'Batal'}
               </button>
+              {evalStatus !== 'TERKIRIM' && (
+                <button type="button" disabled={isSaving} onClick={() => void handleSaveDraft()} className="btn-secondary text-sm">
+                  <Save size={15} /> Simpan Draf
+                </button>
+              )}
               <button type="submit" disabled={isSaving} className="btn-primary text-sm">
-                {isSaving ? <CheckCircle2 size={15} /> : <Send size={15} />}
-                {isSaving ? 'Mengirim...' : 'Kirim Evaluasi'}
+                {isSaving ? <CheckCircle2 size={15} /> : evalStatus === 'TERKIRIM' ? <Save size={15} /> : <Send size={15} />}
+                {isSaving ? 'Menyimpan...' : evalStatus === 'TERKIRIM' ? 'Simpan Perubahan Evaluasi' : 'Kirim Evaluasi'}
               </button>
             </div>
           )}

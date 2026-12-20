@@ -120,15 +120,24 @@ func workflowActiveVersion(raw json.RawMessage) string {
 func (u *rkaUsecase) UpdateRkaAs(tahun string, doc *model.RkaDocument, role model.Role) (*model.RkaDocument, error) {
 	existing, err := u.repo.FindByYear(tahun)
 	if err != nil {
-		return nil, err
+		existing, err = u.repo.FindByID(tahun)
+		if err != nil {
+			return nil, err
+		}
 	}
-	if normalizeBudgetStatus(existing.Status) == model.BudgetStatusDitutup {
-		return nil, errors.New("dokumen RKA sudah ditutup dan tidak dapat diubah")
+	existingStatus := normalizeBudgetStatus(existing.Status)
+	if existingStatus == model.BudgetStatusDitutup || existingStatus == model.BudgetStatusArsip {
+		return nil, errors.New("dokumen RKA sudah ditutup/diarsipkan dan tidak dapat diubah")
 	}
 	if doc.Status == "" {
 		doc.Status = existing.Status
 	}
-	statusChanged := normalizeBudgetStatus(doc.Status) != normalizeBudgetStatus(existing.Status)
+	if strings.TrimSpace(doc.Judul) != "" &&
+		strings.TrimSpace(doc.Judul) != strings.TrimSpace(existing.Judul) &&
+		existingStatus != model.BudgetStatusDraf {
+		return nil, errors.New("judul atau metadata dokumen RKA hanya dapat diubah saat status masih Draf")
+	}
+	statusChanged := normalizeBudgetStatus(doc.Status) != existingStatus
 	approvalChanged := workflowActiveVersion(doc.WorkflowState) != workflowActiveVersion(existing.WorkflowState)
 	if (statusChanged || approvalChanged) && role != model.RoleKaprodi {
 		return nil, errors.New("hanya Kaprodi yang dapat mengesahkan, mengubah status, atau menutup RKA")
@@ -156,6 +165,22 @@ func (u *rkaUsecase) GetWorkingVersion(rkaIDOrYear string) (*model.RkaVersion, e
 }
 
 func (u *rkaUsecase) UpdateWorkingVersion(rkaIDOrYear string, ifMatchVersion int, payload map[string]interface{}) (*model.RkaVersion, error) {
+	doc, err := u.repo.FindByYear(rkaIDOrYear)
+	if err != nil {
+		doc, err = u.repo.FindByID(rkaIDOrYear)
+	}
+	if err != nil {
+		return nil, err
+	}
+	docStatus := normalizeBudgetStatus(doc.Status)
+	if docStatus == model.BudgetStatusDitutup || docStatus == model.BudgetStatusArsip {
+		return nil, errors.New("dokumen RKA sudah ditutup/diarsipkan dan versi kerjanya tidak dapat diubah")
+	}
+	if rawJudul, ok := payload["judul"].(string); ok && strings.TrimSpace(rawJudul) != "" {
+		if strings.TrimSpace(rawJudul) != strings.TrimSpace(doc.Judul) && docStatus != model.BudgetStatusDraf {
+			return nil, errors.New("judul atau metadata dokumen RKA hanya dapat diubah saat status masih Draf")
+		}
+	}
 	return u.repo.UpdateWorkingVersion(rkaIDOrYear, ifMatchVersion, payload)
 }
 

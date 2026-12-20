@@ -147,19 +147,41 @@ func (r *supabaseRpsRepository) Create(sub *model.RpsSubmission) (*model.RpsSubm
 }
 
 func (r *supabaseRpsRepository) Update(id string, sub *model.RpsSubmission) (*model.RpsSubmission, error) {
+	existing, err := r.FindByID(id)
+	if err != nil {
+		return nil, err
+	}
 	payload := map[string]interface{}{}
+	if sub.CourseID != "" {
+		payload["course_id"] = sub.CourseID
+	}
+	if sub.AcademicPeriodID != "" {
+		payload["academic_period_id"] = sub.AcademicPeriodID
+	}
+	if sub.TahunAkademik != "" {
+		payload["tahun_akademik"] = sub.TahunAkademik
+	}
 	if sub.Status != "" {
 		payload["status"] = string(sub.Status)
 	}
 	if sub.DokumenURL != "" {
-		sub.NomorVersi++
-		payload["versi_terbaru"] = sub.NomorVersi
-		verPayload := map[string]interface{}{
-			"rps_submission_id": id,
-			"nomor_versi":       sub.NomorVersi,
-			"dokumen_url":       sub.DokumenURL,
+		nextVer := existing.NomorVersi
+		if nextVer <= 0 {
+			nextVer = 1
 		}
-		_ = r.client.Insert("rps_versions", verPayload, nil)
+		if sub.DokumenURL != existing.DokumenURL || sub.CatatanPengaju != "" {
+			nextVer++
+			payload["versi_terbaru"] = nextVer
+			verPayload := map[string]interface{}{
+				"rps_submission_id": id,
+				"nomor_versi":       nextVer,
+				"dokumen_url":       sub.DokumenURL,
+			}
+			if sub.CatatanPengaju != "" {
+				verPayload["catatan_revisi"] = sub.CatatanPengaju
+			}
+			_ = r.client.Insert("rps_versions", verPayload, nil)
+		}
 	}
 	if sub.CatatanPengesahan != "" {
 		payload["catatan_pengesahan"] = sub.CatatanPengesahan
@@ -170,11 +192,13 @@ func (r *supabaseRpsRepository) Update(id string, sub *model.RpsSubmission) (*mo
 		payload["disahkan_at"] = now
 	}
 
-	err := r.client.Update("rps_submissions", map[string]string{
-		"id": fmt.Sprintf("eq.%s", id),
-	}, payload, nil)
-	if err != nil {
-		return nil, err
+	if len(payload) > 0 {
+		err := r.client.Update("rps_submissions", map[string]string{
+			"id": fmt.Sprintf("eq.%s", id),
+		}, payload, nil)
+		if err != nil {
+			return nil, err
+		}
 	}
 	return r.FindByID(id)
 }
@@ -425,8 +449,21 @@ func (r *memoryRpsRepository) Create(sub *model.RpsSubmission) (*model.RpsSubmis
 	if sub.NomorVersi == 0 {
 		sub.NomorVersi = 1
 	}
-	sub.CreatedAt = time.Now()
-	sub.UpdatedAt = time.Now()
+	now := time.Now()
+	sub.CreatedAt = now
+	sub.UpdatedAt = now
+	if len(sub.Versions) == 0 && sub.DokumenURL != "" {
+		sub.Versions = []*model.RpsVersion{
+			{
+				ID:              uuid.New().String(),
+				RpsSubmissionID: sub.ID,
+				NomorVersi:      sub.NomorVersi,
+				DokumenURL:      sub.DokumenURL,
+				CatatanRevisi:   sub.CatatanPengaju,
+				CreatedAt:       now,
+			},
+		}
+	}
 	r.subs[sub.ID] = sub
 	return sub, nil
 }
@@ -438,9 +475,37 @@ func (r *memoryRpsRepository) Update(id string, sub *model.RpsSubmission) (*mode
 	if !ok {
 		return nil, errors.New("pengajuan RPS tidak ditemukan")
 	}
+	if sub.CourseID != "" {
+		existing.CourseID = sub.CourseID
+	}
+	if sub.CourseName != "" {
+		existing.CourseName = sub.CourseName
+	}
+	if sub.AcademicPeriodID != "" {
+		existing.AcademicPeriodID = sub.AcademicPeriodID
+	}
+	if sub.TahunAkademik != "" {
+		existing.TahunAkademik = sub.TahunAkademik
+	}
+	if sub.CatatanPengaju != "" {
+		existing.CatatanPengaju = sub.CatatanPengaju
+	}
 	if sub.DokumenURL != "" {
+		urlChanged := sub.DokumenURL != existing.DokumenURL
 		existing.DokumenURL = sub.DokumenURL
-		existing.NomorVersi++
+		if urlChanged || len(existing.Versions) == 0 {
+			existing.NomorVersi++
+			existing.Versions = append(existing.Versions, &model.RpsVersion{
+				ID:              uuid.New().String(),
+				RpsSubmissionID: id,
+				NomorVersi:      existing.NomorVersi,
+				DokumenURL:      sub.DokumenURL,
+				CatatanRevisi:   sub.CatatanPengaju,
+				CreatedAt:       time.Now(),
+			})
+		} else if sub.CatatanPengaju != "" && len(existing.Versions) > 0 {
+			existing.Versions[len(existing.Versions)-1].CatatanRevisi = sub.CatatanPengaju
+		}
 	}
 	if sub.CatatanPengesahan != "" {
 		existing.CatatanPengesahan = sub.CatatanPengesahan

@@ -2,6 +2,7 @@ package handler
 
 import (
 	"net/http"
+	"strings"
 
 	"github.com/gin-gonic/gin"
 	"simpro-backend/internal/delivery/http/middleware"
@@ -54,8 +55,18 @@ func (h *EvaluationHandler) SaveEvaluation(c *gin.Context) {
 		response.BadRequest(c, "Format data evaluasi perkuliahan tidak valid", err.Error())
 		return
 	}
+	if id := c.Param("id"); id != "" && req.ID == "" {
+		req.ID = id
+	}
+	if req.DiisiOleh == "" {
+		req.DiisiOleh = c.GetString(middleware.CtxUserID)
+	}
 	saved, err := h.usecase.SaveEvaluation(&req)
 	if err != nil {
+		if strings.Contains(strings.ToLower(err.Error()), "sudah ditinjau") {
+			response.Forbidden(c, err.Error())
+			return
+		}
 		response.BadRequest(c, err.Error(), nil)
 		return
 	}
@@ -65,6 +76,10 @@ func (h *EvaluationHandler) SaveEvaluation(c *gin.Context) {
 func (h *EvaluationHandler) SubmitEvaluation(c *gin.Context) {
 	classID := c.Param("classId")
 	if err := h.usecase.SubmitEvaluation(classID); err != nil {
+		if strings.Contains(strings.ToLower(err.Error()), "sudah ditinjau") {
+			response.Forbidden(c, err.Error())
+			return
+		}
 		response.BadRequest(c, err.Error(), nil)
 		return
 	}

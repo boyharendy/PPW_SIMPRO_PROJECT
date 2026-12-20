@@ -3,12 +3,13 @@
 import React, { useState, useEffect, useCallback } from 'react';
 import Link from 'next/link';
 import { useParams } from 'next/navigation';
-import { CheckCircle2, UserPlus, Send, Check, FileCheck, ShieldCheck, Upload, Plus } from 'lucide-react';
+import { CheckCircle2, UserPlus, Send, Check, FileCheck, ShieldCheck, Upload, Plus, Edit3 } from 'lucide-react';
 import PageHeader from '@/components/ui/PageHeader';
 import { StatusBadge } from '@/components/ui/StatusBadge';
 import Modal from '@/components/ui/Modal';
 import { AddLecturerModal } from '@/components/srms/QuickReferenceModals';
 import { formatDateShort } from '@/lib/utils';
+import { canUserEditRps, isRpsEditable } from '@/lib/rps-utils';
 import { useApp } from '@/lib/context';
 import { rpsService, referenceService, type EnrichedRpsSubmission } from '@/lib/api';
 import type { EligibleLecturerOption } from '@/lib/publication-verifiers';
@@ -70,9 +71,10 @@ export default function Page() {
     );
   }
 
+  const canEditRps = canUserEditRps(rps, user, user.activeRole);
   const canAssignReviewer = (user.activeRole === 'GKM' || user.activeRole === 'KAPRODI') && rps.status !== 'DISAHKAN';
   const canSubmitDraft = user.activeRole === 'DOSEN' && (rps.status === 'DRAF' || rps.status === 'PERLU_REVISI');
-  const canUpdateVersion = user.activeRole === 'DOSEN' && rps.status !== 'DISAHKAN';
+  const canUpdateVersion = user.activeRole === 'DOSEN' && isRpsEditable(rps) && canEditRps;
   const canRatify = user.activeRole === 'KAPRODI' && rps.status === 'DISETUJUI';
   const canOpenReviewForm =
     (user.activeRole === 'GKM' || user.activeRole === 'DOSEN') &&
@@ -169,6 +171,11 @@ export default function Page() {
         badge={<StatusBadge status={rps.status} size="sm" />}
         actions={
           <div className="flex items-center gap-2 flex-wrap">
+            {canEditRps && (
+              <Link href={`/dashboard/rps/${rps.id}/edit`} className="btn-secondary text-sm">
+                <Edit3 size={15} /> Edit Pengajuan RPS
+              </Link>
+            )}
             {canUpdateVersion && (
               <button
                 type="button"
@@ -238,6 +245,12 @@ export default function Page() {
               </span>
             </div>
           </div>
+          {rps.catatan_pengaju && (
+            <div className="p-3 rounded-xl border border-slate-200 bg-slate-50/70 text-xs text-slate-700">
+              <span className="font-semibold text-slate-800 block mb-1">Ringkasan Pembaruan Versi RPS</span>
+              <p className="leading-relaxed">{rps.catatan_pengaju}</p>
+            </div>
+          )}
         </MotionCard>
 
         <MotionCard index={1} interactive={false} className="card space-y-3">

@@ -94,3 +94,89 @@ func TestRpsUsecase(t *testing.T) {
 		t.Errorf("expected DISAHKAN_KAPRODI, got %s", found.Status)
 	}
 }
+
+func TestRpsUsecase_UpdateGuardsStatuses(t *testing.T) {
+	repo := repository.NewMemoryRpsRepository()
+	uc := usecase.NewRpsUsecase(repo)
+
+	created, err := uc.CreateSubmission("dosen-1", &model.RpsSubmission{
+		CourseID:         "c1",
+		AcademicPeriodID: "p1",
+		DokumenURL:       "/uploads/rps/awal.pdf",
+		CatatanPengaju:   "Versi awal",
+	})
+	if err != nil {
+		t.Fatalf("CreateSubmission failed: %v", err)
+	}
+
+	// 1. DRAF/DRAFT -> allowed
+	updated, err := uc.UpdateSubmission(created.ID, &model.RpsSubmission{
+		CourseID:       "c2",
+		DokumenURL:     "/uploads/rps/revisi-draf.pdf",
+		CatatanPengaju: "Edit saat draf",
+	})
+	if err != nil {
+		t.Fatalf("expected UpdateSubmission to succeed on DRAFT, got: %v", err)
+	}
+	if updated.CourseID != "c2" || updated.CatatanPengaju != "Edit saat draf" {
+		t.Errorf("expected updated course_id=c2 & catatan_pengaju, got %+v", updated)
+	}
+
+	// 2. DIAJUKAN -> allowed
+	if err := uc.SubmitForReview(created.ID); err != nil {
+		t.Fatalf("SubmitForReview failed: %v", err)
+	}
+	if _, err := uc.UpdateSubmission(created.ID, &model.RpsSubmission{
+		DokumenURL:     "/uploads/rps/revisi-diajukan.pdf",
+		CatatanPengaju: "Edit saat diajukan",
+	}); err != nil {
+		t.Fatalf("expected UpdateSubmission to succeed on DIAJUKAN, got: %v", err)
+	}
+
+	// 3. Assign reviewer -> DIREVIEW/SEDANG_DIREVIEW -> rejected
+	if err := uc.AssignReviewers(created.ID, []string{"dosen-peer-1"}); err != nil {
+		t.Fatalf("AssignReviewers failed: %v", err)
+	}
+	if _, err := uc.UpdateSubmission(created.ID, &model.RpsSubmission{
+		DokumenURL: "/uploads/rps/blocked-review.pdf",
+	}); err == nil {
+		t.Errorf("expected UpdateSubmission to fail on SEDANG_DIREVIEW")
+	}
+
+	// 4. Reviewer requests revision -> PERLU_REVISI -> allowed
+	if err := uc.ReviewSubmission(created.ID, "dosen-peer-1", "Perlu perbaikan referensi", "PERLU_REVISI"); err != nil {
+		t.Fatalf("ReviewSubmission PERLU_REVISI failed: %v", err)
+	}
+	if _, err := uc.UpdateSubmission(created.ID, &model.RpsSubmission{
+		DokumenURL:     "/uploads/rps/revisi-pasca-review.pdf",
+		CatatanPengaju: "Referensi telah diperbarui",
+	}); err != nil {
+		t.Fatalf("expected UpdateSubmission to succeed on PERLU_REVISI, got: %v", err)
+	}
+
+	// 5. Resubmit, re-assign reviewer, and approve by GKM -> DISETUJUI_GKM -> rejected
+	if err := uc.SubmitForReview(created.ID); err != nil {
+		t.Fatalf("SubmitForReview after revision failed: %v", err)
+	}
+	if err := uc.AssignReviewers(created.ID, []string{"dosen-peer-1"}); err != nil {
+		t.Fatalf("AssignReviewers after revision failed: %v", err)
+	}
+	if err := uc.ReviewSubmission(created.ID, "dosen-peer-1", "Sudah sesuai", "DISETUJUI"); err != nil {
+		t.Fatalf("ReviewSubmission DISETUJUI failed: %v", err)
+	}
+	if _, err := uc.UpdateSubmission(created.ID, &model.RpsSubmission{
+		DokumenURL: "/uploads/rps/blocked-disetujui.pdf",
+	}); err == nil {
+		t.Errorf("expected UpdateSubmission to fail on DISETUJUI_GKM")
+	}
+
+	// 6. Ratified by Kaprodi -> DISAHKAN_KAPRODI -> rejected
+	if err := uc.RatifySubmission(created.ID); err != nil {
+		t.Fatalf("RatifySubmission failed: %v", err)
+	}
+	if _, err := uc.UpdateSubmission(created.ID, &model.RpsSubmission{
+		DokumenURL: "/uploads/rps/blocked-disahkan.pdf",
+	}); err == nil {
+		t.Errorf("expected UpdateSubmission to fail on DISAHKAN_KAPRODI")
+	}
+}

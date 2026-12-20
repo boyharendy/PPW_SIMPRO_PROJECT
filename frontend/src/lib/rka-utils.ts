@@ -658,3 +658,35 @@ export function validateProofFile(file: File): { valid: boolean; error?: string 
 export function formatSummaryCurrency(n: number): string {
   return formatRupiah(n);
 }
+
+const EDITABLE_RKA_VERSION_STATUSES = new Set<string>([
+  'DRAF',
+  'DRAFT',
+  'PERLU_REVISI',
+  'DIAJUKAN',
+]);
+
+/**
+ * Versi kerja RKA boleh diedit pada status DRAF, PERLU_REVISI, atau DIAJUKAN.
+ */
+export function isRkaWorkingVersionEditable(
+  version?: Pick<RkaVersion, 'status'> | null
+): boolean {
+  if (!version) return false;
+  return EDITABLE_RKA_VERSION_STATUSES.has(String(version.status || '').trim().toUpperCase());
+}
+
+/**
+ * Judul / metadata dokumen RKA hanya boleh diedit oleh ADMIN_PRODI atau KAPRODI
+ * selama dokumen belum berstatus DISETUJUI/AKTIF, DITUTUP, atau ARSIP.
+ */
+export function canEditRkaMetadata(
+  doc?: Pick<RkaDocument, 'status'> | null,
+  role?: string
+): boolean {
+  if (!doc) return false;
+  const normRole = String(role || '').trim().toUpperCase();
+  if (normRole !== 'ADMIN_PRODI' && normRole !== 'KAPRODI') return false;
+  const normStatus = String(doc.status || '').trim().toUpperCase();
+  return normStatus === 'DRAF' || normStatus === 'DRAFT';
+}
