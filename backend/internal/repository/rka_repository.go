@@ -4,7 +4,9 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"sort"
 	"strconv"
+	"strings"
 	"sync"
 	"time"
 
@@ -21,6 +23,7 @@ type RkaRepository interface {
 	Create(doc *model.RkaDocument) (*model.RkaDocument, error)
 	Update(tahun string, doc *model.RkaDocument) (*model.RkaDocument, error)
 	AddRealization(realization *model.RkaRealization) error
+	FindRealizations(tahun string) ([]*model.RkaRealization, error)
 	GetSerapan(tahun string) (*model.RkaSerapan, error)
 
 	GetWorkingVersion(rkaIDOrYear string) (*model.RkaVersion, error)
@@ -112,13 +115,13 @@ func (r *supabaseRkaRepository) loadRelations(doc *model.RkaDocument) {
 }
 
 func (r *supabaseRkaRepository) Create(doc *model.RkaDocument) (*model.RkaDocument, error) {
-	if doc.ID == "" {
+	if !isUUID(doc.ID) {
 		doc.ID = uuid.New().String()
 	}
 
 	docPayload := map[string]interface{}{
 		"id":             doc.ID,
-		"tahun_anggaran": doc.TahunAnggaran,
+		"tahun_anggaran": string(doc.TahunAnggaran),
 		"status":         string(doc.Status),
 		"pagu_total":     doc.PaguTotal,
 		"total_terpakai": 0,
@@ -126,107 +129,216 @@ func (r *supabaseRkaRepository) Create(doc *model.RkaDocument) (*model.RkaDocume
 	if doc.Judul != "" {
 		docPayload["judul"] = doc.Judul
 	}
+	if isUUID(doc.DibuatOleh) {
+		docPayload["dibuat_oleh"] = doc.DibuatOleh
+	}
+	if len(doc.WorkflowState) > 0 && string(doc.WorkflowState) != "null" {
+		docPayload["workflow_state"] = doc.WorkflowState
+	}
 
-	var inserted []*model.RkaDocument
-	err := r.client.Insert("rka_documents", docPayload, &inserted)
-	if err != nil {
+	if err := r.client.Insert("rka_documents", docPayload, nil); err != nil {
 		return nil, fmt.Errorf("gagal membuat dokumen RKA: %w", err)
 	}
-
-	for _, act := range doc.Activities {
-		if act.ID == "" {
-			act.ID = uuid.New().String()
-		}
-		actPayload := map[string]interface{}{
-			"id":                 act.ID,
-			"rka_id":             doc.ID,
-			"nama_kegiatan":      act.NamaKegiatan,
-			"indikator_kinerja":  act.IndikatorKinerja,
-			"triwulan":           act.Triwulan,
-			"status_pelaksanaan": "BELUM_TERLAKSANA",
-			"is_active":          true,
-		}
-		_ = r.client.Insert("rka_activities", actPayload, nil)
+	if err := r.syncRelational(doc.ID, doc); err != nil {
+		return nil, err
 	}
-
-	for _, item := range doc.BudgetItems {
-		if item.ID == "" {
-			item.ID = uuid.New().String()
-		}
-		if item.Triwulan < 1 || item.Triwulan > 4 {
-			item.Triwulan = 1
-		}
-		itemPayload := map[string]interface{}{
-			"id":                 item.ID,
-			"rka_id":             doc.ID,
-			"kode_mata_anggaran": item.KodeMataAnggaran,
-			"nama_kegiatan":      item.NamaKegiatan,
-			"kategori":           item.Kategori,
-			"triwulan":           item.Triwulan,
-			"anggaran_alokasi":   item.AnggaranAlokasi,
-			"anggaran_terpakai":  0,
-			"is_active":          true,
-		}
-		if item.SumberDana != "" {
-			itemPayload["sumber_dana"] = item.SumberDana
-		}
-		_ = r.client.Insert("rka_budget_items", itemPayload, nil)
-	}
-
-	doc.Versions = []*model.RkaVersion{
-		{
-			ID:               uuid.New().String(),
-			RkaID:            doc.ID,
-			NomorVersi:       1,
-			Status:           "DISETUJUI",
-			RowVersion:       1,
-			CatatanPerubahan: "Penyusunan RKA awal tahun anggaran " + doc.TahunAnggaran,
-			CreatedAt:        time.Now(),
-		},
-	}
-
-	doc.CreatedAt = time.Now()
-	doc.UpdatedAt = time.Now()
-	return doc, nil
+	return r.FindByID(doc.ID)
 }
 
+// Update menyimpan keadaan dokumen (status, pagu, alur kerja lengkap) lalu menyelaraskan
+// tabel kegiatan & pos anggaran yang dipakai realisasi dan perjalanan dinas.
 func (r *supabaseRkaRepository) Update(tahun string, doc *model.RkaDocument) (*model.RkaDocument, error) {
-	payload := map[string]interface{}{
-		"pagu_total": doc.PaguTotal,
-		"status":     string(doc.Status),
-	}
-	err := r.client.Update("rka_documents", map[string]string{
-		"tahun_anggaran": fmt.Sprintf("eq.%s", tahun),
-	}, payload, nil)
+	existing, err := r.FindByYear(tahun)
 	if err != nil {
 		return nil, err
 	}
-
-	existing, err := r.FindByYear(tahun)
-	if err == nil && existing != nil {
-		nextVer := len(existing.Versions) + 1
-		catatan := doc.CatatanRevisi
-		if catatan == "" {
-			catatan = fmt.Sprintf("Revisi RKA tahun %s versi %d", tahun, nextVer)
-		}
-		verPayload := map[string]interface{}{
-			"rka_id":            existing.ID,
-			"nomor_versi":       nextVer,
-			"status":            "DRAFT",
-			"row_version":       1,
-			"catatan_perubahan": catatan,
-		}
-		_ = r.client.Insert("rka_versions", verPayload, nil)
+	payload := map[string]interface{}{
+		"pagu_total": doc.PaguTotal,
+		"updated_at": time.Now().UTC().Format(time.RFC3339),
 	}
-	return existing, nil
+	if doc.Status != "" {
+		payload["status"] = string(doc.Status)
+	}
+	if doc.Judul != "" {
+		payload["judul"] = doc.Judul
+	}
+	if len(doc.WorkflowState) > 0 && string(doc.WorkflowState) != "null" {
+		payload["workflow_state"] = doc.WorkflowState
+	}
+	if err := r.client.Update("rka_documents", map[string]string{
+		"id": fmt.Sprintf("eq.%s", existing.ID),
+	}, payload, nil); err != nil {
+		return nil, fmt.Errorf("gagal memperbarui dokumen RKA: %w", err)
+	}
+	if err := r.syncRelational(existing.ID, doc); err != nil {
+		return nil, err
+	}
+	return r.FindByID(existing.ID)
+}
+
+var rkaExecStatusDB = map[string]string{
+	"BELUM_DILAKSANAKAN": "BELUM_TERLAKSANA",
+	"BERJALAN":           "SEDANG_BERJALAN",
+}
+
+func validDate(s string) bool {
+	_, err := time.Parse("2006-01-02", s)
+	return err == nil
+}
+
+func clampQuarter(q int) int {
+	if q < 1 || q > 4 {
+		return 1
+	}
+	return q
+}
+
+func orDefault(v, def string) string {
+	if v == "" {
+		return def
+	}
+	return v
+}
+
+// syncRelational menulis kegiatan & pos anggaran ber-ID UUID ke tabelnya. Baris yang tidak
+// lagi ada di dokumen dinonaktifkan (bukan dihapus) agar realisasi yang tercatat tetap utuh.
+func (r *supabaseRkaRepository) syncRelational(rkaID string, doc *model.RkaDocument) error {
+	if len(doc.Activities) == 0 && len(doc.BudgetItems) == 0 {
+		return nil
+	}
+	var existingActs []struct {
+		ID string `json:"id"`
+	}
+	if err := r.client.Select("rka_activities", map[string]string{"rka_id": fmt.Sprintf("eq.%s", rkaID), "select": "id"}, &existingActs); err != nil {
+		return fmt.Errorf("gagal membaca kegiatan RKA: %w", err)
+	}
+	actExists := map[string]bool{}
+	for _, a := range existingActs {
+		actExists[a.ID] = true
+	}
+	keepActs := map[string]bool{}
+	for _, act := range doc.Activities {
+		if !isUUID(act.ID) {
+			continue
+		}
+		keepActs[act.ID] = true
+		row := map[string]interface{}{
+			"nama_kegiatan":      orDefault(act.NamaKegiatan, "Kegiatan Program Studi"),
+			"indikator_kinerja":  orDefault(act.IndikatorKinerja, "-"),
+			"target_kinerja":     act.TargetKinerja,
+			"triwulan":           clampQuarter(act.Triwulan),
+			"status_pelaksanaan": orDefault(rkaExecStatusDB[act.StatusPelaksanaan], orDefault(act.StatusPelaksanaan, "BELUM_TERLAKSANA")),
+			"is_active":          act.IsActive,
+		}
+		if validDate(act.JadwalMulai) {
+			row["jadwal_mulai"] = act.JadwalMulai
+		}
+		if validDate(act.JadwalSelesai) {
+			row["jadwal_selesai"] = act.JadwalSelesai
+		}
+		if isUUID(act.PenanggungJawabID) {
+			row["penanggung_jawab_id"] = act.PenanggungJawabID
+		}
+		if actExists[act.ID] {
+			err := r.client.Update("rka_activities", map[string]string{"id": fmt.Sprintf("eq.%s", act.ID)}, row, nil)
+			if err != nil {
+				return fmt.Errorf("gagal memperbarui kegiatan RKA: %w", err)
+			}
+			continue
+		}
+		row["id"] = act.ID
+		row["rka_id"] = rkaID
+		if err := r.client.Insert("rka_activities", row, nil); err != nil {
+			return fmt.Errorf("gagal menyimpan kegiatan RKA: %w", err)
+		}
+	}
+	for id := range actExists {
+		if !keepActs[id] {
+			_ = r.client.Update("rka_activities", map[string]string{"id": fmt.Sprintf("eq.%s", id)}, map[string]interface{}{"is_active": false}, nil)
+		}
+	}
+
+	items := doc.BudgetItems
+	for _, act := range doc.Activities {
+		for _, it := range act.BudgetItems {
+			if it.ActivityID == "" {
+				it.ActivityID = act.ID
+			}
+			items = append(items, it)
+		}
+	}
+	var existingItems []struct {
+		ID string `json:"id"`
+	}
+	if err := r.client.Select("rka_budget_items", map[string]string{"rka_id": fmt.Sprintf("eq.%s", rkaID), "select": "id"}, &existingItems); err != nil {
+		return fmt.Errorf("gagal membaca pos anggaran RKA: %w", err)
+	}
+	itemExists := map[string]bool{}
+	for _, it := range existingItems {
+		itemExists[it.ID] = true
+	}
+	keepItems := map[string]bool{}
+	for _, item := range items {
+		if !isUUID(item.ID) || keepItems[item.ID] {
+			continue
+		}
+		keepItems[item.ID] = true
+		row := map[string]interface{}{
+			"kode_mata_anggaran": orDefault(item.KodeMataAnggaran, "POS"),
+			"nama_kegiatan":      orDefault(item.NamaKegiatan, "Pos Anggaran"),
+			"kategori":           orDefault(item.Kategori, "LAINNYA"),
+			"sumber_dana":        orDefault(item.SumberDana, "RKAT_UNIVERSITAS"),
+			"triwulan":           clampQuarter(item.Triwulan),
+			"anggaran_alokasi":   item.AnggaranAlokasi,
+			"is_active":          item.IsActive,
+		}
+		if isUUID(item.ActivityID) && keepActs[item.ActivityID] {
+			row["activity_id"] = item.ActivityID
+		}
+		if itemExists[item.ID] {
+			if err := r.client.Update("rka_budget_items", map[string]string{"id": fmt.Sprintf("eq.%s", item.ID)}, row, nil); err != nil {
+				return fmt.Errorf("gagal memperbarui pos anggaran RKA: %w", err)
+			}
+			continue
+		}
+		row["id"] = item.ID
+		row["rka_id"] = rkaID
+		row["anggaran_terpakai"] = 0
+		if err := r.client.Insert("rka_budget_items", row, nil); err != nil {
+			return fmt.Errorf("gagal menyimpan pos anggaran RKA: %w", err)
+		}
+	}
+	for id := range itemExists {
+		if !keepItems[id] {
+			_ = r.client.Update("rka_budget_items", map[string]string{"id": fmt.Sprintf("eq.%s", id)}, map[string]interface{}{"is_active": false}, nil)
+		}
+	}
+	return nil
 }
 
 func (r *supabaseRkaRepository) AddRealization(realization *model.RkaRealization) error {
+	if !isUUID(realization.BudgetItemId) {
+		return errors.New("pos anggaran belum tersimpan di database; simpan dokumen RKA terlebih dahulu")
+	}
+	var items []struct {
+		ID    string `json:"id"`
+		RkaID string `json:"rka_id"`
+	}
+	if err := r.client.Select("rka_budget_items", map[string]string{
+		"id": fmt.Sprintf("eq.%s", realization.BudgetItemId), "select": "id,rka_id", "limit": "1",
+	}, &items); err != nil || len(items) == 0 {
+		return errors.New("pos anggaran tidak ditemukan")
+	}
+	if !isUUID(realization.ID) {
+		realization.ID = uuid.New().String()
+	}
 	payload := map[string]interface{}{
+		"id":                realization.ID,
 		"budget_item_id":    realization.BudgetItemId,
 		"uraian":            realization.Uraian,
 		"nominal":           realization.Nominal,
 		"tanggal_realisasi": realization.TanggalRealisasi,
+		"sumber_pencatatan": orDefault(realization.SumberPencatatan, "MANUAL"),
 	}
 	if realization.TravelOrderID != "" {
 		payload["travel_order_id"] = realization.TravelOrderID
@@ -235,7 +347,70 @@ func (r *supabaseRkaRepository) AddRealization(realization *model.RkaRealization
 	if realization.BuktiTransaksiURL != "" {
 		payload["bukti_transaksi_url"] = realization.BuktiTransaksiURL
 	}
-	return r.client.Insert("rka_realizations", payload, nil)
+	if isUUID(realization.DicatatOleh) {
+		payload["dicatat_oleh"] = realization.DicatatOleh
+	}
+	if len(realization.ClientState) > 0 && string(realization.ClientState) != "null" {
+		payload["client_state"] = realization.ClientState
+	}
+	if err := r.client.Insert("rka_realizations", payload, nil); err != nil {
+		return fmt.Errorf("gagal menyimpan realisasi anggaran: %w", err)
+	}
+	r.recomputeUsage(items[0].RkaID, realization.BudgetItemId)
+	return nil
+}
+
+// recomputeUsage menghitung ulang anggaran terpakai pos & dokumen dari tabel realisasi.
+func (r *supabaseRkaRepository) recomputeUsage(rkaID, budgetItemID string) {
+	sum := func(filter map[string]string) float64 {
+		var rows []struct {
+			Nominal float64 `json:"nominal"`
+		}
+		_ = r.client.Select("rka_realizations", filter, &rows)
+		total := 0.0
+		for _, row := range rows {
+			total += row.Nominal
+		}
+		return total
+	}
+	itemUsed := sum(map[string]string{"budget_item_id": fmt.Sprintf("eq.%s", budgetItemID), "select": "nominal"})
+	_ = r.client.Update("rka_budget_items", map[string]string{"id": fmt.Sprintf("eq.%s", budgetItemID)}, map[string]interface{}{"anggaran_terpakai": itemUsed}, nil)
+
+	var ids []struct {
+		ID string `json:"id"`
+	}
+	_ = r.client.Select("rka_budget_items", map[string]string{"rka_id": fmt.Sprintf("eq.%s", rkaID), "select": "id"}, &ids)
+	if len(ids) == 0 {
+		return
+	}
+	list := make([]string, 0, len(ids))
+	for _, it := range ids {
+		list = append(list, it.ID)
+	}
+	docUsed := sum(map[string]string{"budget_item_id": fmt.Sprintf("in.(%s)", strings.Join(list, ",")), "select": "nominal"})
+	_ = r.client.Update("rka_documents", map[string]string{"id": fmt.Sprintf("eq.%s", rkaID)}, map[string]interface{}{"total_terpakai": docUsed}, nil)
+}
+
+func (r *supabaseRkaRepository) FindRealizations(tahun string) ([]*model.RkaRealization, error) {
+	doc, err := r.resolveDoc(tahun)
+	if err != nil {
+		return nil, err
+	}
+	out := []*model.RkaRealization{}
+	ids := make([]string, 0, len(doc.BudgetItems))
+	for _, it := range doc.BudgetItems {
+		ids = append(ids, it.ID)
+	}
+	if len(ids) == 0 {
+		return out, nil
+	}
+	if err := r.client.Select("rka_realizations", map[string]string{
+		"budget_item_id": fmt.Sprintf("in.(%s)", strings.Join(ids, ",")),
+		"order":          "tanggal_realisasi.desc",
+	}, &out); err != nil {
+		return nil, fmt.Errorf("gagal mengambil realisasi RKA: %w", err)
+	}
+	return out, nil
 }
 
 func (r *supabaseRkaRepository) GetSerapan(tahun string) (*model.RkaSerapan, error) {
@@ -484,13 +659,13 @@ func (r *memoryRkaRepository) Create(doc *model.RkaDocument) (*model.RkaDocument
 			NomorVersi:       1,
 			Status:           "DISETUJUI",
 			RowVersion:       1,
-			CatatanPerubahan: "Penyusunan RKA awal tahun anggaran " + doc.TahunAnggaran,
+			CatatanPerubahan: "Penyusunan RKA awal tahun anggaran " + string(doc.TahunAnggaran),
 			CreatedAt:        time.Now(),
 		},
 	}
 	doc.CreatedAt = time.Now()
 	doc.UpdatedAt = time.Now()
-	r.docs[doc.TahunAnggaran] = doc
+	r.docs[string(doc.TahunAnggaran)] = doc
 	return doc, nil
 }
 
@@ -541,20 +716,9 @@ func (r *memoryRkaRepository) Update(tahun string, doc *model.RkaDocument) (*mod
 	if len(doc.Activities) > 0 {
 		existing.Activities = doc.Activities
 	}
-	nextVer := len(existing.Versions) + 1
-	catatan := doc.CatatanRevisi
-	if catatan == "" {
-		catatan = fmt.Sprintf("Revisi dokumen RKA versi %d", nextVer)
+	if len(doc.WorkflowState) > 0 && string(doc.WorkflowState) != "null" {
+		existing.WorkflowState = doc.WorkflowState
 	}
-	existing.Versions = append(existing.Versions, &model.RkaVersion{
-		ID:               uuid.New().String(),
-		RkaID:            existing.ID,
-		NomorVersi:       nextVer,
-		Status:           "DRAFT",
-		RowVersion:       1,
-		CatatanPerubahan: catatan,
-		CreatedAt:        time.Now(),
-	})
 	existing.UpdatedAt = time.Now()
 	return existing, nil
 }
@@ -584,6 +748,21 @@ func (r *memoryRkaRepository) AddRealization(realization *model.RkaRealization) 
 		}
 	}
 	return nil
+}
+
+func (r *memoryRkaRepository) FindRealizations(tahun string) ([]*model.RkaRealization, error) {
+	r.mu.RLock()
+	defer r.mu.RUnlock()
+	d := r.resolveDocInternal(tahun)
+	if d == nil {
+		return nil, errors.New("dokumen RKA tidak ditemukan")
+	}
+	out := []*model.RkaRealization{}
+	for _, item := range d.BudgetItems {
+		out = append(out, r.realizations[item.ID]...)
+	}
+	sort.Slice(out, func(i, j int) bool { return out[i].TanggalRealisasi > out[j].TanggalRealisasi })
+	return out, nil
 }
 
 func (r *memoryRkaRepository) GetSerapan(tahun string) (*model.RkaSerapan, error) {
@@ -865,7 +1044,7 @@ func computeRkaSerapan(doc *model.RkaDocument) *model.RkaSerapan {
 	}
 
 	return &model.RkaSerapan{
-		TahunAnggaran:          doc.TahunAnggaran,
+		TahunAnggaran:          string(doc.TahunAnggaran),
 		PaguTotal:              doc.PaguTotal,
 		TotalTerpakai:          doc.TotalTerpakai,
 		SisaAnggaran:           doc.SisaAnggaran,

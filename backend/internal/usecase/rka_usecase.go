@@ -1,6 +1,7 @@
 package usecase
 
 import (
+	"encoding/json"
 	"errors"
 	"strings"
 
@@ -14,7 +15,11 @@ type RkaUsecase interface {
 	GetRkaByID(id string) (*model.RkaDocument, error)
 	CreateRka(doc *model.RkaDocument) (*model.RkaDocument, error)
 	UpdateRka(tahun string, doc *model.RkaDocument) (*model.RkaDocument, error)
+	// UpdateRkaAs = UpdateRka dengan pemeriksaan peran: hanya Kaprodi yang boleh mengesahkan,
+	// mengubah status, atau menutup dokumen. Dokumen yang sudah ditutup tidak bisa diubah.
+	UpdateRkaAs(tahun string, doc *model.RkaDocument, role model.Role) (*model.RkaDocument, error)
 	AddRealization(tahun string, realization *model.RkaRealization) error
+	GetRealizations(tahun string) ([]*model.RkaRealization, error)
 	GetSerapan(tahun string) (*model.RkaSerapan, error)
 
 	GetWorkingVersion(rkaIDOrYear string) (*model.RkaVersion, error)
@@ -73,7 +78,7 @@ func recomputeAndValidateDocPagu(doc *model.RkaDocument) (float64, error) {
 }
 
 func (u *rkaUsecase) CreateRka(doc *model.RkaDocument) (*model.RkaDocument, error) {
-	if strings.TrimSpace(doc.TahunAnggaran) == "" {
+	if strings.TrimSpace(string(doc.TahunAnggaran)) == "" {
 		return nil, errors.New("tahun anggaran wajib diisi")
 	}
 	total, err := recomputeAndValidateDocPagu(doc)
@@ -92,6 +97,47 @@ func (u *rkaUsecase) UpdateRka(tahun string, doc *model.RkaDocument) (*model.Rka
 	}
 	doc.PaguTotal = total
 	return u.repo.Update(tahun, doc)
+}
+
+func normalizeBudgetStatus(s model.BudgetStatus) model.BudgetStatus {
+	if s == model.BudgetStatusDraft {
+		return model.BudgetStatusDraf
+	}
+	return s
+}
+
+func workflowActiveVersion(raw json.RawMessage) string {
+	if len(raw) == 0 {
+		return ""
+	}
+	var wf struct {
+		VersiAktifID string `json:"versi_aktif_id"`
+	}
+	_ = json.Unmarshal(raw, &wf)
+	return wf.VersiAktifID
+}
+
+func (u *rkaUsecase) UpdateRkaAs(tahun string, doc *model.RkaDocument, role model.Role) (*model.RkaDocument, error) {
+	existing, err := u.repo.FindByYear(tahun)
+	if err != nil {
+		return nil, err
+	}
+	if normalizeBudgetStatus(existing.Status) == model.BudgetStatusDitutup {
+		return nil, errors.New("dokumen RKA sudah ditutup dan tidak dapat diubah")
+	}
+	if doc.Status == "" {
+		doc.Status = existing.Status
+	}
+	statusChanged := normalizeBudgetStatus(doc.Status) != normalizeBudgetStatus(existing.Status)
+	approvalChanged := workflowActiveVersion(doc.WorkflowState) != workflowActiveVersion(existing.WorkflowState)
+	if (statusChanged || approvalChanged) && role != model.RoleKaprodi {
+		return nil, errors.New("hanya Kaprodi yang dapat mengesahkan, mengubah status, atau menutup RKA")
+	}
+	return u.UpdateRka(tahun, doc)
+}
+
+func (u *rkaUsecase) GetRealizations(tahun string) ([]*model.RkaRealization, error) {
+	return u.repo.FindRealizations(tahun)
 }
 
 func (u *rkaUsecase) AddRealization(tahun string, realization *model.RkaRealization) error {
