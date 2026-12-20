@@ -212,13 +212,76 @@ export function suggestSuratTugasNumber(trip: BusinessTrip): string {
   return `ST/09${digits}/UNIV-SI/${romanMonth}/${year}`;
 }
 
+export interface TripActorIdentity {
+  id?: string;
+  nama_lengkap?: string;
+  name?: string;
+  email?: string;
+}
+
+/**
+ * Periksa apakah status pengajuan perjalanan dinas masih boleh diedit
+ * (hanya DRAF, DIAJUKAN, atau PERLU_REVISI).
+ */
+export function isTripEditable(trip: BusinessTrip): boolean {
+  return trip.status === 'DRAF' || trip.status === 'DIAJUKAN' || trip.status === 'PERLU_REVISI';
+}
+
 /**
  * Periksa apakah pengguna aktif adalah pengaju atau peserta perjalanan dinas.
+ * Mendukung pencocokan ID (case-insensitive) serta nama/email pada mode demo.
  */
-export function isTripOwnedByUser(trip: BusinessTrip, userId: string): boolean {
-  if (!userId) return false;
-  if (trip.diajukan_oleh === userId) return true;
-  return Boolean(trip.participants?.some((p) => p.user_id === userId));
+export function isTripOwnedByUser(
+  trip: BusinessTrip,
+  userOrId: string | TripActorIdentity
+): boolean {
+  const actor: TripActorIdentity =
+    typeof userOrId === 'string' ? { id: userOrId } : userOrId || {};
+
+  const cleanId = actor.id?.trim().toLowerCase();
+  if (cleanId) {
+    if ((trip.diajukan_oleh || '').trim().toLowerCase() === cleanId) return true;
+    if (trip.participants?.some((p) => (p.user_id || '').trim().toLowerCase() === cleanId)) {
+      return true;
+    }
+  }
+
+  const cleanName = (actor.nama_lengkap || actor.name || '').trim().toLowerCase();
+  if (cleanName) {
+    if ((trip.pengaju?.nama_lengkap || '').trim().toLowerCase() === cleanName) return true;
+    if (
+      trip.participants?.some(
+        (p) => (p.user?.nama_lengkap || '').trim().toLowerCase() === cleanName
+      )
+    ) {
+      return true;
+    }
+  }
+
+  const cleanEmail = actor.email?.trim().toLowerCase();
+  if (cleanEmail) {
+    if ((trip.pengaju?.email || '').trim().toLowerCase() === cleanEmail) return true;
+    if (
+      trip.participants?.some((p) => (p.user?.email || '').trim().toLowerCase() === cleanEmail)
+    ) {
+      return true;
+    }
+  }
+
+  return false;
+}
+
+/**
+ * Periksa konsistensi izin edit pengajuan perjalanan dinas (status + peran/kepemilikan).
+ */
+export function canUserEditTrip(
+  trip: BusinessTrip,
+  actor: string | TripActorIdentity,
+  role: string
+): boolean {
+  if (!isTripEditable(trip)) return false;
+  if (role === 'ADMIN_PRODI' || role === 'KAPRODI') return true;
+  return isTripOwnedByUser(trip, actor);
 }
 
 /**

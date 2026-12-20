@@ -89,3 +89,40 @@ test('Tabel & Modal Persetujuan Perjalanan Dinas menampilkan nama lengkap pelaks
   assert.match(utilsCode, /resolveTripUserName/);
   assert.match(utilsCode, /a0000000-0000-0000-0000-000000000004/);
 });
+
+test('Header search menampilkan empty state saat modul tidak ditemukan & pencarian Perjalanan Dinas mendukung nama pelaksana/anggota dengan input lebar', () => {
+  const headerCode = readSrc('components/layout/Header.tsx');
+  const pageCode = readSrc('app/dashboard/perjalanan-dinas/page.tsx');
+
+  assert.match(headerCode, /searchFocused && searchQuery\.trim\(\)\.length > 0/);
+  assert.match(headerCode, /Modul\/fitur tidak ditemukan/);
+
+  assert.match(pageCode, /getTripParticipantsDisplay\(d,\s*userNameMap\)/);
+  assert.match(pageCode, /sm:w-\[360px\]/);
+});
+
+test('Detail Perjalanan Dinas menampilkan tombol Edit Pengajuan hanya untuk status DRAF, DIAJUKAN, atau PERLU_REVISI dan halaman /[id]/edit mengarahkan kembali ke detail', () => {
+  const detailCode = readSrc('app/dashboard/perjalanan-dinas/[id]/page.tsx');
+  const editCode = readSrc('app/dashboard/perjalanan-dinas/[id]/edit/page.tsx');
+  const formHookCode = readSrc('components/perjalanan-dinas/useTripForm.ts');
+  const utilsCode = readSrc('lib/trip-utils.ts');
+  const serviceCode = readSrc('lib/api/services/trip.service.ts');
+
+  // Tombol Edit Pengajuan memakai guard isTripEditable dan menuju /[id]/edit
+  assert.match(detailCode, /isTripEditable\(trip\)/);
+  assert.match(detailCode, /Edit Pengajuan/);
+  assert.match(detailCode, /\/dashboard\/perjalanan-dinas\/\$\{trip\.id\}\/edit/);
+
+  // isTripEditable hanya mengizinkan DRAF, DIAJUKAN, PERLU_REVISI
+  assert.match(utilsCode, /trip\.status === 'DRAF' \|\| trip\.status === 'DIAJUKAN' \|\| trip\.status === 'PERLU_REVISI'/);
+
+  // Halaman edit memakai useTripForm + komponen form yang sudah ada
+  assert.match(editCode, /useTripForm/);
+  assert.match(editCode, /TripInfoSection/);
+  assert.match(editCode, /TripCostEstimateSection/);
+  assert.match(editCode, /Simpan Perubahan/);
+
+  // Simpan perubahan memanggil updateTrip tanpa double-submit & kembali ke halaman detail
+  assert.match(serviceCode, /submitAfterUpdate/);
+  assert.match(formHookCode, /router\.push\(`\/dashboard\/perjalanan-dinas\/\$\{editingTrip\.id\}`\)/);
+});

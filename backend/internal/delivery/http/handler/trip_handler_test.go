@@ -73,3 +73,119 @@ func TestTripHandlerAddProofOnDraftSupportsSupportingDocuments(t *testing.T) {
 		t.Fatalf("expected 403 for unrelated lecturer, got %d: %s", unauth.Code, unauth.Body.String())
 	}
 }
+
+func TestTripHandlerUpdateSubmittedTripPermissions(t *testing.T) {
+	gin.SetMode(gin.TestMode)
+	tripRepo := repository.NewMemoryTripRepository()
+	rkaRepo := repository.NewMemoryRkaRepository()
+	tripUC := usecase.NewTripUsecase(tripRepo, rkaRepo)
+	h := NewTripHandler(tripUC)
+
+	created, err := tripUC.CreateTrip("dosen-1", &model.TravelOrder{
+		Tujuan:           "Jakarta",
+		Keperluan:        "Konferensi",
+		TanggalBerangkat: "2026-12-22",
+		TanggalKembali:   "2026-12-24",
+		SumberDana:       "HIBAH",
+		Members:          []*model.TravelMember{{UserID: "dosen-1", PeranTugas: "KETUA_ROMBONGAN"}},
+		Costs: []*model.TravelCost{
+			{Komponen: "TRANSPORTASI", NominalEstimasi: 1000000},
+			{Komponen: "AKOMODASI", NominalEstimasi: 1000000},
+			{Komponen: "UANG_HARIAN", NominalEstimasi: 500000},
+		},
+	})
+	if err != nil {
+		t.Fatalf("CreateTrip failed: %v", err)
+	}
+	if err := tripUC.SubmitTrip(created.ID); err != nil {
+		t.Fatalf("SubmitTrip failed: %v", err)
+	}
+
+	sendUpdate := func(actorID string, role model.Role, tujuan string) *httptest.ResponseRecorder {
+		payload := `{"tujuan":"` + tujuan + `","keperluan":"Konferensi Update","tanggal_berangkat":"2026-12-22","tanggal_kembali":"2026-12-25","sumber_dana":"HIBAH"}`
+		rec := httptest.NewRecorder()
+		c, _ := gin.CreateTestContext(rec)
+		req := httptest.NewRequest(http.MethodPut, "/api/v1/trips/"+created.ID, bytes.NewBufferString(payload))
+		req.Header.Set("Content-Type", "application/json")
+		c.Request = req
+		c.Params = gin.Params{{Key: "id", Value: created.ID}}
+		c.Set(middleware.CtxUserID, actorID)
+		c.Set(middleware.CtxActiveRole, string(role))
+		h.UpdateTrip(c)
+		return rec
+	}
+
+	// Owner editing DIAJUKAN trip -> 200 OK
+	if rec := sendUpdate("dosen-1", model.RoleDosen, "Bandung"); rec.Code != http.StatusOK {
+		t.Fatalf("expected 200 for owner editing DIAJUKAN trip, got %d: %s", rec.Code, rec.Body.String())
+	}
+
+	// Admin Prodi editing DIAJUKAN trip -> 200 OK
+	if rec := sendUpdate("admin-1", model.RoleAdminProdi, "Surabaya"); rec.Code != http.StatusOK {
+		t.Fatalf("expected 200 for Admin Prodi editing DIAJUKAN trip, got %d: %s", rec.Code, rec.Body.String())
+	}
+
+	// Kaprodi editing DIAJUKAN trip -> 200 OK
+	if rec := sendUpdate("kaprodi-1", model.RoleKaprodi, "Yogyakarta"); rec.Code != http.StatusOK {
+		t.Fatalf("expected 200 for Kaprodi editing DIAJUKAN trip, got %d: %s", rec.Code, rec.Body.String())
+	}
+
+	// Unrelated lecturer -> 403 Forbidden
+	if rec := sendUpdate("dosen-other", model.RoleDosen, "Solo"); rec.Code != http.StatusForbidden {
+		t.Fatalf("expected 403 for unrelated lecturer, got %d: %s", rec.Code, rec.Body.String())
+	}
+
+	// Lead lecturer editing a DIAJUKAN trip originally created by Admin Prodi -> 200 OK
+	adminTrip, err := tripUC.CreateTrip("a0000000-0000-0000-0000-000000000003", &model.TravelOrder{
+		Tujuan:           "Semarang",
+		Keperluan:        "Rapat Koordinasi",
+		TanggalBerangkat: "2026-12-22",
+		TanggalKembali:   "2026-12-24",
+		SumberDana:       "HIBAH",
+		Members: []*model.TravelMember{
+			{UserID: "a0000000-0000-0000-0000-000000000004", NamaPeserta: "Ir. Hendra Wijaya, M.Sc.", PeranTugas: "KETUA_ROMBONGAN"},
+		},
+		Costs: []*model.TravelCost{
+			{Komponen: "TRANSPORTASI", NominalEstimasi: 1000000},
+			{Komponen: "AKOMODASI", NominalEstimasi: 1000000},
+			{Komponen: "UANG_HARIAN", NominalEstimasi: 500000},
+		},
+	})
+	if err != nil {
+		t.Fatalf("CreateTrip by admin failed: %v", err)
+	}
+	if err := tripUC.SubmitTrip(adminTrip.ID); err != nil {
+		t.Fatalf("SubmitTrip adminTrip failed: %v", err)
+	}
+	{
+		payload := `{"tujuan":"Semarang Updated","keperluan":"Rapat Koordinasi","tanggal_berangkat":"2026-12-22","tanggal_kembali":"2026-12-24","sumber_dana":"HIBAH"}`
+		rec := httptest.NewRecorder()
+		c, _ := gin.CreateTestContext(rec)
+		req := httptest.NewRequest(http.MethodPut, "/api/v1/trips/"+adminTrip.ID, bytes.NewBufferString(payload))
+		req.Header.Set("Content-Type", "application/json")
+		c.Request = req
+		c.Params = gin.Params{{Key: "id", Value: adminTrip.ID}}
+		c.Set(middleware.CtxUserID, "a0000000-0000-0000-0000-000000000004")
+		c.Set(middleware.CtxActiveRole, model.RoleDosen)
+		c.Set("principal", &model.User{
+			ID:          "a0000000-0000-0000-0000-000000000004",
+			NamaLengkap: "Ir. Hendra Wijaya, M.Sc.",
+			ActiveRole:  model.RoleDosen,
+		})
+		h.UpdateTrip(c)
+		if rec.Code != http.StatusOK {
+			t.Fatalf("expected 200 for lead lecturer editing DIAJUKAN trip created by admin, got %d: %s", rec.Code, rec.Body.String())
+		}
+	}
+
+	// After approval -> 403 Forbidden
+	if err := tripUC.DecideTrip(created.ID, "kaprodi-1", model.TripDecision{
+		Status:     model.TripStatusDisetujuiKaprodi,
+		SuratTugas: "ST/009/2026",
+	}); err != nil {
+		t.Fatalf("DecideTrip failed: %v", err)
+	}
+	if rec := sendUpdate("dosen-1", model.RoleDosen, "Malang"); rec.Code != http.StatusForbidden {
+		t.Fatalf("expected 403 after approval, got %d: %s", rec.Code, rec.Body.String())
+	}
+}

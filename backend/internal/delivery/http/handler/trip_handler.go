@@ -366,21 +366,24 @@ func (h *TripHandler) permit(c *gin.Context, action string) bool {
 		return false
 	}
 	id := c.GetString(middleware.CtxUserID)
-	role := middleware.ActiveRole(c)
+	role := middleware.NormalizeRole(middleware.ActiveRole(c))
+	principal, _ := c.Get("principal")
+	user, _ := principal.(*model.User)
+	isParticipant := t.Participant(id) || t.ParticipantUser(user)
 	ok := false
 	switch action {
 	case "view":
-		ok = t.Participant(id) || role == model.RoleAdminProdi || role == model.RoleKaprodi
+		ok = isParticipant || role == model.RoleAdminProdi || role == model.RoleKaprodi
 	case "edit":
-		ok = t.DiajukanOleh == id && t.Draft()
+		ok = t.Editable() && (isParticipant || role == model.RoleAdminProdi || role == model.RoleKaprodi)
 	case "report":
-		ok = t.Participant(id) && t.Approved()
+		ok = isParticipant && t.Approved()
 	case "proof":
-		ok = t.Participant(id) && (t.Draft() || t.Approved())
+		ok = (isParticipant || role == model.RoleAdminProdi || role == model.RoleKaprodi) && (t.Editable() || t.Approved())
 	case "approve":
-		ok = role == model.RoleKaprodi && t.Status == model.TripStatusDiajukan && !t.Participant(id)
+		ok = role == model.RoleKaprodi && t.Status == model.TripStatusDiajukan && !isParticipant
 	case "confirm":
-		ok = (role == model.RoleKaprodi || role == model.RoleAdminProdi) && !t.Participant(id) && t.Status == model.TripStatusDilaporkan
+		ok = (role == model.RoleKaprodi || role == model.RoleAdminProdi) && !isParticipant && t.Status == model.TripStatusDilaporkan
 	}
 	if !ok {
 		response.Forbidden(c, "Tidak berwenang untuk tindakan perjalanan ini")

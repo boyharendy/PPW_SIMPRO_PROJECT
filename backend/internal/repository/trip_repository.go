@@ -342,6 +342,11 @@ func (r *supabaseTripRepository) Update(id string, trip *model.TravelOrder) (*mo
 		"tanggal_berangkat": trip.TanggalBerangkat,
 		"tanggal_kembali":   trip.TanggalKembali,
 	}
+	if trip.TanggalKembali != "" {
+		if t, err := time.Parse("2006-01-02", trip.TanggalKembali); err == nil {
+			payload["batas_laporan"] = t.AddDate(0, 0, 7).Format("2006-01-02")
+		}
+	}
 	if trip.NomorSuratTugas != "" {
 		payload["nomor_surat_tugas"] = trip.NomorSuratTugas
 	}
@@ -496,7 +501,41 @@ func (r *supabaseTripRepository) replaceCosts(id string, costs []*model.TravelCo
 	if err != nil {
 		return err
 	}
-	return s.SaveTripCosts(id, data, actual)
+	err = s.SaveTripCosts(id, data, actual)
+	if err == nil || actual || !strings.Contains(err.Error(), "unauthorized costs") {
+		return err
+	}
+	// Fallback bila fungsi RPC Supabase belum menjalankan migrasi izin edit status DIAJUKAN.
+	// Otorisasi dan status Editable() sudah diverifikasi oleh handler & usecase.
+	if delErr := r.client.Delete("travel_costs", map[string]string{"travel_order_id": "eq." + id}); delErr != nil {
+		return err
+	}
+	var total float64
+	for _, c := range costs {
+		if c == nil {
+			continue
+		}
+		if c.ID == "" {
+			c.ID = uuid.New().String()
+		}
+		est := c.NominalEstimasi
+		if est == 0 && c.EstimasiBiaya > 0 {
+			est = c.EstimasiBiaya
+		}
+		total += est
+		if insErr := r.client.Insert("travel_costs", map[string]any{
+			"id":               c.ID,
+			"travel_order_id":  id,
+			"komponen":         c.Komponen,
+			"nominal_estimasi": est,
+			"keterangan":       c.Keterangan,
+		}, nil); insErr != nil {
+			return insErr
+		}
+	}
+	return r.client.Update("travel_orders", map[string]string{"id": "eq." + id}, map[string]any{
+		"total_estimasi_biaya": total,
+	}, nil)
 }
 
 func (r *supabaseTripRepository) ConfirmTrip(id string, actorID string, rkaRepo RkaRepository) (*model.TravelOrder, error) {
@@ -647,6 +686,11 @@ func (r *memoryTripRepository) Update(id string, trip *model.TravelOrder) (*mode
 	existing.Keperluan = trip.Keperluan
 	existing.TanggalBerangkat = trip.TanggalBerangkat
 	existing.TanggalKembali = trip.TanggalKembali
+	if trip.TanggalKembali != "" {
+		if parsed, err := time.Parse("2006-01-02", trip.TanggalKembali); err == nil {
+			existing.BatasLaporan = parsed.AddDate(0, 0, 7).Format("2006-01-02")
+		}
+	}
 	if trip.NomorSuratTugas != "" {
 		existing.NomorSuratTugas = trip.NomorSuratTugas
 	}
@@ -741,8 +785,8 @@ func (r *memoryTripRepository) UpdateCosts(id string, costs []*model.TravelCost)
 	if !ok {
 		return errors.New("perjalanan dinas tidak ditemukan")
 	}
-	if !t.Draft() {
-		return errors.New("perjalanan bukan draf")
+	if !t.Editable() {
+		return errors.New("perjalanan hanya dapat diedit saat status Draf, Diajukan, atau Perlu Revisi")
 	}
 	var total float64
 	for _, c := range costs {

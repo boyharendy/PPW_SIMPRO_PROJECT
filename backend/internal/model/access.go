@@ -1,6 +1,9 @@
 package model
 
-import "slices"
+import (
+	"slices"
+	"strings"
+)
 
 func (p *Publication) Author(id string) bool {
 	if p.CreatedBy == id {
@@ -25,11 +28,36 @@ func (p *Publication) Visible(id string, role Role) bool {
 	return role == RoleKaprodi || p.Author(id) || p.Reviewer(id) || p.VerifikatorID == id
 }
 func (t *TravelOrder) Participant(id string) bool {
-	if t.DiajukanOleh == id {
+	cleanID := strings.TrimSpace(id)
+	if cleanID == "" {
+		return false
+	}
+	if strings.EqualFold(strings.TrimSpace(t.DiajukanOleh), cleanID) {
 		return true
 	}
 	for _, m := range t.Members {
-		if m != nil && m.UserID == id {
+		if m != nil && strings.EqualFold(strings.TrimSpace(m.UserID), cleanID) {
+			return true
+		}
+	}
+	return false
+}
+func (t *TravelOrder) ParticipantUser(u *User) bool {
+	if u == nil {
+		return false
+	}
+	if t.Participant(u.ID) {
+		return true
+	}
+	cleanName := strings.TrimSpace(u.NamaLengkap)
+	if cleanName == "" {
+		return false
+	}
+	if strings.EqualFold(strings.TrimSpace(t.NamaPengaju), cleanName) {
+		return true
+	}
+	for _, m := range t.Members {
+		if m != nil && strings.EqualFold(strings.TrimSpace(m.NamaPeserta), cleanName) {
 			return true
 		}
 	}
@@ -37,6 +65,9 @@ func (t *TravelOrder) Participant(id string) bool {
 }
 func (t *TravelOrder) Draft() bool {
 	return t.Status == TripStatusDraft || t.Status == TripStatusDraf || t.Status == TripStatusDitolak || t.Status == TripStatusPerluRevisi
+}
+func (t *TravelOrder) Editable() bool {
+	return t.Status == TripStatusDraft || t.Status == TripStatusDraf || t.Status == TripStatusDiajukan || t.Status == TripStatusPerluRevisi
 }
 func (t *TravelOrder) Approved() bool {
 	return t.Status == TripStatusDisetujui || t.Status == TripStatusDisetujuiKaprodi

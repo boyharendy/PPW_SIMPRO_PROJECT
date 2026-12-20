@@ -17,7 +17,12 @@ import TripCompletenessModal from '@/components/perjalanan-dinas/TripCompletenes
 import { buildTripTableColumns } from '@/components/perjalanan-dinas/tripTableColumns';
 import { useUser } from '@/lib/context';
 import { useBusinessTrips } from '@/lib/use-business-trips';
-import { getTripLeadName, getTripTotalEstimasi, isTripOwnedByUser } from '@/lib/trip-utils';
+import {
+  getTripLeadName,
+  getTripParticipantsDisplay,
+  getTripTotalEstimasi,
+  isTripOwnedByUser,
+} from '@/lib/trip-utils';
 import type { BusinessTrip } from '@/lib/types';
 import MotionCard from '@/components/motion/MotionCard';
 import MorphingTabBar from '@/components/motion/MorphingTabBar';
@@ -140,11 +145,15 @@ export default function PerjalananDinasPage() {
     if (!q) return byTab;
     return byTab.filter((d) => {
       const lead = getTripLeadName(d, userNameMap).toLowerCase();
+      const participantMatch = getTripParticipantsDisplay(d, userNameMap).some((p) =>
+        p.nama.toLowerCase().includes(q)
+      );
       return (
         (d.tujuan || '').toLowerCase().includes(q) ||
         (d.maksud_kegiatan || '').toLowerCase().includes(q) ||
         (d.nomor_surat_tugas || '').toLowerCase().includes(q) ||
-        lead.includes(q)
+        lead.includes(q) ||
+        participantMatch
       );
     });
   }, [activeTab, scopedTrips, searchQuery, userNameMap]);
@@ -257,7 +266,7 @@ export default function PerjalananDinasPage() {
 
       {/* Filter Bar & Data Table */}
       <MotionCard index={0} interactive={false} className="card space-y-4">
-        <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-3">
+        <div className="flex flex-col lg:flex-row lg:flex-wrap lg:items-center justify-between gap-3">
           <MorphingTabBar
             layoutId="trips-status-tabs"
             value={activeTab}
@@ -296,12 +305,12 @@ export default function PerjalananDinasPage() {
           />
 
           <div className="flex flex-col sm:flex-row sm:items-center gap-2.5 shrink-0">
-            <div className="relative w-full sm:w-60">
+            <div className="relative w-full sm:w-[360px]">
               <Search size={15} aria-hidden="true" className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400" />
               <input
                 type="search"
                 aria-label="Cari tujuan, pelaksana, atau nomor surat tugas"
-                placeholder="Cari tujuan atau surat tugas…"
+                placeholder="Cari tujuan, pelaksana, atau surat tugas..."
                 value={searchQuery}
                 onChange={(e) => setSearchQuery(e.target.value)}
                 className="input-field pl-9 py-1.5 text-sm"

@@ -114,14 +114,20 @@ export const tripService = {
     if (data.status === 'DIAJUKAN') await apiClient.post(paths.SUBMIT(res.data.id));
     return detail(res.data.id);
   },
-  async updateTrip(id: string, data: Partial<BusinessTrip>, pendingDocs?: PendingTripDocument[]) {
+  async updateTrip(
+    id: string,
+    data: Partial<BusinessTrip>,
+    pendingDocs?: PendingTripDocument[],
+    options?: { submitAfterUpdate?: boolean }
+  ) {
     await apiClient.put(paths.UPDATE(id), payload(data));
     if (pendingDocs?.length) {
       for (const doc of pendingDocs) {
         await uploadProofFile(id, doc.file, doc.kategori);
       }
     }
-    if (data.status === 'DIAJUKAN') await apiClient.post(paths.SUBMIT(id));
+    const shouldSubmit = options?.submitAfterUpdate ?? data.status === 'DIAJUKAN';
+    if (shouldSubmit) await apiClient.post(paths.SUBMIT(id));
     return detail(id);
   },
   deleteTrip: (id: string) => apiClient.delete<void>(paths.DELETE(id)),

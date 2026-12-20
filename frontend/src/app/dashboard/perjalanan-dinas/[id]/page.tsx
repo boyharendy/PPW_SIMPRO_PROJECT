@@ -21,11 +21,13 @@ import { useUser } from '@/lib/context';
 import TripProofList from '@/components/perjalanan-dinas/TripProofList';
 import { useBusinessTrips } from '@/lib/use-business-trips';
 import {
+  canUserEditTrip,
   getTripBudgetItem,
   getTripLeadName,
   getTripParticipantsDisplay,
   getTripTotalEstimasi,
   getTripTotalRealisasi,
+  isTripEditable,
   isTripOwnedByUser,
 } from '@/lib/trip-utils';
 import type { BusinessTrip } from '@/lib/types';
@@ -79,11 +81,9 @@ export default function DetailPerjalananDinasPage() {
   const isKaprodi = currentRole === 'KAPRODI';
   const isAdminProdi = currentRole === 'ADMIN_PRODI';
   const isDosen = currentRole === 'DOSEN';
-  const isOwner = isTripOwnedByUser(trip, user.id);
+  const isOwner = isTripOwnedByUser(trip, user);
 
-  const canEditOrResubmit =
-    (isAdminProdi || (isDosen && isOwner) || (isKaprodi && isOwner)) &&
-    (trip.status === 'DRAF' || trip.status === 'PERLU_REVISI');
+  const canEdit = isTripEditable(trip) && canUserEditTrip(trip, user, currentRole);
 
   const canSubmitReport =
     (isAdminProdi || (isDosen && isOwner) || (isKaprodi && isOwner)) &&
@@ -150,12 +150,16 @@ export default function DetailPerjalananDinasPage() {
               </button>
             )}
 
-            {canEditOrResubmit && (
+            {canEdit && (
               <Link
-                href={`/dashboard/perjalanan-dinas/baru?edit=${trip.id}`}
-                className="btn-primary text-xs px-3.5 py-2 flex items-center gap-1.5"
+                href={`/dashboard/perjalanan-dinas/${trip.id}/edit`}
+                className={
+                  isKaprodi && trip.status === 'DIAJUKAN'
+                    ? 'btn-secondary text-xs px-3.5 py-2 flex items-center gap-1.5'
+                    : 'btn-primary text-xs px-3.5 py-2 flex items-center gap-1.5'
+                }
               >
-                <Edit3 size={14} /> {trip.status === 'PERLU_REVISI' ? 'Revisi & Ajukan Ulang' : 'Edit & Ajukan'}
+                <Edit3 size={14} /> Edit Pengajuan
               </Link>
             )}
 
@@ -315,7 +319,7 @@ export default function DetailPerjalananDinasPage() {
       <TripProofList
         tripId={trip.id}
         proofs={trip.proofs}
-        canUpload={canEditOrResubmit || canSubmitReport}
+        canUpload={canEdit || canSubmitReport}
         onUploaded={() => {
           reload();
           showToast('Dokumen perjalanan dinas berhasil diunggah.');

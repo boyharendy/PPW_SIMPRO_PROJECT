@@ -128,24 +128,42 @@ export default function Header() {
               />
             </div>
 
-            {searchFocused && searchResults.length > 0 && (
-              <div className="absolute right-0 mt-1.5 w-72 rounded-xl bg-white border border-slate-200 shadow-lg py-1.5 z-50">
-                {searchResults.map((item) => (
-                  <button
-                    key={item.href}
-                    type="button"
-                    onMouseDown={() => {
-                      setSearchQuery('');
-                      router.push(item.href);
-                    }}
-                    className="w-full text-left px-3.5 py-2 hover:bg-blue-50/70 transition-colors flex flex-col cursor-pointer"
-                  >
-                    <span className="text-xs font-semibold text-slate-800">{item.title}</span>
-                    {item.category && (
-                      <span className="text-[11px] text-slate-400">{item.category}</span>
-                    )}
-                  </button>
-                ))}
+            {searchFocused && searchQuery.trim().length > 0 && (
+              <div
+                role="listbox"
+                aria-label="Hasil pencarian modul atau fitur"
+                className="absolute right-0 mt-1.5 w-72 rounded-xl bg-white border border-slate-200 shadow-lg py-1.5 z-50"
+              >
+                {searchResults.length > 0 ? (
+                  searchResults.map((item) => (
+                    <button
+                      key={item.href}
+                      type="button"
+                      onMouseDown={() => {
+                        setSearchQuery('');
+                        router.push(item.href);
+                      }}
+                      className="w-full text-left px-3.5 py-2 hover:bg-blue-50/70 transition-colors flex flex-col cursor-pointer"
+                    >
+                      <span className="text-xs font-semibold text-slate-800">{item.title}</span>
+                      {item.category && (
+                        <span className="text-[11px] text-slate-400">{item.category}</span>
+                      )}
+                    </button>
+                  ))
+                ) : (
+                  <div className="px-4 py-4 text-center flex flex-col items-center gap-1">
+                    <div className="w-8 h-8 rounded-full bg-slate-100 text-slate-400 flex items-center justify-center mb-0.5">
+                      <Search size={14} />
+                    </div>
+                    <p className="text-xs font-semibold text-slate-700">
+                      Modul/fitur tidak ditemukan
+                    </p>
+                    <p className="text-[11px] text-slate-400">
+                      Tidak ada menu yang cocok dengan &ldquo;{searchQuery.trim()}&rdquo;
+                    </p>
+                  </div>
+                )}
               </div>
             )}
           </div>

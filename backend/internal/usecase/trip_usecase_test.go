@@ -208,3 +208,132 @@ func TestTripCreateAssignsUniqueCostAndMemberIDs(t *testing.T) {
 		}
 	}
 }
+
+func TestTripUpdateAllowedOnlyForEditableStatuses(t *testing.T) {
+	tripRepo := repository.NewMemoryTripRepository()
+	rkaRepo := repository.NewMemoryRkaRepository()
+	uc := usecase.NewTripUsecase(tripRepo, rkaRepo)
+
+	makeCosts := func(transport float64) []*model.TravelCost {
+		return []*model.TravelCost{
+			{Komponen: "TRANSPORTASI", NominalEstimasi: transport},
+			{Komponen: "AKOMODASI", NominalEstimasi: 1000000},
+			{Komponen: "UANG_HARIAN", NominalEstimasi: 500000},
+			{Komponen: "LAINNYA", NominalEstimasi: 0},
+		}
+	}
+
+	created, err := uc.CreateTrip("dosen-1", &model.TravelOrder{
+		Tujuan:           "Surabaya",
+		Keperluan:        "Workshop Kurikulum",
+		TanggalBerangkat: "2026-12-25",
+		TanggalKembali:   "2026-12-27",
+		SumberDana:       "HIBAH",
+		Members:          []*model.TravelMember{{UserID: "dosen-1", PeranTugas: "KETUA_ROMBONGAN"}},
+		Costs:            makeCosts(1500000),
+	})
+	if err != nil {
+		t.Fatalf("CreateTrip failed: %v", err)
+	}
+
+	// 1. Update while DRAFT -> allowed
+	updated, err := uc.UpdateTrip(created.ID, &model.TravelOrder{
+		Tujuan:           "Bandung",
+		Keperluan:        "Workshop Kurikulum Revisi Draf",
+		TanggalBerangkat: "2026-12-25",
+		TanggalKembali:   "2026-12-28",
+		SumberDana:       "HIBAH",
+		Members:          []*model.TravelMember{{UserID: "dosen-1", PeranTugas: "KETUA_ROMBONGAN"}},
+		Costs:            makeCosts(1750000),
+	})
+	if err != nil || updated.Tujuan != "Bandung" {
+		t.Fatalf("expected update on DRAFT to succeed, got %v, %+v", err, updated)
+	}
+
+	// 2. Submit -> DIAJUKAN -> Update while DIAJUKAN -> allowed
+	if err := uc.SubmitTrip(created.ID); err != nil {
+		t.Fatalf("SubmitTrip failed: %v", err)
+	}
+	updated, err = uc.UpdateTrip(created.ID, &model.TravelOrder{
+		Tujuan:           "Yogyakarta",
+		Keperluan:        "Workshop Kurikulum Update Saat Diajukan",
+		TanggalBerangkat: "2026-12-26",
+		TanggalKembali:   "2026-12-29",
+		SumberDana:       "HIBAH",
+		Members:          []*model.TravelMember{{UserID: "dosen-1", PeranTugas: "KETUA_ROMBONGAN"}},
+		Costs:            makeCosts(2000000),
+	})
+	if err != nil || updated.Tujuan != "Yogyakarta" || updated.Status != model.TripStatusDiajukan {
+		t.Fatalf("expected update on DIAJUKAN to succeed and keep status DIAJUKAN, got err=%v trip=%+v", err, updated)
+	}
+
+	// 3. Request revision -> PERLU_REVISI -> Update -> allowed
+	if err := uc.DecideTrip(created.ID, "kaprodi-1", model.TripDecision{
+		Status:  model.TripStatusPerluRevisi,
+		Catatan: "Perjelas rincian akomodasi",
+	}); err != nil {
+		t.Fatalf("DecideTrip PERLU_REVISI failed: %v", err)
+	}
+	if _, err := uc.UpdateTrip(created.ID, &model.TravelOrder{
+		Tujuan:           "Semarang",
+		Keperluan:        "Revisi Workshop",
+		TanggalBerangkat: "2026-12-26",
+		TanggalKembali:   "2026-12-29",
+		SumberDana:       "HIBAH",
+		Members:          []*model.TravelMember{{UserID: "dosen-1", PeranTugas: "KETUA_ROMBONGAN"}},
+		Costs:            makeCosts(1800000),
+	}); err != nil {
+		t.Fatalf("expected update on PERLU_REVISI to succeed, got %v", err)
+	}
+
+	// 4. Resubmit & Approve -> DISETUJUI_KAPRODI -> Update MUST fail
+	if err := uc.SubmitTrip(created.ID); err != nil {
+		t.Fatalf("resubmit failed: %v", err)
+	}
+	if err := uc.DecideTrip(created.ID, "kaprodi-1", model.TripDecision{
+		Status:     model.TripStatusDisetujuiKaprodi,
+		SuratTugas: "ST/001/2026",
+	}); err != nil {
+		t.Fatalf("approve failed: %v", err)
+	}
+	if _, err := uc.UpdateTrip(created.ID, &model.TravelOrder{
+		Tujuan:           "Bali",
+		Keperluan:        "Tidak boleh berubah setelah disetujui",
+		TanggalBerangkat: "2026-12-26",
+		TanggalKembali:   "2026-12-29",
+		SumberDana:       "HIBAH",
+	}); err == nil {
+		t.Fatal("expected update on DISETUJUI_KAPRODI to fail")
+	}
+
+	// 5. Rejected trip (DITOLAK) -> Update MUST fail
+	rejectedTrip, err := uc.CreateTrip("dosen-1", &model.TravelOrder{
+		Tujuan:           "Makassar",
+		Keperluan:        "Seminar",
+		TanggalBerangkat: "2026-12-25",
+		TanggalKembali:   "2026-12-27",
+		SumberDana:       "HIBAH",
+		Costs:            makeCosts(1000000),
+	})
+	if err != nil {
+		t.Fatalf("CreateTrip 2 failed: %v", err)
+	}
+	if err := uc.SubmitTrip(rejectedTrip.ID); err != nil {
+		t.Fatalf("SubmitTrip 2 failed: %v", err)
+	}
+	if err := uc.DecideTrip(rejectedTrip.ID, "kaprodi-1", model.TripDecision{
+		Status:  model.TripStatusDitolak,
+		Catatan: "Tidak sesuai prioritas",
+	}); err != nil {
+		t.Fatalf("reject failed: %v", err)
+	}
+	if _, err := uc.UpdateTrip(rejectedTrip.ID, &model.TravelOrder{
+		Tujuan:           "Padang",
+		Keperluan:        "Tidak boleh berubah setelah ditolak",
+		TanggalBerangkat: "2026-12-25",
+		TanggalKembali:   "2026-12-27",
+		SumberDana:       "HIBAH",
+	}); err == nil {
+		t.Fatal("expected update on DITOLAK to fail")
+	}
+}

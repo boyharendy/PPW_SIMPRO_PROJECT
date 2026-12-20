@@ -97,14 +97,44 @@ func (u *tripUsecase) UpdateTrip(id string, trip *model.TravelOrder) (*model.Tra
 	if err != nil {
 		return nil, err
 	}
-	if !existing.Draft() {
-		return nil, errors.New("pengajuan hanya dapat diedit saat masih berupa draf atau dikembalikan")
+	if !existing.Editable() {
+		return nil, errors.New("pengajuan hanya dapat diedit saat status Draf, Diajukan, atau Perlu Revisi")
+	}
+	if strings.TrimSpace(trip.Tujuan) == "" {
+		return nil, errors.New("tujuan perjalanan dinas wajib diisi")
+	}
+	if strings.TrimSpace(trip.Keperluan) == "" && strings.TrimSpace(trip.MaksudKegiatan) != "" {
+		trip.Keperluan = trip.MaksudKegiatan
+	}
+	if strings.TrimSpace(trip.Keperluan) == "" {
+		return nil, errors.New("keperluan dinas wajib diisi")
 	}
 	if err := validateTripMembers(trip.Members); err != nil {
 		return nil, err
 	}
+	if existing.Status == model.TripStatusDiajukan {
+		sumberDana := trip.SumberDana
+		if sumberDana == "" {
+			sumberDana = existing.SumberDana
+		}
+		budgetID := trip.RkaBudgetItemID
+		if trip.SumberDana == "" && budgetID == "" {
+			budgetID = existing.RkaBudgetItemID
+		}
+		if (sumberDana == "RKA_PRODI" || sumberDana == "RKAT_PRODI" || sumberDana == "RKA") && budgetID == "" {
+			return nil, errors.New("pos anggaran RKA wajib dipilih")
+		}
+	}
 	if trip.Costs != nil {
-		if err := u.UpdateCosts(id, trip.Costs); err != nil {
+		if err := validateCosts(trip.Costs, false); err != nil {
+			return nil, err
+		}
+		if existing.Status == model.TripStatusDiajukan {
+			if err := requiredTripCosts(trip.Costs, false); err != nil {
+				return nil, err
+			}
+		}
+		if err := u.repo.UpdateCosts(id, trip.Costs); err != nil {
 			return nil, err
 		}
 	}
@@ -191,6 +221,13 @@ func (u *tripUsecase) GetRecap() (*model.TripRecap, error) {
 }
 
 func (u *tripUsecase) UpdateCosts(id string, costs []*model.TravelCost) error {
+	existing, err := u.repo.FindByID(id)
+	if err != nil {
+		return err
+	}
+	if !existing.Editable() {
+		return errors.New("biaya estimasi hanya dapat diedit saat status Draf, Diajukan, atau Perlu Revisi")
+	}
 	if err := validateCosts(costs, false); err != nil {
 		return err
 	}
