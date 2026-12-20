@@ -66,17 +66,17 @@ export default function Page() {
     let active = true;
     async function loadInitial() {
       try {
-        const [srvRes, invRes] = await Promise.all([surveyService.getSurveys(), surveyService.getInvitations()]);
+        const [srvRes, invRes, respRes] = await Promise.all([surveyService.getSurveys(), surveyService.getInvitations(), surveyService.getResponses()]);
         if (!active) return;
         const srvList = Array.isArray(srvRes.data) ? srvRes.data : [];
         const invList = Array.isArray(invRes.data) ? invRes.data : [];
         setTemplates(srvList);
         setInvitations(invList);
-        setResponses(surveyService.getResponses());
+        setResponses(respRes.data);
         const preferred = srvList.find((t) => t.status === 'AKTIF') || srvList[0];
         setSelectedId((prev) => (prev && srvList.some((t) => t.id === prev) ? prev : preferred?.id || ''));
       } catch {
-        if (active) setResponses(surveyService.getResponses());
+        if (active) setResponses([]);
       }
     }
     void loadInitial();
@@ -425,10 +425,10 @@ export default function Page() {
                   type="button"
                   onClick={() => {
                     if (!detailRow.responseId) return;
-                    void surveyService.voidResponse(detailRow.responseId, 'Koreksi input koordinator').then(() => {
-                      setResponses(surveyService.getResponses());
-                      setDetailRow(null);
-                    }).catch(() => undefined);
+                    void surveyService.voidResponse(detailRow.responseId, 'Koreksi input koordinator')
+                      .then(() => surveyService.getResponses())
+                      .then((res) => { setResponses(res.data); setDetailRow(null); })
+                      .catch(() => undefined);
                   }}
                   className="btn-secondary text-xs text-rose-700 border-rose-200 hover:bg-rose-50"
                 >

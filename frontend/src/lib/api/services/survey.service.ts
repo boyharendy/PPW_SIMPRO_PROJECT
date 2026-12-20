@@ -1,12 +1,6 @@
 import { apiRequest } from '../client';
 import { API_ENDPOINTS } from '../endpoints';
-import { storageSync, STORAGE_KEYS } from '@/lib/storage-sync';
-import {
-  mockSurveyTemplates,
-  mockSurveyInvitations,
-  mockSurveyResponses,
-  mockPlacements,
-} from '@/lib/mock-data';
+import { isUuid, readList } from './service-helpers';
 import type { ApiResponse, SurveyRecap } from '@/lib/types/api';
 import type {
   PartnerSurveyTemplate,
@@ -40,6 +34,46 @@ interface BackendSurvey extends Partial<PartnerSurveyTemplate> {
   tahun_akademik?: string;
   is_active?: boolean;
   questions?: BackendSurveyQuestion[];
+}
+
+interface BackendResponse {
+  id: string;
+  invitation_id?: string;
+  survey_id: string;
+  partner_id?: string;
+  placement_id?: string;
+  nama_pengisi: string;
+  jabatan?: string;
+  sumber?: string;
+  diinput_oleh?: string;
+  status?: string;
+  is_void?: boolean;
+  saran_masukan?: string;
+  submitted_at?: string;
+  answers?: Array<{ question_id: string; nilai: number; catatan?: string }>;
+}
+
+function normalizeResponse(raw: BackendResponse): PartnerSurveyResponse {
+  return {
+    id: raw.id,
+    template_id: raw.survey_id,
+    placement_id: raw.placement_id || '',
+    invitation_id: raw.invitation_id || undefined,
+    sumber: raw.sumber === 'INPUT_KOORDINATOR' ? 'INPUT_KOORDINATOR' : 'TAUTAN_MITRA',
+    status: raw.is_void || raw.status === 'VOID' ? 'VOID' : 'TERKIRIM',
+    nama_pengisi: raw.nama_pengisi,
+    jabatan_pengisi: raw.jabatan || undefined,
+    komentar: raw.saran_masukan || undefined,
+    diinput_oleh: raw.diinput_oleh || undefined,
+    submitted_at: raw.submitted_at || '',
+    answers: (raw.answers || []).map((a, idx) => ({
+      id: `${raw.id}-${idx}`,
+      response_id: raw.id,
+      aspect_id: a.question_id,
+      skor: a.nilai,
+      catatan: a.catatan,
+    })),
+  };
 }
 
 interface BackendInvitation extends Partial<PartnerSurveyInvitation> {
@@ -86,14 +120,14 @@ function normalizeTemplate(raw: BackendSurvey): PartnerSurveyTemplate {
   const maxScaleFromQuestions = raw.questions?.[0]?.skala_max;
 
   return {
-    id: raw.id || `srv-${Date.now()}`,
+    id: raw.id || '',
     program: normalizeProgram(raw.program),
     nama: raw.nama || raw.judul || 'Instrumen Survei Kepuasan Mitra',
     skala_maks: raw.skala_maks || maxScaleFromQuestions || 5,
     status,
-    dibuat_oleh: raw.dibuat_oleh || 'a0000000-0000-0000-0000-000000000004',
-    created_at: raw.created_at || new Date().toISOString(),
-    updated_at: raw.updated_at || new Date().toISOString(),
+    dibuat_oleh: raw.dibuat_oleh || '',
+    created_at: raw.created_at || '',
+    updated_at: raw.updated_at || '',
     aspek,
     total_responden: raw.total_responden ?? 0,
   };
@@ -103,7 +137,7 @@ function toBackendSurveyPayload(data: Partial<PartnerSurveyTemplate>): Record<st
   const skalaMaks = data.skala_maks || 5;
   const aspekList = data.aspek || [];
   return {
-    id: data.id,
+    id: isUuid(data.id) ? data.id : undefined,
     judul: data.nama || 'Instrumen Survei Kepuasan Mitra',
     nama: data.nama || 'Instrumen Survei Kepuasan Mitra',
     program: data.program || 'KP',
@@ -112,8 +146,9 @@ function toBackendSurveyPayload(data: Partial<PartnerSurveyTemplate>): Record<st
     status: data.status || 'DRAF',
     is_active: data.status === 'AKTIF',
     questions: aspekList.map((a, idx) => ({
-      id: a.id || `q-${Date.now()}-${idx + 1}`,
-      survey_id: data.id || '',
+      // ID butir dibuat database; ID sementara dari browser tidak dikirim.
+      id: isUuid(a.id) ? a.id : undefined,
+      survey_id: isUuid(data.id) ? data.id : undefined,
       aspek: a.nama_aspek,
       pertanyaan: a.deskripsi || `Penilaian terhadap aspek ${a.nama_aspek}`,
       bobot: a.bobot,
@@ -148,18 +183,18 @@ function normalizeInvitation(raw: BackendInvitation): PartnerSurveyInvitation & 
     raw.dikirim_via === 'WHATSAPP' || raw.dikirim_via === 'MANUAL' ? raw.dikirim_via : 'EMAIL';
 
   return {
-    id: raw.id || `inv-${Date.now()}`,
-    template_id: raw.template_id || raw.survey_id || 'srv-001',
-    placement_id: raw.placement_id || 'pl-001',
+    id: raw.id || '',
+    template_id: raw.template_id || raw.survey_id || '',
+    placement_id: raw.placement_id || '',
     token_hash: raw.token_hash || raw.token || '',
     token_plain: raw.token_plain || raw.token,
     status,
     dikirim_via: channel,
-    dikirim_at: raw.dikirim_at || raw.created_at || new Date().toISOString(),
-    kedaluwarsa_at: raw.kedaluwarsa_at || raw.expired_at || new Date(Date.now() + 30 * 86400000).toISOString(),
+    dikirim_at: raw.dikirim_at || raw.created_at || '',
+    kedaluwarsa_at: raw.kedaluwarsa_at || raw.expired_at || '',
     jumlah_pengingat: raw.jumlah_pengingat ?? 0,
-    dibuat_oleh: raw.dibuat_oleh || 'a0000000-0000-0000-0000-000000000004',
-    created_at: raw.created_at || new Date().toISOString(),
+    dibuat_oleh: raw.dibuat_oleh || '',
+    created_at: raw.created_at || '',
     template: raw.template,
     placement: raw.placement,
     nama_mitra: raw.nama_mitra || raw.placement?.partner?.nama_mitra,
@@ -192,83 +227,33 @@ function normalizeRecap(id: string, raw?: Partial<SurveyRecap>): SurveyRecap {
 
 export const surveyService = {
   getSurveys: async (params?: Record<string, unknown>): Promise<ApiResponse<PartnerSurveyTemplate[]>> => {
-    try {
-      const res = await apiRequest<BackendSurvey[]>(API_ENDPOINTS.SURVEYS.LIST, { params });
-      if (Array.isArray(res.data)) {
-        const normalized = res.data.map(normalizeTemplate);
-        if (normalized.length > 0) {
-          storageSync.set(STORAGE_KEYS.SURVEYS, normalized);
-          return { ...res, data: normalized };
-        }
-      }
-    } catch {
-      // Fallback ke storage lokal bila server offline
-    }
-    const local = storageSync.get<PartnerSurveyTemplate[]>(STORAGE_KEYS.SURVEYS, mockSurveyTemplates);
-    return { success: true, message: 'OK', data: local };
+    const res = await readList(() => apiRequest<BackendSurvey[]>(API_ENDPOINTS.SURVEYS.LIST, { params }));
+    return { ...res, data: res.data.map(normalizeTemplate) };
   },
 
   getSurveyById: async (id: string): Promise<ApiResponse<PartnerSurveyTemplate>> => {
-    try {
-      const res = await apiRequest<BackendSurvey>(API_ENDPOINTS.SURVEYS.DETAIL(id));
-      if (res.data) {
-        return { ...res, data: normalizeTemplate(res.data) };
-      }
-    } catch {
-      // Fallback
-    }
-    const list = storageSync.get<PartnerSurveyTemplate[]>(STORAGE_KEYS.SURVEYS, mockSurveyTemplates);
-    const found = list.find((s) => s.id === id);
-    if (!found) throw new Error('Instrumen survei tidak ditemukan');
-    return { success: true, message: 'OK', data: found };
+    const res = await apiRequest<BackendSurvey>(API_ENDPOINTS.SURVEYS.DETAIL(id));
+    if (!res.data) throw new Error('Instrumen survei tidak ditemukan');
+    return { ...res, data: normalizeTemplate(res.data) };
   },
 
   createSurvey: async (data: Partial<PartnerSurveyTemplate>): Promise<ApiResponse<PartnerSurveyTemplate>> => {
-    try {
-      const res = await apiRequest<BackendSurvey>(API_ENDPOINTS.SURVEYS.CREATE, {
-        method: 'POST',
-        body: toBackendSurveyPayload(data),
-      });
-      if (res.data) {
-        const normalized = normalizeTemplate(res.data);
-        storageSync.prepend(STORAGE_KEYS.SURVEYS, normalized, mockSurveyTemplates);
-        return { ...res, data: normalized };
-      }
-    } catch {
-      // Fallback lokal
-    }
-
-    const fallback: PartnerSurveyTemplate = normalizeTemplate({
-      ...data,
-      id: data.id || `tmpl-${(data.program || 'kp').toLowerCase()}-${Date.now()}`,
-      created_at: new Date().toISOString(),
-      updated_at: new Date().toISOString(),
+    const res = await apiRequest<BackendSurvey>(API_ENDPOINTS.SURVEYS.CREATE, {
+      method: 'POST',
+      body: toBackendSurveyPayload(data),
     });
-    storageSync.prepend(STORAGE_KEYS.SURVEYS, fallback, mockSurveyTemplates);
-    return { success: true, message: 'Instrumen survei berhasil dibuat', data: fallback };
+    return { ...res, data: normalizeTemplate(res.data) };
   },
 
   updateSurvey: async (id: string, data: Partial<PartnerSurveyTemplate>): Promise<ApiResponse<PartnerSurveyTemplate>> => {
-    storageSync.update(STORAGE_KEYS.SURVEYS, id, data, mockSurveyTemplates);
-    try {
-      const res = await apiRequest<BackendSurvey>(API_ENDPOINTS.SURVEYS.UPDATE(id), {
-        method: 'PUT',
-        body: toBackendSurveyPayload({ ...data, id }),
-      });
-      if (res.data) {
-        return { ...res, data: normalizeTemplate(res.data) };
-      }
-    } catch {
-      // Fallback lokal
-    }
-    const list = storageSync.get<PartnerSurveyTemplate[]>(STORAGE_KEYS.SURVEYS, mockSurveyTemplates);
-    const updated = list.find((s) => s.id === id);
-    if (!updated) throw new Error('Instrumen survei tidak ditemukan');
-    return { success: true, message: 'Instrumen survei berhasil diperbarui', data: updated };
+    const res = await apiRequest<BackendSurvey>(API_ENDPOINTS.SURVEYS.UPDATE(id), {
+      method: 'PUT',
+      body: toBackendSurveyPayload({ ...data, id }),
+    });
+    return { ...res, data: normalizeTemplate({ ...res.data, id: res.data?.id || id }) };
   },
 
   activateTemplate: async (id: string): Promise<ApiResponse<void>> => {
-    storageSync.update(STORAGE_KEYS.SURVEYS, id, { status: 'AKTIF' }, mockSurveyTemplates);
     return apiRequest<void>(API_ENDPOINTS.SURVEYS.ACTIVATE(id), { method: 'POST' });
   },
 
@@ -278,79 +263,54 @@ export const surveyService = {
   },
 
   archiveTemplate: async (id: string): Promise<ApiResponse<void>> => {
-    storageSync.update(STORAGE_KEYS.SURVEYS, id, { status: 'ARSIP' }, mockSurveyTemplates);
     return apiRequest<void>(API_ENDPOINTS.SURVEYS.ARCHIVE(id), { method: 'POST' });
   },
 
   deleteSurvey: async (id: string): Promise<ApiResponse<void>> => {
-    storageSync.remove(STORAGE_KEYS.SURVEYS, id, mockSurveyTemplates);
-    try {
-      return await apiRequest<void>(API_ENDPOINTS.SURVEYS.DELETE(id), { method: 'DELETE' });
-    } catch {
-      return { success: true, message: 'Dihapus', data: undefined };
-    }
+    return apiRequest<void>(API_ENDPOINTS.SURVEYS.DELETE(id), { method: 'DELETE' });
   },
 
   getPlacements: async (params?: { program?: string; academic_period_id?: string }): Promise<ApiResponse<StudentPlacement[]>> => {
-    try {
-      const res = await apiRequest<Array<StudentPlacement & {
-        nama_mahasiswa?: string;
-        nim?: string;
-        nama_mitra?: string;
-        periode_label?: string;
-      }>>(API_ENDPOINTS.SURVEYS.PLACEMENTS, { params });
-      if (Array.isArray(res.data) && res.data.length > 0) {
-        const mapped: StudentPlacement[] = res.data.map((p) => ({
-          ...p,
-          program: normalizeProgram(p.program),
-          tanggal_mulai: p.tanggal_mulai || '2024-09-01',
-          tanggal_selesai: p.tanggal_selesai || '2024-12-20',
-          student: p.student || (p.nama_mahasiswa
-            ? {
-                id: p.student_id,
-                nomor_induk: p.nim || '-',
-                nama_lengkap: p.nama_mahasiswa,
-                email: '',
-                tipe_pengguna: 'MAHASISWA',
-                angkatan: 2022,
-                status_akademik: 'AKTIF',
-                is_active: true,
-                created_at: '2024-01-01',
-                updated_at: '2024-01-01',
-              }
-            : undefined),
-          partner: p.partner || (p.nama_mitra
-            ? {
-                id: p.partner_id,
-                nama_mitra: p.nama_mitra,
-                nama_kontak: 'Pembimbing Mitra',
-                is_active: true,
-              }
-            : undefined),
-        }));
-        return { ...res, data: mapped };
-      }
-    } catch {
-      // Fallback
-    }
-    return { success: true, message: 'OK', data: mockPlacements };
+    const res = await readList(() =>
+      apiRequest<Array<StudentPlacement & { nama_mahasiswa?: string; nim?: string; nama_mitra?: string; periode_label?: string }>>(
+        API_ENDPOINTS.SURVEYS.PLACEMENTS,
+        { params }
+      )
+    );
+    const mapped: StudentPlacement[] = res.data.map((p) => ({
+      ...p,
+      program: normalizeProgram(p.program),
+      tanggal_mulai: p.tanggal_mulai || '',
+      tanggal_selesai: p.tanggal_selesai || '',
+      student:
+        p.student ||
+        (p.nama_mahasiswa
+          ? {
+              id: p.student_id,
+              nomor_induk: p.nim || '-',
+              nama_lengkap: p.nama_mahasiswa,
+              email: '',
+              tipe_pengguna: 'MAHASISWA',
+              status_akademik: 'AKTIF',
+              is_active: true,
+              created_at: '',
+              updated_at: '',
+            }
+          : undefined),
+      partner:
+        p.partner ||
+        (p.nama_mitra ? { id: p.partner_id, nama_mitra: p.nama_mitra, nama_kontak: '', is_active: true } : undefined),
+    }));
+    return { ...res, data: mapped };
   },
 
   getInvitations: async (surveyId?: string): Promise<ApiResponse<ReturnType<typeof normalizeInvitation>[]>> => {
-    try {
-      const res = await apiRequest<BackendInvitation[]>(API_ENDPOINTS.SURVEYS.INVITATIONS, {
+    const res = await readList(() =>
+      apiRequest<BackendInvitation[]>(API_ENDPOINTS.SURVEYS.INVITATIONS, {
         params: surveyId ? { survey_id: surveyId } : undefined,
-      });
-      if (Array.isArray(res.data)) {
-        const normalized = res.data.map(normalizeInvitation);
-        storageSync.set(STORAGE_KEYS.SURVEY_INVITATIONS, normalized);
-        return { ...res, data: normalized };
-      }
-    } catch {
-      // Fallback
-    }
-    const local = storageSync.get<PartnerSurveyInvitation[]>(STORAGE_KEYS.SURVEY_INVITATIONS, mockSurveyInvitations);
-    return { success: true, message: 'OK', data: local.map(normalizeInvitation) };
+      })
+    );
+    return { ...res, data: res.data.map(normalizeInvitation) };
   },
 
   createInvitation: async (data: {
@@ -364,44 +324,23 @@ export const surveyService = {
     email_tujuan?: string;
     dikirim_via?: SurveyDeliveryChannel;
   }): Promise<ApiResponse<ReturnType<typeof normalizeInvitation>>> => {
-    try {
-      const res = await apiRequest<BackendInvitation>(API_ENDPOINTS.SURVEYS.INVITATIONS, {
-        method: 'POST',
-        body: {
-          survey_id: data.template_id,
-          partner_id: data.partner_id || 'partner-001',
-          nama_mitra: data.nama_mitra,
-          placement_id: data.placement_id,
-          nama_mahasiswa: data.nama_mahasiswa,
-          program: data.program || 'KP',
-          nama_pembimbing: data.nama_pembimbing || 'Pembimbing Lapangan',
-          email_tujuan: data.email_tujuan || 'mitra@perusahaan.co.id',
-          dikirim_via: data.dikirim_via || 'EMAIL',
-        },
-      });
-      if (res.data) {
-        const normalized = normalizeInvitation(res.data);
-        storageSync.prepend(STORAGE_KEYS.SURVEY_INVITATIONS, normalized, mockSurveyInvitations);
-        return { ...res, data: normalized };
-      }
-    } catch {
-      // Fallback lokal
-    }
-    const fallback = normalizeInvitation({
-      id: `inv-${Date.now()}`,
-      template_id: data.template_id,
-      placement_id: data.placement_id || 'place-1',
-      token: `tok-${Date.now().toString(36)}`,
-      status: 'TERKIRIM',
-      dikirim_via: data.dikirim_via || 'EMAIL',
-      nama_mitra: data.nama_mitra,
-      nama_mahasiswa: data.nama_mahasiswa,
-      nama_pembimbing: data.nama_pembimbing,
-      email_tujuan: data.email_tujuan,
-      created_at: new Date().toISOString(),
+    if (!isUuid(data.partner_id)) throw new Error('Mitra penempatan belum terdaftar di data referensi.');
+    if (!data.email_tujuan?.trim()) throw new Error('Email pembimbing mitra wajib diisi untuk membuat undangan.');
+    const res = await apiRequest<BackendInvitation>(API_ENDPOINTS.SURVEYS.INVITATIONS, {
+      method: 'POST',
+      body: {
+        survey_id: data.template_id,
+        partner_id: data.partner_id,
+        nama_mitra: data.nama_mitra,
+        placement_id: isUuid(data.placement_id) ? data.placement_id : undefined,
+        nama_mahasiswa: data.nama_mahasiswa,
+        program: data.program || 'KP',
+        nama_pembimbing: data.nama_pembimbing || 'Pembimbing Lapangan',
+        email_tujuan: data.email_tujuan.trim(),
+        dikirim_via: data.dikirim_via || 'EMAIL',
+      },
     });
-    storageSync.prepend(STORAGE_KEYS.SURVEY_INVITATIONS, fallback, mockSurveyInvitations);
-    return { success: true, message: 'Undangan survei disimpan', data: fallback };
+    return { ...res, data: normalizeInvitation(res.data) };
   },
 
   sendInvitation: async (id: string): Promise<ApiResponse<void>> => {
@@ -422,6 +361,7 @@ export const surveyService = {
 
   submitManualResponse: async (payload: {
     survey_id: string;
+    invitation_id?: string;
     partner_id?: string;
     nama_mitra?: string;
     placement_id?: string;
@@ -439,25 +379,29 @@ export const surveyService = {
       method: 'POST',
       body: {
         ...payload,
+        invitation_id: isUuid(payload.invitation_id) ? payload.invitation_id : undefined,
+        partner_id: isUuid(payload.partner_id) ? payload.partner_id : undefined,
+        placement_id: isUuid(payload.placement_id) ? payload.placement_id : undefined,
         sumber: 'INPUT_KOORDINATOR',
       },
     });
   },
 
   voidResponse: async (id: string, alasan: string): Promise<ApiResponse<void>> => {
-    storageSync.update(STORAGE_KEYS.SURVEY_RESPONSES, id, { status: 'VOID' }, mockSurveyResponses);
     return apiRequest<void>(API_ENDPOINTS.SURVEYS.VOID_RESPONSE(id), {
       method: 'POST',
       body: { alasan },
-    }).catch(() => ({ success: true, message: 'Respons dibatalkan (VOID)', data: undefined as unknown as void }));
+    });
   },
 
-  getResponses: (): PartnerSurveyResponse[] => {
-    return storageSync.get<PartnerSurveyResponse[]>(STORAGE_KEYS.SURVEY_RESPONSES, mockSurveyResponses);
-  },
-
-  saveResponseLocal: (resp: PartnerSurveyResponse): PartnerSurveyResponse[] => {
-    return storageSync.prepend(STORAGE_KEYS.SURVEY_RESPONSES, resp, mockSurveyResponses);
+  /** Respons mitra yang tersimpan di database (termasuk input manual & VOID). */
+  getResponses: async (surveyId?: string): Promise<ApiResponse<PartnerSurveyResponse[]>> => {
+    const res = await readList(() =>
+      apiRequest<BackendResponse[]>(API_ENDPOINTS.SURVEYS.RESPONSES, {
+        params: surveyId ? { survey_id: surveyId } : undefined,
+      })
+    );
+    return { ...res, data: res.data.map(normalizeResponse) };
   },
 
   getRecap: async (id: string): Promise<ApiResponse<SurveyRecap>> => {

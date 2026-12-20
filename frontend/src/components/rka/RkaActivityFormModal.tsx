@@ -33,7 +33,7 @@ interface RkaActivityFormModalProps {
 
 function createEmptyBudgetItem(activityId: string, kodeKegiatan: string, idx: number): RkaBudgetItem {
   return {
-    id: `pos-${Date.now()}-${idx}-${Math.random().toString(36).slice(2, 5)}`,
+    id: crypto.randomUUID(),
     activity_id: activityId,
     kode_pos: `POS-${kodeKegiatan.replace(/\D/g, '') || '01'}-0${idx}`,
     nama_pos: '',
@@ -69,6 +69,8 @@ export default function RkaActivityFormModal({
   const [budgetItems, setBudgetItems] = useState<RkaBudgetItem[]>([]);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [syncKey, setSyncKey] = useState<string>('');
+  // ID kegiatan baru dibuat sekali (UUID) agar pos anggaran & kegiatan tersambung di database.
+  const [draftActId, setDraftActId] = useState('');
 
   const nextSyncKey = open ? `${initialActivity?.id || 'new'}-${nextIndex}-${tahun}` : 'closed';
   if (nextSyncKey !== syncKey) {
@@ -96,7 +98,8 @@ export default function RkaActivityFormModal({
             : [createEmptyBudgetItem(initialActivity.id, initialActivity.kode_kegiatan, 1)]
         );
       } else {
-        const actId = `act-${nextIndex}`;
+        const actId = crypto.randomUUID();
+        setDraftActId(actId);
         const defaultCode = `KG-${String(nextIndex).padStart(2, '0')}`;
         const defaultQs: RkaQuarter[] = ['TW1', 'TW2'];
         const range = quartersToDateRange(tahun, defaultQs);
@@ -128,7 +131,7 @@ export default function RkaActivityFormModal({
   };
 
   const handleAddItem = () => {
-    const actId = initialActivity?.id || `act-${Date.now()}`;
+    const actId = initialActivity?.id || draftActId;
     setBudgetItems((prev) => [...prev, createEmptyBudgetItem(actId, kodeKegiatan, prev.length + 1)]);
   };
 
@@ -175,7 +178,7 @@ export default function RkaActivityFormModal({
       }
     }
 
-    const actId = initialActivity?.id || `act-${Date.now()}`;
+    const actId = initialActivity?.id || draftActId;
     const picProfile = mockProfiles.find((p) => p.id === picId);
     const cleanedItems = budgetItems.map((b) => ({
       ...b,

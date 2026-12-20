@@ -4,8 +4,7 @@ import React, { useState, useEffect } from 'react';
 import { useParams } from 'next/navigation';
 import PublicShell from '@/components/layout/PublicShell';
 import { surveyService } from '@/lib/api/services/survey.service';
-import { storageSync, STORAGE_KEYS } from '@/lib/storage-sync';
-import type { PartnerSurveyTemplate, PartnerSurveyInvitation, PartnerSurveyResponse, StudentPlacement } from '@/lib/types';
+import type { PartnerSurveyTemplate, PartnerSurveyInvitation, StudentPlacement } from '@/lib/types';
 import { CheckCircle2, Building2, User, BookOpen, Send, ShieldCheck, AlertCircle } from 'lucide-react';
 import MotionCard from '@/components/motion/MotionCard';
 import WordRevealHeading from '@/components/motion/WordRevealHeading';
@@ -52,26 +51,10 @@ export default function PublicMitraSurveyPage() {
           return;
         }
       } catch {
-        // Fallback ke undangan lokal bila token dibuat saat mode lokal
+        // Token tidak dikenal server: tampilkan pesan tautan tidak valid.
       }
 
       if (!active) return;
-      const tmpls = storageSync.get<PartnerSurveyTemplate[]>(STORAGE_KEYS.SURVEYS, []);
-      const invs = storageSync.get<PartnerSurveyInvitation[]>(STORAGE_KEYS.SURVEY_INVITATIONS, []);
-      const matchedInv = invs.find(
-        (i) => i.token_plain === token || i.id === token || i.token_hash === token || i.token_hash === `hash_${token}`
-      );
-
-      if (matchedInv) {
-        setInvitation(matchedInv);
-        if (matchedInv.status === 'DIISI') setSubmitted(true);
-        if (matchedInv.placement) setPlacement(matchedInv.placement);
-        const foundTmpl = tmpls.find((t) => t.id === matchedInv.template_id);
-        if (foundTmpl) setTemplate(foundTmpl);
-      } else {
-        const directTmpl = tmpls.find((t) => t.id === token || t.id.toLowerCase() === token?.toLowerCase());
-        if (directTmpl) setTemplate(directTmpl);
-      }
       setIsLoading(false);
     }
 
@@ -86,15 +69,8 @@ export default function PublicMitraSurveyPage() {
     if (errorMessage) setErrorMessage(null);
   };
 
-  const templateId = template?.id ?? '';
-  const activeAspects =
-    template?.aspek && template.aspek.length > 0
-      ? template.aspek
-      : [
-          { id: 'asp-1', template_id: templateId, nama_aspek: 'Integritas & Etika Profesi', bobot: 30, urutan: 1, is_active: true },
-          { id: 'asp-2', template_id: templateId, nama_aspek: 'Kemampuan Teknis & Analisis Sistem', bobot: 40, urutan: 2, is_active: true },
-          { id: 'asp-3', template_id: templateId, nama_aspek: 'Komunikasi & Kerja Sama Tim', bobot: 30, urutan: 3, is_active: true },
-        ];
+  // Aspek berasal dari instrumen di database; ID-nya dipakai sebagai question_id saat menyimpan.
+  const activeAspects = template?.aspek ?? [];
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -112,46 +88,31 @@ export default function PublicMitraSurveyPage() {
       return;
     }
 
-    setIsSubmitting(true);
-    const respId = `resp-mitra-${Date.now()}`;
-    const newResponse: PartnerSurveyResponse = {
-      id: respId,
-      invitation_id: invitation?.id || `inv-${token}`,
-      template_id: templateId,
-      placement_id: placement?.id ?? '',
-      sumber: 'TAUTAN_MITRA',
-      status: 'TERKIRIM',
-      nama_pengisi: namaPengisi.trim(),
-      jabatan_pengisi: jabatanPengisi.trim(),
-      komentar: komentar.trim() || undefined,
-      submitted_at: new Date().toISOString(),
-      placement: placement ?? undefined,
-      answers: Object.entries(answers).map(([aspectId, score]) => ({
-        id: `ans-${Date.now()}-${aspectId}`,
-        response_id: respId,
-        aspect_id: aspectId,
-        skor: score,
-      })),
-    };
+    if (activeAspects.length === 0) {
+      setErrorMessage('Instrumen ini belum memiliki aspek penilaian. Hubungi koordinator program.');
+      return;
+    }
 
+    setIsSubmitting(true);
     try {
       await surveyService.submitPublicResponse(token, {
-        ...newResponse,
+        nama_pengisi: namaPengisi.trim(),
+        jabatan_pengisi: jabatanPengisi.trim(),
+        komentar: komentar.trim() || undefined,
         registrar_answers: activeAspects.map((asp) => ({
           question_id: asp.id,
           aspek: asp.nama_aspek,
           nilai: answers[asp.id],
         })),
       });
-    } catch {
-      // Tetap simpan ke penyimpanan lokal jika server tidak terjangkau
-    } finally {
-      surveyService.saveResponseLocal(newResponse);
-      if (invitation?.id) {
-        storageSync.update<PartnerSurveyInvitation>(STORAGE_KEYS.SURVEY_INVITATIONS, invitation.id, { status: 'DIISI' }, []);
-      }
-      setIsSubmitting(false);
+      if (invitation) setInvitation({ ...invitation, status: 'DIISI' });
       setSubmitted(true);
+    } catch (err) {
+      setErrorMessage(
+        err instanceof Error ? `Penilaian belum tersimpan: ${err.message}` : 'Penilaian belum tersimpan. Silakan coba lagi.'
+      );
+    } finally {
+      setIsSubmitting(false);
     }
   };
 
