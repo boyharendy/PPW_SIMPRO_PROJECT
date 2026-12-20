@@ -1,7 +1,88 @@
 import type { BusinessTrip, RkaBudgetItem, RkaDocument } from '@/lib/types';
 import { mockProfiles } from '@/lib/mock-data';
+import { DUMMY_VERIFIER_LECTURERS } from '@/lib/publication-verifiers';
 
 const ROMAN_MONTHS = ['I', 'II', 'III', 'IV', 'V', 'VI', 'VII', 'VIII', 'IX', 'X', 'XI', 'XII'];
+const UUID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+export type TripUserNameLookup =
+  | Record<string, string>
+  | ReadonlyMap<string, string>
+  | ReadonlyArray<{ id: string; nama_lengkap?: string; nama?: string }>;
+
+const FALLBACK_USER_NAMES: Record<string, string> = {
+  'a0000000-0000-0000-0000-000000000001': 'Dr. Ahmad Fauzi, M.T.',
+  'a0000000-0000-0000-0000-000000000002': 'Dr. Siti Nurhaliza, M.Kom.',
+  'a0000000-0000-0000-0000-000000000003': 'Budi Santoso, S.Kom.',
+  'a0000000-0000-0000-0000-000000000004': 'Ir. Hendra Wijaya, M.Sc.',
+  'a0000000-0000-0000-0000-000000000005': 'Rian Pratama',
+  'a0000000-0000-0000-0000-000000000006': 'Dr. Rina Fitriani, M.Kom.',
+};
+
+for (const lecturer of DUMMY_VERIFIER_LECTURERS) {
+  const name = lecturer.nama_lengkap || lecturer.nama;
+  if (lecturer.id && name) {
+    FALLBACK_USER_NAMES[lecturer.id] = name;
+  }
+}
+
+for (const profile of mockProfiles) {
+  if (profile.id && profile.nama_lengkap) {
+    FALLBACK_USER_NAMES[profile.id] = profile.nama_lengkap;
+  }
+}
+
+function isUuidLike(value?: string | null): boolean {
+  return Boolean(value && UUID_PATTERN.test(value.trim()));
+}
+
+function lookupNameById(userId?: string, userNames?: TripUserNameLookup): string | undefined {
+  const cleanId = userId?.trim();
+  if (!cleanId) return undefined;
+
+  if (userNames) {
+    if (userNames instanceof Map) {
+      const found = userNames.get(cleanId)?.trim();
+      if (found) return found;
+    } else if (Array.isArray(userNames)) {
+      const found = userNames.find((item) => item.id === cleanId);
+      const name = (found?.nama_lengkap || found?.nama || '').trim();
+      if (name) return name;
+    } else {
+      const record = userNames as Record<string, string>;
+      const found = record[cleanId]?.trim();
+      if (found) return found;
+    }
+  }
+
+  return FALLBACK_USER_NAMES[cleanId];
+}
+
+/**
+ * Selesaikan nama lengkap pengguna dari data relasi, peta lookup frontend, atau profil bawaan
+ * agar UI tidak menampilkan UUID mentah.
+ */
+export function resolveTripUserName(
+  userId?: string,
+  explicitName?: string,
+  userNames?: TripUserNameLookup
+): string {
+  const cleanExplicit = explicitName?.trim();
+  if (cleanExplicit && !isUuidLike(cleanExplicit)) {
+    return cleanExplicit;
+  }
+
+  const fromLookup = lookupNameById(userId, userNames);
+  if (fromLookup) {
+    return fromLookup;
+  }
+
+  if (cleanExplicit) {
+    return cleanExplicit;
+  }
+
+  return userId?.trim() || '-';
+}
 
 /**
  * Hitung total estimasi biaya dari seluruh komponen biaya perjalanan dinas.
@@ -20,26 +101,41 @@ export function getTripTotalRealisasi(trip: BusinessTrip): number {
 /**
  * Ambil nama pelaksana utama (ketua rombongan atau pengaju) secara konsisten.
  */
-export function getTripLeadName(trip: BusinessTrip): string {
-  const lead = trip.participants?.find((p) => p.peran === 'KETUA_ROMBONGAN');
-  if (lead?.user?.nama_lengkap) return lead.user.nama_lengkap;
-  if (trip.pengaju?.nama_lengkap) return trip.pengaju.nama_lengkap;
-  const profile = mockProfiles.find((u) => u.id === trip.diajukan_oleh);
-  return profile?.nama_lengkap || trip.diajukan_oleh || '-';
+export function getTripLeadName(trip: BusinessTrip, userNames?: TripUserNameLookup): string {
+  const lead =
+    trip.participants?.find((p) => p.peran === 'KETUA_ROMBONGAN') || trip.participants?.[0];
+
+  if (lead) {
+    const leadExplicitName =
+      lead.user?.nama_lengkap ||
+      (lead.user_id && lead.user_id === trip.diajukan_oleh ? trip.pengaju?.nama_lengkap : undefined);
+    const resolvedLead = resolveTripUserName(lead.user_id, leadExplicitName, userNames);
+    if (resolvedLead && resolvedLead !== '-' && !isUuidLike(resolvedLead)) {
+      return resolvedLead;
+    }
+    if (lead.user_id && lead.user_id !== trip.diajukan_oleh) {
+      return resolvedLead;
+    }
+  }
+
+  return resolveTripUserName(trip.diajukan_oleh, trip.pengaju?.nama_lengkap, userNames);
 }
 
 /**
  * Ambil daftar peserta perjalanan dinas beserta perannya untuk tampilan UI.
  */
 export function getTripParticipantsDisplay(
-  trip: BusinessTrip
+  trip: BusinessTrip,
+  userNames?: TripUserNameLookup
 ): Array<{ id: string; nama: string; peran: 'KETUA_ROMBONGAN' | 'ANGGOTA' }> {
   if (trip.participants && trip.participants.length > 0) {
     return trip.participants.map((p) => {
-      const profile = p.user || mockProfiles.find((u) => u.id === p.user_id);
+      const explicitName =
+        p.user?.nama_lengkap ||
+        (p.user_id && p.user_id === trip.diajukan_oleh ? trip.pengaju?.nama_lengkap : undefined);
       return {
         id: p.id,
-        nama: profile?.nama_lengkap || p.user_id,
+        nama: resolveTripUserName(p.user_id, explicitName, userNames),
         peran: p.peran,
       };
     });
@@ -47,7 +143,7 @@ export function getTripParticipantsDisplay(
   return [
     {
       id: `lead-${trip.id}`,
-      nama: getTripLeadName(trip),
+      nama: getTripLeadName(trip, userNames),
       peran: 'KETUA_ROMBONGAN',
     },
   ];

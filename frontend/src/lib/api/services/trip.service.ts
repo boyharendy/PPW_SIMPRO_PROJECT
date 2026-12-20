@@ -10,6 +10,7 @@ type ServerTrip = Omit<BusinessTrip, 'status' | 'costs'> & {
   status: TripStatus | 'DRAFT' | 'DISETUJUI_KAPRODI' | 'LAPORAN_TERVERIFIKASI';
   costs?: ServerCost[];
   keperluan: string;
+  nama_pengaju?: string;
   members?: ServerMember[];
   report?: { ringkasan_hasil?: string; submitted_at?: string };
 };
@@ -31,6 +32,18 @@ function normalize(t: ServerTrip): BusinessTrip {
     ...t, status, maksud_kegiatan: t.keperluan ?? t.maksud_kegiatan, proofs,
     laporan_hasil: t.report?.ringkasan_hasil, laporan_dikirim_at: t.report?.submitted_at,
     is_belum_lengkap: status === 'DISETUJUI' && Boolean(t.catatan_kelengkapan),
+    pengaju:
+      t.pengaju ||
+      (t.nama_pengaju
+        ? {
+            id: t.diajukan_oleh,
+            nama_lengkap: t.nama_pengaju,
+            email: '',
+            is_active: true,
+            created_at: t.created_at || '',
+            updated_at: t.updated_at || '',
+          }
+        : undefined),
     participants: rawMembers.map((m, idx) => {
       const isLead = hasExplicitLead
         ? m.peran_tugas === 'KETUA_ROMBONGAN'

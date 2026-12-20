@@ -20,6 +20,7 @@ import {
   isTripIncomplete,
   isTripLateReport,
   isTripOwnedByUser,
+  type TripUserNameLookup,
 } from '@/lib/trip-utils';
 import type { BusinessTrip, RkaDocument } from '@/lib/types';
 import { formatDateShort, formatRupiah, getStatusLabel } from '@/lib/utils';
@@ -31,6 +32,7 @@ interface BuildTripColumnsOptions {
   isDosen: boolean;
   dosenScope: 'MINE' | 'ALL';
   rkaDocs: RkaDocument[];
+  userNames?: TripUserNameLookup;
   onApprove: (trip: BusinessTrip) => void;
   onVerifyCompleteness: (trip: BusinessTrip) => void;
   onViewDetail: (tripId: string) => void;
@@ -43,6 +45,7 @@ export function buildTripTableColumns({
   isDosen,
   dosenScope,
   rkaDocs,
+  userNames,
   onApprove,
   onVerifyCompleteness,
   onViewDetail,
@@ -107,7 +110,7 @@ export function buildTripTableColumns({
         return (
           <div>
             <span className="text-sm font-medium text-slate-800 block">
-              {getTripLeadName(row)}
+              {getTripLeadName(row, userNames)}
             </span>
             {participantCount > 1 && (
               <span className="text-[11px] text-slate-500">
