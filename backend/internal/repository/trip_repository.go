@@ -95,12 +95,17 @@ func (r *supabaseTripRepository) FindAll(status string, userID string, limit, of
 			return nil, 0, err
 		}
 		for _, m := range members {
-			byID[m.TravelOrderID].Members = append(byID[m.TravelOrderID].Members, m)
+			if t := byID[m.TravelOrderID]; t != nil {
+				t.Members = append(t.Members, m)
+			}
 		}
 		for _, c := range costs {
-			byID[c.TravelOrderID].Costs = append(byID[c.TravelOrderID].Costs, c)
+			if t := byID[c.TravelOrderID]; t != nil {
+				t.Costs = append(t.Costs, c)
+			}
 		}
 	}
+	r.enrichParticipantNames(trips)
 	return trips, total, nil
 }
 
@@ -143,6 +148,7 @@ func (r *supabaseTripRepository) FindByID(id string) (*model.TravelOrder, error)
 		trip.Report = reports[0]
 	}
 
+	r.enrichParticipantNames([]*model.TravelOrder{trip})
 	return trip, nil
 }
 
@@ -222,7 +228,95 @@ func (r *supabaseTripRepository) Create(trip *model.TravelOrder) (*model.TravelO
 
 	trip.CreatedAt = time.Now()
 	trip.UpdatedAt = time.Now()
+	r.enrichParticipantNames([]*model.TravelOrder{trip})
 	return trip, nil
+}
+
+func (r *supabaseTripRepository) enrichParticipantNames(trips []*model.TravelOrder) {
+	if len(trips) == 0 {
+		return
+	}
+	seen := make(map[string]struct{})
+	ids := make([]string, 0)
+	addID := func(id string) {
+		id = strings.TrimSpace(id)
+		if !isUUID(id) {
+			return
+		}
+		if _, ok := seen[id]; ok {
+			return
+		}
+		seen[id] = struct{}{}
+		ids = append(ids, id)
+	}
+	for _, t := range trips {
+		if t == nil {
+			continue
+		}
+		if strings.TrimSpace(t.NamaPengaju) == "" {
+			addID(t.DiajukanOleh)
+		}
+		for _, m := range t.Members {
+			if m != nil && strings.TrimSpace(m.NamaPeserta) == "" {
+				addID(m.UserID)
+			}
+		}
+	}
+	if len(ids) == 0 {
+		return
+	}
+
+	type nameRow struct {
+		ID          string `json:"id"`
+		NamaLengkap string `json:"nama_lengkap"`
+	}
+	names := make(map[string]string, len(ids))
+	loadNames := func(table string, targetIDs []string) {
+		if len(targetIDs) == 0 {
+			return
+		}
+		var rows []nameRow
+		if err := r.client.Select(table, map[string]string{
+			"select": "id,nama_lengkap",
+			"id":     "in.(" + strings.Join(targetIDs, ",") + ")",
+		}, &rows); err != nil {
+			return
+		}
+		for _, row := range rows {
+			if row.ID != "" && strings.TrimSpace(row.NamaLengkap) != "" {
+				names[row.ID] = strings.TrimSpace(row.NamaLengkap)
+			}
+		}
+	}
+
+	loadNames("profiles", ids)
+	missing := make([]string, 0)
+	for _, id := range ids {
+		if names[id] == "" {
+			missing = append(missing, id)
+		}
+	}
+	if len(missing) > 0 {
+		loadNames("simpro_lecturers", missing)
+	}
+
+	for _, t := range trips {
+		if t == nil {
+			continue
+		}
+		if strings.TrimSpace(t.NamaPengaju) == "" {
+			if nama := names[strings.TrimSpace(t.DiajukanOleh)]; nama != "" {
+				t.NamaPengaju = nama
+			}
+		}
+		for _, m := range t.Members {
+			if m != nil && strings.TrimSpace(m.NamaPeserta) == "" {
+				if nama := names[strings.TrimSpace(m.UserID)]; nama != "" {
+					m.NamaPeserta = nama
+				}
+			}
+		}
+	}
 }
 
 func (r *supabaseTripRepository) insertMembers(trip string, members []*model.TravelMember) error {

@@ -1,10 +1,62 @@
 'use client';
 
 import { useCallback, useEffect, useState } from 'react';
+import { referenceService } from '@/lib/api/services/reference.service';
 import { rkaService } from '@/lib/api/services/rka.service';
 import { tripService } from '@/lib/api/services/trip.service';
 import { useUser } from '@/lib/context';
+import { resolveTripUserName } from '@/lib/trip-utils';
 import type { BusinessTrip, RkaDocument } from '@/lib/types';
+
+function enrichTripNames(trips: BusinessTrip[], userNameMap: Record<string, string>): BusinessTrip[] {
+  return trips.map((trip) => {
+    const pengajuName = resolveTripUserName(
+      trip.diajukan_oleh,
+      trip.pengaju?.nama_lengkap,
+      userNameMap
+    );
+    const pengaju =
+      trip.pengaju?.nama_lengkap
+        ? trip.pengaju
+        : pengajuName && pengajuName !== '-' && pengajuName !== trip.diajukan_oleh
+        ? {
+            id: trip.diajukan_oleh,
+            nama_lengkap: pengajuName,
+            email: '',
+            is_active: true,
+            created_at: trip.created_at || '',
+            updated_at: trip.updated_at || '',
+          }
+        : trip.pengaju;
+
+    const participants = (trip.participants || []).map((participant) => {
+      const explicitName =
+        participant.user?.nama_lengkap ||
+        (participant.user_id === trip.diajukan_oleh ? pengaju?.nama_lengkap : undefined);
+      const resolvedName = resolveTripUserName(participant.user_id, explicitName, userNameMap);
+      if (participant.user?.nama_lengkap || !resolvedName || resolvedName === '-' || resolvedName === participant.user_id) {
+        return participant;
+      }
+      return {
+        ...participant,
+        user: {
+          id: participant.user_id,
+          nama_lengkap: resolvedName,
+          email: '',
+          is_active: true,
+          created_at: trip.created_at || '',
+          updated_at: trip.updated_at || '',
+        },
+      };
+    });
+
+    return {
+      ...trip,
+      pengaju,
+      participants,
+    };
+  });
+}
 
 async function loadTripsAndBudgets(tripId: string | null | undefined, currentRole: string) {
   const fetchTrips = tripId
@@ -14,11 +66,31 @@ async function loadTripsAndBudgets(tripId: string | null | undefined, currentRol
     currentRole === 'ADMIN_PRODI' || currentRole === 'KAPRODI'
       ? rkaService.getRkaList().then((res) => res.data ?? [])
       : Promise.resolve([] as RkaDocument[]);
+  const fetchLecturers = referenceService
+    .getLecturers()
+    .then((res) => res.data ?? []);
 
-  const [tripResult, budgets] = await Promise.allSettled([fetchTrips, fetchBudgets]);
+  const [tripResult, budgets, lecturerResult] = await Promise.allSettled([
+    fetchTrips,
+    fetchBudgets,
+    fetchLecturers,
+  ]);
+
+  const userNameMap: Record<string, string> = {};
+  if (lecturerResult.status === 'fulfilled') {
+    for (const lecturer of lecturerResult.value) {
+      const name = (lecturer.nama_lengkap || lecturer.nama || '').trim();
+      if (lecturer.id && name) {
+        userNameMap[lecturer.id] = name;
+      }
+    }
+  }
+
+  const rawTrips = tripResult.status === 'fulfilled' ? tripResult.value : [];
   return {
-    trips: tripResult.status === 'fulfilled' ? tripResult.value : [],
+    trips: enrichTripNames(rawTrips, userNameMap),
     rkaDocs: budgets.status === 'fulfilled' ? budgets.value : [],
+    userNameMap,
   };
 }
 
@@ -26,12 +98,14 @@ export function useBusinessTrips(tripId?: string | null) {
   const { currentRole } = useUser();
   const [trips, setTrips] = useState<BusinessTrip[]>([]);
   const [rkaDocs, setRkaDocs] = useState<RkaDocument[]>([]);
+  const [userNameMap, setUserNameMap] = useState<Record<string, string>>({});
   const [isLoading, setLoading] = useState(true);
 
   const reload = useCallback(async () => {
     const data = await loadTripsAndBudgets(tripId, currentRole);
     setTrips(data.trips);
     setRkaDocs(data.rkaDocs);
+    setUserNameMap(data.userNameMap);
     setLoading(false);
   }, [tripId, currentRole]);
 
@@ -41,6 +115,7 @@ export function useBusinessTrips(tripId?: string | null) {
       if (!active) return;
       setTrips(data.trips);
       setRkaDocs(data.rkaDocs);
+      setUserNameMap(data.userNameMap);
       setLoading(false);
     });
     return () => {
@@ -48,5 +123,5 @@ export function useBusinessTrips(tripId?: string | null) {
     };
   }, [tripId, currentRole]);
 
-  return { trips, setTrips, rkaDocs, isLoading, reload };
+  return { trips, setTrips, rkaDocs, userNameMap, isLoading, reload };
 }

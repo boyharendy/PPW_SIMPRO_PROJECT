@@ -18,12 +18,14 @@ import { StatusBadge } from '@/components/ui/StatusBadge';
 import type { BusinessTrip, RkaDocument } from '@/lib/types';
 import { tripService } from '@/lib/api';
 import { useUser } from '@/lib/context';
+import { useLecturers } from '@/lib/hooks/useLecturers';
 import {
   getTripBudgetItem,
   getTripParticipantsDisplay,
   getTripPolicyWarnings,
   getTripTotalEstimasi,
   suggestSuratTugasNumber,
+  type TripUserNameLookup,
 } from '@/lib/trip-utils';
 import { formatDateShort, formatDateTime, formatRupiah, getStatusLabel } from '@/lib/utils';
 
@@ -32,6 +34,7 @@ export type TripDecision = 'DISETUJUI' | 'PERLU_REVISI' | 'DITOLAK';
 interface TripApprovalModalProps {
   trip: BusinessTrip | null;
   rkaDocs: RkaDocument[];
+  userNames?: TripUserNameLookup;
   open: boolean;
   onClose: () => void;
   onDecided: (updatedTrip: BusinessTrip, decision: TripDecision) => void;
@@ -40,11 +43,13 @@ interface TripApprovalModalProps {
 export default function TripApprovalModal({
   trip,
   rkaDocs,
+  userNames,
   open,
   onClose,
   onDecided,
 }: TripApprovalModalProps) {
   const { user, currentRole } = useUser();
+  const lecturers = useLecturers();
   const [noSuratTugas, setNoSuratTugas] = useState('');
   const [catatan, setCatatan] = useState('');
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
@@ -69,9 +74,36 @@ export default function TripApprovalModal({
     }
   }, [errorMsg]);
 
+  const resolvedUserNames = useMemo(() => {
+    const merged: Record<string, string> = {};
+    for (const lecturer of lecturers) {
+      const name = (lecturer.nama_lengkap || lecturer.nama || '').trim();
+      if (lecturer.id && name) {
+        merged[lecturer.id] = name;
+      }
+    }
+    if (userNames) {
+      if (userNames instanceof Map) {
+        for (const [id, name] of userNames.entries()) {
+          if (id && name?.trim()) merged[id] = name.trim();
+        }
+      } else if (Array.isArray(userNames)) {
+        for (const item of userNames) {
+          const name = (item.nama_lengkap || item.nama || '').trim();
+          if (item.id && name) merged[item.id] = name;
+        }
+      } else {
+        for (const [id, name] of Object.entries(userNames as Record<string, string>)) {
+          if (id && name?.trim()) merged[id] = name.trim();
+        }
+      }
+    }
+    return merged;
+  }, [lecturers, userNames]);
+
   const participants = useMemo(
-    () => (trip ? getTripParticipantsDisplay(trip) : []),
-    [trip]
+    () => (trip ? getTripParticipantsDisplay(trip, resolvedUserNames) : []),
+    [trip, resolvedUserNames]
   );
   const totalEstimasi = useMemo(
     () => (trip ? getTripTotalEstimasi(trip) : 0),

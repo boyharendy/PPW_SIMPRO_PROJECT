@@ -65,3 +65,27 @@ test('Rekap Perjalanan Dinas mendukung filter Per Pelaksana & Periode, menampilk
   // isTripIncomplete mengecek FOTO_KEGIATAN untuk status DILAPORKAN
   assert.match(utilsCode, /FOTO_KEGIATAN/);
 });
+
+test('Tabel & Modal Persetujuan Perjalanan Dinas menampilkan nama lengkap pelaksana (bukan UUID) dan mempertahankan label +n anggota rombongan', () => {
+  const columnsCode = readSrc('components/perjalanan-dinas/tripTableColumns.tsx');
+  const modalCode = readSrc('components/perjalanan-dinas/TripApprovalModal.tsx');
+  const utilsCode = readSrc('lib/trip-utils.ts');
+  const serviceCode = readSrc('lib/api/services/trip.service.ts');
+  const pageCode = readSrc('app/dashboard/perjalanan-dinas/page.tsx');
+
+  // Kolom Pelaksana tetap mempertahankan format ringkas +n anggota rombongan
+  assert.match(columnsCode, /\+\{participantCount - 1\} anggota rombongan/);
+  assert.match(columnsCode, /getTripLeadName\(row,\s*userNames\)/);
+
+  // Modal Persetujuan memakai lookup nama dosen/peserta
+  assert.match(modalCode, /useLecturers/);
+  assert.match(modalCode, /getTripParticipantsDisplay\(trip,\s*resolvedUserNames\)/);
+
+  // Halaman utama meneruskan peta nama ke tabel dan modal persetujuan
+  assert.match(pageCode, /userNameMap/);
+
+  // Service & utils memetakan nama_pengaju/nama_peserta dan lookup ID persona/dosen
+  assert.match(serviceCode, /nama_pengaju/);
+  assert.match(utilsCode, /resolveTripUserName/);
+  assert.match(utilsCode, /a0000000-0000-0000-0000-000000000004/);
+});

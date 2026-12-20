@@ -55,7 +55,7 @@ export default function PerjalananDinasPage() {
   const isAdminProdi = currentRole === 'ADMIN_PRODI';
   const isDosen = currentRole === 'DOSEN';
 
-  const { trips, rkaDocs, reload } = useBusinessTrips();
+  const { trips, rkaDocs, userNameMap, reload } = useBusinessTrips();
   const [activeTab, setActiveTab] = useState<string>('Semua');
   const [searchQuery, setSearchQuery] = useState<string>('');
   const [dosenScope, setDosenScope] = useState<'MINE' | 'ALL'>('MINE');
@@ -139,7 +139,7 @@ export default function PerjalananDinasPage() {
     const q = searchQuery.trim().toLowerCase();
     if (!q) return byTab;
     return byTab.filter((d) => {
-      const lead = getTripLeadName(d).toLowerCase();
+      const lead = getTripLeadName(d, userNameMap).toLowerCase();
       return (
         (d.tujuan || '').toLowerCase().includes(q) ||
         (d.maksud_kegiatan || '').toLowerCase().includes(q) ||
@@ -147,7 +147,7 @@ export default function PerjalananDinasPage() {
         lead.includes(q)
       );
     });
-  }, [activeTab, scopedTrips, searchQuery]);
+  }, [activeTab, scopedTrips, searchQuery, userNameMap]);
 
   const showToast = (message: string) => {
     setSuccessToast(message);
@@ -182,6 +182,7 @@ export default function PerjalananDinasPage() {
     isDosen,
     dosenScope,
     rkaDocs,
+    userNames: userNameMap,
     onApprove: setSelectedTripForApproval,
     onVerifyCompleteness: setSelectedTripForCompleteness,
     onViewDetail: (tripId) => router.push(`/dashboard/perjalanan-dinas/${tripId}`),
@@ -339,6 +340,7 @@ export default function PerjalananDinasPage() {
       <TripApprovalModal
         trip={selectedTripForApproval}
         rkaDocs={rkaDocs}
+        userNames={userNameMap}
         open={Boolean(selectedTripForApproval)}
         onClose={() => setSelectedTripForApproval(null)}
         onDecided={handleDecided}

@@ -69,3 +69,40 @@ func TestMemoryTripRepository(t *testing.T) {
 		t.Fatalf("GetRecap failed: %v", err)
 	}
 }
+
+func TestSupabaseTripRepositoryEnrichesParticipantNames(t *testing.T) {
+	store := &fakeStore{rows: map[string]string{
+		"travel_orders": `[{"id":"11111111-1111-1111-1111-111111111111","tujuan":"Bandung","keperluan":"Seminar","tanggal_berangkat":"2026-12-22","tanggal_kembali":"2026-12-24","status":"DIAJUKAN","diajukan_oleh":"a0000000-0000-0000-0000-000000000004"}]`,
+		"travel_members": `[
+			{"id":"22222222-2222-2222-2222-222222222221","travel_order_id":"11111111-1111-1111-1111-111111111111","user_id":"a0000000-0000-0000-0000-000000000004","peran_tugas":"KETUA_ROMBONGAN"},
+			{"id":"22222222-2222-2222-2222-222222222222","travel_order_id":"11111111-1111-1111-1111-111111111111","user_id":"a0000000-0000-0000-0000-000000000006","peran_tugas":"ANGGOTA"}
+		]`,
+		"travel_costs":   `[]`,
+		"travel_proofs":  `[]`,
+		"travel_reports": `[]`,
+		"profiles": `[
+			{"id":"a0000000-0000-0000-0000-000000000004","nama_lengkap":"Ir. Hendra Wijaya, M.Sc."}
+		]`,
+		"simpro_lecturers": `[
+			{"id":"a0000000-0000-0000-0000-000000000006","nama_lengkap":"Dr. Rina Fitriani, M.Kom."}
+		]`,
+	}}
+
+	repo := repository.NewSupabaseTripRepository(store)
+	trip, err := repo.FindByID("11111111-1111-1111-1111-111111111111")
+	if err != nil {
+		t.Fatalf("FindByID failed: %v", err)
+	}
+	if trip.NamaPengaju != "Ir. Hendra Wijaya, M.Sc." {
+		t.Fatalf("expected NamaPengaju to be resolved, got %q", trip.NamaPengaju)
+	}
+	if len(trip.Members) != 2 {
+		t.Fatalf("expected 2 members, got %d", len(trip.Members))
+	}
+	if trip.Members[0].NamaPeserta != "Ir. Hendra Wijaya, M.Sc." {
+		t.Fatalf("expected member 0 name from profiles, got %q", trip.Members[0].NamaPeserta)
+	}
+	if trip.Members[1].NamaPeserta != "Dr. Rina Fitriani, M.Kom." {
+		t.Fatalf("expected member 1 name from simpro_lecturers fallback, got %q", trip.Members[1].NamaPeserta)
+	}
+}

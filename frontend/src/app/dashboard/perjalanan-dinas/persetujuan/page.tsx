@@ -21,7 +21,7 @@ import { formatDateShort, formatRupiah, getStatusLabel } from '@/lib/utils';
 import MotionCard from '@/components/motion/MotionCard';
 
 export default function PersetujuanPerjalananDinasPage() {
-  const { trips, rkaDocs, reload } = useBusinessTrips();
+  const { trips, rkaDocs, userNameMap, reload } = useBusinessTrips();
   const [selectedTrip, setSelectedTrip] = useState<BusinessTrip | null>(null);
   const [successToast, setSuccessToast] = useState<string | null>(null);
 
@@ -80,7 +80,7 @@ export default function PersetujuanPerjalananDinasPage() {
         return (
           <div>
             <span className="text-sm font-medium text-slate-800 block">
-              {getTripLeadName(r)}
+              {getTripLeadName(r, userNameMap)}
             </span>
             {participantCount > 1 && (
               <span className="text-[11px] text-slate-500">
@@ -189,6 +189,7 @@ export default function PersetujuanPerjalananDinasPage() {
       <TripApprovalModal
         trip={selectedTrip}
         rkaDocs={rkaDocs}
+        userNames={userNameMap}
         open={Boolean(selectedTrip)}
         onClose={() => setSelectedTrip(null)}
         onDecided={handleDecided}

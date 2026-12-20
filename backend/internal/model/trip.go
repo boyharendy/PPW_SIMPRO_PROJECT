@@ -84,6 +84,7 @@ type TravelOrder struct {
 	CatatanKeputusan    string          `json:"catatan_keputusan,omitempty"`
 	CatatanKelengkapan  string          `json:"catatan_kelengkapan,omitempty"`
 	DiajukanOleh        string          `json:"diajukan_oleh"`
+	NamaPengaju         string          `json:"nama_pengaju,omitempty"`
 	DisetujuiOleh       string          `json:"disetujui_oleh,omitempty"`
 	DisetujuiAt         *time.Time      `json:"disetujui_at,omitempty"`
 	DikonfirmasiOleh    string          `json:"dikonfirmasi_oleh,omitempty"`
