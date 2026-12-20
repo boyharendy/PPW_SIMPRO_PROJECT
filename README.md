@@ -10,8 +10,11 @@ Setelah `git pull`, jalankan perintah berikut dari direktori proyek. Jika fronte
 
 ```powershell
 npm install
-npm run dev --workspace frontend
+if (!(Test-Path frontend/.env.local)) { Copy-Item frontend/.env.example frontend/.env.local }
+npm run dev
 ```
+
+if (!(Test-Path frontend/.env.local)) { Copy-Item frontend/.env.example frontend/.env.local }
 
 Buka [dashboard lokal](http://localhost:3000/dashboard). Dashboard langsung menampilkan peran Kaprodi, termasuk saat API Go mati. Anda dapat mengganti peran melalui menu dashboard. Pilihan tersimpan saat tab yang sama dimuat ulang.
 

@@ -25,13 +25,15 @@ export const ROLE_LABELS: Record<Role, string> = {
   KOORDINATOR_KP_PSI_PDLK: 'Koordinator KP / PSI / PDLK',
   PENGELOLA_ADUAN: 'Pengelola Aduan',
   MITRA: 'Mitra (eksternal)',
-
   KOORDINATOR_KP: 'Koordinator KP',
   KOORDINATOR_PSI: 'Koordinator PSI',
   KOORDINATOR_PDLK: 'Koordinator PDLK',
-  PETUGAS_KEKERASAN: 'Pengelola Aduan',
+  PETUGAS_KEKERASAN: 'Petugas Kekerasan (Satgas)',
+  KOORD_KP: 'Koordinator KP',
+  KOORD_TA: 'Koordinator TA',
+  KOORD_MAGANG: 'Koordinator Magang',
+  HIMPUNAN: 'Himpunan Mahasiswa',
   MITRA_EKSTERNAL: 'Mitra (eksternal)',
-  HIMPUNAN: 'Pengurus Himpunan',
 };
 
 export default function Header() {
