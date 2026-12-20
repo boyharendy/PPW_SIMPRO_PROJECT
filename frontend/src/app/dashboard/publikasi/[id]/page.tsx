@@ -1,10 +1,12 @@
 'use client';
 
 import React, { useEffect, useState } from 'react';
+import Link from 'next/link';
 import { useParams } from 'next/navigation';
 import {
   CheckCircle2,
   ClipboardCheck,
+  Edit3,
   ExternalLink,
   Plus,
   ShieldCheck,
@@ -16,6 +18,7 @@ import { StatusBadge } from '@/components/ui/StatusBadge';
 import { formatDateShort } from '@/lib/utils';
 import { useUser } from '@/lib/context';
 import { publicationService } from '@/lib/api/services/publication.service';
+import { canUserEditPublication } from '@/lib/publication-utils';
 import type { Publication, PublicationReview } from '@/lib/types';
 import { AssignReviewerModal, CompleteReviewModal, UpdateStageModal, VerifyStudentPubModal } from './PublicationActionModals';
 import MotionCard from '@/components/motion/MotionCard';
@@ -85,6 +88,7 @@ export default function Page() {
     (currentRole === 'DOSEN' || currentRole === 'DOSEN_VERIFIKATOR') &&
     pub.status_verifikasi === 'MENUNGGU' && pub.verifikator_id === user.id;
   const canReviewInternal = !isKaprodi && currentRole === 'DOSEN';
+  const canEditPub = canUserEditPublication(pub, user, currentRole);
 
   const authorIds = new Set(pub.authors?.map((a) => a.user_id).filter(Boolean));
   const authorNames = new Set(pub.authors?.map((a) => a.nama_penulis.toLowerCase()));
@@ -205,6 +209,14 @@ export default function Page() {
         badge={<StatusBadge status={pub.status} size="sm" />}
         actions={
           <div className="flex items-center gap-2 flex-wrap">
+            {canEditPub && (
+              <Link
+                href={`/dashboard/publikasi/${pub.id}/edit`}
+                className="btn-secondary text-xs px-3 py-1.5 flex items-center gap-1.5"
+              >
+                <Edit3 size={14} /> Edit Publikasi
+              </Link>
+            )}
             {(isPublisher || isKaprodi) && (
               <button onClick={() => setAssignRevModal(true)} className="btn-secondary text-xs px-3 py-1.5 flex items-center gap-1.5">
                 <UserPlus size={14} /> Tetapkan Reviewer Internal

@@ -128,8 +128,30 @@ func (u *publicationUsecase) CreatePublication(userID string, pub *model.Publica
 }
 
 func (u *publicationUsecase) UpdatePublication(id string, pub *model.Publication) (*model.Publication, error) {
-	if _, err := u.repo.FindByID(id); err != nil {
+	existing, err := u.repo.FindByID(id)
+	if err != nil {
 		return nil, err
+	}
+	if !existing.Editable() {
+		return nil, errors.New("publikasi tidak dapat diedit karena status sudah final atau sudah terverifikasi")
+	}
+	if strings.TrimSpace(pub.Judul) == "" {
+		return nil, errors.New("judul publikasi wajib diisi")
+	}
+	if pub.Tipe == "" && pub.Jenis != "" {
+		pub.Tipe = model.PublicationType(pub.Jenis)
+	}
+	if pub.Tipe == "" {
+		pub.Tipe = existing.Tipe
+	}
+	if pub.NamaJurnalKonferensi == "" && pub.NamaTarget != "" {
+		pub.NamaJurnalKonferensi = pub.NamaTarget
+	}
+	if pub.TahunTerbit == 0 && pub.Tahun > 0 {
+		pub.TahunTerbit = pub.Tahun
+	}
+	if pub.TahunTerbit == 0 {
+		pub.TahunTerbit = existing.TahunTerbit
 	}
 	return u.repo.Update(id, pub)
 }
@@ -279,6 +301,13 @@ func (u *publicationUsecase) GetReviews(reviewerID string) ([]*model.Publication
 }
 
 func (u *publicationUsecase) UpdateAuthors(id string, authors []*model.PublicationAuthor) error {
+	existing, err := u.repo.FindByID(id)
+	if err != nil {
+		return err
+	}
+	if !existing.Editable() {
+		return errors.New("daftar penulis tidak dapat diubah karena publikasi sudah final atau sudah terverifikasi")
+	}
 	if len(authors) == 0 {
 		return errors.New("daftar penulis publikasi tidak boleh kosong")
 	}

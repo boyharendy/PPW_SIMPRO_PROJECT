@@ -224,3 +224,64 @@ test('Dosen Verifikator memiliki daftar dummy fallback dan otomatis terpasang se
     'Form Tambah Publikasi harus menggunakan resolveEligibleVerifiers dan ensureVerifierAuthor'
   );
 });
+
+test('Detail & Halaman Edit Publikasi mendukung edit hanya pada status yang diizinkan dan menyimpan metadata serta penulis', async () => {
+  const {
+    isPublicationEditable,
+    ensureBalancedAuthorContributions,
+  } = await import('../src/lib/publication-utils.ts');
+
+  for (const status of [
+    'DRAF',
+    'REVIEW_INTERNAL',
+    'DIAJUKAN',
+    'DALAM_REVIEW',
+    'REVISI',
+    'MENUNGGU_VERIFIKASI',
+  ]) {
+    assert.equal(
+      isPublicationEditable({ id: 'p1', status, status_verifikasi: 'MENUNGGU' }),
+      true,
+      `status ${status} harus boleh diedit`
+    );
+  }
+
+  for (const status of ['TERBIT', 'DITOLAK', 'DITERIMA']) {
+    assert.equal(
+      isPublicationEditable({ id: 'p1', status, status_verifikasi: 'TIDAK_PERLU' }),
+      false,
+      `status ${status} tidak boleh diedit`
+    );
+  }
+
+  assert.equal(
+    isPublicationEditable({ id: 'p1', status: 'DIAJUKAN', status_verifikasi: 'TERVERIFIKASI' }),
+    false,
+    'publikasi TERVERIFIKASI tidak boleh diedit'
+  );
+
+  const balanced = ensureBalancedAuthorContributions([
+    { id: 'a1', publication_id: 'p1', nama_penulis: 'A', tipe_penulis: 'DOSEN', peran: 'PENULIS_PERTAMA', urutan: 1 },
+    { id: 'a2', publication_id: 'p1', nama_penulis: 'B', tipe_penulis: 'DOSEN', peran: 'ANGGOTA', urutan: 2 },
+    { id: 'a3', publication_id: 'p1', nama_penulis: 'C', tipe_penulis: 'MAHASISWA', peran: 'ANGGOTA', urutan: 3 },
+  ]);
+  const totalPct = balanced.reduce((sum, a) => sum + a.persentase_kontribusi, 0);
+  assert.ok(Math.abs(totalPct - 100) <= 0.01, `total persentase penulis harus 100%, got ${totalPct}`);
+
+  const detailCode = fs.readFileSync(
+    path.resolve(__dirname, '../src/app/dashboard/publikasi/[id]/page.tsx'),
+    'utf8'
+  );
+  const editCode = fs.readFileSync(
+    path.resolve(__dirname, '../src/app/dashboard/publikasi/[id]/edit/page.tsx'),
+    'utf8'
+  );
+
+  assert.match(detailCode, /canUserEditPublication/);
+  assert.match(detailCode, /Edit Publikasi/);
+  assert.match(detailCode, /\/dashboard\/publikasi\/\$\{pub\.id\}\/edit/);
+
+  assert.match(editCode, /publicationService\.updatePublication/);
+  assert.match(editCode, /publicationService\.updateAuthors/);
+  assert.match(editCode, /router\.push\(`\/dashboard\/publikasi\/\$\{pub\.id\}`\)/);
+});

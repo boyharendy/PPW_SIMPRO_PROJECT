@@ -110,7 +110,7 @@ func (h *PublicationHandler) UpdatePublication(c *gin.Context) {
 }
 
 func (h *PublicationHandler) UpdatePublicationStatus(c *gin.Context) {
-	if !h.permit(c, "edit") {
+	if !h.permit(c, "editStage") {
 		return
 	}
 	id := c.Param("id")
@@ -146,7 +146,7 @@ func (h *PublicationHandler) DeletePublication(c *gin.Context) {
 }
 
 func (h *PublicationHandler) SubmitPublication(c *gin.Context) {
-	if !h.permit(c, "edit") {
+	if !h.permit(c, "editStage") {
 		return
 	}
 	id := c.Param("id")
@@ -158,7 +158,7 @@ func (h *PublicationHandler) SubmitPublication(c *gin.Context) {
 }
 
 func (h *PublicationHandler) AddStageLog(c *gin.Context) {
-	if !h.permit(c, "edit") {
+	if !h.permit(c, "editStage") {
 		return
 	}
 	id := c.Param("id")
@@ -393,12 +393,18 @@ func (h *PublicationHandler) permit(c *gin.Context, action string) bool {
 		return false
 	}
 	id := c.GetString(middleware.CtxUserID)
+	role := middleware.NormalizeRole(middleware.ActiveRole(c))
+	principal, _ := c.Get("principal")
+	user, _ := principal.(*model.User)
+	isAuthor := p.Author(id) || p.AuthorUser(user)
 	ok := false
 	switch action {
 	case "view":
-		ok = p.Visible(id, middleware.ActiveRole(c))
+		ok = p.Visible(id, role) || isAuthor
 	case "edit":
-		ok = p.Author(id) && p.StatusVerifikasi != "TERVERIFIKASI"
+		ok = p.Editable() && (isAuthor || role == model.RoleKaprodi)
+	case "editStage":
+		ok = isAuthor && p.StatusVerifikasi != "TERVERIFIKASI"
 	case "delete":
 		ok = p.CreatedBy == id && (p.Status == model.PubStatusDraft || p.Status == model.PubStatusDraf)
 	case "review":
@@ -406,9 +412,9 @@ func (h *PublicationHandler) permit(c *gin.Context, action string) bool {
 	case "verify":
 		ok = p.VerifikatorID == id && p.CreatedBy != id
 	case "assignReview":
-		ok = middleware.ActiveRole(c) == model.RoleKaprodi || (p.Author(id) && middleware.ActiveRole(c) == model.RoleDosen)
+		ok = role == model.RoleKaprodi || (isAuthor && role == model.RoleDosen)
 	case "assignVerifier":
-		ok = (p.CreatedBy == id || middleware.ActiveRole(c) == model.RoleKaprodi) && p.StatusVerifikasi != "TERVERIFIKASI"
+		ok = (p.CreatedBy == id || role == model.RoleKaprodi) && p.StatusVerifikasi != "TERVERIFIKASI"
 	}
 	if !ok {
 		response.Forbidden(c, "Akses publikasi ditolak")

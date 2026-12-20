@@ -205,6 +205,7 @@ func SetupRouter(params RouterParams) *gin.Engine {
 		if params.PublicationHandler != nil {
 			pubViewRoles := []model.Role{model.RoleDosen, model.RoleDosenVerifikator, model.RoleDosenWali, model.RoleDosenPembina, model.RoleMahasiswa, model.RoleKetuaKelas, model.RolePengurusHimpunan, model.RoleHimpunan, model.RoleKaprodi}
 			pubWriteRoles := []model.Role{model.RoleDosen, model.RoleDosenVerifikator, model.RoleDosenWali, model.RoleDosenPembina, model.RoleMahasiswa, model.RoleKetuaKelas, model.RolePengurusHimpunan, model.RoleHimpunan}
+			pubEditRoles := append([]model.Role{model.RoleKaprodi}, pubWriteRoles...)
 			// Rekap tingkat prodi (/recap, termasuk ekspor) hanya untuk pemantau prodi;
 			// rekap milik Dosen dihitung di frontend dari daftar yang sudah dibatasi per pengguna.
 			pubs := api.Group("/publications")
@@ -217,10 +218,11 @@ func SetupRouter(params RouterParams) *gin.Engine {
 				pubs.GET("/reviews", allow(model.RoleDosen, model.RoleKaprodi), params.serve(func(p *RouterParams) gin.HandlerFunc { return p.PublicationHandler.GetReviews }))
 				pubs.GET("/verification-queue", allow(model.RoleDosenVerifikator, model.RoleDosen, model.RoleKaprodi), params.serve(func(p *RouterParams) gin.HandlerFunc { return p.PublicationHandler.GetVerificationQueue }))
 				pubs.GET("/:id", allow(pubViewRoles...), params.serve(func(p *RouterParams) gin.HandlerFunc { return p.PublicationHandler.GetPublicationByID }))
-				pubs.PUT("/:id", allow(pubWriteRoles...), params.serve(func(p *RouterParams) gin.HandlerFunc { return p.PublicationHandler.UpdatePublication }))
+				pubs.PUT("/:id", allow(pubEditRoles...), params.serve(func(p *RouterParams) gin.HandlerFunc { return p.PublicationHandler.UpdatePublication }))
+				pubs.PATCH("/:id", allow(pubEditRoles...), params.serve(func(p *RouterParams) gin.HandlerFunc { return p.PublicationHandler.UpdatePublication }))
 				pubs.PATCH("/:id/status", allow(pubWriteRoles...), params.serve(func(p *RouterParams) gin.HandlerFunc { return p.PublicationHandler.UpdatePublicationStatus }))
 				pubs.DELETE("/:id", allow(pubWriteRoles...), params.serve(func(p *RouterParams) gin.HandlerFunc { return p.PublicationHandler.DeletePublication }))
-				pubs.PUT("/:id/authors", allow(pubWriteRoles...), params.serve(func(p *RouterParams) gin.HandlerFunc { return p.PublicationHandler.UpdateAuthors }))
+				pubs.PUT("/:id/authors", allow(pubEditRoles...), params.serve(func(p *RouterParams) gin.HandlerFunc { return p.PublicationHandler.UpdateAuthors }))
 				pubs.PUT("/:id/verifier", allow(append([]model.Role{model.RoleKaprodi}, pubWriteRoles...)...), params.serve(func(p *RouterParams) gin.HandlerFunc { return p.PublicationHandler.AssignVerifier }))
 				pubs.POST("/:id/submit", allow(pubWriteRoles...), params.serve(func(p *RouterParams) gin.HandlerFunc { return p.PublicationHandler.SubmitPublication }))
 				pubs.POST("/:id/stages", allow(pubWriteRoles...), params.serve(func(p *RouterParams) gin.HandlerFunc { return p.PublicationHandler.AddStageLog }))

@@ -6,15 +6,54 @@ import (
 )
 
 func (p *Publication) Author(id string) bool {
-	if p.CreatedBy == id {
+	cleanID := strings.TrimSpace(id)
+	if cleanID == "" {
+		return false
+	}
+	if strings.EqualFold(strings.TrimSpace(p.CreatedBy), cleanID) {
 		return true
 	}
 	for _, a := range p.Authors {
-		if a != nil && a.UserID == id {
+		if a != nil && strings.EqualFold(strings.TrimSpace(a.UserID), cleanID) {
 			return true
 		}
 	}
 	return false
+}
+func (p *Publication) AuthorUser(u *User) bool {
+	if u == nil {
+		return false
+	}
+	if p.Author(u.ID) {
+		return true
+	}
+	cleanName := strings.TrimSpace(u.NamaLengkap)
+	if cleanName == "" {
+		return false
+	}
+	for _, a := range p.Authors {
+		if a != nil && strings.EqualFold(strings.TrimSpace(a.NamaPenulis), cleanName) {
+			return true
+		}
+	}
+	return false
+}
+func (p *Publication) Editable() bool {
+	if p == nil || p.StatusVerifikasi == "TERVERIFIKASI" {
+		return false
+	}
+	switch p.Status {
+	case PubStatusDraft,
+		PubStatusDraf,
+		PubStatusReviewInternal,
+		PubStatusDiajukan,
+		PubStatusDalamReview,
+		PubStatusRevisi,
+		PubStatusMenungguVerifikasi:
+		return true
+	default:
+		return false
+	}
 }
 func (p *Publication) Reviewer(id string) bool {
 	for _, r := range p.Reviews {

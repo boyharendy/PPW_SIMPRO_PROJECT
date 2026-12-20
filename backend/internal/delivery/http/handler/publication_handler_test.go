@@ -1,0 +1,76 @@
+package handler
+
+import (
+	"bytes"
+	"net/http"
+	"net/http/httptest"
+	"testing"
+
+	"github.com/gin-gonic/gin"
+	"simpro-backend/internal/delivery/http/middleware"
+	"simpro-backend/internal/model"
+	"simpro-backend/internal/repository"
+	"simpro-backend/internal/usecase"
+)
+
+func TestPublicationHandlerUpdateMetadataAndAuthorsPermissions(t *testing.T) {
+	gin.SetMode(gin.TestMode)
+	repo := repository.NewMemoryPublicationRepository()
+	uc := usecase.NewPublicationUsecase(repo)
+	h := NewPublicationHandler(uc)
+
+	created, err := uc.CreatePublication("dosen-1", &model.Publication{
+		Judul:       "Karya Ilmiah Awal",
+		Tipe:        model.PubJurnal,
+		TahunTerbit: 2025,
+		Authors: []*model.PublicationAuthor{
+			{NamaPenulis: "Ir. Hendra Wijaya, M.Sc.", UserID: "dosen-1", TipePenulis: "DOSEN", Peran: "PENULIS_PERTAMA", Urutan: 1, PersentaseKontribusi: 100},
+		},
+	})
+	if err != nil {
+		t.Fatalf("CreatePublication failed: %v", err)
+	}
+	if err := uc.SubmitPublication(created.ID); err != nil {
+		t.Fatalf("SubmitPublication failed: %v", err)
+	}
+
+	sendUpdate := func(method, actorID string, role model.Role, judul string) *httptest.ResponseRecorder {
+		body := `{"judul":"` + judul + `","tipe":"JURNAL","nama_jurnal_konferensi":"Jurnal SI","tahun_terbit":2026,"peringkat":"SINTA_2"}`
+		rec := httptest.NewRecorder()
+		c, _ := gin.CreateTestContext(rec)
+		req := httptest.NewRequest(method, "/api/v1/publications/"+created.ID, bytes.NewBufferString(body))
+		req.Header.Set("Content-Type", "application/json")
+		c.Request = req
+		c.Params = gin.Params{{Key: "id", Value: created.ID}}
+		c.Set(middleware.CtxUserID, actorID)
+		c.Set(middleware.CtxActiveRole, role)
+		h.UpdatePublication(c)
+		return rec
+	}
+
+	// Author editing via PUT -> 200 OK
+	if rec := sendUpdate(http.MethodPut, "dosen-1", model.RoleDosen, "Karya Ilmiah Edit Dosen"); rec.Code != http.StatusOK {
+		t.Fatalf("expected 200 for author PUT, got %d: %s", rec.Code, rec.Body.String())
+	}
+
+	// Kaprodi correcting via PATCH -> 200 OK
+	if rec := sendUpdate(http.MethodPatch, "kaprodi-1", model.RoleKaprodi, "Karya Ilmiah Edit Kaprodi"); rec.Code != http.StatusOK {
+		t.Fatalf("expected 200 for Kaprodi PATCH, got %d: %s", rec.Code, rec.Body.String())
+	}
+
+	// Unrelated lecturer -> 403 Forbidden
+	if rec := sendUpdate(http.MethodPut, "dosen-other", model.RoleDosen, "Tidak Berwenang"); rec.Code != http.StatusForbidden {
+		t.Fatalf("expected 403 for unrelated lecturer, got %d: %s", rec.Code, rec.Body.String())
+	}
+
+	// After status becomes TERBIT -> 403 Forbidden even for author & Kaprodi
+	if _, err := uc.UpdatePublicationStatus(created.ID, "dosen-1", model.PubStatusTerbit, "Terbit", ""); err != nil {
+		t.Fatalf("UpdatePublicationStatus TERBIT failed: %v", err)
+	}
+	if rec := sendUpdate(http.MethodPut, "dosen-1", model.RoleDosen, "Edit Setelah Terbit"); rec.Code != http.StatusForbidden {
+		t.Fatalf("expected 403 after TERBIT for author, got %d: %s", rec.Code, rec.Body.String())
+	}
+	if rec := sendUpdate(http.MethodPatch, "kaprodi-1", model.RoleKaprodi, "Edit Setelah Terbit"); rec.Code != http.StatusForbidden {
+		t.Fatalf("expected 403 after TERBIT for Kaprodi, got %d: %s", rec.Code, rec.Body.String())
+	}
+}

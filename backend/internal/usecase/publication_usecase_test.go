@@ -200,3 +200,102 @@ func TestPublicationUsecase_PureLecturerNoVerifierRequired(t *testing.T) {
 		t.Errorf("expected DIAJUKAN for lecturer lead publication, got %s", foundDosenPub.Status)
 	}
 }
+
+func TestPublicationUsecase_UpdateGuardsFinalAndVerifiedStatuses(t *testing.T) {
+	repo := repository.NewMemoryPublicationRepository()
+	uc := usecase.NewPublicationUsecase(repo)
+
+	pub, err := uc.CreatePublication("dosen-1", &model.Publication{
+		Judul:       "Judul Awal",
+		Tipe:        model.PubJurnal,
+		TahunTerbit: 2025,
+		Authors: []*model.PublicationAuthor{
+			{NamaPenulis: "Ir. Hendra Wijaya, M.Sc.", UserID: "dosen-1", TipePenulis: "DOSEN", Peran: "PENULIS_PERTAMA", Urutan: 1, PersentaseKontribusi: 100},
+		},
+	})
+	if err != nil {
+		t.Fatalf("CreatePublication failed: %v", err)
+	}
+
+	// Editable statuses: DRAF, REVIEW_INTERNAL, DIAJUKAN, DALAM_REVIEW, REVISI
+	for _, st := range []model.PublicationStatus{
+		model.PubStatusDraf,
+		model.PubStatusReviewInternal,
+		model.PubStatusDiajukan,
+		model.PubStatusDalamReview,
+		model.PubStatusRevisi,
+	} {
+		if _, err := uc.UpdatePublicationStatus(pub.ID, "dosen-1", st, "set status", ""); err != nil {
+			t.Fatalf("failed to set status %s: %v", st, err)
+		}
+		updated, err := uc.UpdatePublication(pub.ID, &model.Publication{
+			Judul:                "Judul Diperbarui " + string(st),
+			Tipe:                 model.PubJurnal,
+			NamaJurnalKonferensi: "IEEE Access",
+			TahunTerbit:          2026,
+		})
+		if err != nil || updated.Judul != "Judul Diperbarui "+string(st) {
+			t.Fatalf("expected UpdatePublication to succeed on %s, got err=%v", st, err)
+		}
+		if err := uc.UpdateAuthors(pub.ID, []*model.PublicationAuthor{
+			{NamaPenulis: "Ir. Hendra Wijaya, M.Sc.", UserID: "dosen-1", TipePenulis: "DOSEN", Peran: "PENULIS_PERTAMA", Urutan: 1, PersentaseKontribusi: 100},
+		}); err != nil {
+			t.Fatalf("expected UpdateAuthors to succeed on %s, got err=%v", st, err)
+		}
+	}
+
+	// Final status: TERBIT -> UpdatePublication & UpdateAuthors MUST fail
+	if _, err := uc.UpdatePublicationStatus(pub.ID, "dosen-1", model.PubStatusTerbit, "terbit", ""); err != nil {
+		t.Fatalf("failed to set TERBIT: %v", err)
+	}
+	if _, err := uc.UpdatePublication(pub.ID, &model.Publication{Judul: "Tidak Boleh", Tipe: model.PubJurnal, TahunTerbit: 2026}); err == nil {
+		t.Fatal("expected UpdatePublication to fail when status is TERBIT")
+	}
+	if err := uc.UpdateAuthors(pub.ID, []*model.PublicationAuthor{
+		{NamaPenulis: "X", UserID: "dosen-1", TipePenulis: "DOSEN", Peran: "PENULIS_PERTAMA", Urutan: 1, PersentaseKontribusi: 100},
+	}); err == nil {
+		t.Fatal("expected UpdateAuthors to fail when status is TERBIT")
+	}
+
+	// Final status: DITOLAK -> UpdatePublication MUST fail
+	rejected, err := uc.CreatePublication("dosen-1", &model.Publication{Judul: "Akan Ditolak", Tipe: model.PubJurnal, TahunTerbit: 2025})
+	if err != nil {
+		t.Fatalf("CreatePublication 2 failed: %v", err)
+	}
+	if _, err := uc.UpdatePublicationStatus(rejected.ID, "dosen-1", model.PubStatusDitolak, "ditolak", ""); err != nil {
+		t.Fatalf("failed to set DITOLAK: %v", err)
+	}
+	if _, err := uc.UpdatePublication(rejected.ID, &model.Publication{Judul: "Tidak Boleh", Tipe: model.PubJurnal, TahunTerbit: 2025}); err == nil {
+		t.Fatal("expected UpdatePublication to fail when status is DITOLAK")
+	}
+
+	// Verified student publication (status_verifikasi == TERVERIFIKASI) -> MUST fail
+	mhsPub, err := uc.CreatePublication("mhs-1", &model.Publication{
+		Judul:        "Publikasi Mahasiswa",
+		Tipe:         model.PubJurnal,
+		TipePencatat: "MAHASISWA",
+		TahunTerbit:  2025,
+		VerifikatorID: "dosen-v",
+		Authors: []*model.PublicationAuthor{
+			{NamaPenulis: "Mahasiswa", UserID: "mhs-1", TipePenulis: "MAHASISWA", Peran: "PENULIS_PERTAMA", Urutan: 1, PersentaseKontribusi: 60},
+			{NamaPenulis: "Dosen V", UserID: "dosen-v", TipePenulis: "DOSEN", Peran: "PEMBIMBING", Urutan: 2, PersentaseKontribusi: 40},
+		},
+	})
+	if err != nil {
+		t.Fatalf("CreatePublication mhs failed: %v", err)
+	}
+	if err := uc.SubmitPublication(mhsPub.ID); err != nil {
+		t.Fatalf("SubmitPublication mhs failed: %v", err)
+	}
+	// While MENUNGGU_VERIFIKASI & not TERVERIFIKASI -> allowed
+	if _, err := uc.UpdatePublication(mhsPub.ID, &model.Publication{Judul: "Publikasi Mahasiswa Revisi", Tipe: model.PubJurnal, TahunTerbit: 2025}); err != nil {
+		t.Fatalf("expected UpdatePublication to succeed while MENUNGGU_VERIFIKASI, got %v", err)
+	}
+	// Once verified -> blocked
+	if err := uc.VerifyPublication(mhsPub.ID, model.PubStatusTerverifikasi, "dosen-v", "valid"); err != nil {
+		t.Fatalf("VerifyPublication failed: %v", err)
+	}
+	if _, err := uc.UpdatePublication(mhsPub.ID, &model.Publication{Judul: "Tidak Boleh", Tipe: model.PubJurnal, TahunTerbit: 2025}); err == nil {
+		t.Fatal("expected UpdatePublication to fail when status_verifikasi is TERVERIFIKASI")
+	}
+}

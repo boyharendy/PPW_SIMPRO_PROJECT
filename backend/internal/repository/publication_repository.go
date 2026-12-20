@@ -206,6 +206,9 @@ func (r *supabasePublicationRepository) Create(pub *model.Publication) (*model.P
 }
 
 func (r *supabasePublicationRepository) Update(id string, pub *model.Publication) (*model.Publication, error) {
+	if pub.Tipe == "" && pub.Jenis != "" {
+		pub.Tipe = model.PublicationType(pub.Jenis)
+	}
 	if pub.NamaJurnalKonferensi == "" && pub.NamaTarget != "" {
 		pub.NamaJurnalKonferensi = pub.NamaTarget
 	}
@@ -226,9 +229,17 @@ func (r *supabasePublicationRepository) Update(id string, pub *model.Publication
 	if pub.Status != "" {
 		payload["status"] = string(pub.Status)
 	}
-	return pub, r.client.Update("publications", map[string]string{
+	if err := r.client.Update("publications", map[string]string{
 		"id": fmt.Sprintf("eq.%s", id),
-	}, payload, nil)
+	}, payload, nil); err != nil {
+		return nil, err
+	}
+	updated, err := r.FindByID(id)
+	if err != nil {
+		pub.ID = id
+		return pub, nil
+	}
+	return updated, nil
 }
 
 func (r *supabasePublicationRepository) Delete(id string) error {
@@ -595,9 +606,27 @@ func (r *memoryPublicationRepository) Update(id string, pub *model.Publication) 
 		return nil, errors.New("publikasi tidak ditemukan")
 	}
 	existing.Judul = pub.Judul
-	existing.Tipe = pub.Tipe
-	existing.NamaJurnalKonferensi = pub.NamaJurnalKonferensi
-	existing.TahunTerbit = pub.TahunTerbit
+	if pub.Tipe != "" {
+		existing.Tipe = pub.Tipe
+		existing.Jenis = string(pub.Tipe)
+	} else if pub.Jenis != "" {
+		existing.Tipe = model.PublicationType(pub.Jenis)
+		existing.Jenis = pub.Jenis
+	}
+	if pub.NamaJurnalKonferensi != "" {
+		existing.NamaJurnalKonferensi = pub.NamaJurnalKonferensi
+		existing.NamaTarget = pub.NamaJurnalKonferensi
+	} else if pub.NamaTarget != "" {
+		existing.NamaJurnalKonferensi = pub.NamaTarget
+		existing.NamaTarget = pub.NamaTarget
+	}
+	if pub.TahunTerbit > 0 {
+		existing.TahunTerbit = pub.TahunTerbit
+		existing.Tahun = pub.TahunTerbit
+	} else if pub.Tahun > 0 {
+		existing.TahunTerbit = pub.Tahun
+		existing.Tahun = pub.Tahun
+	}
 	existing.DOI = pub.DOI
 	existing.URLPublikasi = pub.URLPublikasi
 	if pub.Peringkat != "" {
