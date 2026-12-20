@@ -21,7 +21,11 @@ COMMENT ON COLUMN public.rka_realizations.client_state IS
 -- Admin Prodi menyusun draf, mengajukan versi kerja, dan mencatat realisasi. Backend
 -- menolak perubahan status/pengesahan oleh selain Kaprodi; kebijakan ini hanya membuka
 -- pembaruan baris agar jalur PostgreSQL langsung (peran simpro_api) setara dengan jalur HTTPS.
+-- Hanya bila peran simpro_api ada (basis data yang memakai jalur HTTPS saja tidak memilikinya).
 DO $$ DECLARE t text; BEGIN
+  IF NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'simpro_api') THEN
+    RETURN;
+  END IF;
   FOREACH t IN ARRAY ARRAY['rka_documents','rka_activities','rka_budget_items'] LOOP
     EXECUTE format('DROP POLICY IF EXISTS budget_admin_update ON public.%I', t);
     EXECUTE format(
