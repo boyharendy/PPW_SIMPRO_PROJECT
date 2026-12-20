@@ -36,10 +36,10 @@ type SurveyRepository interface {
 // ============================================================
 
 type supabaseSurveyRepository struct {
-	client database.Store
+	client *database.SupabaseClient
 }
 
-func NewSupabaseSurveyRepository(client database.Store) SurveyRepository {
+func NewSupabaseSurveyRepository(client *database.SupabaseClient) SurveyRepository {
 	return &supabaseSurveyRepository{client: client}
 }
 

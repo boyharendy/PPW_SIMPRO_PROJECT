@@ -22,10 +22,10 @@ type AttachmentRepository interface {
 // ============================================================
 
 type supabaseAttachmentRepository struct {
-	client database.Store
+	client *database.SupabaseClient
 }
 
-func NewSupabaseAttachmentRepository(client database.Store) AttachmentRepository {
+func NewSupabaseAttachmentRepository(client *database.SupabaseClient) AttachmentRepository {
 	return &supabaseAttachmentRepository{client: client}
 }
 
@@ -124,3 +124,4 @@ func (r *memoryAttachmentRepository) FindByEntity(entityType model.AttachmentEnt
 	}
 	return result, nil
 }
+

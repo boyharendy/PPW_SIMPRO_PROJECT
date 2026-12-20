@@ -7,7 +7,6 @@ import { DataTable, DataTableColumn } from '@/components/ui/DataTable';
 import { StatusBadge } from '@/components/ui/StatusBadge';
 import Modal from '@/components/ui/Modal';
 import { formatDateShort } from '@/lib/utils';
-import MotionCard from '@/components/motion/MotionCard';
 
 interface VerificationItem {
   id: string;
@@ -149,16 +148,16 @@ export default function Page() {
     <div className="space-y-6">
       <PageHeader
         title="Verifikasi Publikasi Mahasiswa"
-        description="Validasi keabsahan bukti publikasi karya mahasiswa oleh Dosen Verifikator."
+        description="Validasi keabsahan bukti publikasi karya mahasiswa oleh Dosen Verifikator (FR-32)."
       />
 
-      <MotionCard index={0} interactive={false} className="card">
+      <div className="card">
         <DataTable
           columns={columns}
           data={items}
           emptyMessage="Tidak ada publikasi mahasiswa yang memerlukan verifikasi."
         />
-      </MotionCard>
+      </div>
 
       <Modal
         open={Boolean(selectedItem)}

@@ -27,10 +27,10 @@ type AdminRepository interface {
 // ============================================================
 
 type supabaseAdminRepository struct {
-	client database.Store
+	client *database.SupabaseClient
 }
 
-func NewSupabaseAdminRepository(client database.Store) AdminRepository {
+func NewSupabaseAdminRepository(client *database.SupabaseClient) AdminRepository {
 	return &supabaseAdminRepository{client: client}
 }
 
@@ -278,3 +278,4 @@ func (r *memoryAdminRepository) LogAudit(log *model.AuditLog) error {
 	r.auditLogs = append([]*model.AuditLog{log}, r.auditLogs...)
 	return nil
 }
+

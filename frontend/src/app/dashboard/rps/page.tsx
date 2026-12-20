@@ -6,11 +6,6 @@ import { Plus, BookOpen, CheckCircle2, Clock, Eye, FileText } from 'lucide-react
 import PageHeader from '@/components/ui/PageHeader';
 import { DataTable, DataTableColumn } from '@/components/ui/DataTable';
 import { StatusBadge } from '@/components/ui/StatusBadge';
-import MotionCard from '@/components/motion/MotionCard';
-import MorphingTabBar from '@/components/motion/MorphingTabBar';
-import MorphingTabContent from '@/components/motion/MorphingTabContent';
-
-const RPS_STATUS_KEYS = ['ALL', 'DIAJUKAN', 'DIREVIEW', 'PERLU_REVISI', 'DISAHKAN'] as const;
 
 interface RpsItem {
   id: string;
@@ -131,7 +126,7 @@ export default function Page() {
     <div className="space-y-6">
       <PageHeader
         title="Pengajuan & Review RPS"
-        description="Daftar Rencana Pembelajaran Semester per mata kuliah dan status telaah mutunya."
+        description="Daftar Rencana Pembelajaran Semester per mata kuliah dan status telaah mutunya (FR-21)."
         actions={
           <Link href="/dashboard/rps/ajukan" className="btn-primary text-sm flex items-center gap-1.5">
             <Plus size={16} /> Ajukan RPS Baru
@@ -139,29 +134,31 @@ export default function Page() {
         }
       />
 
-      <MotionCard index={0} interactive={false} className="card">
+      <div className="card">
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 mb-4">
-          <MorphingTabBar
-            layoutId="rps-status-filter"
-            value={filterStatus}
-            onChange={setFilterStatus}
-            containerClassName="inline-flex rounded-lg border border-slate-200 p-0.5 bg-slate-50 flex-wrap"
-            buttonClassName="px-3 py-1 text-xs font-semibold rounded-md"
-            options={RPS_STATUS_KEYS.map((st) => ({
-              value: st,
-              label: st === 'ALL' ? 'Semua Status' : st.replace('_', ' '),
-            }))}
-          />
+          <div className="inline-flex rounded-lg border border-slate-200 p-0.5 bg-slate-50 flex-wrap">
+            {['ALL', 'DIAJUKAN', 'DIREVIEW', 'PERLU_REVISI', 'DISAHKAN'].map((st) => (
+              <button
+                key={st}
+                onClick={() => setFilterStatus(st)}
+                className={`px-3 py-1 text-xs font-semibold rounded-md transition-colors ${
+                  filterStatus === st
+                    ? 'bg-blue-600 text-white shadow-xs'
+                    : 'text-slate-600 hover:text-slate-900'
+                }`}
+              >
+                {st === 'ALL' ? 'Semua Status' : st.replace('_', ' ')}
+              </button>
+            ))}
+          </div>
 
           <span className="text-xs text-slate-400">
             Menampilkan {filtered.length} dokumen RPS
           </span>
         </div>
 
-        <MorphingTabContent activeKey={filterStatus} orderedKeys={RPS_STATUS_KEYS}>
-          <DataTable columns={columns} data={filtered} emptyMessage="Tidak ada dokumen RPS untuk filter ini." />
-        </MorphingTabContent>
-      </MotionCard>
+        <DataTable columns={columns} data={filtered} emptyMessage="Tidak ada dokumen RPS untuk filter ini." />
+      </div>
     </div>
   );
 }

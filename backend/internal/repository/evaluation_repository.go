@@ -30,10 +30,10 @@ type EvaluationRepository interface {
 // ============================================================
 
 type supabaseEvaluationRepository struct {
-	client database.Store
+	client *database.SupabaseClient
 }
 
-func NewSupabaseEvaluationRepository(client database.Store) EvaluationRepository {
+func NewSupabaseEvaluationRepository(client *database.SupabaseClient) EvaluationRepository {
 	return &supabaseEvaluationRepository{client: client}
 }
 
