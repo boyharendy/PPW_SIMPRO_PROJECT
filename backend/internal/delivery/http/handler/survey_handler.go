@@ -257,3 +257,12 @@ func (h *SurveyHandler) VoidResponse(c *gin.Context) {
 	}
 	response.Success(c, http.StatusOK, "Respons survei mitra berhasil dibatalkan (void)", nil)
 }
+
+func (h *SurveyHandler) GetResponses(c *gin.Context) {
+	list, err := h.usecase.GetResponses(c.Query("survey_id"))
+	if err != nil {
+		response.InternalServerError(c, "Gagal mengambil respons survei mitra: "+err.Error())
+		return
+	}
+	response.Success(c, http.StatusOK, "Daftar respons survei mitra berhasil diambil", list)
+}

@@ -30,6 +30,7 @@ type SurveyUsecase interface {
 	CancelInvitation(id string) error
 	GetPlacements(program, academicPeriodID string) ([]*model.StudentPlacement, error)
 	VoidResponse(id string, voidedBy, alasan string) error
+	GetResponses(surveyID string) ([]*model.PartnerResponseSubmission, error)
 }
 
 type surveyUsecase struct {
@@ -70,6 +71,9 @@ func (u *surveyUsecase) DeleteSurvey(id string) error {
 func (u *surveyUsecase) CreateInvitation(inv *model.PartnerInvitation) (*model.PartnerInvitation, error) {
 	if inv.SurveyID == "" || inv.EmailTujuan == "" {
 		return nil, errors.New("survey_id dan email_tujuan wajib diisi")
+	}
+	if inv.PartnerID == "" {
+		return nil, errors.New("partner_id (mitra penempatan) wajib diisi")
 	}
 	return u.repo.CreateInvitation(inv)
 }
@@ -160,4 +164,8 @@ func (u *surveyUsecase) VoidResponse(id string, voidedBy, alasan string) error {
 		return errors.New("alasan pembatalan (void) respons survei wajib diisi")
 	}
 	return u.repo.VoidResponse(id, voidedBy, alasan)
+}
+
+func (u *surveyUsecase) GetResponses(surveyID string) ([]*model.PartnerResponseSubmission, error) {
+	return u.repo.FindResponses(surveyID)
 }

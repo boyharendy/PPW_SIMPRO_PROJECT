@@ -83,6 +83,8 @@ type PartnerResponseAnswer struct {
 type PartnerResponseSubmission struct {
 	ID                string                   `json:"id,omitempty"`
 	InvitationToken   string                   `json:"invitation_token,omitempty"`
+	InvitationID      string                   `json:"invitation_id,omitempty"`
+	Status            string                   `json:"status,omitempty"`
 	SurveyID          string                   `json:"survey_id,omitempty"`
 	PartnerID         string                   `json:"partner_id,omitempty"`
 	NamaMitra         string                   `json:"nama_mitra,omitempty"`

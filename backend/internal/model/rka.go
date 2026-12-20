@@ -1,6 +1,43 @@
 package model
 
-import "time"
+import (
+	"bytes"
+	"encoding/json"
+	"strconv"
+	"time"
+)
+
+// FlexString menerima nilai JSON berupa string maupun angka. Kolom tahun_anggaran di
+// database bertipe smallint (dikirim sebagai angka), sedangkan API memakai string.
+type FlexString string
+
+func (f *FlexString) UnmarshalJSON(b []byte) error {
+	b = bytes.TrimSpace(b)
+	if len(b) == 0 || string(b) == "null" {
+		*f = ""
+		return nil
+	}
+	if b[0] == '"' {
+		var s string
+		if err := json.Unmarshal(b, &s); err != nil {
+			return err
+		}
+		*f = FlexString(s)
+		return nil
+	}
+	var n json.Number
+	if err := json.Unmarshal(b, &n); err != nil {
+		return err
+	}
+	if i, err := n.Int64(); err == nil {
+		*f = FlexString(strconv.FormatInt(i, 10))
+		return nil
+	}
+	*f = FlexString(n.String())
+	return nil
+}
+
+func (f FlexString) String() string { return string(f) }
 
 type BudgetStatus string
 
@@ -73,12 +110,15 @@ type RkaRealization struct {
 	Nominal           float64   `json:"nominal"`
 	TanggalRealisasi  string    `json:"tanggal_realisasi"`
 	BuktiTransaksiURL string    `json:"bukti_transaksi_url,omitempty"`
-	CreatedAt         time.Time `json:"created_at"`
+	DicatatOleh       string    `json:"dicatat_oleh,omitempty"`
+	// ClientState menyimpan rincian dari frontend (nama/jenis berkas bukti, status pelaksanaan saat dicatat).
+	ClientState json.RawMessage `json:"client_state,omitempty"`
+	CreatedAt   time.Time       `json:"created_at"`
 }
 
 type RkaDocument struct {
 	ID                string           `json:"id"`
-	TahunAnggaran     string           `json:"tahun_anggaran"`
+	TahunAnggaran     FlexString       `json:"tahun_anggaran"`
 	Judul             string           `json:"judul,omitempty"`
 	Status            BudgetStatus     `json:"status"`
 	PaguTotal         float64          `json:"pagu_total"`
@@ -90,7 +130,11 @@ type RkaDocument struct {
 	Activities        []*RkaActivity   `json:"activities,omitempty"`
 	BudgetItems       []*RkaBudgetItem `json:"budget_items,omitempty"`
 	Versions          []*RkaVersion    `json:"versions,omitempty"`
-	CreatedAt         time.Time        `json:"created_at"`
+	DibuatOleh        string           `json:"dibuat_oleh,omitempty"`
+	// WorkflowState menyimpan dokumen RKA lengkap versi frontend (butir kegiatan, versi, jejak audit)
+	// sehingga semua pengguna melihat alur kerja yang sama dari database.
+	WorkflowState json.RawMessage `json:"workflow_state,omitempty"`
+	CreatedAt     time.Time       `json:"created_at"`
 	UpdatedAt         time.Time        `json:"updated_at"`
 }
 

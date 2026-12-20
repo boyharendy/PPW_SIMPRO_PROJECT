@@ -3,6 +3,7 @@ package repository
 import (
 	"errors"
 	"fmt"
+	"sort"
 	"strings"
 	"sync"
 	"time"
@@ -30,6 +31,7 @@ type SurveyRepository interface {
 	FindPlacements(program, academicPeriodID string) ([]*model.StudentPlacement, error)
 	VoidResponse(id string, voidedBy, alasan string) error
 	GetRecap(surveyID string) (*model.SurveyRecap, error)
+	FindResponses(surveyID string) ([]*model.PartnerResponseSubmission, error)
 }
 
 // ============================================================
@@ -280,9 +282,17 @@ func (r *supabaseSurveyRepository) SubmitManualResponse(sub *model.PartnerRespon
 	if sub.DiinputOleh != "" {
 		respPayload["diinput_oleh"] = sub.DiinputOleh
 	}
+	if sub.InvitationID != "" {
+		respPayload["invitation_id"] = sub.InvitationID
+	}
 
 	if err := r.client.Insert("partner_responses", respPayload, nil); err != nil {
 		return fmt.Errorf("gagal menyimpan input manual survei: %w", err)
+	}
+	if sub.InvitationID != "" {
+		_ = r.client.Update("partner_invitations", map[string]string{
+			"id": fmt.Sprintf("eq.%s", sub.InvitationID),
+		}, map[string]interface{}{"is_completed": true, "status": "DIISI"}, nil)
 	}
 
 	for _, a := range sub.Answers {
@@ -431,6 +441,98 @@ func (r *supabaseSurveyRepository) GetRecap(surveyID string) (*model.SurveyRecap
 		SkorPerMitra:   nums.SkorPerMitra,
 		TrenPeriode:    trendPoints(buckets),
 	}, nil
+}
+
+// FindResponses mengembalikan respons mitra (termasuk yang VOID) beserta nilai per butir,
+// terbaru lebih dulu. surveyID kosong = semua instrumen.
+func (r *supabaseSurveyRepository) FindResponses(surveyID string) ([]*model.PartnerResponseSubmission, error) {
+	var rows []struct {
+		ID                string     `json:"id"`
+		InvitationID      *string    `json:"invitation_id"`
+		SurveyID          string     `json:"survey_id"`
+		PartnerID         *string    `json:"partner_id"`
+		PlacementID       *string    `json:"placement_id"`
+		NamaPengisi       string     `json:"nama_pengisi"`
+		JabatanPengisi    *string    `json:"jabatan_pengisi"`
+		Sumber            string     `json:"sumber"`
+		DiinputOleh       *string    `json:"diinput_oleh"`
+		AlasanInputManual *string    `json:"alasan_input_manual"`
+		BuktiDokumenURL   *string    `json:"bukti_dokumen_url"`
+		Status            string     `json:"status"`
+		SkorRataRata      float64    `json:"skor_rata_rata"`
+		SaranMasukan      *string    `json:"saran_masukan"`
+		IsVoid            bool       `json:"is_void"`
+		AlasanVoid        *string    `json:"alasan_void"`
+		DivoidOleh        *string    `json:"divoid_oleh"`
+		DivoidAt          *time.Time `json:"divoid_at"`
+		SubmittedAt       time.Time  `json:"submitted_at"`
+	}
+	params := map[string]string{"order": "submitted_at.desc"}
+	if surveyID != "" {
+		params["survey_id"] = fmt.Sprintf("eq.%s", surveyID)
+	}
+	if err := r.client.Select("partner_responses", params, &rows); err != nil {
+		return nil, fmt.Errorf("gagal mengambil respons survei: %w", err)
+	}
+	str := func(p *string) string {
+		if p == nil {
+			return ""
+		}
+		return *p
+	}
+	out := make([]*model.PartnerResponseSubmission, 0, len(rows))
+	index := map[string]*model.PartnerResponseSubmission{}
+	ids := make([]string, 0, len(rows))
+	for _, row := range rows {
+		sub := &model.PartnerResponseSubmission{
+			ID:                row.ID,
+			InvitationID:      str(row.InvitationID),
+			SurveyID:          row.SurveyID,
+			PartnerID:         str(row.PartnerID),
+			PlacementID:       str(row.PlacementID),
+			NamaPengisi:       row.NamaPengisi,
+			Jabatan:           str(row.JabatanPengisi),
+			Sumber:            row.Sumber,
+			DiinputOleh:       str(row.DiinputOleh),
+			AlasanInputManual: str(row.AlasanInputManual),
+			BuktiDokumenURL:   str(row.BuktiDokumenURL),
+			Status:            row.Status,
+			SkorRataRata:      row.SkorRataRata,
+			SaranMasukan:      str(row.SaranMasukan),
+			IsVoid:            row.IsVoid,
+			AlasanVoid:        str(row.AlasanVoid),
+			DivoidOleh:        str(row.DivoidOleh),
+			DivoidAt:          row.DivoidAt,
+			SubmittedAt:       row.SubmittedAt,
+			Answers:           []*model.PartnerResponseAnswer{},
+		}
+		if sub.IsVoid {
+			sub.Status = "VOID"
+		}
+		out = append(out, sub)
+		index[row.ID] = sub
+		ids = append(ids, row.ID)
+	}
+	if len(ids) == 0 {
+		return out, nil
+	}
+	var items []struct {
+		ResponseID string  `json:"response_id"`
+		QuestionID string  `json:"question_id"`
+		Nilai      int     `json:"nilai"`
+		Catatan    *string `json:"catatan"`
+	}
+	if err := r.client.Select("partner_response_items", map[string]string{
+		"response_id": fmt.Sprintf("in.(%s)", strings.Join(ids, ",")),
+	}, &items); err != nil {
+		return nil, fmt.Errorf("gagal mengambil nilai respons survei: %w", err)
+	}
+	for _, it := range items {
+		if sub, ok := index[it.ResponseID]; ok {
+			sub.Answers = append(sub.Answers, &model.PartnerResponseAnswer{QuestionID: it.QuestionID, Nilai: it.Nilai, Catatan: str(it.Catatan)})
+		}
+	}
+	return out, nil
 }
 
 // loadRecapResponses mengambil respons sah (bukan VOID) sebuah instrumen. withAnswers=true
@@ -615,6 +717,13 @@ func (r *memorySurveyRepository) SubmitResponse(sub *model.PartnerResponseSubmis
 	if sub.Sumber == "" {
 		sub.Sumber = "TAUTAN_MITRA"
 	}
+	if sub.ID == "" {
+		sub.ID = uuid.New().String()
+	}
+	sub.InvitationID = inv.ID
+	if sub.PlacementID == "" {
+		sub.PlacementID = inv.PlacementID
+	}
 	sub.SubmittedAt = time.Now()
 	r.submissions[sub.InvitationToken] = sub
 	return nil
@@ -628,6 +737,14 @@ func (r *memorySurveyRepository) SubmitManualResponse(sub *model.PartnerResponse
 	}
 	sub.Sumber = "INPUT_KOORDINATOR"
 	sub.SubmittedAt = time.Now()
+	if sub.InvitationID != "" {
+		for _, inv := range r.invitations {
+			if inv.ID == sub.InvitationID {
+				inv.IsCompleted = true
+				inv.Status = "DIISI"
+			}
+		}
+	}
 	key := "manual-" + sub.ID
 	r.submissions[key] = sub
 	return nil
@@ -777,6 +894,27 @@ func (r *memorySurveyRepository) VoidResponse(id string, voidedBy, alasan string
 		}
 	}
 	return errors.New("respons survei tidak ditemukan")
+}
+
+func (r *memorySurveyRepository) FindResponses(surveyID string) ([]*model.PartnerResponseSubmission, error) {
+	r.mu.RLock()
+	defer r.mu.RUnlock()
+	out := make([]*model.PartnerResponseSubmission, 0, len(r.submissions))
+	for _, sub := range r.submissions {
+		if surveyID != "" && sub.SurveyID != surveyID {
+			continue
+		}
+		cp := *sub
+		cp.InvitationToken = ""
+		if cp.IsVoid {
+			cp.Status = "VOID"
+		} else if cp.Status == "" {
+			cp.Status = "VALID"
+		}
+		out = append(out, &cp)
+	}
+	sort.Slice(out, func(i, j int) bool { return out[i].SubmittedAt.After(out[j].SubmittedAt) })
+	return out, nil
 }
 
 func (r *memorySurveyRepository) GetRecap(surveyID string) (*model.SurveyRecap, error) {

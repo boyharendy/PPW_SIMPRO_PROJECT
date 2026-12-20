@@ -69,8 +69,12 @@ func (h *RkaHandler) UpdateRka(c *gin.Context) {
 		response.BadRequest(c, "Format data update RKA tidak valid", err.Error())
 		return
 	}
-	updated, err := h.usecase.UpdateRka(tahun, &req)
+	updated, err := h.usecase.UpdateRkaAs(tahun, &req, middleware.NormalizeRole(middleware.ActiveRole(c)))
 	if err != nil {
+		if strings.HasPrefix(err.Error(), "hanya Kaprodi") {
+			response.Forbidden(c, err.Error())
+			return
+		}
 		response.BadRequest(c, err.Error(), nil)
 		return
 	}
@@ -87,11 +91,12 @@ func (h *RkaHandler) AddRealization(c *gin.Context) {
 		response.BadRequest(c, "Format data realisasi tidak valid", err.Error())
 		return
 	}
+	req.DicatatOleh = c.GetString(middleware.CtxUserID)
 	if err := h.usecase.AddRealization(tahun, &req); err != nil {
 		response.BadRequest(c, err.Error(), nil)
 		return
 	}
-	response.Success(c, http.StatusCreated, "Realisasi anggaran berhasil dicatatkan", nil)
+	response.Success(c, http.StatusCreated, "Realisasi anggaran berhasil dicatatkan", req)
 }
 
 func (h *RkaHandler) GetSerapan(c *gin.Context) {
@@ -215,4 +220,14 @@ func (h *RkaHandler) CloseRka(c *gin.Context) {
 		return
 	}
 	response.Success(c, http.StatusOK, "Tahun anggaran RKA berhasil ditutup", nil)
+}
+
+// GET /rka/:id/realizations
+func (h *RkaHandler) GetRealizations(c *gin.Context) {
+	list, err := h.usecase.GetRealizations(c.Param("id"))
+	if err != nil {
+		response.NotFound(c, err.Error())
+		return
+	}
+	response.Success(c, http.StatusOK, "Daftar realisasi anggaran RKA", list)
 }
