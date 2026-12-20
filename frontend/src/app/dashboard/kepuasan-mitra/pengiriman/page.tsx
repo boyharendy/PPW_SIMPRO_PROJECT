@@ -10,7 +10,7 @@ import Modal from '@/components/ui/Modal';
 import { copyToClipboard } from '@/lib/utils';
 import { useApp } from '@/lib/context';
 import { surveyService } from '@/lib/api';
-import type { PartnerSurveyTemplate, PartnerSurveyInvitation, PartnerSurveyResponse, SurveyProgram } from '@/lib/types';
+import type { PartnerSurveyTemplate, PartnerSurveyInvitation, SurveyProgram } from '@/lib/types';
 import CreateInvitationModal from './CreateInvitationModal';
 import ManualInputModal from './ManualInputModal';
 import MotionCard from '@/components/motion/MotionCard';
@@ -173,47 +173,29 @@ function PengirimanMitraContent() {
     if (!manualModalInv) return;
     const inv = manualModalInv;
     const tmpl = getTemplateForInv(inv);
-    const respId = `resp-${Date.now()}`;
-
-    await surveyService.submitManualResponse({
-      survey_id: tmpl?.id || inv.template_id,
-      partner_id: inv.placement?.partner_id,
-      nama_mitra: inv.nama_mitra || inv.placement?.partner?.nama_mitra,
-      placement_id: inv.placement_id,
-      nama_mahasiswa: inv.nama_mahasiswa || inv.placement?.student?.nama_lengkap,
-      program: inv.program || inv.placement?.program,
-      nama_pengisi: manualData.namaPenilai.trim(),
-      jabatan: manualData.jabatan.trim(),
-      alasan_input_manual: manualData.alasanManual.trim(),
-      saran_masukan: manualData.catatan.trim() || undefined,
-      answers: Object.entries(manualData.scores).map(([aspectId, score]) => ({
-        question_id: aspectId,
-        aspek: tmpl?.aspek?.find((a) => a.id === aspectId)?.nama_aspek,
-        nilai: score,
-      })),
-    }).catch(() => undefined);
-
-    const localResp: PartnerSurveyResponse = {
-      id: respId,
-      template_id: tmpl?.id || inv.template_id,
-      placement_id: inv.placement_id,
-      invitation_id: inv.id,
-      sumber: 'INPUT_KOORDINATOR',
-      status: 'TERKIRIM',
-      nama_pengisi: manualData.namaPenilai.trim(),
-      jabatan_pengisi: manualData.jabatan.trim() || undefined,
-      komentar: manualData.catatan.trim() || undefined,
-      diinput_oleh: user.id,
-      submitted_at: new Date().toISOString(),
-      placement: inv.placement,
-      answers: Object.entries(manualData.scores).map(([aspectId, score], idx) => ({
-        id: `ans-${respId}-${idx}`,
-        response_id: respId,
-        aspect_id: aspectId,
-        skor: score,
-      })),
-    };
-    surveyService.saveResponseLocal(localResp);
+    try {
+      await surveyService.submitManualResponse({
+        survey_id: tmpl?.id || inv.template_id,
+        invitation_id: inv.id,
+        partner_id: inv.placement?.partner_id,
+        nama_mitra: inv.nama_mitra || inv.placement?.partner?.nama_mitra,
+        placement_id: inv.placement_id,
+        nama_mahasiswa: inv.nama_mahasiswa || inv.placement?.student?.nama_lengkap,
+        program: inv.program || inv.placement?.program,
+        nama_pengisi: manualData.namaPenilai.trim(),
+        jabatan: manualData.jabatan.trim(),
+        alasan_input_manual: manualData.alasanManual.trim(),
+        saran_masukan: manualData.catatan.trim() || undefined,
+        answers: Object.entries(manualData.scores).map(([aspectId, score]) => ({
+          question_id: aspectId,
+          aspek: tmpl?.aspek?.find((a) => a.id === aspectId)?.nama_aspek,
+          nilai: score,
+        })),
+      });
+    } catch (err) {
+      setNotice(err instanceof Error ? `Input manual gagal disimpan: ${err.message}` : 'Input manual gagal disimpan.');
+      return;
+    }
     setManualModalInv(null);
     await reloadAll();
     setNotice('Penilaian kepuasan mitra melalui input manual berhasil disimpan.');

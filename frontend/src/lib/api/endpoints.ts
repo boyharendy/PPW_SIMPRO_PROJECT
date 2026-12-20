@@ -61,6 +61,7 @@ export const API_ENDPOINTS = {
     REMIND_INVITATION: (id: string) => `/surveys/invitations/${id}/remind`,
     RESEND_INVITATION: (id: string) => `/surveys/invitations/${id}/resend`,
     CANCEL_INVITATION: (id: string) => `/surveys/invitations/${id}/cancel`,
+    RESPONSES: '/surveys/responses',
     VOID_RESPONSE: (id: string) => `/surveys/responses/${id}/void`,
   },
 

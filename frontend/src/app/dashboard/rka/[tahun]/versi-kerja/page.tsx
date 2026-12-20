@@ -55,7 +55,7 @@ export default function Page() {
 
   const handleAddKegiatan = () => {
     const nextIdx = kegiatan.length + 1;
-    const actId = `keg-${Date.now()}-${nextIdx}`;
+    const actId = crypto.randomUUID();
     const newAct: RkaActivity = {
       id: actId,
       rka_id: doc?.id || `rka-${tahun || '2025'}`,
@@ -70,7 +70,7 @@ export default function Page() {
       is_active: true,
       budget_items: [
         {
-          id: `pos-${Date.now()}-1`,
+          id: crypto.randomUUID(),
           activity_id: actId,
           kode_pos: `POS-0${nextIdx}-01`,
           nama_pos: 'Pos Anggaran Utama',
@@ -100,7 +100,7 @@ export default function Page() {
       prev.map((k) => {
         if (k.id !== kegId) return k;
         const newPos: RkaBudgetItem = {
-          id: `pos-${Date.now()}-${Math.random().toString(36).slice(2, 5)}`,
+          id: crypto.randomUUID(),
           activity_id: k.id,
           kode_pos: `POS-${k.kode_kegiatan.replace(/\D/g, '') || '01'}-0${(k.budget_items || []).length + 1}`,
           nama_pos: 'Pos Anggaran Baru',

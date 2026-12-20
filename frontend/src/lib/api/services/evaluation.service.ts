@@ -1,7 +1,6 @@
 import { apiRequest } from '../client';
 import { API_ENDPOINTS } from '../endpoints';
-import { storageSync, STORAGE_KEYS } from '@/lib/storage-sync';
-import { mockCourseEvaluations } from '@/lib/mock-data';
+import { failedRead, isUuid } from './service-helpers';
 import type { ApiResponse, EvaluationRecap } from '@/lib/types/api';
 import type { CourseEvaluation, CourseImprovementPlan } from '@/lib/types';
 
@@ -16,120 +15,75 @@ export interface StudentFeedbackSummary {
   skor_per_aspek?: Record<string, number>;
 }
 
+const GRADE_LETTERS = ['A', 'AB', 'B', 'BC', 'C', 'D', 'E'] as const;
+
+/** Formulir kosong untuk kelas yang belum punya evaluasi di database (belum disimpan). */
+function blankEvaluation(classId: string): CourseEvaluation {
+  const now = new Date().toISOString();
+  return {
+    id: '',
+    course_class_id: classId,
+    diisi_oleh: '',
+    status: 'DRAF',
+    kesesuaian_rps: 'SESUAI',
+    penjelasan_kesesuaian: '',
+    kendala: '',
+    created_at: now,
+    updated_at: now,
+    grades: GRADE_LETTERS.map((huruf) => ({ id: `g-${huruf.toLowerCase()}`, evaluation_id: '', nilai_huruf: huruf, jumlah_mahasiswa: 0 })),
+    cpmk_list: [],
+    improvement_plans: [],
+  };
+}
+
+const EMPTY_RECAP: EvaluationRecap = { total_evaluasi: 0, selesai: 0, draf: 0, rata_rata_cpmk: 0 };
+
 export const evaluationService = {
   getEvaluations: async (params?: Record<string, unknown>): Promise<ApiResponse<CourseEvaluation[]>> => {
     try {
       const res = await apiRequest<CourseEvaluation[]>(API_ENDPOINTS.EVALUATIONS.LIST, { params });
-      if (Array.isArray(res.data)) {
-        if (res.data.length > 0) {
-          storageSync.set(STORAGE_KEYS.EVALUATIONS, res.data);
-        }
-        return res;
-      }
-    } catch {
-      // Fallback
+      return { ...res, data: Array.isArray(res.data) ? res.data : [] };
+    } catch (err) {
+      return failedRead(err, [] as CourseEvaluation[]);
     }
-    const local = storageSync.get<CourseEvaluation[]>(STORAGE_KEYS.EVALUATIONS, mockCourseEvaluations);
-    return { success: true, message: 'OK', data: local };
   },
 
   getEvaluationByClass: async (classId: string): Promise<ApiResponse<CourseEvaluation>> => {
     try {
       const res = await apiRequest<CourseEvaluation>(API_ENDPOINTS.EVALUATIONS.BY_CLASS(classId));
       if (res.data) return res;
-    } catch {
-      // Fallback ke daftar lokal atau inisialisasi kosong untuk kelas baru
+    } catch (err) {
+      // 404 = kelas belum punya evaluasi: tampilkan formulir kosong. Galat lain dilaporkan apa adanya.
+      if (!(err && typeof err === 'object' && 'status' in err && (err as { status: number }).status === 404)) {
+        return failedRead(err, blankEvaluation(classId));
+      }
     }
-    const list = storageSync.get<CourseEvaluation[]>(STORAGE_KEYS.EVALUATIONS, mockCourseEvaluations);
-    const found = list.find((e) => e.course_class_id === classId || e.id === classId);
-    if (found) {
-      return { success: true, message: 'OK', data: found };
-    }
-    return {
-      success: true,
-      message: 'OK',
-      data: {
-        id: `eval-${classId}`,
-        course_class_id: classId,
-        diisi_oleh: 'a0000000-0000-0000-0000-000000000004',
-        status: 'DRAF',
-        kesesuaian_rps: 'SESUAI',
-        penjelasan_kesesuaian: '',
-        kendala: '',
-        created_at: new Date().toISOString(),
-        updated_at: new Date().toISOString(),
-        grades: [
-          { id: 'g-a', evaluation_id: `eval-${classId}`, nilai_huruf: 'A', jumlah_mahasiswa: 10 },
-          { id: 'g-ab', evaluation_id: `eval-${classId}`, nilai_huruf: 'AB', jumlah_mahasiswa: 8 },
-          { id: 'g-b', evaluation_id: `eval-${classId}`, nilai_huruf: 'B', jumlah_mahasiswa: 9 },
-          { id: 'g-bc', evaluation_id: `eval-${classId}`, nilai_huruf: 'BC', jumlah_mahasiswa: 4 },
-          { id: 'g-c', evaluation_id: `eval-${classId}`, nilai_huruf: 'C', jumlah_mahasiswa: 3 },
-          { id: 'g-d', evaluation_id: `eval-${classId}`, nilai_huruf: 'D', jumlah_mahasiswa: 1 },
-          { id: 'g-e', evaluation_id: `eval-${classId}`, nilai_huruf: 'E', jumlah_mahasiswa: 0 },
-        ],
-        cpmk_list: [],
-        improvement_plans: [],
-      },
-    };
+    return { success: true, message: 'Evaluasi kelas ini belum diisi', data: blankEvaluation(classId) };
   },
 
   getEvaluationById: async (id: string): Promise<ApiResponse<CourseEvaluation>> => {
+    if (!isUuid(id)) return evaluationService.getEvaluationByClass(id);
     try {
       const res = await apiRequest<CourseEvaluation>(API_ENDPOINTS.EVALUATIONS.DETAIL(id));
       if (res.data) return res;
     } catch {
-      // Coba sebagai classId
+      // ID bisa berupa ID kelas: coba jalur per kelas.
     }
     return evaluationService.getEvaluationByClass(id);
   },
 
+  /** Menyimpan ke backend. Galat dilempar ke halaman agar pengguna tahu data belum tersimpan. */
   saveEvaluation: async (data: Partial<CourseEvaluation>): Promise<ApiResponse<CourseEvaluation>> => {
-    const payload: CourseEvaluation = {
-      id: data.id || `eval-${Date.now()}`,
-      course_class_id: data.course_class_id || 'class-si201-a',
-      diisi_oleh: data.diisi_oleh || 'a0000000-0000-0000-0000-000000000004',
-      status: data.status || 'DRAF',
-      kesesuaian_rps: data.kesesuaian_rps || 'SESUAI',
-      penjelasan_kesesuaian: data.penjelasan_kesesuaian || '',
-      kendala: data.kendala || '',
-      created_at: data.created_at || new Date().toISOString(),
-      updated_at: new Date().toISOString(),
-      grades: data.grades || [],
-      cpmk_list: data.cpmk_list || [],
-      improvement_plans: data.improvement_plans || [],
-      ...data,
-    };
-
-    try {
-      const res = await apiRequest<CourseEvaluation>(API_ENDPOINTS.EVALUATIONS.SAVE, {
-        method: 'POST',
-        body: payload,
-      });
-      if (res.data) {
-        storageSync.prepend(STORAGE_KEYS.EVALUATIONS, res.data, mockCourseEvaluations);
-        return res;
-      }
-    } catch {
-      // Simpan ke storage lokal bila backend offline
-    }
-    storageSync.prepend(STORAGE_KEYS.EVALUATIONS, payload, mockCourseEvaluations);
-    return { success: true, message: 'Evaluasi perkuliahan disimpan', data: payload };
+    if (!data.course_class_id) throw new Error('Kelas evaluasi belum dipilih');
+    // ID dan pengisi ditentukan database/sesi login; jangan kirim ID buatan browser.
+    const { id, diisi_oleh: _diisiOleh, ...rest } = data;
+    const payload: Partial<CourseEvaluation> = { status: 'DRAF', kesesuaian_rps: 'SESUAI', ...rest };
+    if (id && isUuid(id)) payload.id = id;
+    return apiRequest<CourseEvaluation>(API_ENDPOINTS.EVALUATIONS.SAVE, { method: 'POST', body: payload });
   },
 
   submitEvaluation: async (classId: string): Promise<ApiResponse<CourseEvaluation>> => {
-    try {
-      const res = await apiRequest<CourseEvaluation>(API_ENDPOINTS.EVALUATIONS.SUBMIT(classId), {
-        method: 'POST',
-      });
-      if (res.data) return res;
-    } catch {
-      // Fallback
-    }
-    storageSync.update(STORAGE_KEYS.EVALUATIONS, classId, { status: 'TERKIRIM' }, mockCourseEvaluations);
-    const list = storageSync.get<CourseEvaluation[]>(STORAGE_KEYS.EVALUATIONS, mockCourseEvaluations);
-    const updated = list.find((e) => e.course_class_id === classId);
-    if (!updated) throw new Error('Evaluasi kelas tidak ditemukan');
-    return { success: true, message: 'Evaluasi berhasil disubmit', data: updated };
+    return apiRequest<CourseEvaluation>(API_ENDPOINTS.EVALUATIONS.SUBMIT(classId), { method: 'POST' });
   },
 
   reviewEvaluation: async (id: string, catatanGkm: string): Promise<ApiResponse<CourseEvaluation>> => {
@@ -160,11 +114,10 @@ export const evaluationService = {
   getImprovementPlansByCourse: async (courseId: string): Promise<ApiResponse<CourseImprovementPlan[]>> => {
     try {
       const res = await apiRequest<CourseImprovementPlan[]>(API_ENDPOINTS.EVALUATIONS.COURSE_PLANS(courseId));
-      if (Array.isArray(res.data)) return res;
-    } catch {
-      // Fallback
+      return { ...res, data: Array.isArray(res.data) ? res.data : [] };
+    } catch (err) {
+      return failedRead(err, [] as CourseImprovementPlan[]);
     }
-    return { success: true, message: 'OK', data: [] };
   },
 
   updateImprovementPlan: async (
@@ -180,38 +133,21 @@ export const evaluationService = {
   getRecap: async (): Promise<ApiResponse<EvaluationRecap>> => {
     try {
       const res = await apiRequest<EvaluationRecap>(API_ENDPOINTS.EVALUATIONS.RECAP);
-      if (res.data) {
-        const d = res.data;
-        return {
-          ...res,
-          data: {
-            ...d,
-            total_evaluasi: d.total_evaluasi ?? d.total_kelas ?? 0,
-            selesai: d.selesai ?? d.sudah_mengisi ?? 0,
-            draf: d.draf ?? d.belum_mengisi ?? 0,
-            rata_rata_cpmk: d.rata_rata_cpmk ?? 0,
-          },
-        };
-      }
-    } catch {
-      // Fallback
+      const d = res.data;
+      if (!d) return { ...res, data: EMPTY_RECAP };
+      return {
+        ...res,
+        data: {
+          ...d,
+          total_evaluasi: d.total_evaluasi ?? d.total_kelas ?? 0,
+          selesai: d.selesai ?? d.sudah_mengisi ?? 0,
+          draf: d.draf ?? d.belum_mengisi ?? 0,
+          rata_rata_cpmk: d.rata_rata_cpmk ?? 0,
+        },
+      };
+    } catch (err) {
+      return failedRead(err, EMPTY_RECAP);
     }
-    return {
-      success: true,
-      message: 'OK',
-      data: {
-        total_evaluasi: 6,
-        total_kelas: 6,
-        sudah_mengisi: 4,
-        belum_mengisi: 2,
-        selesai: 4,
-        draf: 2,
-        rata_rata_cpmk: 81.4,
-        rata_rata_kelulusan: 91.2,
-        rata_rata_kepuasan: 4.42,
-        persentase_submitted: 66.7,
-      },
-    };
   },
 };
 
