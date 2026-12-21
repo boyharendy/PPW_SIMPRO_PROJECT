@@ -3,6 +3,7 @@ package usecase
 import (
 	"errors"
 	"strings"
+	"time"
 
 	"simpro-backend/internal/model"
 	"simpro-backend/internal/repository"
@@ -28,6 +29,7 @@ type SurveyUsecase interface {
 	RemindInvitation(id string) error
 	ResendInvitation(id string) error
 	CancelInvitation(id string) error
+	CheckInvitationScope(id string, role model.Role) error
 	GetPlacements(program, academicPeriodID string) ([]*model.StudentPlacement, error)
 	VoidResponse(id string, voidedBy, alasan string) error
 	GetResponses(surveyID string) ([]*model.PartnerResponseSubmission, error)
@@ -139,21 +141,123 @@ func (u *surveyUsecase) ArchiveTemplate(id string) error {
 	return u.repo.ArchiveTemplate(id)
 }
 
+// Status undangan mengikuti siklus DIBUAT → TERKIRIM → DIISI, dengan cabang KEDALUWARSA dan DIBATALKAN.
+const (
+	invitationCreated   = "DIBUAT"
+	invitationSent      = "TERKIRIM"
+	invitationFilled    = "DIISI"
+	invitationExpired   = "KEDALUWARSA"
+	invitationCancelled = "DIBATALKAN"
+	invitationValidity  = 30 * 24 * time.Hour
+)
+
+func (u *surveyUsecase) openInvitation(id string) (*model.PartnerInvitation, error) {
+	inv, err := u.repo.FindInvitationByID(id)
+	if err != nil {
+		return nil, err
+	}
+	if inv.IsCompleted || inv.Status == invitationFilled {
+		return nil, errors.New("undangan sudah diisi mitra dan tidak dapat diubah lagi")
+	}
+	if inv.Status == invitationCancelled {
+		return nil, errors.New("undangan sudah dibatalkan")
+	}
+	return inv, nil
+}
+
+func invitationLapsed(inv *model.PartnerInvitation) bool {
+	return inv.Status == invitationExpired || (inv.ExpiredAt != nil && time.Now().After(*inv.ExpiredAt))
+}
+
 func (u *surveyUsecase) SendInvitation(id string) error {
-	return u.repo.UpdateInvitationStatus(id, "TERKIRIM")
+	inv, err := u.openInvitation(id)
+	if err != nil {
+		return err
+	}
+	if inv.Status != "" && inv.Status != invitationCreated && inv.Status != invitationSent {
+		return errors.New("undangan hanya dapat dikirim saat berstatus Dibuat")
+	}
+	if invitationLapsed(inv) {
+		return errors.New("tautan undangan sudah kedaluwarsa; gunakan Kirim Ulang")
+	}
+	return u.repo.UpdateInvitationStatus(id, invitationSent)
 }
 
 func (u *surveyUsecase) RemindInvitation(id string) error {
-	return u.repo.UpdateInvitationStatus(id, "PENGINGAT_TERKIRIM")
+	inv, err := u.openInvitation(id)
+	if err != nil {
+		return err
+	}
+	if inv.Status != invitationSent {
+		return errors.New("pengingat hanya dapat dikirim untuk undangan yang sudah terkirim")
+	}
+	if invitationLapsed(inv) {
+		return errors.New("tautan undangan sudah kedaluwarsa; gunakan Kirim Ulang")
+	}
+	// Pengingat tidak mengubah status: undangan tetap TERKIRIM sampai diisi atau kedaluwarsa.
+	return nil
 }
 
 func (u *surveyUsecase) ResendInvitation(id string) error {
-	return u.repo.UpdateInvitationStatus(id, "TERKIRIM_ULANG")
+	inv, err := u.openInvitation(id)
+	if err != nil {
+		return err
+	}
+	if inv.Status != invitationSent && inv.Status != invitationExpired {
+		return errors.New("kirim ulang hanya untuk undangan yang sudah terkirim atau kedaluwarsa")
+	}
+	if invitationLapsed(inv) {
+		if err := u.repo.ExtendInvitation(id, time.Now().Add(invitationValidity)); err != nil {
+			return err
+		}
+	}
+	return u.repo.UpdateInvitationStatus(id, invitationSent)
 }
 
 func (u *surveyUsecase) CancelInvitation(id string) error {
-	return u.repo.UpdateInvitationStatus(id, "DIBATALKAN")
+	if _, err := u.openInvitation(id); err != nil {
+		return err
+	}
+	return u.repo.UpdateInvitationStatus(id, invitationCancelled)
 }
+
+// programsForCoordinator memetakan peran koordinator per program ke kode program yang dipegangnya.
+// Koordinator gabungan (KP/PSI/PDLK) dan Kaprodi tidak dibatasi.
+func programsForCoordinator(role model.Role) []model.PartnerProgramType {
+	switch role {
+	case model.RoleKoordKP:
+		return []model.PartnerProgramType{model.ProgramKP, model.ProgramKerjaPraktik}
+	case model.RoleKoordPSI:
+		return []model.PartnerProgramType{model.ProgramPSI, model.ProgramProyekSistemInformasi}
+	case model.RoleKoordPDLK:
+		return []model.PartnerProgramType{model.ProgramPDLK, model.ProgramPembelajaranLuarKampus}
+	}
+	return nil
+}
+
+func (u *surveyUsecase) CheckInvitationScope(id string, role model.Role) error {
+	allowed := programsForCoordinator(role)
+	if allowed == nil {
+		return nil
+	}
+	inv, err := u.repo.FindInvitationByID(id)
+	if err != nil {
+		return err
+	}
+	survey, err := u.repo.FindSurveyByID(inv.SurveyID)
+	if err != nil {
+		return err
+	}
+	for _, p := range allowed {
+		if survey.Program == p {
+			return nil
+		}
+	}
+	return ErrInvitationOutOfScope
+}
+
+// ErrInvitationOutOfScope menandai undangan milik program koordinator lain.
+var ErrInvitationOutOfScope = errors.New("undangan ini milik program koordinator lain")
 
 func (u *surveyUsecase) GetPlacements(program, academicPeriodID string) ([]*model.StudentPlacement, error) {
 	return u.repo.FindPlacements(program, academicPeriodID)

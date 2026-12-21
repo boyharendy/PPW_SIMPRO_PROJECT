@@ -1,6 +1,7 @@
 package handler
 
 import (
+	"errors"
 	"net/http"
 
 	"github.com/gin-gonic/gin"
@@ -191,6 +192,9 @@ func (h *SurveyHandler) ArchiveTemplate(c *gin.Context) {
 // SendInvitation handles POST /api/v1/surveys/invitations/:id/send
 func (h *SurveyHandler) SendInvitation(c *gin.Context) {
 	id := c.Param("id")
+	if !h.invitationInScope(c, id) {
+		return
+	}
 	if err := h.usecase.SendInvitation(id); err != nil {
 		response.BadRequest(c, err.Error(), nil)
 		return
@@ -201,6 +205,9 @@ func (h *SurveyHandler) SendInvitation(c *gin.Context) {
 // RemindInvitation handles POST /api/v1/surveys/invitations/:id/remind
 func (h *SurveyHandler) RemindInvitation(c *gin.Context) {
 	id := c.Param("id")
+	if !h.invitationInScope(c, id) {
+		return
+	}
 	if err := h.usecase.RemindInvitation(id); err != nil {
 		response.BadRequest(c, err.Error(), nil)
 		return
@@ -211,6 +218,9 @@ func (h *SurveyHandler) RemindInvitation(c *gin.Context) {
 // ResendInvitation handles POST /api/v1/surveys/invitations/:id/resend
 func (h *SurveyHandler) ResendInvitation(c *gin.Context) {
 	id := c.Param("id")
+	if !h.invitationInScope(c, id) {
+		return
+	}
 	if err := h.usecase.ResendInvitation(id); err != nil {
 		response.BadRequest(c, err.Error(), nil)
 		return
@@ -221,6 +231,9 @@ func (h *SurveyHandler) ResendInvitation(c *gin.Context) {
 // CancelInvitation handles POST /api/v1/surveys/invitations/:id/cancel
 func (h *SurveyHandler) CancelInvitation(c *gin.Context) {
 	id := c.Param("id")
+	if !h.invitationInScope(c, id) {
+		return
+	}
 	if err := h.usecase.CancelInvitation(id); err != nil {
 		response.BadRequest(c, err.Error(), nil)
 		return
@@ -265,4 +278,18 @@ func (h *SurveyHandler) GetResponses(c *gin.Context) {
 		return
 	}
 	response.Success(c, http.StatusOK, "Daftar respons survei mitra berhasil diambil", list)
+}
+
+// invitationInScope menolak koordinator yang mengubah undangan milik program lain.
+func (h *SurveyHandler) invitationInScope(c *gin.Context, id string) bool {
+	err := h.usecase.CheckInvitationScope(id, middleware.ActiveRole(c))
+	switch {
+	case err == nil:
+		return true
+	case errors.Is(err, usecase.ErrInvitationOutOfScope):
+		response.Forbidden(c, err.Error())
+	default:
+		response.NotFound(c, "Undangan survei tidak ditemukan")
+	}
+	return false
 }

@@ -2,16 +2,13 @@
 
 import { useCallback, useEffect, useState } from 'react';
 import { referenceService } from '@/lib/api/services/reference.service';
-import { DUMMY_VERIFIER_LECTURERS } from '@/lib/publication-verifiers';
 
+/**
+ * Daftar dosen dari data referensi. Kosong selama memuat atau bila gagal dimuat:
+ * jangan pernah menampilkan dosen contoh, karena ID-nya tidak ada di data nyata.
+ */
 export function useLecturers() {
-  const [rows, setRows] = useState<{ id: string; nama: string; nama_lengkap: string }[]>(
-    DUMMY_VERIFIER_LECTURERS.map((d) => ({
-      id: d.id,
-      nama: d.nama,
-      nama_lengkap: d.nama_lengkap || d.nama,
-    }))
-  );
+  const [rows, setRows] = useState<{ id: string; nama: string; nama_lengkap: string }[]>([]);
 
   const reload = useCallback(() => {
     let active = true;
@@ -24,9 +21,7 @@ export function useLecturers() {
           nama: d.nama || d.nama_lengkap || 'Dosen Prodi',
           nama_lengkap: d.nama_lengkap || d.nama || 'Dosen Prodi',
         }));
-        if (mapped.length > 0) {
-          setRows(mapped);
-        }
+        setRows(mapped);
       })
       .catch(() => undefined);
     return () => {

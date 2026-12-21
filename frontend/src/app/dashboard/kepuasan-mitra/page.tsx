@@ -8,6 +8,7 @@ import { DataTable, DataTableColumn } from '@/components/ui/DataTable';
 import { StatusBadge } from '@/components/ui/StatusBadge';
 import { ExportMenu } from '@/components/ui/ExportMenu';
 import Modal from '@/components/ui/Modal';
+import LoadErrorNotice, { errorText, loadOk } from '@/components/ui/LoadErrorNotice';
 import { formatDateShort } from '@/lib/utils';
 import { useApp } from '@/lib/context';
 import { referenceService, surveyService } from '@/lib/api';
@@ -18,6 +19,7 @@ import WordRevealHeading from '@/components/motion/WordRevealHeading';
 import MorphingTabBar from '@/components/motion/MorphingTabBar';
 import MorphingTabContent from '@/components/motion/MorphingTabContent';
 import SurveyRecapPanel from '@/components/kepuasan-mitra/SurveyRecapPanel';
+import VoidManualResponseButton from '@/components/kepuasan-mitra/VoidManualResponseButton';
 
 type EnrichedInvitation = PartnerSurveyInvitation & {
   nama_mitra?: string;
@@ -61,12 +63,14 @@ export default function Page() {
   const [selectedProgram, setSelectedProgram] = useState<ProgramFilter>('SEMUA');
   const [searchQuery, setSearchQuery] = useState('');
   const [detailRow, setDetailRow] = useState<OverviewRow | null>(null);
+  const [loadError, setLoadError] = useState<string | null>(null);
+  const [reloadKey, setReloadKey] = useState(0);
 
   useEffect(() => {
     let active = true;
     async function loadInitial() {
       try {
-        const [srvRes, invRes, respRes] = await Promise.all([surveyService.getSurveys(), surveyService.getInvitations(), surveyService.getResponses()]);
+        const [srvRes, invRes, respRes] = await Promise.all([loadOk(surveyService.getSurveys()), loadOk(surveyService.getInvitations()), loadOk(surveyService.getResponses())]);
         if (!active) return;
         const srvList = Array.isArray(srvRes.data) ? srvRes.data : [];
         const invList = Array.isArray(invRes.data) ? invRes.data : [];
@@ -75,15 +79,18 @@ export default function Page() {
         setResponses(respRes.data);
         const preferred = srvList.find((t) => t.status === 'AKTIF') || srvList[0];
         setSelectedId((prev) => (prev && srvList.some((t) => t.id === prev) ? prev : preferred?.id || ''));
-      } catch {
-        if (active) setResponses([]);
+        setLoadError(null);
+      } catch (err) {
+        if (!active) return;
+        setResponses([]);
+        setLoadError(errorText(err, 'Data kepuasan mitra gagal dimuat.'));
       }
     }
     void loadInitial();
     return () => {
       active = false;
     };
-  }, [user.activeRole]);
+  }, [user.activeRole, reloadKey]);
 
   const [recapLoading, setRecapLoading] = useState(false);
 
@@ -97,9 +104,12 @@ export default function Page() {
       .getRecap(selectedId)
       .then((res) => {
         if (active) setRecap(res.success && res.data ? res.data : null);
+        if (active && !res.success) setLoadError(res.message || 'Rekap kepuasan mitra gagal dimuat.');
       })
-      .catch(() => {
-        if (active) setRecap(null);
+      .catch((err) => {
+        if (!active) return;
+        setRecap(null);
+        setLoadError(errorText(err, 'Rekap kepuasan mitra gagal dimuat.'));
       })
       .finally(() => {
         if (active) setRecapLoading(false);
@@ -107,7 +117,7 @@ export default function Page() {
     return () => {
       active = false;
     };
-  }, [selectedId, user.activeRole]);
+  }, [selectedId, user.activeRole, reloadKey]);
 
   // Data induk mitra (referensi) untuk menamai indeks per mitra pada rekap.
   const [refPartners, setRefPartners] = useState<Partner[]>([]);
@@ -342,6 +352,8 @@ export default function Page() {
         }
       />
 
+      {loadError && <LoadErrorNotice message={loadError} onRetry={() => setReloadKey((k) => k + 1)} />}
+
       <SurveyRecapPanel
         recap={recap}
         loading={recapLoading}
@@ -383,7 +395,7 @@ export default function Page() {
             columns={columns}
             data={filteredRows}
             onRowClick={(row) => setDetailRow(row)}
-            emptyMessage="Belum ada data undangan atau respons evaluasi untuk filter ini."
+            emptyMessage={loadError ? 'Data belum dapat ditampilkan.' : 'Belum ada data undangan atau respons evaluasi untuk filter ini.'}
           />
         </MorphingTabContent>
       </MotionCard>
@@ -420,21 +432,13 @@ export default function Page() {
               </div>
             )}
             {isKoordinator && detailRow.sumber === 'INPUT_KOORDINATOR' && detailRow.responseId && (
-              <div className="flex justify-end pt-2 border-t border-slate-200">
-                <button
-                  type="button"
-                  onClick={() => {
-                    if (!detailRow.responseId) return;
-                    void surveyService.voidResponse(detailRow.responseId, 'Koreksi input koordinator')
-                      .then(() => surveyService.getResponses())
-                      .then((res) => { setResponses(res.data); setDetailRow(null); })
-                      .catch(() => undefined);
-                  }}
-                  className="btn-secondary text-xs text-rose-700 border-rose-200 hover:bg-rose-50"
-                >
-                  Batalkan Input Manual (VOID)
-                </button>
-              </div>
+              <VoidManualResponseButton
+                onVoid={async () => {
+                  await surveyService.voidResponse(detailRow.responseId || '', 'Koreksi input koordinator');
+                  setResponses((await surveyService.getResponses()).data);
+                  setDetailRow(null);
+                }}
+              />
             )}
           </div>
         )}

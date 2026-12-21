@@ -39,3 +39,17 @@ func TestHTTPSModeNeedsNoDirectDatabase(t *testing.T) {
 		t.Fatal("unknown database mode accepted")
 	}
 }
+
+func TestTrustedProxiesMustBeValid(t *testing.T) {
+	c := Config{ServerEnv: "test", TrustedProxies: []string{"10.0.0.0/8", "127.0.0.1"}}
+	if err := c.Validate(); err != nil {
+		t.Fatalf("valid proxies rejected: %v", err)
+	}
+	c.TrustedProxies = []string{"render-proxy"}
+	if c.Validate() == nil {
+		t.Fatal("invalid proxy accepted")
+	}
+	if got := splitList(" 10.0.0.1 , ,192.168.0.0/16"); len(got) != 2 || got[0] != "10.0.0.1" {
+		t.Fatalf("unexpected split: %v", got)
+	}
+}

@@ -12,6 +12,7 @@ import {
   ShieldAlert,
 } from 'lucide-react';
 import PageHeader from '@/components/ui/PageHeader';
+import LoadErrorNotice, { ensureOk, errorText } from '@/components/ui/LoadErrorNotice';
 import { DataTable, DataTableColumn } from '@/components/ui/DataTable';
 import { StatusBadge } from '@/components/ui/StatusBadge';
 import Modal from '@/components/ui/Modal';
@@ -40,14 +41,19 @@ export default function Page() {
   const [newNama, setNewNama] = useState('');
   const [newSkala, setNewSkala] = useState<number>(5);
   const [busyId, setBusyId] = useState<string | null>(null);
-  const [feedbackMsg, setFeedbackMsg] = useState<string | null>(null);
+  const [feedback, setFeedback] = useState<{ text: string; tone: 'ok' | 'error' } | null>(null);
+  const [loadError, setLoadError] = useState<string | null>(null);
+  const setFeedbackMsg = useCallback((text: string | null, tone: 'ok' | 'error' = 'ok') => {
+    setFeedback(text ? { text, tone } : null);
+  }, []);
 
   const loadTemplates = useCallback(async () => {
     try {
-      const res = await surveyService.getSurveys();
+      const res = ensureOk(await surveyService.getSurveys());
       if (Array.isArray(res.data)) setTemplates(res.data);
-    } catch {
-      // Abaikan saat peran sedang berganti atau belum memiliki hak akses
+      setLoadError(null);
+    } catch (err) {
+      setLoadError(errorText(err, 'Daftar instrumen gagal dimuat.'));
     }
   }, []);
 
@@ -55,10 +61,13 @@ export default function Page() {
     let active = true;
     async function init() {
       try {
-        const res = await surveyService.getSurveys();
+        const res = ensureOk(await surveyService.getSurveys());
         if (active && Array.isArray(res.data)) setTemplates(res.data);
-      } catch {
-        if (active) setTemplates([]);
+        if (active) setLoadError(null);
+      } catch (err) {
+        if (!active) return;
+        setTemplates([]);
+        setLoadError(errorText(err, 'Daftar instrumen gagal dimuat.'));
       }
     }
     void init();
@@ -124,7 +133,7 @@ export default function Page() {
       setModalOpen(false);
       setFeedbackMsg('Template instrumen baru berhasil dibuat sebagai draf.');
     } catch (err) {
-      setFeedbackMsg(err instanceof Error ? err.message : 'Gagal membuat template instrumen.');
+      setFeedbackMsg(errorText(err, 'Gagal membuat template instrumen.'), 'error');
     } finally {
       setBusyId(null);
     }
@@ -134,11 +143,11 @@ export default function Page() {
     if (!isKoordinator) return;
     setBusyId(tmpl.id);
     try {
-      await surveyService.activateTemplate(tmpl.id).catch(() => undefined);
+      await surveyService.activateTemplate(tmpl.id);
       await loadTemplates();
       setFeedbackMsg(`Instrumen "${tmpl.nama}" telah diaktifkan.`);
     } catch (err) {
-      setFeedbackMsg(err instanceof Error ? err.message : 'Gagal mengaktifkan instrumen.');
+      setFeedbackMsg(errorText(err, 'Gagal mengaktifkan instrumen.'), 'error');
     } finally {
       setBusyId(null);
     }
@@ -166,7 +175,7 @@ export default function Page() {
       await loadTemplates();
       setFeedbackMsg(`Salinan draf dari "${tmpl.nama}" berhasil dibuat.`);
     } catch (err) {
-      setFeedbackMsg(err instanceof Error ? err.message : 'Gagal menduplikasi instrumen.');
+      setFeedbackMsg(errorText(err, 'Gagal menduplikasi instrumen.'), 'error');
     } finally {
       setBusyId(null);
     }
@@ -176,11 +185,11 @@ export default function Page() {
     if (!isKoordinator) return;
     setBusyId(tmpl.id);
     try {
-      await surveyService.archiveTemplate(tmpl.id).catch(() => undefined);
+      await surveyService.archiveTemplate(tmpl.id);
       await loadTemplates();
       setFeedbackMsg(`Instrumen "${tmpl.nama}" telah diarsipkan.`);
     } catch (err) {
-      setFeedbackMsg(err instanceof Error ? err.message : 'Gagal mengarsipkan instrumen.');
+      setFeedbackMsg(errorText(err, 'Gagal mengarsipkan instrumen.'), 'error');
     } finally {
       setBusyId(null);
     }
@@ -323,13 +332,22 @@ export default function Page() {
         }
       />
 
-      {feedbackMsg && (
-        <div className="p-3 rounded-xl bg-emerald-50 border border-emerald-200 text-xs font-medium text-emerald-800 flex items-center justify-between gap-2">
-          <span>{feedbackMsg}</span>
+      {loadError && <LoadErrorNotice message={loadError} onRetry={() => void loadTemplates()} />}
+
+      {feedback && (
+        <div
+          role={feedback.tone === 'error' ? 'alert' : 'status'}
+          className={
+            feedback.tone === 'error'
+              ? 'p-3 rounded-xl bg-rose-50 border border-rose-200 text-xs font-medium text-rose-800 flex items-center justify-between gap-2'
+              : 'p-3 rounded-xl bg-emerald-50 border border-emerald-200 text-xs font-medium text-emerald-800 flex items-center justify-between gap-2'
+          }
+        >
+          <span>{feedback.text}</span>
           <button
             type="button"
             onClick={() => setFeedbackMsg(null)}
-            className="text-emerald-700 hover:underline font-semibold"
+            className="hover:underline font-semibold"
           >
             Tutup
           </button>
@@ -340,7 +358,7 @@ export default function Page() {
         <DataTable
           columns={columns}
           data={templates}
-          emptyMessage="Belum ada template instrumen kuesioner."
+          emptyMessage={loadError ? 'Data belum dapat ditampilkan.' : 'Belum ada template instrumen kuesioner.'}
         />
       </MotionCard>
 

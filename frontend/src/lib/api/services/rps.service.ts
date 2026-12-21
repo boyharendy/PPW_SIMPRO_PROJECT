@@ -1,5 +1,7 @@
-import { apiRequest } from '../client';
+import { ApiError, apiRequest } from '../client';
 import { API_ENDPOINTS } from '../endpoints';
+import { rpsDocumentKind } from '@/lib/rps-document';
+import { failedRead } from './service-helpers';
 import type { ApiResponse, RpsRecap } from '@/lib/types/api';
 import type {
   RpsSubmission,
@@ -9,6 +11,7 @@ import type {
   RpsItemResult,
   RpsVersion,
   CourseImprovementPlan,
+  Course,
 } from '@/lib/types';
 
 export interface EnrichedRpsSubmission extends RpsSubmission {
@@ -159,6 +162,20 @@ function normalizeReview(rev: RawRpsReview, fallbackVersionId: string): RpsRevie
   };
 }
 
+/** Nama tampilan dokumen RPS per versi; tidak mengarang nama berkas yang tidak ada. */
+function rpsDocumentLabel(url: string, versi: number): string {
+  const kind = rpsDocumentKind(url);
+  if (kind === 'attachment') return `Berkas RPS versi ${versi}`;
+  if (kind === 'link') {
+    try {
+      return new URL(url).hostname;
+    } catch {
+      return 'Tautan dokumen';
+    }
+  }
+  return 'Belum ada berkas';
+}
+
 function normalizeSubmission(raw: RawRpsSubmission): EnrichedRpsSubmission {
   const dosenId = raw.dosen_pengampu_id || raw.dosen_penyusun_id || 'a0000000-0000-0000-0000-000000000004';
   const latestVer = raw.versi_terbaru || raw.nomor_versi || 1;
@@ -176,7 +193,7 @@ function normalizeSubmission(raw: RawRpsSubmission): EnrichedRpsSubmission {
             : idx === 0
               ? topLevelReviews
               : [];
-          const filePath = v.file_path || v.dokumen_url || raw.dokumen_url || `/uploads/rps/${raw.id}.pdf`;
+          const filePath = v.file_path || v.dokumen_url || '';
           return {
             id: v.id,
             submission_id: v.submission_id || v.rps_submission_id || raw.id,
@@ -184,7 +201,7 @@ function normalizeSubmission(raw: RawRpsSubmission): EnrichedRpsSubmission {
             catatan_perubahan: v.catatan_perubahan || v.catatan_revisi,
             diunggah_oleh: v.diunggah_oleh || dosenId,
             file_path: filePath,
-            file_name: v.file_name || filePath.split('/').pop() || `RPS_v${v.nomor_versi || 1}.pdf`,
+            file_name: v.file_name || rpsDocumentLabel(filePath, v.nomor_versi || idx + 1),
             file_size: v.file_size,
             created_at: v.created_at || raw.created_at,
             reviews: verReviews,
@@ -196,8 +213,8 @@ function normalizeSubmission(raw: RawRpsSubmission): EnrichedRpsSubmission {
             submission_id: raw.id,
             nomor_versi: latestVer,
             diunggah_oleh: dosenId,
-            file_path: raw.dokumen_url || `/uploads/rps/${raw.id}.pdf`,
-            file_name: raw.dokumen_url?.split('/').pop() || `RPS_v${latestVer}.pdf`,
+            file_path: raw.dokumen_url || '',
+            file_name: rpsDocumentLabel(raw.dokumen_url || '', latestVer),
             created_at: raw.created_at || new Date().toISOString(),
             reviews: topLevelReviews,
           },
@@ -272,15 +289,36 @@ function normalizeSubmission(raw: RawRpsSubmission): EnrichedRpsSubmission {
   };
 }
 
+/**
+ * Backend RPS hanya mengirim `course_id`. Lengkapi kode & nama mata kuliah dari referensi agar
+ * judul halaman tidak menampilkan ID mentah. Bila referensi gagal dimuat, data apa adanya dipakai.
+ */
+async function withCourses(subs: EnrichedRpsSubmission[]): Promise<EnrichedRpsSubmission[]> {
+  if (subs.length === 0) return subs;
+  let courses: Course[] = [];
+  try {
+    const res = await apiRequest<Course[]>(API_ENDPOINTS.REF.COURSES);
+    courses = Array.isArray(res.data) ? res.data : [];
+  } catch {
+    return subs;
+  }
+  const byId = new Map(courses.map((c) => [c.id, c]));
+  return subs.map((s) => {
+    const course = byId.get(s.course_id);
+    return course ? { ...s, course, course_name: s.course_name || course.nama_mk } : s;
+  });
+}
+
 export const rpsService = {
   getSubmissions: async (params?: Record<string, unknown>): Promise<ApiResponse<EnrichedRpsSubmission[]>> => {
     try {
       const res = await apiRequest<RawRpsSubmission[]>(API_ENDPOINTS.RPS.LIST, { params });
       if (Array.isArray(res.data)) {
-        return { ...res, data: res.data.map(normalizeSubmission) };
+        return { ...res, data: await withCourses(res.data.map(normalizeSubmission)) };
       }
-    } catch {
-      // Backend tidak terjangkau: tampilkan daftar kosong, bukan data contoh.
+    } catch (err) {
+      // Backend tidak terjangkau: daftar kosong dengan success=false agar halaman bisa memberi tahu.
+      return failedRead(err, [] as EnrichedRpsSubmission[]);
     }
     return { success: true, message: 'OK', data: [] };
   },
@@ -289,10 +327,12 @@ export const rpsService = {
     try {
       const res = await apiRequest<RawRpsSubmission>(API_ENDPOINTS.RPS.DETAIL(id));
       if (res.data) {
-        return { ...res, data: normalizeSubmission(res.data) };
+        const [sub] = await withCourses([normalizeSubmission(res.data)]);
+        return { ...res, data: sub };
       }
-    } catch {
-      // Diteruskan sebagai "tidak ditemukan" di bawah.
+    } catch (err) {
+      // Gangguan koneksi/server diteruskan apa adanya; selain itu dianggap tidak ditemukan.
+      if (err instanceof ApiError && (err.status === 0 || err.status === 408 || err.status >= 500)) throw err;
     }
     throw new Error('Dokumen RPS tidak ditemukan');
   },
@@ -301,31 +341,19 @@ export const rpsService = {
     course_id: string;
     academic_period_id: string;
     dokumen_url?: string;
-    nama_berkas?: string;
     catatan_pengaju?: string;
-    submit_immediately?: boolean;
   }): Promise<ApiResponse<EnrichedRpsSubmission>> => {
+    // Pengajuan selalu dibuat sebagai draf; berkas diunggah dan diajukan oleh pemanggil
+    // agar setiap kegagalan bisa dilaporkan ke pengguna.
     const created = await apiRequest<RawRpsSubmission>(API_ENDPOINTS.RPS.CREATE, {
       method: 'POST',
       body: {
         course_id: data.course_id,
         academic_period_id: data.academic_period_id,
-        dokumen_url: data.dokumen_url || `/uploads/rps/${data.nama_berkas || 'RPS.pdf'}`,
+        dokumen_url: data.dokumen_url?.trim() || undefined,
         catatan_pengaju: data.catatan_pengaju,
       },
     });
-    if (data.submit_immediately && created.data?.id) {
-      try {
-        const submitted = await apiRequest<RawRpsSubmission>(API_ENDPOINTS.RPS.SUBMIT(created.data.id), {
-          method: 'POST',
-        });
-        if (submitted.data) {
-          return { ...submitted, data: normalizeSubmission(submitted.data) };
-        }
-      } catch {
-        // Tetap kembalikan draf jika gagal submit otomatis
-      }
-    }
     return { ...created, data: normalizeSubmission(created.data) };
   },
 
@@ -337,14 +365,11 @@ export const rpsService = {
       academic_period_id?: string;
       tahun_akademik?: string;
       dokumen_url?: string;
-      nama_berkas?: string;
       catatan_pengaju?: string;
       catatan_pengesahan?: string;
     }
   ): Promise<ApiResponse<EnrichedRpsSubmission>> => {
-    const resolvedDocUrl =
-      data.dokumen_url?.trim() ||
-      (data.nama_berkas?.trim() ? `/uploads/rps/${data.nama_berkas.trim()}` : undefined);
+    const resolvedDocUrl = data.dokumen_url?.trim() || undefined;
     const body: Record<string, unknown> = {};
     if (data.course_id) body.course_id = data.course_id;
     if (data.course_name) body.course_name = data.course_name;

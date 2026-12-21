@@ -11,6 +11,7 @@ import {
   Search,
 } from 'lucide-react';
 import PageHeader from '@/components/ui/PageHeader';
+import LoadErrorNotice from '@/components/ui/LoadErrorNotice';
 import { DataTable } from '@/components/ui/DataTable';
 import TripApprovalModal, { type TripDecision } from '@/components/perjalanan-dinas/TripApprovalModal';
 import TripCompletenessModal from '@/components/perjalanan-dinas/TripCompletenessModal';
@@ -60,7 +61,7 @@ export default function PerjalananDinasPage() {
   const isAdminProdi = currentRole === 'ADMIN_PRODI';
   const isDosen = currentRole === 'DOSEN';
 
-  const { trips, rkaDocs, userNameMap, reload } = useBusinessTrips();
+  const { trips, rkaDocs, userNameMap, loadError, reload } = useBusinessTrips();
   const [activeTab, setActiveTab] = useState<string>('Semua');
   const [searchQuery, setSearchQuery] = useState<string>('');
   const [dosenScope, setDosenScope] = useState<'MINE' | 'ALL'>('MINE');
@@ -249,6 +250,8 @@ export default function PerjalananDinasPage() {
         }
       />
 
+      {loadError && <LoadErrorNotice message={loadError} onRetry={() => void reload()} />}
+
       {successToast && (
         <div className="rounded-xl border border-emerald-200 bg-emerald-50 p-3.5 text-xs text-emerald-800 flex items-center justify-between shadow-xs">
           <div className="flex items-center gap-2">
@@ -341,7 +344,7 @@ export default function PerjalananDinasPage() {
             columns={columns}
             data={filtered}
             onRowClick={(row) => router.push(`/dashboard/perjalanan-dinas/${row.id}`)}
-            emptyMessage="Belum ada data perjalanan dinas untuk filter ini."
+            emptyMessage={loadError ? 'Data belum dapat ditampilkan.' : 'Belum ada data perjalanan dinas untuk filter ini.'}
           />
         </MorphingTabContent>
       </MotionCard>

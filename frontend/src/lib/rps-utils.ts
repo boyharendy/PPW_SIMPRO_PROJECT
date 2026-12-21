@@ -64,3 +64,27 @@ export function canUserEditRps(
   if (role === 'DOSEN') return isRpsAuthor(rps, actor);
   return false;
 }
+
+/** Poin tindak lanjut yang ditambahkan manual pada form RPS (belum punya rencana perbaikan di server). */
+export interface ExtraRpsFollowUp {
+  uraian: string;
+  status: 'DITERAPKAN' | 'TIDAK_DITERAPKAN';
+  catatanPenerapan: string;
+}
+
+/**
+ * Rencana perbaikan di server selalu berasal dari evaluasi perkuliahan. Poin tambahan dari form
+ * dicatat ke ringkasan perubahan versi agar tetap tersimpan dan terbaca reviewer.
+ */
+export function withExtraFollowUps(note: string, extras: ExtraRpsFollowUp[]): string {
+  const base = note.trim();
+  const lines = extras
+    .filter((e) => e.uraian.trim())
+    .map(
+      (e) =>
+        `- ${e.uraian.trim()} (${e.status === 'DITERAPKAN' ? 'diterapkan' : 'belum diterapkan'})` +
+        (e.catatanPenerapan.trim() ? `: ${e.catatanPenerapan.trim()}` : '')
+    );
+  if (lines.length === 0) return base;
+  return [base, 'Tindak lanjut tambahan:', ...lines].filter(Boolean).join('\n');
+}

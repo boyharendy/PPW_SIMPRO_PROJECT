@@ -9,7 +9,6 @@ import { StatusBadge } from '@/components/ui/StatusBadge';
 import { useUser } from '@/lib/context';
 import { useLecturers } from '@/lib/hooks/useLecturers';
 import { publicationService } from '@/lib/api/services/publication.service';
-import { DUMMY_VERIFIER_LECTURERS } from '@/lib/publication-verifiers';
 import {
   canUserEditPublication,
   ensureBalancedAuthorContributions,
@@ -250,7 +249,7 @@ export default function EditPublikasiPage() {
 
     setIsSaving(true);
     try {
-      const knownLecturers = [...lecturers, ...DUMMY_VERIFIER_LECTURERS];
+      const knownLecturers = lecturers;
       const mappedAuthors = cleanedAuthors.map((p, idx) => {
         const normalizedName = p.nama.trim().toLowerCase();
         const matchedLecturer =

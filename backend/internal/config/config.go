@@ -4,6 +4,8 @@ import (
 	"crypto/rand"
 	"encoding/hex"
 	"errors"
+	"fmt"
+	"net"
 	"net/url"
 	"os"
 	"strconv"
@@ -36,6 +38,9 @@ type Config struct {
 	SupabaseURL        string
 	SupabaseAnonKey    string
 	SupabaseServiceKey string
+	// TrustedProxies: IP/CIDR proxy yang boleh menentukan IP klien lewat X-Forwarded-For.
+	// Kosong berarti header itu diabaikan dan IP koneksi langsung yang dipakai.
+	TrustedProxies []string
 }
 
 func LoadConfig() *Config {
@@ -93,6 +98,7 @@ func LoadConfig() *Config {
 		SupabaseURL:        supabaseURL,
 		SupabaseAnonKey:    supabaseAnonKey,
 		SupabaseServiceKey: supabaseServiceKey,
+		TrustedProxies:     splitList(os.Getenv("TRUSTED_PROXIES")),
 	}
 }
 
@@ -103,9 +109,34 @@ func getEnv(key, fallback string) string {
 	return fallback
 }
 
+func splitList(raw string) []string {
+	var out []string
+	for _, item := range strings.Split(raw, ",") {
+		if item = strings.TrimSpace(item); item != "" {
+			out = append(out, item)
+		}
+	}
+	return out
+}
+
+func validProxies(proxies []string) error {
+	for _, p := range proxies {
+		if net.ParseIP(p) != nil {
+			continue
+		}
+		if _, _, err := net.ParseCIDR(p); err != nil {
+			return fmt.Errorf("TRUSTED_PROXIES berisi alamat tidak valid: %q", p)
+		}
+	}
+	return nil
+}
+
 func (c *Config) Local() bool { return c.ServerEnv == "development" || c.ServerEnv == "test" }
 
 func (c *Config) Validate() error {
+	if err := validProxies(c.TrustedProxies); err != nil {
+		return err
+	}
 	if c.Local() {
 		for _, value := range []*string{&c.JWTSecret, &c.PermitSecret, &c.TicketPepper} {
 			if *value == "" {

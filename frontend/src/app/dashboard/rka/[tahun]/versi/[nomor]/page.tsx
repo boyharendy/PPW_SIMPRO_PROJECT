@@ -6,7 +6,7 @@ import { CheckCircle2, GitCompare } from 'lucide-react';
 import PageHeader from '@/components/ui/PageHeader';
 import { rkaService } from '@/lib/api';
 import { useUser } from '@/lib/context';
-import { mockProfiles } from '@/lib/mock-data';
+import { useLecturers } from '@/lib/hooks/useLecturers';
 import { computeRkaVersionDiff, getVersionSnapshot } from '@/lib/rka-utils';
 import type { RkaDocument } from '@/lib/types';
 import { formatDateShort, formatRupiah } from '@/lib/utils';
@@ -21,6 +21,7 @@ export default function Page() {
 
   const [doc, setDoc] = useState<RkaDocument | null>(null);
   const [isLoading, setIsLoading] = useState(true);
+  const lecturers = useLecturers();
 
   const loadData = useCallback(async () => {
     try {
@@ -67,8 +68,11 @@ export default function Page() {
     }
   };
 
-  const resolveUser = (id?: string) =>
-    mockProfiles.find((p) => p.id === id)?.nama_lengkap || id || 'Kaprodi';
+  const resolveUser = (id?: string) => {
+    if (!id) return 'Sistem';
+    if (id === user.id) return user.name;
+    return lecturers.find((p) => p.id === id)?.nama_lengkap || 'Pengguna prodi';
+  };
 
   if (isLoading) {
     return <div className="p-8 text-center text-sm text-slate-400">Memuat detail versi...</div>;

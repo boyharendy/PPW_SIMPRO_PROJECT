@@ -10,6 +10,7 @@ import {
   Eye,
 } from 'lucide-react';
 import PageHeader from '@/components/ui/PageHeader';
+import LoadErrorNotice from '@/components/ui/LoadErrorNotice';
 import TripRecapBreakdowns from '@/components/perjalanan-dinas/TripRecapBreakdowns';
 import { ExportMenu } from '@/components/ui/ExportMenu';
 import { DataTable, DataTableColumn } from '@/components/ui/DataTable';
@@ -37,7 +38,7 @@ const RECAP_FILTER_KEYS: readonly RecapFilter[] = ['ALL', 'ATTENTION', 'OVER_EST
 
 export default function RekapPerjalananDinasPage() {
   const { user } = useApp();
-  const { trips: allTrips } = useBusinessTrips();
+  const { trips: allTrips, loadError, reload } = useBusinessTrips();
   // Admin Prodi & Kaprodi melihat seluruh prodi, Dosen hanya perjalanan miliknya.
   const isOwnScope = user.activeRole !== 'KAPRODI' && user.activeRole !== 'ADMIN_PRODI';
   const trips = useMemo(
@@ -245,6 +246,8 @@ export default function RekapPerjalananDinasPage() {
         }
       />
 
+      {loadError && <LoadErrorNotice message={loadError} onRetry={() => void reload()} />}
+
       {/* Filter Bar */}
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
         <MorphingTabBar
@@ -317,7 +320,7 @@ export default function RekapPerjalananDinasPage() {
             <DataTable
               columns={columns}
               data={filteredTrips}
-              emptyMessage="Belum ada data rekap perjalanan dinas untuk filter ini."
+              emptyMessage={loadError ? 'Data belum dapat ditampilkan.' : 'Belum ada data rekap perjalanan dinas untuk filter ini.'}
             />
           )}
         </MorphingTabContent>

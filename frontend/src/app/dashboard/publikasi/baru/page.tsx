@@ -5,7 +5,6 @@ import { useRouter } from 'next/navigation';
 import { Save, Send, Plus, Trash2, Eye } from 'lucide-react';
 import { useLecturers } from '@/lib/hooks/useLecturers';
 import {
-  DUMMY_VERIFIER_LECTURERS,
   ensureVerifierAuthor,
   resolveEligibleVerifiers,
 } from '@/lib/publication-verifiers';
@@ -136,7 +135,7 @@ export default function Page() {
     setIsSaving(true);
     try {
       const selectedVerif = eligibleVerifiers.find((d) => d.id === verifikator);
-      const knownLecturers = [...lecturers, ...DUMMY_VERIFIER_LECTURERS];
+      const knownLecturers = lecturers;
       const baseAuthors = penulisList.map((p) => {
         const normalizedName = p.nama.trim().toLowerCase();
         const matchedLecturer =
@@ -343,13 +342,15 @@ export default function Page() {
             <MotionCard index={2} interactive={false} className="bg-white rounded-2xl border border-slate-200 shadow-sm p-5 space-y-3">
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <WordRevealHeading as="h2" text="Dosen Verifikator (Dosen Pembimbing / Penulis Pendamping)" className="text-lg font-semibold text-slate-800" />
-                <button
-                  type="button"
-                  onClick={() => setAddLecturerOpen(true)}
-                  className="text-xs font-semibold text-blue-600 hover:text-blue-700 inline-flex items-center gap-1"
-                >
-                  <Plus size={13} /> Tambah Dosen Baru
-                </button>
+                {!isMahasiswaRole && (
+                  <button
+                    type="button"
+                    onClick={() => setAddLecturerOpen(true)}
+                    className="text-xs font-semibold text-blue-600 hover:text-blue-700 inline-flex items-center gap-1"
+                  >
+                    <Plus size={13} /> Tambah Dosen Baru
+                  </button>
+                )}
               </div>
               <p className="text-xs text-slate-500">
                 Pilih dosen pembimbing atau penulis pendamping sebagai verifikator publikasi mahasiswa.

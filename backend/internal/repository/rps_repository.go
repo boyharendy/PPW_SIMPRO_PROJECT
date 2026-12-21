@@ -169,7 +169,22 @@ func (r *supabaseRpsRepository) Update(id string, sub *model.RpsSubmission) (*mo
 		if nextVer <= 0 {
 			nextVer = 1
 		}
-		if sub.DokumenURL != existing.DokumenURL || sub.CatatanPengaju != "" {
+		firstDocument := existing.DokumenURL == "" && len(existing.Versions) == 0
+		if firstDocument {
+			// Dokumen pertama untuk pengajuan yang dibuat tanpa berkas: tetap versi saat ini.
+			payload["versi_terbaru"] = nextVer
+			verPayload := map[string]interface{}{
+				"rps_submission_id": id,
+				"nomor_versi":       nextVer,
+				"dokumen_url":       sub.DokumenURL,
+			}
+			if sub.CatatanPengaju != "" {
+				verPayload["catatan_revisi"] = sub.CatatanPengaju
+			}
+			if err := r.client.Insert("rps_versions", verPayload, nil); err != nil {
+				return nil, fmt.Errorf("gagal menyimpan versi dokumen RPS: %w", err)
+			}
+		} else if sub.DokumenURL != existing.DokumenURL || sub.CatatanPengaju != "" {
 			nextVer++
 			payload["versi_terbaru"] = nextVer
 			verPayload := map[string]interface{}{
@@ -180,7 +195,9 @@ func (r *supabaseRpsRepository) Update(id string, sub *model.RpsSubmission) (*mo
 			if sub.CatatanPengaju != "" {
 				verPayload["catatan_revisi"] = sub.CatatanPengaju
 			}
-			_ = r.client.Insert("rps_versions", verPayload, nil)
+			if err := r.client.Insert("rps_versions", verPayload, nil); err != nil {
+				return nil, fmt.Errorf("gagal menyimpan versi dokumen RPS: %w", err)
+			}
 		}
 	}
 	if sub.CatatanPengesahan != "" {
@@ -367,14 +384,26 @@ func (r *supabaseRpsRepository) CompleteReview(reviewID string, rekomendasi, kom
 }
 
 func (r *supabaseRpsRepository) UpdateImprovementPlans(submissionID string, plans []*model.CourseImprovementPlan) error {
+	sub, err := r.FindByID(submissionID)
+	if err != nil {
+		return err
+	}
 	for _, p := range plans {
-		_ = r.client.Update("course_improvement_plans", map[string]string{
-			"id": fmt.Sprintf("eq.%s", p.ID),
+		if !isUUID(p.ID) {
+			return fmt.Errorf("rencana perbaikan %q tidak dikenal", p.ID)
+		}
+		// Hanya rencana untuk mata kuliah yang sama dengan RPS ini yang boleh ditandai.
+		err := r.client.Update("course_improvement_plans", map[string]string{
+			"id":        fmt.Sprintf("eq.%s", p.ID),
+			"course_id": fmt.Sprintf("eq.%s", sub.CourseID),
 		}, map[string]interface{}{
 			"status":            p.Status,
 			"applied_in_rps_id": submissionID,
 			"catatan_penerapan": p.CatatanPenerapan,
 		}, nil)
+		if err != nil {
+			return fmt.Errorf("gagal memperbarui rencana perbaikan: %w", err)
+		}
 	}
 	return nil
 }
@@ -493,7 +522,20 @@ func (r *memoryRpsRepository) Update(id string, sub *model.RpsSubmission) (*mode
 	if sub.DokumenURL != "" {
 		urlChanged := sub.DokumenURL != existing.DokumenURL
 		existing.DokumenURL = sub.DokumenURL
-		if urlChanged || len(existing.Versions) == 0 {
+		if len(existing.Versions) == 0 {
+			// Dokumen pertama: tetap memakai nomor versi saat ini (umumnya 1).
+			if existing.NomorVersi <= 0 {
+				existing.NomorVersi = 1
+			}
+			existing.Versions = append(existing.Versions, &model.RpsVersion{
+				ID:              uuid.New().String(),
+				RpsSubmissionID: id,
+				NomorVersi:      existing.NomorVersi,
+				DokumenURL:      sub.DokumenURL,
+				CatatanRevisi:   sub.CatatanPengaju,
+				CreatedAt:       time.Now(),
+			})
+		} else if urlChanged {
 			existing.NomorVersi++
 			existing.Versions = append(existing.Versions, &model.RpsVersion{
 				ID:              uuid.New().String(),

@@ -1,13 +1,17 @@
 'use client';
 
 import React, { useState, useEffect } from 'react';
+import Link from 'next/link';
 import { useRouter } from 'next/navigation';
-import { UploadCloud, CheckCircle2, Send, Save, AlertCircle, Plus, Trash2, Paperclip } from 'lucide-react';
+import { UploadCloud, CheckCircle2, Send, Save, AlertCircle, Plus, Trash2, Paperclip, Link2 } from 'lucide-react';
 import PageHeader from '@/components/ui/PageHeader';
 import { AddCourseModal, AddPeriodModal } from '@/components/srms/QuickReferenceModals';
 import { useApp } from '@/lib/context';
-import { rpsService, referenceService, evaluationService } from '@/lib/api';
-import { apiClient } from '@/lib/api/client';
+import { referenceService, evaluationService } from '@/lib/api';
+import { errorText } from '@/components/ui/LoadErrorNotice';
+import { isValidRpsLink } from '@/lib/rps-document';
+import { createRpsSubmission } from '@/lib/rps-submission';
+import { withExtraFollowUps } from '@/lib/rps-utils';
 import type { Course, AcademicPeriod, CourseImprovementPlan } from '@/lib/types';
 import MotionCard from '@/components/motion/MotionCard';
 import WordRevealHeading from '@/components/motion/WordRevealHeading';
@@ -18,6 +22,8 @@ interface PlanDraftItem {
   kategori: string;
   status: 'DITERAPKAN' | 'TIDAK_DITERAPKAN';
   catatanPenerapan: string;
+  /** Poin tambahan dari form ini; disimpan pada ringkasan perubahan versi. */
+  baru?: boolean;
 }
 
 const PLAN_CATEGORIES = [
@@ -34,15 +40,16 @@ export default function Page() {
 
   const [courses, setCourses] = useState<Course[]>([]);
   const [periods, setPeriods] = useState<AcademicPeriod[]>([]);
-  const [courseId, setCourseId] = useState('course-si301');
-  const [periodId, setPeriodId] = useState('period-2024-ganjil');
-  const [namaBerkas, setNamaBerkas] = useState('RPS_Mata_Kuliah_2024_v1.pdf');
+  const [courseId, setCourseId] = useState('');
+  const [periodId, setPeriodId] = useState('');
   const [dokumenUrl, setDokumenUrl] = useState('');
   const [selectedFile, setSelectedFile] = useState<File | null>(null);
   const [catatanVersi, setCatatanVersi] = useState('');
   const [rencanaList, setRencanaList] = useState<PlanDraftItem[]>([]);
   const [isSaving, setIsSaving] = useState(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
+  // Diisi bila pengajuan sudah tersimpan tetapi langkah lanjutan gagal, agar tidak dibuat ganda.
+  const [createdId, setCreatedId] = useState<string | null>(null);
   const [addCourseOpen, setAddCourseOpen] = useState(false);
   const [addPeriodOpen, setAddPeriodOpen] = useState(false);
 
@@ -55,15 +62,12 @@ export default function Page() {
         const pList = pRes.data || [];
         setCourses(cList);
         setPeriods(pList);
-        if (cList[0]) {
-          setCourseId(cList[0].id);
-          setNamaBerkas(`RPS_${cList[0].kode_mk}_2024_v1.pdf`);
-        }
+        if (cList[0]) setCourseId(cList[0].id);
         const activePeriod = pList.find((p) => p.is_aktif) || pList[0];
         if (activePeriod) setPeriodId(activePeriod.id);
       })
-      .catch(() => {
-        if (active) setErrorMsg('Gagal memuat daftar mata kuliah atau periode akademik.');
+      .catch((err) => {
+        if (active) setErrorMsg(errorText(err, 'Gagal memuat daftar mata kuliah atau periode akademik.'));
       });
     return () => {
       active = false;
@@ -76,27 +80,17 @@ export default function Page() {
     evaluationService.getImprovementPlansByCourse(courseId).then((res) => {
       if (!active) return;
       const apiPlans: CourseImprovementPlan[] = res.data || [];
-      if (apiPlans.length > 0) {
-        setRencanaList(
-          apiPlans.map((p) => ({
-            id: p.id,
-            uraian: p.uraian,
-            kategori: p.kategori || 'CPMK_RPS',
-            status: p.status === 'TIDAK_DITERAPKAN' ? 'TIDAK_DITERAPKAN' : 'DITERAPKAN',
-            catatanPenerapan: p.catatan_penerapan || '',
-          }))
-        );
-      } else {
-        setRencanaList([
-          {
-            id: `plan-${courseId}-1`,
-            uraian: 'Penguatan studi kasus praktis dan rubrik penilaian proyek akhir mata kuliah.',
-            kategori: 'METODE_PEMBELAJARAN',
-            status: 'DITERAPKAN',
-            catatanPenerapan: 'Ditambahkan studi kasus terstruktur pada minggu ke-6 dan ke-11.',
-          },
-        ]);
-      }
+      // Hanya rencana perbaikan nyata dari evaluasi perkuliahan sebelumnya yang ditampilkan.
+      setRencanaList(
+        apiPlans.map((p) => ({
+          id: p.id,
+          uraian: p.uraian,
+          kategori: p.kategori || 'CPMK_RPS',
+          // Status server: BELUM_ / SEBAGIAN_ / SUDAH_DITERAPKAN. Hanya SUDAH yang dianggap diterapkan.
+          status: String(p.status).toUpperCase() === 'SUDAH_DITERAPKAN' ? 'DITERAPKAN' : 'TIDAK_DITERAPKAN',
+          catatanPenerapan: p.catatan_penerapan || '',
+        }))
+      );
     }).catch(() => {
       if (active) setRencanaList([]);
     });
@@ -113,11 +107,12 @@ export default function Page() {
     setRencanaList((prev) => [
       ...prev,
       {
-        id: `plan-${Date.now()}-${prev.length + 1}`,
+        id: `plan-baru-${Date.now()}-${prev.length + 1}`,
         uraian: '',
         kategori: 'CPMK_RPS',
         status: 'DITERAPKAN',
         catatanPenerapan: '',
+        baru: true,
       },
     ]);
   };
@@ -130,12 +125,25 @@ export default function Page() {
     const file = e.target.files?.[0];
     if (!file) return;
     setSelectedFile(file);
-    setNamaBerkas(file.name);
   };
 
   const handleSave = async (submitImmediately: boolean) => {
+    if (createdId) return;
+    if (!courseId || !periodId) {
+      setErrorMsg('Mata kuliah dan periode akademik wajib dipilih.');
+      return;
+    }
     if (!catatanVersi.trim()) {
       setErrorMsg('Catatan ringkasan perubahan RPS wajib diisi.');
+      return;
+    }
+    const link = dokumenUrl.trim();
+    if (!selectedFile && !link) {
+      setErrorMsg('Unggah berkas RPS atau isi tautan dokumennya.');
+      return;
+    }
+    if (!selectedFile && !isValidRpsLink(link)) {
+      setErrorMsg('Tautan dokumen RPS harus berupa alamat lengkap yang diawali https://');
       return;
     }
     const missingPlanNote = rencanaList.some((r) => !r.uraian.trim() || !r.catatanPenerapan.trim());
@@ -147,43 +155,25 @@ export default function Page() {
     setIsSaving(true);
     setErrorMsg(null);
     try {
-      let resolvedUrl = dokumenUrl;
-      if (selectedFile && !resolvedUrl) {
-        try {
-          const fd = new FormData();
-          fd.set('file', selectedFile);
-          const upRes = await apiClient.upload<{ url?: string; id?: string }>('/attachments', fd);
-          resolvedUrl = upRes.data?.url || (upRes.data?.id ? `/uploads/rps/${upRes.data.id}-${selectedFile.name}` : '');
-          if (resolvedUrl) setDokumenUrl(resolvedUrl);
-        } catch {
-          // Gunakan path lokal bila endpoint lampiran belum tersedia
-        }
-      }
-
-      const selectedCourse = courses.find((c) => c.id === courseId);
-      const created = await rpsService.createSubmission({
-        course_id: courseId,
-        academic_period_id: periodId,
-        dokumen_url: resolvedUrl || `/uploads/rps/${namaBerkas.trim() || 'RPS_Dokumen.pdf'}`,
-        nama_berkas: namaBerkas.trim() || `RPS_${selectedCourse?.kode_mk || 'MK'}.pdf`,
-        catatan_pengaju: catatanVersi.trim(),
-        submit_immediately: submitImmediately,
+      const { id: rpsId, problems } = await createRpsSubmission({
+        courseId,
+        periodId,
+        link,
+        file: selectedFile,
+        catatan: withExtraFollowUps(catatanVersi, rencanaList.filter((r) => r.baru)),
+        plans: rencanaList
+          .filter((r) => !r.baru)
+          .map((r) => ({ id: r.id, applied: r.status === 'DITERAPKAN', catatanPenerapan: r.catatanPenerapan })),
+        submitImmediately,
       });
-      if (created.data?.id && rencanaList.length > 0) {
-        await rpsService
-          .updateImprovementPlans(
-            created.data.id,
-            rencanaList.map((r) => ({
-              id: r.id,
-              status_penerapan: r.status === 'DITERAPKAN' ? 'SUDAH_DITERAPKAN' : 'BELUM_DITERAPKAN',
-              catatan_penerapan: r.catatanPenerapan,
-            }))
-          )
-          .catch(() => undefined);
+      if (problems.length > 0) {
+        setCreatedId(rpsId);
+        setErrorMsg(`Pengajuan tersimpan sebagai draf, tetapi ${problems.join('; ')}. Lanjutkan dari halaman edit RPS.`);
+        return;
       }
       router.push('/dashboard/rps');
     } catch (err) {
-      setErrorMsg(err instanceof Error ? err.message : 'Gagal menyimpan pengajuan RPS.');
+      setErrorMsg(errorText(err, 'Gagal menyimpan pengajuan RPS.'));
     } finally {
       setIsSaving(false);
     }
@@ -224,8 +214,6 @@ export default function Page() {
                 onChange={(e) => {
                   const nextId = e.target.value;
                   setCourseId(nextId);
-                  const found = courses.find((c) => c.id === nextId);
-                  if (found && !selectedFile) setNamaBerkas(`RPS_${found.kode_mk}_2024_v1.pdf`);
                 }}
                 className="select-field"
               >
@@ -273,14 +261,19 @@ export default function Page() {
           <WordRevealHeading as="h3" text="Berkas Dokumen RPS" className="text-base font-semibold text-slate-900" />
           <div className="grid grid-cols-1 sm:grid-cols-3 gap-4 items-end">
             <div className="sm:col-span-2">
-              <label className="label">Nama Berkas Dokumen RPS</label>
+              <label className="label inline-flex items-center gap-1.5" htmlFor="rps-link">
+                <Link2 size={13} className="text-slate-500" /> Tautan Dokumen RPS
+              </label>
               <input
-                type="text"
-                value={namaBerkas}
-                onChange={(e) => setNamaBerkas(e.target.value)}
-                className="input-field font-mono text-sm"
-                required
+                id="rps-link"
+                type="url"
+                value={dokumenUrl}
+                onChange={(e) => setDokumenUrl(e.target.value)}
+                disabled={Boolean(selectedFile)}
+                placeholder={selectedFile ? 'Berkas dari komputer akan diunggah' : 'https://drive.google.com/...'}
+                className="input-field font-mono text-sm disabled:opacity-60"
               />
+              <p className="text-xs text-slate-500 mt-1">Unggah berkas, atau isi tautan bila dokumen disimpan di layanan lain.</p>
             </div>
             <label className="p-3 border border-dashed border-blue-300 hover:border-blue-500 hover:bg-blue-50/50 transition-colors rounded-xl bg-slate-50 flex items-center gap-3 cursor-pointer">
               <UploadCloud size={20} className="text-blue-600 shrink-0" />
@@ -296,7 +289,7 @@ export default function Page() {
                 </div>
                 <div>PDF / DOCX • Maks. 10 MB</div>
               </div>
-              <input type="file" accept=".pdf,.doc,.docx" className="hidden" onChange={handleFilePicked} />
+              <input type="file" accept=".pdf,.docx" className="hidden" onChange={handleFilePicked} />
             </label>
           </div>
         </MotionCard>
@@ -306,13 +299,20 @@ export default function Page() {
             <div>
               <WordRevealHeading as="h3" text="Tindak Lanjut Evaluasi Perkuliahan Sebelumnya" className="text-base font-semibold text-slate-900" />
               <p className="text-xs text-slate-500 mt-0.5">
-                Tandai atau tambahkan poin perbaikan dari evaluasi mata kuliah periode sebelumnya.
+                Tandai penerapan rencana perbaikan yang diteruskan dari evaluasi mata kuliah periode sebelumnya.
+                Poin tambahan dicatat pada ringkasan perubahan versi.
               </p>
             </div>
             <button type="button" onClick={handleAddRencana} className="btn-secondary text-xs px-3 py-1.5">
               <Plus size={13} /> Tambah Tindak Lanjut
             </button>
           </div>
+
+          {rencanaList.length === 0 && (
+            <div className="p-4 rounded-xl border border-dashed border-slate-200 bg-slate-50/60 text-xs text-slate-500 text-center">
+              Belum ada rencana perbaikan dari evaluasi perkuliahan sebelumnya untuk mata kuliah ini.
+            </div>
+          )}
 
           <div className="space-y-3">
             {rencanaList.map((rec) => (
@@ -387,9 +387,19 @@ export default function Page() {
         </MotionCard>
 
         {errorMsg && (
-          <div className="p-3 rounded-xl bg-rose-50 border border-rose-200 text-xs font-medium text-rose-700 flex items-center gap-2">
+          <div role="alert" className="p-3 rounded-xl bg-rose-50 border border-rose-200 text-xs font-medium text-rose-700 flex items-center gap-2">
             <AlertCircle size={15} className="shrink-0" />
-            <span>{errorMsg}</span>
+            <span>
+              {errorMsg}
+              {createdId && (
+                <>
+                  {' '}
+                  <Link href={`/dashboard/rps/${createdId}/edit`} className="font-semibold underline">
+                    Buka halaman edit RPS
+                  </Link>
+                </>
+              )}
+            </span>
           </div>
         )}
 
@@ -397,10 +407,10 @@ export default function Page() {
           <button type="button" onClick={() => router.back()} className="btn-secondary text-sm">
             Batal
           </button>
-          <button type="button" disabled={isSaving} onClick={() => void handleSave(false)} className="btn-secondary text-sm">
+          <button type="button" disabled={isSaving || Boolean(createdId)} onClick={() => void handleSave(false)} className="btn-secondary text-sm">
             <Save size={15} /> Simpan Draf
           </button>
-          <button type="submit" disabled={isSaving} className="btn-primary text-sm">
+          <button type="submit" disabled={isSaving || Boolean(createdId)} className="btn-primary text-sm">
             {isSaving ? <CheckCircle2 size={15} /> : <Send size={15} />}
             {isSaving ? 'Menyimpan...' : 'Ajukan untuk Direview'}
           </button>
@@ -413,7 +423,6 @@ export default function Page() {
         onCreated={(newCourse) => {
           setCourses((prev) => [...prev.filter((c) => c.id !== newCourse.id), newCourse]);
           setCourseId(newCourse.id);
-          if (!selectedFile) setNamaBerkas(`RPS_${newCourse.kode_mk}_v1.pdf`);
         }}
       />
 

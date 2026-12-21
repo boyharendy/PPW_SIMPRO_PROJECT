@@ -180,3 +180,53 @@ func TestRpsUsecase_UpdateGuardsStatuses(t *testing.T) {
 		t.Errorf("expected UpdateSubmission to fail on DISAHKAN_KAPRODI")
 	}
 }
+
+func TestRpsFirstUploadedDocumentIsVersionOne(t *testing.T) {
+	uc := usecase.NewRpsUsecase(repository.NewMemoryRpsRepository())
+	created, err := uc.CreateSubmission("dosen-1", &model.RpsSubmission{CourseID: "c1", AcademicPeriodID: "p1"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if uc.SubmitForReview(created.ID) == nil {
+		t.Fatal("RPS tanpa dokumen seharusnya tidak bisa diajukan")
+	}
+	updated, err := uc.UpdateSubmission(created.ID, &model.RpsSubmission{DokumenURL: "attachment:abc"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if updated.NomorVersi != 1 || len(updated.Versions) != 1 || updated.Versions[0].NomorVersi != 1 {
+		t.Fatalf("dokumen pertama seharusnya versi 1, dapat versi %d (%d entri)", updated.NomorVersi, len(updated.Versions))
+	}
+	updated, err = uc.UpdateSubmission(created.ID, &model.RpsSubmission{DokumenURL: "attachment:def"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if updated.NomorVersi != 2 || len(updated.Versions) != 2 {
+		t.Fatalf("dokumen pengganti seharusnya versi 2, dapat %d", updated.NomorVersi)
+	}
+	if err := uc.SubmitForReview(created.ID); err != nil {
+		t.Fatalf("RPS berdokumen seharusnya bisa diajukan: %v", err)
+	}
+}
+
+func TestRpsImprovementPlanStatusValidated(t *testing.T) {
+	uc := usecase.NewRpsUsecase(repository.NewMemoryRpsRepository())
+	created, err := uc.CreateSubmission("dosen-1", &model.RpsSubmission{CourseID: "c1", AcademicPeriodID: "p1"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	plan := &model.CourseImprovementPlan{ID: "plan-1", StatusPenerapan: "SUDAH_DITERAPKAN"}
+	if err := uc.UpdateImprovementPlans(created.ID, []*model.CourseImprovementPlan{plan}); err != nil {
+		t.Fatalf("status_penerapan yang valid ditolak: %v", err)
+	}
+	if plan.Status != "SUDAH_DITERAPKAN" {
+		t.Fatalf("status seharusnya disalin dari status_penerapan, dapat %q", plan.Status)
+	}
+	empty := &model.CourseImprovementPlan{ID: "plan-2"}
+	if err := uc.UpdateImprovementPlans(created.ID, []*model.CourseImprovementPlan{empty}); err == nil {
+		t.Fatal("status kosong seharusnya ditolak")
+	}
+	if err := uc.UpdateImprovementPlans("tidak-ada", []*model.CourseImprovementPlan{plan}); err == nil {
+		t.Fatal("RPS yang tidak ada seharusnya ditolak")
+	}
+}

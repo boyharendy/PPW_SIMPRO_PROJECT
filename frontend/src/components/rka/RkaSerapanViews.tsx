@@ -10,6 +10,7 @@ import {
   resolveActivityPicName,
 } from '@/lib/rka-utils';
 import type { RkaActivity, RkaBudgetCategory, RkaBudgetItem, RkaQuarter } from '@/lib/types';
+import { useLecturers } from '@/lib/hooks/useLecturers';
 import { calculateAbsorptionPercentage, formatRupiah, getStatusLabel } from '@/lib/utils';
 
 export type SerapanViewDimension = 'KEGIATAN' | 'POS_ANGGARAN' | 'TRIWULAN';
@@ -59,6 +60,7 @@ export default function RkaSerapanTable({
   referenceYear,
   referenceQuarter,
 }: RkaSerapanTableProps) {
+  const lecturers = useLecturers();
   const kegiatanColumns: DataTableColumn<RkaActivity>[] = [
     {
       key: 'kode_kegiatan',
@@ -72,7 +74,7 @@ export default function RkaSerapanTable({
             <span className="font-semibold text-slate-800 text-sm">{r.nama_kegiatan}</span>
           </div>
           <div className="text-[11px] text-slate-400">
-            Jadwal: <strong>{formatActivityQuarters(r)}</strong> • PIC: {resolveActivityPicName(r)}
+            Jadwal: <strong>{formatActivityQuarters(r)}</strong> • PIC: {resolveActivityPicName(r, lecturers)}
           </div>
         </div>
       ),

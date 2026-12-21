@@ -3,7 +3,7 @@
 import React, { useState } from 'react';
 import { AlertCircle, Plus, Trash2 } from 'lucide-react';
 import Modal from '@/components/ui/Modal';
-import { mockProfiles } from '@/lib/mock-data';
+import { useLecturers } from '@/lib/hooks/useLecturers';
 import {
   computeActivityTotal,
   quartersToDateRange,
@@ -63,7 +63,19 @@ export default function RkaActivityFormModal({
   const [quarters, setQuarters] = useState<RkaQuarter[]>(['TW1']);
   const [jadwalMulai, setJadwalMulai] = useState('');
   const [jadwalSelesai, setJadwalSelesai] = useState('');
-  const [picId, setPicId] = useState('u-kaprodi');
+  const [picId, setPicId] = useState('');
+  const lecturers = useLecturers();
+  // Penanggung jawab tersimpan yang bukan dosen (mis. Admin Prodi) tetap ditampilkan sebagai pilihan.
+  const picOptions =
+    initialActivity?.penanggung_jawab_id && !lecturers.some((l) => l.id === initialActivity.penanggung_jawab_id)
+      ? [
+          {
+            id: initialActivity.penanggung_jawab_id,
+            nama_lengkap: initialActivity.penanggung_jawab_nama || 'Penanggung jawab saat ini',
+          },
+          ...lecturers,
+        ]
+      : lecturers;
   const [statusPelaksanaan, setStatusPelaksanaan] =
     useState<RkaActivityExecutionStatus>('BELUM_DILAKSANAKAN');
   const [budgetItems, setBudgetItems] = useState<RkaBudgetItem[]>([]);
@@ -90,7 +102,7 @@ export default function RkaActivityFormModal({
         const range = quartersToDateRange(tahun, qs);
         setJadwalMulai(initialActivity.jadwal_mulai || range.start);
         setJadwalSelesai(initialActivity.jadwal_selesai || range.end);
-        setPicId(initialActivity.penanggung_jawab_id || 'u-kaprodi');
+        setPicId(initialActivity.penanggung_jawab_id || '');
         setStatusPelaksanaan(initialActivity.status_pelaksanaan || 'BELUM_DILAKSANAKAN');
         setBudgetItems(
           (initialActivity.budget_items || []).length > 0
@@ -110,7 +122,7 @@ export default function RkaActivityFormModal({
         setQuarters(defaultQs);
         setJadwalMulai(range.start);
         setJadwalSelesai(range.end);
-        setPicId('u-kaprodi');
+        setPicId('');
         setStatusPelaksanaan('BELUM_DILAKSANAKAN');
         setBudgetItems([createEmptyBudgetItem(actId, defaultCode, 1)]);
       }
@@ -161,6 +173,11 @@ export default function RkaActivityFormModal({
       return;
     }
 
+    if (!picId) {
+      setErrorMsg('Penanggung jawab (PIC) kegiatan wajib dipilih.');
+      return;
+    }
+
     if (budgetItems.length === 0) {
       setErrorMsg('Tambahkan minimal 1 pos anggaran untuk butir kegiatan ini.');
       return;
@@ -179,7 +196,7 @@ export default function RkaActivityFormModal({
     }
 
     const actId = initialActivity?.id || draftActId;
-    const picProfile = mockProfiles.find((p) => p.id === picId);
+    const picProfile = picOptions.find((p) => p.id === picId);
     const cleanedItems = budgetItems.map((b) => ({
       ...b,
       activity_id: actId,
@@ -325,13 +342,14 @@ export default function RkaActivityFormModal({
                 onChange={(e) => setPicId(e.target.value)}
                 className="select-field text-xs"
               >
-                {mockProfiles
-                  .filter((p) => p.tipe_pengguna !== 'MAHASISWA')
-                  .map((p) => (
-                    <option key={p.id} value={p.id}>
-                      {p.nama_lengkap}
-                    </option>
-                  ))}
+                <option value="" disabled>
+                  {lecturers.length === 0 ? 'Memuat daftar dosen...' : 'Pilih penanggung jawab'}
+                </option>
+                {picOptions.map((p) => (
+                  <option key={p.id} value={p.id}>
+                    {p.nama_lengkap}
+                  </option>
+                ))}
               </select>
             </div>
             <div>

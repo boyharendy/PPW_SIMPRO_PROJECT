@@ -214,7 +214,9 @@ func (r *supabaseReferenceRepository) CreateLecturer(l *model.Lecturer) (*model.
 		"tipe_pengguna": "DOSEN",
 		"is_active":     true,
 	}
-	_ = r.client.Insert("users", userPayload, nil)
+	if err := r.client.Insert("users", userPayload, nil); err != nil {
+		return nil, fmt.Errorf("gagal menambahkan dosen: %w", err)
+	}
 	return l, nil
 }
 

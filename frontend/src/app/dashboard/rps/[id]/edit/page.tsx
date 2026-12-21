@@ -19,8 +19,10 @@ import { StatusBadge } from '@/components/ui/StatusBadge';
 import { AddCourseModal, AddPeriodModal } from '@/components/srms/QuickReferenceModals';
 import { useApp } from '@/lib/context';
 import { rpsService, referenceService, evaluationService, type EnrichedRpsSubmission } from '@/lib/api';
-import { apiClient } from '@/lib/api/client';
-import { canUserEditRps } from '@/lib/rps-utils';
+import { errorText } from '@/components/ui/LoadErrorNotice';
+import RpsDocumentLink from '@/components/rps/RpsDocumentLink';
+import { isValidRpsLink, rpsDocumentKind, uploadRpsDocument } from '@/lib/rps-document';
+import { canUserEditRps, withExtraFollowUps } from '@/lib/rps-utils';
 import type { Course, AcademicPeriod, CourseImprovementPlan } from '@/lib/types';
 import MotionCard from '@/components/motion/MotionCard';
 import WordRevealHeading from '@/components/motion/WordRevealHeading';
@@ -31,6 +33,8 @@ interface PlanDraftItem {
   kategori: string;
   status: 'DITERAPKAN' | 'TIDAK_DITERAPKAN';
   catatanPenerapan: string;
+  /** Poin tambahan dari form ini; disimpan pada ringkasan perubahan versi. */
+  baru?: boolean;
 }
 
 type RawPlanLike = Partial<CourseImprovementPlan> & {
@@ -81,7 +85,6 @@ export default function EditRpsPage() {
   const [periods, setPeriods] = useState<AcademicPeriod[]>([]);
   const [courseId, setCourseId] = useState('');
   const [periodId, setPeriodId] = useState('');
-  const [namaBerkas, setNamaBerkas] = useState('');
   const [dokumenUrl, setDokumenUrl] = useState('');
   const [selectedFile, setSelectedFile] = useState<File | null>(null);
   const [catatanVersi, setCatatanVersi] = useState('');
@@ -118,12 +121,8 @@ export default function EditRpsPage() {
 
         const latestVer = sub.versions?.[sub.versions.length - 1];
         const initialUrl = sub.dokumen_url || latestVer?.file_path || '';
-        const initialName =
-          latestVer?.file_name ||
-          initialUrl.split('/').pop() ||
-          `RPS_${sub.course?.kode_mk || 'MK'}_v${sub.versi_terbaru || 1}.pdf`;
-        setDokumenUrl(initialUrl);
-        setNamaBerkas(initialName);
+        // Kolom tautan hanya diisi bila dokumen saat ini memang tautan luar.
+        setDokumenUrl(rpsDocumentKind(initialUrl) === 'link' ? initialUrl : '');
         setCatatanVersi(sub.catatan_pengaju || latestVer?.catatan_perubahan || '');
 
         const existingPlans = (sub.improvement_plans || []) as RawPlanLike[];
@@ -161,11 +160,12 @@ export default function EditRpsPage() {
     setRencanaList((prev) => [
       ...prev,
       {
-        id: `plan-${Date.now()}-${prev.length + 1}`,
+        id: `plan-baru-${Date.now()}-${prev.length + 1}`,
         uraian: '',
         kategori: 'CPMK_RPS',
         status: 'DITERAPKAN',
         catatanPenerapan: '',
+        baru: true,
       },
     ]);
   };
@@ -178,7 +178,6 @@ export default function EditRpsPage() {
     const file = e.target.files?.[0];
     if (!file) return;
     setSelectedFile(file);
-    setNamaBerkas(file.name);
     setDokumenUrl('');
   };
 
@@ -194,8 +193,14 @@ export default function EditRpsPage() {
       setErrorMsg('Periode akademik wajib dipilih.');
       return;
     }
-    if (!namaBerkas.trim() && !dokumenUrl.trim()) {
-      setErrorMsg('Nama berkas atau tautan dokumen RPS wajib diisi.');
+    const currentDoc = rps.dokumen_url || rps.versions?.[rps.versions.length - 1]?.file_path || '';
+    const link = dokumenUrl.trim();
+    if (!selectedFile && link && !isValidRpsLink(link)) {
+      setErrorMsg('Tautan dokumen RPS harus berupa alamat lengkap yang diawali https://');
+      return;
+    }
+    if (!selectedFile && !link && rpsDocumentKind(currentDoc) === 'none') {
+      setErrorMsg('Unggah berkas RPS atau isi tautan dokumennya.');
       return;
     }
     const invalidPlan = rencanaList.some((r) => !r.uraian.trim() || !r.catatanPenerapan.trim());
@@ -207,20 +212,16 @@ export default function EditRpsPage() {
     setIsSaving(true);
     setErrorMsg(null);
     try {
-      let resolvedUrl = dokumenUrl.trim();
+      let nextDoc: string | undefined;
       if (selectedFile) {
         try {
-          const fd = new FormData();
-          fd.set('file', selectedFile);
-          const upRes = await apiClient.upload<{ url?: string; id?: string }>('/attachments', fd);
-          resolvedUrl =
-            upRes.data?.url ||
-            (upRes.data?.id ? `/uploads/rps/${upRes.data.id}-${selectedFile.name}` : `/uploads/rps/${selectedFile.name}`);
-        } catch {
-          resolvedUrl = `/uploads/rps/${namaBerkas.trim() || selectedFile.name}`;
+          nextDoc = await uploadRpsDocument(rps.id, selectedFile);
+        } catch (err) {
+          setErrorMsg(errorText(err, 'Berkas RPS gagal diunggah. Perubahan belum disimpan.'));
+          return;
         }
-      } else if (!resolvedUrl && namaBerkas.trim()) {
-        resolvedUrl = `/uploads/rps/${namaBerkas.trim()}`;
+      } else if (link && link !== currentDoc) {
+        nextDoc = link;
       }
 
       const selectedCourse = courses.find((c) => c.id === courseId);
@@ -231,16 +232,16 @@ export default function EditRpsPage() {
         course_name: selectedCourse?.nama_mk,
         academic_period_id: periodId,
         tahun_akademik: selectedPeriod?.tahun_ajaran || selectedPeriod?.tahun_akademik,
-        dokumen_url: resolvedUrl,
-        nama_berkas: namaBerkas.trim() || undefined,
-        catatan_pengaju: catatanVersi.trim(),
+        dokumen_url: nextDoc,
+        catatan_pengaju: withExtraFollowUps(catatanVersi, rencanaList.filter((r) => r.baru)),
       });
 
-      if (rencanaList.length > 0) {
-        await rpsService
-          .updateImprovementPlans(
+      const serverPlans = rencanaList.filter((r) => !r.baru);
+      if (serverPlans.length > 0) {
+        try {
+          await rpsService.updateImprovementPlans(
             rps.id,
-            rencanaList.map((r) => ({
+            serverPlans.map((r) => ({
               id: r.id,
               uraian: r.uraian.trim(),
               target_komponen_rps: r.kategori,
@@ -248,14 +249,19 @@ export default function EditRpsPage() {
               status_penerapan: r.status === 'DITERAPKAN' ? 'SUDAH_DITERAPKAN' : 'BELUM_DITERAPKAN',
               catatan_penerapan: r.catatanPenerapan.trim(),
             }))
-          )
-          .catch(() => undefined);
+          );
+        } catch (err) {
+          setErrorMsg(
+            `Perubahan RPS tersimpan, tetapi status rencana perbaikan gagal disimpan: ${errorText(err, 'coba simpan ulang.')}`
+          );
+          return;
+        }
       }
 
       router.push(`/dashboard/rps/${rps.id}`);
       router.refresh();
     } catch (err) {
-      setErrorMsg(err instanceof Error ? err.message : 'Gagal menyimpan perubahan pengajuan RPS.');
+      setErrorMsg(errorText(err, 'Gagal menyimpan perubahan pengajuan RPS.'));
     } finally {
       setIsSaving(false);
     }
@@ -415,14 +421,15 @@ export default function EditRpsPage() {
           <WordRevealHeading as="h3" text="Berkas & Tautan Dokumen RPS" className="text-base font-semibold text-slate-900" />
           <div className="grid grid-cols-1 sm:grid-cols-3 gap-4 items-end">
             <div className="sm:col-span-2">
-              <label className="label">Nama Berkas Dokumen RPS</label>
-              <input
-                type="text"
-                value={namaBerkas}
-                onChange={(e) => setNamaBerkas(e.target.value)}
-                placeholder="Contoh: RPS_SI301_2025_v2.pdf"
-                className="input-field font-mono text-sm"
-              />
+              <span className="label">Dokumen Saat Ini</span>
+              <div className="p-3 rounded-xl border border-slate-200 bg-slate-50/70 flex items-center justify-between gap-3 text-sm">
+                <span className="truncate text-slate-700">
+                  {selectedFile
+                    ? `Akan diganti dengan ${selectedFile.name}`
+                    : rps.versions?.[rps.versions.length - 1]?.file_name || 'Belum ada berkas'}
+                </span>
+                <RpsDocumentLink url={rps.dokumen_url || rps.versions?.[rps.versions.length - 1]?.file_path} />
+              </div>
             </div>
             <label className="p-3 border border-dashed border-blue-300 hover:border-blue-500 hover:bg-blue-50/50 transition-colors rounded-xl bg-slate-50 flex items-center gap-3 cursor-pointer">
               <UploadCloud size={20} className="text-blue-600 shrink-0" />
@@ -438,23 +445,23 @@ export default function EditRpsPage() {
                 </div>
                 <div>PDF / DOCX • Maks. 10 MB</div>
               </div>
-              <input type="file" accept=".pdf,.doc,.docx" className="hidden" onChange={handleFilePicked} />
+              <input type="file" accept=".pdf,.docx" className="hidden" onChange={handleFilePicked} />
             </label>
           </div>
 
           <div>
             <label className="label inline-flex items-center gap-1.5">
-              <Link2 size={13} className="text-slate-500" /> Tautan / Path Dokumen RPS
+              <Link2 size={13} className="text-slate-500" /> Atau Tautan Dokumen RPS (opsional)
             </label>
             <input
               type="text"
               value={dokumenUrl}
               onChange={(e) => setDokumenUrl(e.target.value)}
-              placeholder="https://... atau /uploads/rps/RPS_MataKuliah.pdf"
+              placeholder="https://drive.google.com/..."
               className="input-field font-mono text-sm"
             />
             <p className="text-xs text-slate-500 mt-1">
-              Biarkan sesuai tautan saat ini, ubah langsung, atau pilih berkas baru di atas untuk memperbarui versi dokumen.
+              Kosongkan bila dokumen tidak berubah. Berkas atau tautan baru akan dicatat sebagai versi RPS berikutnya.
             </p>
           </div>
         </MotionCard>
@@ -464,7 +471,8 @@ export default function EditRpsPage() {
             <div>
               <WordRevealHeading as="h3" text="Tindak Lanjut & Rencana Perbaikan RPS" className="text-base font-semibold text-slate-900" />
               <p className="text-xs text-slate-500 mt-0.5">
-                Perbarui atau tambahkan poin rencana perbaikan dari evaluasi perkuliahan sebelumnya.
+                Tandai penerapan rencana perbaikan yang diteruskan dari evaluasi perkuliahan sebelumnya.
+                Poin tambahan dicatat pada ringkasan perubahan versi.
               </p>
             </div>
             <button type="button" onClick={handleAddRencana} className="btn-secondary text-xs px-3 py-1.5">
@@ -474,7 +482,7 @@ export default function EditRpsPage() {
 
           {rencanaList.length === 0 ? (
             <div className="p-4 rounded-xl border border-dashed border-slate-200 bg-slate-50/60 text-xs text-slate-500 text-center">
-              Belum ada poin rencana perbaikan tercatat. Klik &ldquo;Tambah Tindak Lanjut&rdquo; jika ingin melampirkan perbaikan dari evaluasi sebelumnya.
+              Belum ada rencana perbaikan dari evaluasi perkuliahan sebelumnya untuk mata kuliah ini.
             </div>
           ) : (
             <div className="space-y-3">

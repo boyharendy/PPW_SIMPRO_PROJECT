@@ -5,6 +5,7 @@ import { useRouter } from 'next/navigation';
 import { Plus, Search, Eye, BarChart3, FileCheck, BookOpen } from 'lucide-react';
 import Link from 'next/link';
 import PageHeader from '@/components/ui/PageHeader';
+import LoadErrorNotice, { errorText } from '@/components/ui/LoadErrorNotice';
 import { DataTable, DataTableColumn } from '@/components/ui/DataTable';
 import { StatusBadge } from '@/components/ui/StatusBadge';
 import { useUser } from '@/lib/context';
@@ -57,6 +58,8 @@ export default function Page() {
   const [activeTab, setActiveTab] = useState<string>('Semua');
   const [dosenScope, setDosenScope] = useState<'ALL' | 'MINE'>('ALL');
   const [search, setSearch] = useState('');
+  const [loadError, setLoadError] = useState<string | null>(null);
+  const [reloadKey, setReloadKey] = useState(0);
 
   useEffect(() => {
     let active = true;
@@ -66,14 +69,17 @@ export default function Page() {
         if (active && res.data && Array.isArray(res.data)) {
           setPublications(res.data);
         }
+        if (active) setLoadError(null);
       })
-      .catch(() => {
-        if (active) setPublications([]);
+      .catch((err) => {
+        if (!active) return;
+        setPublications([]);
+        setLoadError(errorText(err, 'Daftar publikasi gagal dimuat.'));
       });
     return () => {
       active = false;
     };
-  }, [currentRole]);
+  }, [currentRole, reloadKey]);
 
   const isOwnPublication = (p: Publication) => {
     const userNameLower = (user.nama_lengkap || '').toLowerCase();
@@ -222,6 +228,8 @@ export default function Page() {
         }
       />
 
+      {loadError && <LoadErrorNotice message={loadError} onRetry={() => setReloadKey((k) => k + 1)} />}
+
       <MotionCard index={0} interactive={false} className="card space-y-4">
         <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-3">
           <MorphingTabBar
@@ -264,7 +272,7 @@ export default function Page() {
             columns={columns}
             data={filtered}
             onRowClick={(row) => router.push(`/dashboard/publikasi/${row.id}`)}
-            emptyMessage="Belum ada data publikasi ilmiah untuk filter ini."
+            emptyMessage={loadError ? 'Data belum dapat ditampilkan.' : 'Belum ada data publikasi ilmiah untuk filter ini.'}
           />
         </MorphingTabContent>
       </MotionCard>

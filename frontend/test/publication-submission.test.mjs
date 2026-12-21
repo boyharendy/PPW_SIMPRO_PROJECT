@@ -147,28 +147,21 @@ test('Halaman Tambah Publikasi (/dashboard/publikasi/baru) tidak menampilkan Rev
   );
 });
 
-test('Dosen Verifikator memiliki daftar dummy fallback dan otomatis terpasang sebagai pembimbing saat ajukan publikasi', async () => {
+test('Dosen Verifikator hanya diambil dari data dosen asli dan otomatis terpasang sebagai pembimbing saat ajukan publikasi', async () => {
   const {
     DUMMY_VERIFIER_LECTURERS,
     resolveEligibleVerifiers,
     ensureVerifierAuthor,
   } = await import('../src/lib/publication-verifiers.ts');
 
-  assert.ok(
-    Array.isArray(DUMMY_VERIFIER_LECTURERS) && DUMMY_VERIFIER_LECTURERS.length >= 2,
-    'DUMMY_VERIFIER_LECTURERS harus menyediakan minimal 2 dosen dummy'
-  );
-
-  // When backend only returns current user (u1) or empty, dummy fallback kicks in
+  // Bila data dosen hanya berisi user aktif (atau kosong), tidak ada dosen contoh yang disisipkan:
+  // ID dosen contoh tidak ada di data nyata sehingga verifikasi akan gagal.
   const fallbackFromSingle = resolveEligibleVerifiers(
     [{ id: 'u1', nama: 'Dr. Eng. Dosen Kaprodi, S.T., M.Eng.' }],
     'u1',
     [{ nama: 'Mahasiswa Satu', tipe: 'MAHASISWA', peran: 'PENULIS_PERTAMA' }]
   );
-  assert.ok(
-    fallbackFromSingle.length >= 2,
-    'resolveEligibleVerifiers harus memakai DUMMY_VERIFIER_LECTURERS saat daftar dosen selain user aktif kosong'
-  );
+  assert.equal(fallbackFromSingle.length, 0, 'resolveEligibleVerifiers tidak boleh memakai dosen contoh');
 
   // When no lecturer co-author has been typed yet, all candidates remain selectable
   const candidatePool = resolveEligibleVerifiers(
