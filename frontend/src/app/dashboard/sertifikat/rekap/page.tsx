@@ -79,6 +79,28 @@ export default function RekapSertifikatPage() {
     return verifiedCerts.filter((c) => c.kategori === 'PROFESI_KOMPETENSI');
   }, [verifiedCerts]);
 
+  // Rekapitulasi jumlah & persentase mahasiswa terverifikasi per jenis sertifikasi (FR-25)
+  const perJenisStats = useMemo(() => {
+    const map = new Map<string, { jenis: string; kategori: string; count: number; nims: Set<string> }>();
+    verifiedCerts.forEach((c) => {
+      const key = c.jenis_sertifikasi.trim();
+      const existing = map.get(key) || { jenis: key, kategori: c.kategori, count: 0, nims: new Set<string>() };
+      existing.count += 1;
+      existing.nims.add(c.mahasiswa_nim);
+      map.set(key, existing);
+    });
+    const total = verifiedCerts.length || 1;
+    return Array.from(map.values())
+      .map((item) => ({
+        jenis: item.jenis,
+        kategori: item.kategori,
+        jumlahDokumen: item.count,
+        jumlahMahasiswa: item.nims.size,
+        persentase: ((item.count / total) * 100).toFixed(1),
+      }))
+      .sort((a, b) => b.jumlahDokumen - a.jumlahDokumen);
+  }, [verifiedCerts]);
+
   const activeCount = verifiedCerts.filter((c) => !c.is_kedaluwarsa && !c.is_segera_kedaluwarsa).length;
   const expiringCount = verifiedCerts.filter((c) => c.is_segera_kedaluwarsa).length;
   const expiredCount = verifiedCerts.filter((c) => c.is_kedaluwarsa).length;
@@ -530,6 +552,59 @@ export default function RekapSertifikatPage() {
                       </td>
                     </tr>
                   ))}
+                </tbody>
+              </table>
+            </div>
+          </div>
+
+          <div className="card p-5">
+            <h4 className="text-sm font-bold text-slate-800 mb-3 flex items-center gap-2">
+              <FileBadge size={16} className="text-blue-600" />
+              Rekapitulasi Sertifikat Terverifikasi per Jenis Sertifikasi
+            </h4>
+            <div className="overflow-x-auto">
+              <table className="w-full text-xs text-left">
+                <thead className="bg-slate-50 text-slate-600 font-semibold border-b border-slate-200">
+                  <tr>
+                    <th className="py-2.5 px-3">Jenis Sertifikasi</th>
+                    <th className="py-2.5 px-3">Kategori</th>
+                    <th className="py-2.5 px-3">Jumlah Mahasiswa</th>
+                    <th className="py-2.5 px-3">Total Dokumen Terverifikasi</th>
+                    <th className="py-2.5 px-3">Persentase dari Total Sah</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-slate-100">
+                  {perJenisStats.length === 0 ? (
+                    <tr>
+                      <td colSpan={5} className="py-6 text-center text-slate-400">
+                        Belum ada sertifikat terverifikasi untuk direkap per jenis.
+                      </td>
+                    </tr>
+                  ) : (
+                    perJenisStats.map((item) => (
+                      <tr key={item.jenis} className="hover:bg-slate-50 transition-colors">
+                        <td className="py-2.5 px-3 font-semibold text-slate-800">{item.jenis}</td>
+                        <td className="py-2.5 px-3">
+                          <span
+                            className={`px-2 py-0.5 rounded-full text-[10px] font-bold border ${
+                              item.kategori === 'BAHASA'
+                                ? 'bg-blue-50 text-blue-700 border-blue-200'
+                                : 'bg-purple-50 text-purple-700 border-purple-200'
+                            }`}
+                          >
+                            {item.kategori === 'BAHASA' ? 'Bahasa Asing' : 'Profesi & Kompetensi'}
+                          </span>
+                        </td>
+                        <td className="py-2.5 px-3 text-slate-700">{item.jumlahMahasiswa} Orang</td>
+                        <td className="py-2.5 px-3 font-semibold text-blue-700">{item.jumlahDokumen} Berkas</td>
+                        <td className="py-2.5 px-3">
+                          <span className="inline-flex items-center font-bold text-emerald-700 bg-emerald-50 px-2 py-0.5 rounded border border-emerald-100">
+                            {item.persentase}%
+                          </span>
+                        </td>
+                      </tr>
+                    ))
+                  )}
                 </tbody>
               </table>
             </div>

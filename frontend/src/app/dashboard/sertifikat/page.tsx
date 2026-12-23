@@ -36,7 +36,13 @@ import { mockStudentCertificates, mockCertificateBatchStats } from '@/lib/mock-d
 import type { StudentCertificate, CertificateCategory } from '@/lib/types';
 
 export default function SertifikatPage() {
-  const { user } = useUser();
+  const { user, currentRole } = useUser();
+  const isMahasiswa = currentRole === 'MAHASISWA';
+  const canVerify =
+    currentRole === 'DOSEN_VERIFIKATOR' ||
+    currentRole === 'DOSEN_WALI' ||
+    currentRole === 'DOSEN' ||
+    currentRole === 'KAPRODI';
   const [certificates, setCertificates] = useState<StudentCertificate[]>([]);
   const [isLoading, setIsLoading] = useState(true);
   const [activeTab, setActiveTab] = useState<'DAFTAR' | 'VERIFIKASI' | 'REKAP'>('DAFTAR');
@@ -437,9 +443,17 @@ export default function SertifikatPage() {
     setSearch('');
   };
 
+  // RBAC tingkat baris data (NF-02): Mahasiswa hanya melihat datanya sendiri
+  const roleScopedCertificates = useMemo(() => {
+    if (isMahasiswa) {
+      return certificates.filter((c) => c.mahasiswa_nim === '220101001');
+    }
+    return certificates;
+  }, [certificates, isMahasiswa]);
+
   // Filtered certificates for Tab Daftar
   const filteredCertificates = useMemo(() => {
-    return certificates.filter((c) => {
+    return roleScopedCertificates.filter((c) => {
       const matchCat = selectedCategory === 'ALL' || c.kategori === selectedCategory;
       const matchStatus = selectedStatus === 'ALL' || c.status === selectedStatus;
       const matchSearch =
@@ -450,19 +464,19 @@ export default function SertifikatPage() {
         c.lembaga_penerbit.toLowerCase().includes(search.toLowerCase());
       return matchCat && matchStatus && matchSearch;
     });
-  }, [certificates, selectedCategory, selectedStatus, search]);
+  }, [roleScopedCertificates, selectedCategory, selectedStatus, search]);
 
   // Statistics
-  const verifiedCount = certificates.filter((c) => c.status === 'TERVERIFIKASI').length;
-  const pendingCount = certificates.filter((c) => c.status === 'MENUNGGU').length;
-  const needAttentionCount = certificates.filter(
+  const verifiedCount = roleScopedCertificates.filter((c) => c.status === 'TERVERIFIKASI').length;
+  const pendingCount = roleScopedCertificates.filter((c) => c.status === 'MENUNGGU').length;
+  const needAttentionCount = roleScopedCertificates.filter(
     (c) => c.status === 'DITOLAK' || c.is_segera_kedaluwarsa || c.is_kedaluwarsa
   ).length;
 
   // Verifikasi queue
   const pendingCertificates = useMemo(() => {
-    return certificates.filter((c) => c.status === 'MENUNGGU');
-  }, [certificates]);
+    return roleScopedCertificates.filter((c) => c.status === 'MENUNGGU');
+  }, [roleScopedCertificates]);
 
   // Rekap summary data
   const bahasaCount = certificates.filter((c) => c.kategori === 'BAHASA' && c.status === 'TERVERIFIKASI').length;
@@ -590,7 +604,7 @@ export default function SertifikatPage() {
               <Trash2 size={12} />
             </button>
           )}
-          {r.status === 'MENUNGGU' && (
+          {canVerify && r.status === 'MENUNGGU' && (
             <button
               type="button"
               onClick={() => {
@@ -676,8 +690,8 @@ export default function SertifikatPage() {
       <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
         <StatCard
           title="Total Sertifikat"
-          value={`${certificates.length} Berkas`}
-          subtitle="Tercatat di basis data prodi"
+          value={`${roleScopedCertificates.length} Berkas`}
+          subtitle={isMahasiswa ? 'Sertifikat pribadi Anda' : 'Tercatat di basis data prodi'}
           color="blue"
           icon={<FileBadge size={18} />}
         />
@@ -726,28 +740,30 @@ export default function SertifikatPage() {
             </span>
           </button>
 
-          <button
-            onClick={() => setActiveTab('VERIFIKASI')}
-            className={`px-4 py-2 text-xs font-semibold rounded-lg transition-all flex items-center gap-2 ${
-              activeTab === 'VERIFIKASI'
-                ? 'bg-blue-600 text-white shadow-xs'
-                : 'text-slate-600 hover:bg-slate-100 hover:text-slate-900'
-            }`}
-          >
-            <FileCheck className="h-4 w-4" />
-            <span>Verifikasi Dosen</span>
-            {pendingCount > 0 && (
-              <span
-                className={`px-1.5 py-0.5 rounded-full text-[10px] font-bold ${
-                  activeTab === 'VERIFIKASI'
-                    ? 'bg-amber-400 text-amber-950'
-                    : 'bg-amber-100 text-amber-800'
-                }`}
-              >
-                {pendingCount} Menunggu
-              </span>
-            )}
-          </button>
+          {canVerify && (
+            <button
+              onClick={() => setActiveTab('VERIFIKASI')}
+              className={`px-4 py-2 text-xs font-semibold rounded-lg transition-all flex items-center gap-2 ${
+                activeTab === 'VERIFIKASI'
+                  ? 'bg-blue-600 text-white shadow-xs'
+                  : 'text-slate-600 hover:bg-slate-100 hover:text-slate-900'
+              }`}
+            >
+              <FileCheck className="h-4 w-4" />
+              <span>Verifikasi Dosen</span>
+              {pendingCount > 0 && (
+                <span
+                  className={`px-1.5 py-0.5 rounded-full text-[10px] font-bold ${
+                    activeTab === 'VERIFIKASI'
+                      ? 'bg-amber-400 text-amber-950'
+                      : 'bg-amber-100 text-amber-800'
+                  }`}
+                >
+                  {pendingCount} Menunggu
+                </span>
+              )}
+            </button>
+          )}
 
           <button
             onClick={() => setActiveTab('REKAP')}
@@ -892,7 +908,7 @@ export default function SertifikatPage() {
       {/* ========================================================================= */}
       {/* TAB 2: VERIFIKASI SERTIFIKAT (DOSEN VERIFIKATOR) */}
       {/* ========================================================================= */}
-      {activeTab === 'VERIFIKASI' && (
+      {activeTab === 'VERIFIKASI' && canVerify && (
         <div className="rounded-xl border border-slate-200 bg-white p-5 shadow-xs space-y-4">
           <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 border-b border-slate-100 pb-4">
             <div>
