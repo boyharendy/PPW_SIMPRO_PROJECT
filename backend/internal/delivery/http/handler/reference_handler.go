@@ -2,19 +2,26 @@ package handler
 
 import (
 	"net/http"
+	"strings"
 
 	"github.com/gin-gonic/gin"
+	"simpro-backend/internal/delivery/http/middleware"
 	"simpro-backend/internal/model"
 	"simpro-backend/internal/repository"
 	"simpro-backend/pkg/response"
 )
 
 type ReferenceHandler struct {
-	repo repository.ReferenceRepository
+	repo     repository.ReferenceRepository
+	evalRepo repository.EvaluationRepository
 }
 
-func NewReferenceHandler(repo repository.ReferenceRepository) *ReferenceHandler {
-	return &ReferenceHandler{repo: repo}
+func NewReferenceHandler(repo repository.ReferenceRepository, evals ...repository.EvaluationRepository) *ReferenceHandler {
+	var evalRepo repository.EvaluationRepository
+	if len(evals) > 0 {
+		evalRepo = evals[0]
+	}
+	return &ReferenceHandler{repo: repo, evalRepo: evalRepo}
 }
 
 func (h *ReferenceHandler) GetAcademicPeriods(c *gin.Context) {
@@ -101,6 +108,42 @@ func (h *ReferenceHandler) CreateCourseClass(c *gin.Context) {
 		return
 	}
 	response.Success(c, http.StatusCreated, "Kelas perkuliahan baru berhasil ditambahkan", created)
+}
+
+func (h *ReferenceHandler) DeleteCourseClass(c *gin.Context) {
+	id := c.Param("id")
+	cls, err := h.repo.GetCourseClassByID(id)
+	if err != nil {
+		response.NotFound(c, "Kelas perkuliahan tidak ditemukan")
+		return
+	}
+
+	role := middleware.NormalizeRole(middleware.ActiveRole(c))
+	userID := strings.TrimSpace(c.GetString(middleware.CtxUserID))
+	isOwner := cls.DosenPengampuID == "" || strings.EqualFold(strings.TrimSpace(cls.DosenPengampuID), userID)
+	canDeleteRole := role == model.RoleAdminProdi || role == model.RoleKaprodi || role == model.RoleGKM ||
+		((role == model.RoleDosen || role == model.RoleDosenVerifikator) && isOwner)
+	if !canDeleteRole {
+		response.Forbidden(c, "Tidak berwenang menghapus kelas perkuliahan ini")
+		return
+	}
+
+	if h.evalRepo != nil {
+		if ev, err := h.evalRepo.FindByClassID(id); err == nil && ev != nil {
+			response.BadRequest(c, "Kelas perkuliahan tidak dapat dihapus karena sudah memiliki data evaluasi tersimpan", nil)
+			return
+		}
+		if fb, err := h.evalRepo.GetStudentFeedback(id); err == nil && fb != nil && (fb.Tersedia || fb.JumlahResponden > 0) {
+			response.BadRequest(c, "Kelas perkuliahan tidak dapat dihapus karena sudah memiliki data umpan balik mahasiswa (EDOM)", nil)
+			return
+		}
+	}
+
+	if err := h.repo.DeleteCourseClass(id); err != nil {
+		response.BadRequest(c, err.Error(), nil)
+		return
+	}
+	response.Success(c, http.StatusOK, "Kelas perkuliahan berhasil dihapus", nil)
 }
 
 func (h *ReferenceHandler) GetPartners(c *gin.Context) {

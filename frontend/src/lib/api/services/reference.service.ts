@@ -106,6 +106,10 @@ export const referenceService = {
     return res;
   },
 
+  deleteCourseClass: async (id: string): Promise<ApiResponse<void>> => {
+    return apiRequest<void>(API_ENDPOINTS.REF.DELETE_COURSE_CLASS(id), { method: 'DELETE' });
+  },
+
   getPartners: async (): Promise<ApiResponse<Partner[]>> => {
     const res = await readList(() => apiRequest<RawPartner[]>(API_ENDPOINTS.REF.PARTNERS));
     return { ...res, data: res.data.map(normalizePartner) };

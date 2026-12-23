@@ -2,14 +2,16 @@
 
 import { useEffect, useState } from 'react';
 import { useRouter } from 'next/navigation';
-import { Plus, Search, Eye, BarChart3, FileCheck, BookOpen } from 'lucide-react';
+import { Plus, Search, Eye, BarChart3, FileCheck, BookOpen, Trash2, CheckCircle2 } from 'lucide-react';
 import Link from 'next/link';
 import PageHeader from '@/components/ui/PageHeader';
 import { DataTable, DataTableColumn } from '@/components/ui/DataTable';
 import { StatusBadge } from '@/components/ui/StatusBadge';
+import ConfirmDeleteModal from '@/components/ui/ConfirmDeleteModal';
 import { useUser } from '@/lib/context';
 import { getStatusLabel } from '@/lib/utils';
 import { publicationService } from '@/lib/api/services/publication.service';
+import { canUserDeletePublication } from '@/lib/publication-utils';
 import type { Publication } from '@/lib/types';
 import MotionCard from '@/components/motion/MotionCard';
 import MorphingTabBar from '@/components/motion/MorphingTabBar';
@@ -57,6 +59,8 @@ export default function Page() {
   const [activeTab, setActiveTab] = useState<string>('Semua');
   const [dosenScope, setDosenScope] = useState<'ALL' | 'MINE'>('ALL');
   const [search, setSearch] = useState('');
+  const [pubToDelete, setPubToDelete] = useState<Publication | null>(null);
+  const [successNotice, setSuccessNotice] = useState<string | null>(null);
 
   useEffect(() => {
     let active = true;
@@ -104,6 +108,16 @@ export default function Page() {
       p.judul.toLowerCase().includes(q) || primaryAuthor.toLowerCase().includes(q);
     return matchTab && matchSearch;
   });
+
+  const handleDeletePublication = async () => {
+    if (!pubToDelete) return;
+    const judul = pubToDelete.judul;
+    const deletedId = pubToDelete.id;
+    await publicationService.deletePublication(deletedId);
+    setPublications((prev) => prev.filter((p) => p.id !== deletedId));
+    setPubToDelete(null);
+    setSuccessNotice(`Publikasi "${judul}" berhasil dihapus.`);
+  };
 
   const columns: DataTableColumn<Publication>[] = [
     {
@@ -166,16 +180,38 @@ export default function Page() {
       key: 'aksi',
       header: 'Tindakan',
       className: 'text-right',
-      render: (r) => (
-        <button
-          type="button"
-          onClick={() => router.push(`/dashboard/publikasi/${r.id}`)}
-          className="btn-secondary text-xs px-3 py-1.5"
-        >
-          <Eye size={14} aria-hidden="true" />
-          Buka Detail
-        </button>
-      ),
+      render: (r) => {
+        const canDelete = canUserDeletePublication(r, user, currentRole);
+        return (
+          <div className="flex items-center justify-end gap-2 whitespace-nowrap">
+            <button
+              type="button"
+              onClick={(e) => {
+                e.stopPropagation();
+                router.push(`/dashboard/publikasi/${r.id}`);
+              }}
+              className="btn-secondary text-xs px-3 py-1.5"
+            >
+              <Eye size={14} aria-hidden="true" />
+              Buka Detail
+            </button>
+            {canDelete && (
+              <button
+                type="button"
+                onClick={(e) => {
+                  e.stopPropagation();
+                  setPubToDelete(r);
+                }}
+                className="btn-secondary text-xs px-2.5 py-1.5 text-rose-700 border-rose-200 hover:bg-rose-50"
+                title="Hapus publikasi"
+              >
+                <Trash2 size={14} aria-hidden="true" />
+                Hapus
+              </button>
+            )}
+          </div>
+        );
+      },
     },
   ];
 
@@ -221,6 +257,18 @@ export default function Page() {
           </div>
         }
       />
+
+      {successNotice && (
+        <div className="rounded-xl border border-emerald-200 bg-emerald-50 p-3.5 text-xs text-emerald-800 flex items-center justify-between gap-2">
+          <div className="flex items-center gap-2">
+            <CheckCircle2 size={15} className="text-emerald-600 shrink-0" />
+            <span className="font-medium">{successNotice}</span>
+          </div>
+          <button type="button" onClick={() => setSuccessNotice(null)} className="font-bold text-emerald-700 hover:underline">
+            Tutup
+          </button>
+        </div>
+      )}
 
       <MotionCard index={0} interactive={false} className="card space-y-4">
         <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-3">
@@ -268,6 +316,16 @@ export default function Page() {
           />
         </MorphingTabContent>
       </MotionCard>
+
+      <ConfirmDeleteModal
+        open={Boolean(pubToDelete)}
+        title="Hapus Publikasi Ilmiah"
+        description="Apakah Anda yakin ingin menghapus data publikasi ini? Data yang sudah dihapus tidak dapat dikembalikan."
+        itemLabel={pubToDelete?.judul}
+        confirmLabel="Hapus Publikasi"
+        onClose={() => setPubToDelete(null)}
+        onConfirm={handleDeletePublication}
+      />
     </div>
   );
 }

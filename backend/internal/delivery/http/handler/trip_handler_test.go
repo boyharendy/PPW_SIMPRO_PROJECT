@@ -189,3 +189,96 @@ func TestTripHandlerUpdateSubmittedTripPermissions(t *testing.T) {
 		t.Fatalf("expected 403 after approval, got %d: %s", rec.Code, rec.Body.String())
 	}
 }
+
+func TestTripHandlerDeletePermissionsAndStatusGuards(t *testing.T) {
+	gin.SetMode(gin.TestMode)
+	tripRepo := repository.NewMemoryTripRepository()
+	rkaRepo := repository.NewMemoryRkaRepository()
+	tripUC := usecase.NewTripUsecase(tripRepo, rkaRepo)
+	h := NewTripHandler(tripUC)
+
+	newTrip := func(creatorID, tujuan string, submit bool) *model.TravelOrder {
+		created, err := tripUC.CreateTrip(creatorID, &model.TravelOrder{
+			Tujuan:           tujuan,
+			Keperluan:        "Seminar Nasional",
+			TanggalBerangkat: "2026-12-22",
+			TanggalKembali:   "2026-12-24",
+			SumberDana:       "HIBAH",
+			Members:          []*model.TravelMember{{UserID: creatorID, PeranTugas: "KETUA_ROMBONGAN"}},
+			Costs: []*model.TravelCost{
+				{Komponen: "TRANSPORTASI", NominalEstimasi: 1000000},
+				{Komponen: "AKOMODASI", NominalEstimasi: 1000000},
+				{Komponen: "UANG_HARIAN", NominalEstimasi: 500000},
+			},
+		})
+		if err != nil {
+			t.Fatalf("CreateTrip failed: %v", err)
+		}
+		if submit {
+			if err := tripUC.SubmitTrip(created.ID); err != nil {
+				t.Fatalf("SubmitTrip failed: %v", err)
+			}
+		}
+		return created
+	}
+
+	sendDelete := func(tripID, actorID string, role model.Role) *httptest.ResponseRecorder {
+		rec := httptest.NewRecorder()
+		c, _ := gin.CreateTestContext(rec)
+		req := httptest.NewRequest(http.MethodDelete, "/api/v1/trips/"+tripID, nil)
+		c.Request = req
+		c.Params = gin.Params{{Key: "id", Value: tripID}}
+		c.Set(middleware.CtxUserID, actorID)
+		c.Set(middleware.CtxActiveRole, role)
+		h.DeleteTrip(c)
+		return rec
+	}
+
+	// 1. Unrelated lecturer cannot delete DIAJUKAN trip (403), owner can (200)
+	t1 := newTrip("dosen-1", "Bandung", true)
+	if rec := sendDelete(t1.ID, "dosen-other", model.RoleDosen); rec.Code != http.StatusForbidden {
+		t.Fatalf("expected 403 for unrelated lecturer deleting DIAJUKAN trip, got %d: %s", rec.Code, rec.Body.String())
+	}
+	if rec := sendDelete(t1.ID, "dosen-1", model.RoleDosen); rec.Code != http.StatusOK {
+		t.Fatalf("expected 200 for owner deleting DIAJUKAN trip, got %d: %s", rec.Code, rec.Body.String())
+	}
+
+	// 2. Kaprodi can delete PERLU_REVISI trip without surat tugas/realization (200)
+	t2 := newTrip("dosen-1", "Semarang", true)
+	if err := tripUC.DecideTrip(t2.ID, "kaprodi-1", model.TripDecision{
+		Status:  model.TripStatusPerluRevisi,
+		Catatan: "Lengkapi rincian akomodasi",
+	}); err != nil {
+		t.Fatalf("DecideTrip PERLU_REVISI failed: %v", err)
+	}
+	if rec := sendDelete(t2.ID, "kaprodi-1", model.RoleKaprodi); rec.Code != http.StatusOK {
+		t.Fatalf("expected 200 for Kaprodi deleting PERLU_REVISI trip, got %d: %s", rec.Code, rec.Body.String())
+	}
+
+	// 3. Approved trip (DISETUJUI_KAPRODI + surat tugas) cannot be deleted (403)
+	t3 := newTrip("dosen-1", "Surabaya", true)
+	if err := tripUC.DecideTrip(t3.ID, "kaprodi-1", model.TripDecision{
+		Status:     model.TripStatusDisetujuiKaprodi,
+		SuratTugas: "ST/123/2026",
+	}); err != nil {
+		t.Fatalf("DecideTrip DISETUJUI failed: %v", err)
+	}
+	if rec := sendDelete(t3.ID, "dosen-1", model.RoleDosen); rec.Code != http.StatusForbidden {
+		t.Fatalf("expected 403 deleting approved trip, got %d: %s", rec.Code, rec.Body.String())
+	}
+	if rec := sendDelete(t3.ID, "kaprodi-1", model.RoleKaprodi); rec.Code != http.StatusForbidden {
+		t.Fatalf("expected 403 for Kaprodi deleting approved trip, got %d: %s", rec.Code, rec.Body.String())
+	}
+
+	// 4. Rejected trip (DITOLAK) cannot be deleted (403)
+	t4 := newTrip("dosen-1", "Malang", true)
+	if err := tripUC.DecideTrip(t4.ID, "kaprodi-1", model.TripDecision{
+		Status:  model.TripStatusDitolak,
+		Catatan: "Anggaran belum tersedia",
+	}); err != nil {
+		t.Fatalf("DecideTrip DITOLAK failed: %v", err)
+	}
+	if rec := sendDelete(t4.ID, "admin-1", model.RoleAdminProdi); rec.Code != http.StatusForbidden {
+		t.Fatalf("expected 403 deleting rejected trip, got %d: %s", rec.Code, rec.Body.String())
+	}
+}

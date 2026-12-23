@@ -1,13 +1,14 @@
 package http
 
 import (
-	"github.com/gin-gonic/gin"
-	"github.com/jackc/pgx/v5/pgxpool"
 	"simpro-backend/internal/config"
 	"simpro-backend/internal/database"
 	"simpro-backend/internal/delivery/http/handler"
 	"simpro-backend/internal/delivery/http/middleware"
 	"simpro-backend/internal/model"
+
+	"github.com/gin-gonic/gin"
+	"github.com/jackc/pgx/v5/pgxpool"
 )
 
 type RouterParams struct {
@@ -27,6 +28,7 @@ type RouterParams struct {
 	RkaHandler         *handler.RkaHandler
 	RpsHandler         *handler.RpsHandler
 	EvaluationHandler  *handler.EvaluationHandler
+	PerwalianHandler   *handler.PerwalianHandler
 	DashboardHandler   *handler.DashboardHandler
 	AttachmentHandler  *handler.AttachmentHandler
 	AdminHandler       *handler.AdminHandler
@@ -44,7 +46,8 @@ func SetupRouter(params RouterParams) *gin.Engine {
 	r.Use(middleware.PrivateRecovery())
 
 	// Apply CORS (supports LAN/smartphone private IPs automatically in local dev/test mode)
-	r.Use(middleware.CORSMiddlewareWithLocal(params.Config.FrontendURL, params.Config.Local()))
+	allowLocalLAN := params.Config.Local() && params.Config.ServerEnv != "production"
+	r.Use(middleware.CORSMiddlewareWithLocal(params.Config.FrontendURL, allowLocalLAN))
 
 	allow := middleware.RequireRole
 
@@ -66,7 +69,7 @@ func SetupRouter(params RouterParams) *gin.Engine {
 			}
 		}
 
-		// Public Attachments / Sanitized Upload
+		// Protected Attachments / Sanitized Upload
 		if params.AttachmentHandler != nil {
 			attachments := api.Group("/attachments", middleware.AuthMiddleware(params.AuthHandler.Authenticate))
 			{
@@ -128,6 +131,7 @@ func SetupRouter(params RouterParams) *gin.Engine {
 				ref.POST("/courses", params.serve(func(p *RouterParams) gin.HandlerFunc { return p.ReferenceHandler.CreateCourse }))
 				ref.GET("/course-classes", params.serve(func(p *RouterParams) gin.HandlerFunc { return p.ReferenceHandler.GetCourseClasses }))
 				ref.POST("/course-classes", params.serve(func(p *RouterParams) gin.HandlerFunc { return p.ReferenceHandler.CreateCourseClass }))
+				ref.DELETE("/course-classes/:id", allow(model.RoleDosen, model.RoleDosenVerifikator, model.RoleAdminProdi, model.RoleKaprodi, model.RoleGKM), params.serve(func(p *RouterParams) gin.HandlerFunc { return p.ReferenceHandler.DeleteCourseClass }))
 				ref.GET("/partners", params.serve(func(p *RouterParams) gin.HandlerFunc { return p.ReferenceHandler.GetPartners }))
 				ref.POST("/partners", params.serve(func(p *RouterParams) gin.HandlerFunc { return p.ReferenceHandler.CreatePartner }))
 			}
@@ -221,7 +225,7 @@ func SetupRouter(params RouterParams) *gin.Engine {
 				pubs.PUT("/:id", allow(pubEditRoles...), params.serve(func(p *RouterParams) gin.HandlerFunc { return p.PublicationHandler.UpdatePublication }))
 				pubs.PATCH("/:id", allow(pubEditRoles...), params.serve(func(p *RouterParams) gin.HandlerFunc { return p.PublicationHandler.UpdatePublication }))
 				pubs.PATCH("/:id/status", allow(pubWriteRoles...), params.serve(func(p *RouterParams) gin.HandlerFunc { return p.PublicationHandler.UpdatePublicationStatus }))
-				pubs.DELETE("/:id", allow(pubWriteRoles...), params.serve(func(p *RouterParams) gin.HandlerFunc { return p.PublicationHandler.DeletePublication }))
+				pubs.DELETE("/:id", allow(pubEditRoles...), params.serve(func(p *RouterParams) gin.HandlerFunc { return p.PublicationHandler.DeletePublication }))
 				pubs.PUT("/:id/authors", allow(pubEditRoles...), params.serve(func(p *RouterParams) gin.HandlerFunc { return p.PublicationHandler.UpdateAuthors }))
 				pubs.PUT("/:id/verifier", allow(append([]model.Role{model.RoleKaprodi}, pubWriteRoles...)...), params.serve(func(p *RouterParams) gin.HandlerFunc { return p.PublicationHandler.AssignVerifier }))
 				pubs.POST("/:id/submit", allow(pubWriteRoles...), params.serve(func(p *RouterParams) gin.HandlerFunc { return p.PublicationHandler.SubmitPublication }))
@@ -247,7 +251,7 @@ func SetupRouter(params RouterParams) *gin.Engine {
 				trips.GET("/:id", allow(model.RoleDosen, model.RoleAdminProdi, model.RoleKaprodi), params.serve(func(p *RouterParams) gin.HandlerFunc { return p.TripHandler.GetTripByID }))
 				trips.PUT("/:id", allow(model.RoleDosen, model.RoleAdminProdi, model.RoleKaprodi), params.serve(func(p *RouterParams) gin.HandlerFunc { return p.TripHandler.UpdateTrip }))
 				trips.PATCH("/:id", allow(model.RoleDosen, model.RoleAdminProdi, model.RoleKaprodi), params.serve(func(p *RouterParams) gin.HandlerFunc { return p.TripHandler.UpdateTrip }))
-				trips.DELETE("/:id", allow(model.RoleDosen, model.RoleAdminProdi), params.serve(func(p *RouterParams) gin.HandlerFunc { return p.TripHandler.DeleteTrip }))
+				trips.DELETE("/:id", allow(model.RoleDosen, model.RoleAdminProdi, model.RoleKaprodi), params.serve(func(p *RouterParams) gin.HandlerFunc { return p.TripHandler.DeleteTrip }))
 				trips.POST("/:id/submit", allow(model.RoleDosen, model.RoleAdminProdi, model.RoleKaprodi), params.serve(func(p *RouterParams) gin.HandlerFunc { return p.TripHandler.SubmitTrip }))
 				trips.POST("/:id/approve", allow(model.RoleKaprodi), params.serve(func(p *RouterParams) gin.HandlerFunc { return p.TripHandler.ApproveTrip }))
 				trips.POST("/:id/report", allow(model.RoleDosen, model.RoleAdminProdi), params.serve(func(p *RouterParams) gin.HandlerFunc { return p.TripHandler.SubmitReport }))
@@ -318,12 +322,28 @@ func SetupRouter(params RouterParams) *gin.Engine {
 				evals.GET("/:id", allow(model.RoleDosen, model.RoleDosenVerifikator, model.RoleGKM, model.RoleKaprodi), params.serve(func(p *RouterParams) gin.HandlerFunc { return p.EvaluationHandler.GetEvaluationByID }))
 				evals.PUT("/:id", allow(model.RoleDosen, model.RoleDosenVerifikator), params.serve(func(p *RouterParams) gin.HandlerFunc { return p.EvaluationHandler.SaveEvaluation }))
 				evals.PATCH("/:id", allow(model.RoleDosen, model.RoleDosenVerifikator), params.serve(func(p *RouterParams) gin.HandlerFunc { return p.EvaluationHandler.SaveEvaluation }))
+				evals.DELETE("/:id", allow(model.RoleDosen, model.RoleDosenVerifikator, model.RoleKaprodi), params.serve(func(p *RouterParams) gin.HandlerFunc { return p.EvaluationHandler.DeleteEvaluation }))
 				evals.GET("/:id/student-feedback", allow(model.RoleDosen, model.RoleDosenVerifikator, model.RoleGKM, model.RoleKaprodi), params.serve(func(p *RouterParams) gin.HandlerFunc { return p.EvaluationHandler.GetStudentFeedback }))
 				evals.POST("/:id/review", allow(model.RoleGKM, model.RoleKaprodi), params.serve(func(p *RouterParams) gin.HandlerFunc { return p.EvaluationHandler.ReviewEvaluation }))
 				evals.GET("/class/:classId", allow(model.RoleDosen, model.RoleDosenVerifikator, model.RoleGKM, model.RoleKaprodi), params.serve(func(p *RouterParams) gin.HandlerFunc { return p.EvaluationHandler.GetEvaluationByClass }))
 				evals.POST("/class/:classId/submit", allow(model.RoleDosen, model.RoleDosenVerifikator), params.serve(func(p *RouterParams) gin.HandlerFunc { return p.EvaluationHandler.SubmitEvaluation }))
 				evals.GET("/course/:courseId/improvement-plans", allow(model.RoleDosen, model.RoleDosenVerifikator, model.RoleGKM, model.RoleKaprodi), params.serve(func(p *RouterParams) gin.HandlerFunc { return p.EvaluationHandler.GetImprovementPlansByCourse }))
 				evals.PATCH("/improvement-plans/:planId", allow(model.RoleDosen, model.RoleDosenVerifikator), params.serve(func(p *RouterParams) gin.HandlerFunc { return p.EvaluationHandler.UpdateImprovementPlan }))
+			}
+		}
+
+		// Laporan Perwalian Ketua Kelas (Protected)
+		if params.PerwalianHandler != nil {
+			perwalian := api.Group("/perwalian")
+			perwalian.Use(middleware.AuthMiddleware(params.AuthHandler.Authenticate))
+			perwalian.Use(middleware.AuditTrail("perwalian", params.AuditSink))
+			{
+				perwalianRoles := []model.Role{model.RoleKetuaKelas, model.RoleDosenWali, model.RoleKaprodi, model.RoleAdminProdi}
+				perwalian.GET("/laporan", allow(append([]model.Role{model.RoleMahasiswa, model.RoleDosen}, perwalianRoles...)...), params.serve(func(p *RouterParams) gin.HandlerFunc { return p.PerwalianHandler.GetReports }))
+				perwalian.POST("/laporan", allow(perwalianRoles...), params.serve(func(p *RouterParams) gin.HandlerFunc { return p.PerwalianHandler.CreateReport }))
+				perwalian.PUT("/laporan/:id", allow(perwalianRoles...), params.serve(func(p *RouterParams) gin.HandlerFunc { return p.PerwalianHandler.UpdateReport }))
+				perwalian.PATCH("/laporan/:id", allow(perwalianRoles...), params.serve(func(p *RouterParams) gin.HandlerFunc { return p.PerwalianHandler.UpdateReport }))
+				perwalian.DELETE("/laporan/:id", allow(perwalianRoles...), params.serve(func(p *RouterParams) gin.HandlerFunc { return p.PerwalianHandler.DeleteReport }))
 			}
 		}
 

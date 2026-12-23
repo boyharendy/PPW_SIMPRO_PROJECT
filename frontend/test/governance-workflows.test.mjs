@@ -42,15 +42,37 @@ test('Publikasi: Kaprodi dapat menetapkan reviewer internal dan mengganti dosen 
     /\(isPublisher\s*\|\|\s*isKaprodi\)/,
     'Kaprodi juga berwenang menetapkan reviewer internal publikasi'
   );
+  assert.match(
+    pubDetail,
+    /ConfirmDeleteModal/,
+    'Halaman detail publikasi menyediakan konfirmasi hapus sebelum memanggil deletePublication'
+  );
+  assert.match(
+    pubDetail,
+    /publicationService\.deletePublication/,
+    'Halaman detail publikasi terhubung ke DELETE /api/v1/publications/:id'
+  );
+  const pubList = readSrc('app/dashboard/publikasi/page.tsx');
+  assert.match(pubList, /ConfirmDeleteModal/, 'Daftar publikasi menyediakan modal konfirmasi hapus');
+  assert.match(readSrc('lib/publication-utils.ts'), /canUserDeletePublication/, 'Utility publikasi menyediakan guard canUserDeletePublication');
 });
 
-test('Perjalanan Dinas: Pemisahan tugas konfirmasi kelengkapan perjalanan dinas', () => {
+test('Perjalanan Dinas: Pemisahan tugas konfirmasi kelengkapan & fitur hapus pengajuan', () => {
   const tripDetail = readSrc('app/dashboard/perjalanan-dinas/[id]/page.tsx');
+  const tripList = readSrc('app/dashboard/perjalanan-dinas/page.tsx');
   assert.match(
     tripDetail,
     /canVerifyCompleteness/,
     'Admin Prodi pengaju/pelaksana tidak boleh memverifikasi perjalanannya sendiri; Kaprodi mengambil alih saat konflik'
   );
+  assert.match(
+    tripDetail,
+    /tripService\.deleteTrip/,
+    'Halaman detail perjalanan dinas terhubung ke DELETE /api/v1/trips/:id'
+  );
+  assert.match(tripDetail, /ConfirmDeleteModal/, 'Halaman detail perjalanan dinas menampilkan modal konfirmasi hapus');
+  assert.match(tripList, /ConfirmDeleteModal/, 'Daftar perjalanan dinas menampilkan modal konfirmasi hapus');
+  assert.match(readSrc('lib/trip-utils.ts'), /canUserDeleteTrip/, 'Utility perjalanan dinas menyediakan guard canUserDeleteTrip');
 });
 
 test('RKA: Admin Prodi & Kaprodi dapat menyusun draf/versi kerja RKA, dan Kaprodi dapat menutup RKA akhir tahun', () => {
@@ -135,4 +157,18 @@ test('Evaluasi Perkuliahan: Formulir evaluasi perkuliahan mewajibkan penjelasan_
     /Edit Evaluasi/,
     'Halaman evaluasi menyediakan tombol Edit Evaluasi ketika status TERKIRIM'
   );
+  assert.match(
+    evalForm,
+    /Hapus Draf Evaluasi/,
+    'Halaman evaluasi menyediakan tombol Hapus Draf Evaluasi sebelum DITINJAU'
+  );
+  assert.match(
+    evalForm,
+    /evaluationService\.deleteEvaluation/,
+    'Halaman evaluasi memanggil DELETE /api/v1/evaluations/:id'
+  );
+  const evalList = readSrc('app/dashboard/evaluasi-perkuliahan/page.tsx');
+  assert.match(evalList, /Hapus Kelas/, 'Daftar evaluasi menyediakan tombol Hapus Kelas untuk kelas berstatus BELUM');
+  assert.match(evalList, /referenceService\.deleteCourseClass/, 'Daftar evaluasi memanggil DELETE /api/v1/ref/course-classes/:id');
+  assert.match(evalList, /ConfirmDeleteModal/, 'Daftar evaluasi menampilkan modal konfirmasi hapus kelas');
 });

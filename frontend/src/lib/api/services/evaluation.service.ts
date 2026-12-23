@@ -110,6 +110,10 @@ export const evaluationService = {
     return apiRequest<CourseEvaluation>(API_ENDPOINTS.EVALUATIONS.SUBMIT(classId), { method: 'POST' });
   },
 
+  deleteEvaluation: async (id: string): Promise<ApiResponse<void>> => {
+    return apiRequest<void>(API_ENDPOINTS.EVALUATIONS.DELETE(id), { method: 'DELETE' });
+  },
+
   reviewEvaluation: async (id: string, catatanGkm: string): Promise<ApiResponse<CourseEvaluation>> => {
     return apiRequest<CourseEvaluation>(API_ENDPOINTS.EVALUATIONS.REVIEW(id), {
       method: 'POST',

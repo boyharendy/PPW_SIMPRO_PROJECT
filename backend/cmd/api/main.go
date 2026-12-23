@@ -33,6 +33,7 @@ type repos struct {
 	rka        repository.RkaRepository
 	rps        repository.RpsRepository
 	eval       repository.EvaluationRepository
+	perwalian  repository.PerwalianRepository
 	files      repository.AttachmentRepository
 	admin      repository.AdminRepository
 }
@@ -48,6 +49,7 @@ func fromStore(store database.Store) repos {
 		rka:        repository.NewSupabaseRkaRepository(store),
 		rps:        repository.NewSupabaseRpsRepository(store),
 		eval:       repository.NewSupabaseEvaluationRepository(store),
+		perwalian:  repository.NewSupabasePerwalianRepository(store),
 		files:      repository.NewSupabaseAttachmentRepository(store),
 		admin:      repository.NewSupabaseAdminRepository(store),
 	}
@@ -64,6 +66,7 @@ func memory() repos {
 		rka:        repository.NewMemoryRkaRepository(),
 		rps:        repository.NewMemoryRpsRepository(),
 		eval:       repository.NewMemoryEvaluationRepository(),
+		perwalian:  repository.NewMemoryPerwalianRepository(),
 		files:      repository.NewMemoryAttachmentRepository(),
 		admin:      repository.NewLinkedMemoryAdminRepository(users),
 	}
@@ -81,10 +84,11 @@ func (a application) handlers(ctx context.Context, r repos, rollback func(func()
 	complaints := usecase.NewSecureComplaints(r.complaints, a.permits, []byte(a.cfg.TicketPepper))
 	files := usecase.NewPrivateAttachments(ctx, r.files, r.admin, a.objects, rollback)
 	return delivery.RouterParams{Config: a.cfg, AuthHandler: a.auth, HealthHandler: handler.NewHealthHandler(a.cfg),
-		UserHandler: handler.NewUserHandler(usecase.NewUserUsecase(r.users)), ReferenceHandler: handler.NewReferenceHandler(r.ref),
+		UserHandler: handler.NewUserHandler(usecase.NewUserUsecase(r.users)), ReferenceHandler: handler.NewReferenceHandler(r.ref, r.eval),
 		ComplaintHandler: handler.NewComplaintHandler(complaints, files), AttachmentHandler: handler.NewAttachmentHandler(files, r.attachmentAccess),
 		PublicationHandler: handler.NewPublicationHandler(usecase.NewPublicationUsecase(r.pubs)), TripHandler: handler.NewTripHandler(usecase.NewTripUsecase(r.trips, r.rka), files),
 		RpsHandler: handler.NewRpsHandler(usecase.NewRpsUsecase(r.rps, r.eval)), EvaluationHandler: handler.NewEvaluationHandler(usecase.NewEvaluationUsecase(r.eval)),
+		PerwalianHandler: handler.NewPerwalianHandler(usecase.NewPerwalianUsecase(r.perwalian)),
 		RkaHandler: handler.NewRkaHandler(usecase.NewRkaUsecase(r.rka)), SurveyHandler: handler.NewSurveyHandler(usecase.NewSurveyUsecase(r.surveys)),
 		DashboardHandler: handler.NewDashboardHandler(r.surveys, r.pubs, r.trips, r.rka, r.rps, r.eval, r.complaints), AdminHandler: handler.NewAdminHandler(usecase.NewAdminUsecase(r.admin, a.jobs))}
 }

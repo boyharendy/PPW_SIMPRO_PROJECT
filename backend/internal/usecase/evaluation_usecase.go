@@ -13,6 +13,7 @@ type EvaluationUsecase interface {
 	GetEvaluationByID(id string) (*model.CourseEvaluation, error)
 	GetEvaluationByClass(classID string) (*model.CourseEvaluation, error)
 	SaveEvaluation(eval *model.CourseEvaluation) (*model.CourseEvaluation, error)
+	DeleteEvaluation(id string) error
 	SubmitEvaluation(classID string) error
 	GetImprovementPlansByCourse(courseID string) ([]*model.CourseImprovementPlan, error)
 	UpdateImprovementPlan(planID, status, rpsID, catatan string) error
@@ -88,6 +89,20 @@ func (u *evaluationUsecase) SaveEvaluation(eval *model.CourseEvaluation) (*model
 	}
 
 	return u.repo.Save(eval)
+}
+
+func (u *evaluationUsecase) DeleteEvaluation(id string) error {
+	existing, err := u.repo.FindByID(id)
+	if err != nil {
+		existing, err = u.repo.FindByClassID(id)
+		if err != nil {
+			return errors.New("evaluasi perkuliahan tidak ditemukan")
+		}
+	}
+	if isEvaluationReviewed(existing.Status) {
+		return errors.New("evaluasi perkuliahan sudah ditinjau dan tidak dapat dihapus")
+	}
+	return u.repo.Delete(existing.ID)
 }
 
 func (u *evaluationUsecase) SubmitEvaluation(classID string) error {

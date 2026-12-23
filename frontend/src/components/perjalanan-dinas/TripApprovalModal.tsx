@@ -54,19 +54,16 @@ export default function TripApprovalModal({
   const [catatan, setCatatan] = useState('');
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [isSubmitting, setIsSubmitting] = useState(false);
-  const [syncKey, setSyncKey] = useState<string>('');
   const errorRef = useRef<HTMLDivElement>(null);
 
-  const nextSyncKey = open && trip ? `${trip.id}:open` : 'closed';
-  if (nextSyncKey !== syncKey) {
-    setSyncKey(nextSyncKey);
+  useEffect(() => {
     if (open && trip) {
       setNoSuratTugas(suggestSuratTugasNumber(trip));
       setCatatan(trip.catatan_keputusan || '');
       setErrorMsg(null);
       setIsSubmitting(false);
     }
-  }
+  }, [open, trip]);
 
   useEffect(() => {
     if (errorMsg) {
@@ -146,7 +143,7 @@ export default function TripApprovalModal({
         status: decision,
         nomor_surat_tugas: decision === 'DISETUJUI' ? noSuratTugas.trim() : undefined,
         catatan: catatan.trim() || (decision === 'DISETUJUI' ? 'Disetujui oleh Kaprodi.' : undefined),
-        disetujui_oleh: user.id || 'u-kaprodi',
+        disetujui_oleh: user.id || undefined,
       });
 
       const updatedTrip: BusinessTrip = res.data || {
@@ -158,7 +155,11 @@ export default function TripApprovalModal({
 
       onDecided(updatedTrip, decision);
     } catch (err) {
-      setErrorMsg(err instanceof Error && err.message ? err.message : 'Terjadi kesalahan saat menyimpan keputusan persetujuan.');
+      setErrorMsg(
+        err instanceof Error && err.message
+          ? err.message
+          : 'Terjadi kesalahan saat menyimpan keputusan persetujuan.'
+      );
     } finally {
       setIsSubmitting(false);
     }
@@ -289,11 +290,10 @@ export default function TripApprovalModal({
                 <li key={p.id} className="flex items-center justify-between gap-2 text-xs">
                   <span className="font-medium text-slate-800 truncate">{p.nama}</span>
                   <span
-                    className={`shrink-0 px-2 py-0.5 rounded-full text-[11px] font-semibold border ${
-                      p.peran === 'KETUA_ROMBONGAN'
+                    className={`shrink-0 px-2 py-0.5 rounded-full text-[11px] font-semibold border ${p.peran === 'KETUA_ROMBONGAN'
                         ? 'bg-blue-50 text-blue-700 border-blue-200'
                         : 'bg-slate-100 text-slate-600 border-slate-200'
-                    }`}
+                      }`}
                   >
                     {p.peran === 'KETUA_ROMBONGAN' ? 'Ketua' : 'Anggota'}
                   </span>
@@ -320,9 +320,8 @@ export default function TripApprovalModal({
               <div className="sm:text-right">
                 <span className="text-[11px] text-slate-500 block">Sisa Anggaran Pos RKA</span>
                 <span
-                  className={`font-bold ${
-                    totalEstimasi > budgetItem.sisa_anggaran ? 'text-rose-600' : 'text-emerald-700'
-                  }`}
+                  className={`font-bold ${totalEstimasi > budgetItem.sisa_anggaran ? 'text-rose-600' : 'text-emerald-700'
+                    }`}
                 >
                   {formatRupiah(budgetItem.sisa_anggaran)}
                 </span>

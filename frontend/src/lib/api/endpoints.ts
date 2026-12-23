@@ -31,6 +31,7 @@ export const API_ENDPOINTS = {
     LECTURERS: '/ref/lecturers',
     COURSES: '/ref/courses',
     COURSE_CLASSES: '/ref/course-classes',
+    DELETE_COURSE_CLASS: (id: string) => `/ref/course-classes/${id}`,
     PARTNERS: '/ref/partners',
   },
 
@@ -140,6 +141,7 @@ export const API_ENDPOINTS = {
     SAVE: '/evaluations',
     RECAP: '/evaluations/recap',
     DETAIL: (id: string) => `/evaluations/${id}`,
+    DELETE: (id: string) => `/evaluations/${id}`,
     REVIEW: (id: string) => `/evaluations/${id}/review`,
     STUDENT_FEEDBACK: (id: string) => `/evaluations/${id}/student-feedback`,
     BY_CLASS: (classId: string) => `/evaluations/class/${classId}`,

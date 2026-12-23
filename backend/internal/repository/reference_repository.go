@@ -16,11 +16,13 @@ type ReferenceRepository interface {
 	GetAcademicPeriods() ([]*model.AcademicPeriod, error)
 	GetCourses() ([]*model.Course, error)
 	GetCourseClasses() ([]*model.CourseClass, error)
+	GetCourseClassByID(id string) (*model.CourseClass, error)
 	GetPartners() ([]*model.PartnerInstitution, error)
 
 	CreateAcademicPeriod(p *model.AcademicPeriod) (*model.AcademicPeriod, error)
 	CreateCourse(c *model.Course) (*model.Course, error)
 	CreateCourseClass(cc *model.CourseClass) (*model.CourseClass, error)
+	DeleteCourseClass(id string) error
 	CreatePartner(p *model.PartnerInstitution) (*model.PartnerInstitution, error)
 	CreateLecturer(l *model.Lecturer) (*model.Lecturer, error)
 }
@@ -68,6 +70,18 @@ func (r *supabaseReferenceRepository) GetCourseClasses() ([]*model.CourseClass, 
 		return nil, fmt.Errorf("gagal mengambil data kelas kuliah: %w", err)
 	}
 	return classes, nil
+}
+
+func (r *supabaseReferenceRepository) GetCourseClassByID(id string) (*model.CourseClass, error) {
+	var classes []*model.CourseClass
+	err := r.client.Select("course_classes", map[string]string{
+		"id":    fmt.Sprintf("eq.%s", id),
+		"limit": "1",
+	}, &classes)
+	if err != nil || len(classes) == 0 {
+		return nil, errors.New("kelas perkuliahan tidak ditemukan")
+	}
+	return classes[0], nil
 }
 
 func (r *supabaseReferenceRepository) GetPartners() ([]*model.PartnerInstitution, error) {
@@ -172,6 +186,12 @@ func (r *supabaseReferenceRepository) CreateCourseClass(cc *model.CourseClass) (
 		return inserted[0], nil
 	}
 	return cc, nil
+}
+
+func (r *supabaseReferenceRepository) DeleteCourseClass(id string) error {
+	return r.client.Delete("course_classes", map[string]string{
+		"id": fmt.Sprintf("eq.%s", id),
+	})
 }
 
 func (r *supabaseReferenceRepository) CreatePartner(p *model.PartnerInstitution) (*model.PartnerInstitution, error) {
@@ -343,6 +363,17 @@ func (r *memoryReferenceRepository) GetCourseClasses() ([]*model.CourseClass, er
 	return out, nil
 }
 
+func (r *memoryReferenceRepository) GetCourseClassByID(id string) (*model.CourseClass, error) {
+	r.mu.RLock()
+	defer r.mu.RUnlock()
+	for _, cls := range r.classes {
+		if cls.ID == id {
+			return cls, nil
+		}
+	}
+	return nil, errors.New("kelas perkuliahan tidak ditemukan")
+}
+
 func (r *memoryReferenceRepository) GetPartners() ([]*model.PartnerInstitution, error) {
 	r.mu.RLock()
 	defer r.mu.RUnlock()
@@ -449,6 +480,18 @@ func (r *memoryReferenceRepository) CreateCourseClass(cc *model.CourseClass) (*m
 	}
 	r.classes = append(r.classes, created)
 	return created, nil
+}
+
+func (r *memoryReferenceRepository) DeleteCourseClass(id string) error {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	for i, cls := range r.classes {
+		if cls.ID == id {
+			r.classes = append(r.classes[:i], r.classes[i+1:]...)
+			return nil
+		}
+	}
+	return errors.New("kelas perkuliahan tidak ditemukan")
 }
 
 func (r *memoryReferenceRepository) CreatePartner(p *model.PartnerInstitution) (*model.PartnerInstitution, error) {

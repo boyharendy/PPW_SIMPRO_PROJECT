@@ -36,7 +36,7 @@ export default function RoleGuard({ children }: { children: React.ReactNode }) {
               Akses Ditolak (Hak Akses Terbatas)
             </h2>
             <p className="text-sm text-slate-600 leading-relaxed">
-              Peran aktif Anda saat ini (<span className="font-semibold text-slate-900">{user.activeRole.replace('_', ' ')}</span>) tidak memiliki wewenang untuk membuka modul atau halaman ini.
+              Peran aktif Anda saat ini (<span className="font-semibold text-slate-900">{user.activeRole.replaceAll('_', ' ')}</span>) tidak memiliki wewenang untuk membuka modul atau halaman ini.
             </p>
             <p className="text-xs text-slate-500">
               Setiap tindakan dan akses modul dibatasi ketat berdasarkan peran yang aktif. Jika Anda memiliki peran lain, silakan ganti peran melalui menu di bagian atas header.
@@ -58,4 +58,3 @@ export default function RoleGuard({ children }: { children: React.ReactNode }) {
 
   return <>{children}</>;
 }
-

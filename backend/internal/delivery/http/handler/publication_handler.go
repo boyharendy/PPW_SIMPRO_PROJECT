@@ -406,7 +406,7 @@ func (h *PublicationHandler) permit(c *gin.Context, action string) bool {
 	case "editStage":
 		ok = isAuthor && p.StatusVerifikasi != "TERVERIFIKASI"
 	case "delete":
-		ok = p.CreatedBy == id && (p.Status == model.PubStatusDraft || p.Status == model.PubStatusDraf)
+		ok = p.Deletable() && (isAuthor || role == model.RoleKaprodi)
 	case "review":
 		ok = p.Reviewer(id)
 	case "verify":

@@ -285,6 +285,33 @@ export function canUserEditTrip(
 }
 
 /**
+ * Periksa apakah pengajuan perjalanan dinas aman untuk dihapus:
+ * hanya pada status DRAF, DIAJUKAN, atau PERLU_REVISI,
+ * belum disetujui Kaprodi, belum memiliki surat tugas, dan belum memiliki realisasi/laporan.
+ */
+export function isTripDeletable(trip: BusinessTrip | null | undefined): boolean {
+  if (!trip || !isTripEditable(trip)) return false;
+  if (trip.nomor_surat_tugas?.trim()) return false;
+  if (getTripTotalRealisasi(trip) > 0) return false;
+  if (trip.laporan_hasil?.trim() || trip.laporan_dikirim_at) return false;
+  return true;
+}
+
+/**
+ * Periksa apakah pengguna berwenang menghapus pengajuan perjalanan dinas.
+ */
+export function canUserDeleteTrip(
+  trip: BusinessTrip | null | undefined,
+  actor: string | TripActorIdentity,
+  role: string
+): boolean {
+  if (!trip || !isTripDeletable(trip)) return false;
+  if (role === 'ADMIN_PRODI' || role === 'KAPRODI') return true;
+  if (role === 'DOSEN') return isTripOwnedByUser(trip, actor);
+  return false;
+}
+
+/**
  * Periksa apakah bukti/laporan perjalanan dinas belum lengkap.
  */
 export function isTripIncomplete(trip: BusinessTrip): boolean {

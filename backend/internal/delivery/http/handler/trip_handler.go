@@ -103,7 +103,7 @@ func (h *TripHandler) UpdateTrip(c *gin.Context) {
 }
 
 func (h *TripHandler) DeleteTrip(c *gin.Context) {
-	if !h.permit(c, "edit") {
+	if !h.permit(c, "delete") {
 		return
 	}
 	id := c.Param("id")
@@ -376,6 +376,8 @@ func (h *TripHandler) permit(c *gin.Context, action string) bool {
 		ok = isParticipant || role == model.RoleAdminProdi || role == model.RoleKaprodi
 	case "edit":
 		ok = t.Editable() && (isParticipant || role == model.RoleAdminProdi || role == model.RoleKaprodi)
+	case "delete":
+		ok = t.Deletable() && (isParticipant || role == model.RoleAdminProdi || role == model.RoleKaprodi)
 	case "report":
 		ok = isParticipant && t.Approved()
 	case "proof":

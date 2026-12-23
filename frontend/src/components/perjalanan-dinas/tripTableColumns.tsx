@@ -9,17 +9,20 @@ import {
   Edit3,
   Eye,
   FileCheck,
+  Trash2,
   UploadCloud,
 } from 'lucide-react';
 import type { DataTableColumn } from '@/components/ui/DataTable';
 import { StatusBadge } from '@/components/ui/StatusBadge';
 import {
+  canUserDeleteTrip,
   getTripLeadName,
   getTripPolicyWarnings,
   getTripTotalEstimasi,
   isTripIncomplete,
   isTripLateReport,
   isTripOwnedByUser,
+  type TripActorIdentity,
   type TripUserNameLookup,
 } from '@/lib/trip-utils';
 import type { BusinessTrip, RkaDocument } from '@/lib/types';
@@ -27,6 +30,8 @@ import { formatDateShort, formatRupiah, getStatusLabel } from '@/lib/utils';
 
 interface BuildTripColumnsOptions {
   userId: string;
+  actor?: TripActorIdentity;
+  currentRole?: string;
   isKaprodi: boolean;
   isAdminProdi: boolean;
   isDosen: boolean;
@@ -36,10 +41,13 @@ interface BuildTripColumnsOptions {
   onApprove: (trip: BusinessTrip) => void;
   onVerifyCompleteness: (trip: BusinessTrip) => void;
   onViewDetail: (tripId: string) => void;
+  onDelete?: (trip: BusinessTrip) => void;
 }
 
 export function buildTripTableColumns({
   userId,
+  actor,
+  currentRole,
   isKaprodi,
   isAdminProdi,
   isDosen,
@@ -49,6 +57,7 @@ export function buildTripTableColumns({
   onApprove,
   onVerifyCompleteness,
   onViewDetail,
+  onDelete,
 }: BuildTripColumnsOptions): DataTableColumn<BusinessTrip>[] {
   return [
     {
@@ -168,11 +177,15 @@ export function buildTripTableColumns({
           (row.status === 'DISETUJUI' ||
             (row.status === 'DILAPORKAN' && Boolean(row.is_belum_lengkap)));
 
+        const resolvedRole = currentRole || (isKaprodi ? 'KAPRODI' : isAdminProdi ? 'ADMIN_PRODI' : 'DOSEN');
+        const canDelete = Boolean(onDelete) && canUserDeleteTrip(row, actor || userId, resolvedRole);
+
         return (
           <div className="flex items-center justify-end gap-2 whitespace-nowrap">
             {isKaprodi && row.status === 'DIAJUKAN' && (
               <button
-                onClick={() => onApprove(row)}
+                type="button"
+                onClick={(e) => { e.stopPropagation(); onApprove(row); }}
                 className="btn-primary text-xs px-3 py-1.5 inline-flex items-center gap-1.5"
               >
                 <CheckCircle2 size={13} /> Tinjau &amp; Setujui
@@ -181,7 +194,8 @@ export function buildTripTableColumns({
 
             {isAdminProdi && row.status === 'DILAPORKAN' && (
               <button
-                onClick={() => onVerifyCompleteness(row)}
+                type="button"
+                onClick={(e) => { e.stopPropagation(); onVerifyCompleteness(row); }}
                 className="btn-primary text-xs px-3 py-1.5 inline-flex items-center gap-1.5"
               >
                 <FileCheck size={13} /> Verifikasi Berkas
@@ -191,6 +205,7 @@ export function buildTripTableColumns({
             {canDosenEdit && (
               <Link
                 href={`/dashboard/perjalanan-dinas/baru?edit=${row.id}`}
+                onClick={(e) => e.stopPropagation()}
                 className="btn-primary text-xs px-3 py-1.5 inline-flex items-center gap-1.5"
               >
                 <Edit3 size={13} /> {row.status === 'PERLU_REVISI' ? 'Revisi & Ajukan' : 'Lanjutkan Draf'}
@@ -200,6 +215,7 @@ export function buildTripTableColumns({
             {canDosenReport && (
               <Link
                 href={`/dashboard/perjalanan-dinas/${row.id}/laporan`}
+                onClick={(e) => e.stopPropagation()}
                 className="btn-primary text-xs px-3 py-1.5 inline-flex items-center gap-1.5"
               >
                 <UploadCloud size={13} /> {row.is_belum_lengkap ? 'Lengkapi Bukti' : 'Laporkan Hasil'}
@@ -207,11 +223,23 @@ export function buildTripTableColumns({
             )}
 
             <button
-              onClick={() => onViewDetail(row.id)}
+              type="button"
+              onClick={(e) => { e.stopPropagation(); onViewDetail(row.id); }}
               className="btn-secondary text-xs px-2.5 py-1.5 inline-flex items-center gap-1.5"
             >
               <Eye size={13} /> Detail
             </button>
+
+            {canDelete && (
+              <button
+                type="button"
+                onClick={(e) => { e.stopPropagation(); onDelete?.(row); }}
+                className="btn-secondary text-xs px-2.5 py-1.5 inline-flex items-center gap-1 text-rose-700 border-rose-200 hover:bg-rose-50"
+                title="Hapus pengajuan perjalanan dinas"
+              >
+                <Trash2 size={13} /> Hapus
+              </button>
+            )}
           </div>
         );
       },

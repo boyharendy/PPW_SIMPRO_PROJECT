@@ -16,6 +16,7 @@ type EvaluationRepository interface {
 	FindByClassID(classID string) (*model.CourseEvaluation, error)
 	FindByID(id string) (*model.CourseEvaluation, error)
 	Save(eval *model.CourseEvaluation) (*model.CourseEvaluation, error)
+	Delete(id string) error
 	FindImprovementPlansByCourse(courseID string) ([]*model.CourseImprovementPlan, error)
 	UpdateImprovementPlan(planID, status, rpsID, catatan string) error
 	GetRecap() (*model.EvaluationRecap, error)
@@ -169,6 +170,21 @@ func (r *supabaseEvaluationRepository) Save(eval *model.CourseEvaluation) (*mode
 	}
 
 	return eval, nil
+}
+
+func (r *supabaseEvaluationRepository) Delete(id string) error {
+	_ = r.client.Delete("cpmk_evaluations", map[string]string{
+		"evaluation_id": fmt.Sprintf("eq.%s", id),
+	})
+	_ = r.client.Delete("course_evaluation_grades", map[string]string{
+		"evaluation_id": fmt.Sprintf("eq.%s", id),
+	})
+	_ = r.client.Delete("course_improvement_plans", map[string]string{
+		"evaluation_id": fmt.Sprintf("eq.%s", id),
+	})
+	return r.client.Delete("course_evaluations", map[string]string{
+		"id": fmt.Sprintf("eq.%s", id),
+	})
 }
 
 func (r *supabaseEvaluationRepository) FindImprovementPlansByCourse(courseID string) ([]*model.CourseImprovementPlan, error) {
@@ -353,6 +369,29 @@ func (r *memoryEvaluationRepository) Save(eval *model.CourseEvaluation) (*model.
 	eval.UpdatedAt = now
 	r.evals[eval.CourseClassID] = eval
 	return eval, nil
+}
+
+func (r *memoryEvaluationRepository) Delete(id string) error {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	var targetClassID, targetEvalID string
+	for classID, e := range r.evals {
+		if e.ID == id || classID == id {
+			targetClassID = classID
+			targetEvalID = e.ID
+			break
+		}
+	}
+	if targetClassID == "" {
+		return errors.New("evaluasi perkuliahan tidak ditemukan")
+	}
+	delete(r.evals, targetClassID)
+	for planID, p := range r.plans {
+		if p.EvaluationID == targetEvalID {
+			delete(r.plans, planID)
+		}
+	}
+	return nil
 }
 
 func (r *memoryEvaluationRepository) FindImprovementPlansByCourse(courseID string) ([]*model.CourseImprovementPlan, error) {

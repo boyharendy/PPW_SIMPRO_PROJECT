@@ -73,6 +73,34 @@ func (h *EvaluationHandler) SaveEvaluation(c *gin.Context) {
 	response.Success(c, http.StatusOK, "Evaluasi perkuliahan berhasil disimpan", saved)
 }
 
+func (h *EvaluationHandler) DeleteEvaluation(c *gin.Context) {
+	id := c.Param("id")
+	existing, err := h.usecase.GetEvaluationByID(id)
+	if err != nil {
+		existing, err = h.usecase.GetEvaluationByClass(id)
+		if err != nil {
+			response.NotFound(c, "Evaluasi perkuliahan tidak ditemukan")
+			return
+		}
+	}
+	role := middleware.NormalizeRole(middleware.ActiveRole(c))
+	userID := strings.TrimSpace(c.GetString(middleware.CtxUserID))
+	isOwner := existing.DiisiOleh == "" || strings.EqualFold(strings.TrimSpace(existing.DiisiOleh), userID)
+	if role != model.RoleKaprodi && !((role == model.RoleDosen || role == model.RoleDosenVerifikator) && isOwner) {
+		response.Forbidden(c, "Tidak berwenang menghapus evaluasi perkuliahan ini")
+		return
+	}
+	if err := h.usecase.DeleteEvaluation(existing.ID); err != nil {
+		if strings.Contains(strings.ToLower(err.Error()), "sudah ditinjau") {
+			response.Forbidden(c, err.Error())
+			return
+		}
+		response.BadRequest(c, err.Error(), nil)
+		return
+	}
+	response.Success(c, http.StatusOK, "Draf evaluasi perkuliahan berhasil dihapus", nil)
+}
+
 func (h *EvaluationHandler) SubmitEvaluation(c *gin.Context) {
 	classID := c.Param("classId")
 	if err := h.usecase.SubmitEvaluation(classID); err != nil {

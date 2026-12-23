@@ -2,9 +2,10 @@
 
 import React, { useState, useEffect } from 'react';
 import { useParams, useRouter } from 'next/navigation';
-import { Save, Send, CheckCircle2, AlertTriangle, Plus, Trash2, Edit3 } from 'lucide-react';
+import { Save, Send, CheckCircle2, Plus, Trash2, Edit3 } from 'lucide-react';
 import PageHeader from '@/components/ui/PageHeader';
-import { EvalCpmkSection, EvalEdomSummaryCard, EvalGkmReviewCard, type CpmkRowItem } from '@/components/evaluasi/EvalSidebarCards';
+import ConfirmDeleteModal from '@/components/ui/ConfirmDeleteModal';
+import { EvalCpmkSection, EvalEdomSummaryCard, EvalGkmReviewCard, EvalGradeDistributionCard, type CpmkRowItem } from '@/components/evaluasi/EvalSidebarCards';
 import { useApp } from '@/lib/context';
 import { evaluationService, referenceService, type StudentFeedbackSummary } from '@/lib/api';
 import MotionCard from '@/components/motion/MotionCard';
@@ -47,6 +48,7 @@ export default function Page() {
   const [catatanGkm, setCatatanGkm] = useState('');
   const [feedback, setFeedback] = useState<StudentFeedbackSummary | null>(null);
   const [isEditingSubmitted, setIsEditingSubmitted] = useState(false);
+  const [deleteModalOpen, setDeleteModalOpen] = useState(false);
   const [isSaving, setIsSaving] = useState(false);
   const [notice, setNotice] = useState<string | null>(null);
 
@@ -130,9 +132,8 @@ export default function Page() {
 
   // Status DRAF dan TERKIRIM tetap dapat diedit oleh dosen selama belum DITINJAU oleh GKM/Kaprodi.
   const canEditEvaluation = isDosen && evalStatus !== 'DITINJAU';
+  const canDeleteEvaluation = Boolean(evalId) && evalStatus !== 'DITINJAU' && (isDosen || user.activeRole === 'KAPRODI');
   const isLockedForDosen = !canEditEvaluation || (evalStatus === 'TERKIRIM' && !isEditingSubmitted);
-  const totalDistribusi = GRADE_KEYS.reduce((sum, g) => sum + (distribusiNilai[g] || 0), 0);
-  const gradeMismatch = totalDistribusi !== jumlahMhs;
 
   const handleAddCpmk = () => {
     setCpmkList((prev) => [
@@ -252,6 +253,14 @@ export default function Page() {
     }
   };
 
+  const handleDeleteEvaluation = async () => {
+    if (!evalId) return;
+    await evaluationService.deleteEvaluation(evalId);
+    setDeleteModalOpen(false);
+    router.push('/dashboard/evaluasi-perkuliahan');
+    router.refresh();
+  };
+
   return (
     <div className="space-y-6">
       <PageHeader
@@ -260,10 +269,23 @@ export default function Page() {
         backHref="/dashboard/evaluasi-perkuliahan"
         backLabel="Kembali ke Daftar Evaluasi"
         actions={
-          canEditEvaluation && evalStatus === 'TERKIRIM' ? (
-            <button type="button" onClick={() => setIsEditingSubmitted((v) => !v)} className="btn-secondary text-sm">
-              {isEditingSubmitted ? 'Batal Edit' : <><Edit3 size={15} /> Edit Evaluasi</>}
-            </button>
+          (canEditEvaluation && evalStatus === 'TERKIRIM') || canDeleteEvaluation ? (
+            <div className="flex items-center gap-2 flex-wrap">
+              {canEditEvaluation && evalStatus === 'TERKIRIM' && (
+                <button type="button" onClick={() => setIsEditingSubmitted((v) => !v)} className="btn-secondary text-sm">
+                  {isEditingSubmitted ? 'Batal Edit' : <><Edit3 size={15} /> Edit Evaluasi</>}
+                </button>
+              )}
+              {canDeleteEvaluation && (
+                <button
+                  type="button"
+                  onClick={() => setDeleteModalOpen(true)}
+                  className="btn-secondary text-sm text-rose-700 border-rose-200 hover:bg-rose-50"
+                >
+                  <Trash2 size={15} /> Hapus Draf Evaluasi
+                </button>
+              )}
+            </div>
           ) : undefined
         }
       />
@@ -293,46 +315,14 @@ export default function Page() {
             onRemove={handleRemoveCpmk}
           />
 
-          <MotionCard index={1} interactive={false} className="card space-y-3">
-            <div className="flex flex-wrap items-center justify-between gap-2">
-              <WordRevealHeading as="h3" text="Distribusi Nilai Akhir" className="text-base font-semibold text-slate-900" />
-              <div className="flex items-center gap-2 text-xs text-slate-600">
-                <span>Total Input: <strong>{totalDistribusi}</strong> dari</span>
-                <input
-                  type="number"
-                  min={1}
-                  max={500}
-                  disabled={isLockedForDosen}
-                  value={jumlahMhs}
-                  onChange={(e) => setJumlahMhs(Number(e.target.value) || 1)}
-                  className="input-field py-1 px-2 w-18 text-center font-mono text-xs"
-                  aria-label="Jumlah Mahasiswa Kelas"
-                />
-                <span>Mahasiswa</span>
-              </div>
-            </div>
-            {gradeMismatch && (
-              <div className="p-2.5 rounded-lg bg-amber-50 border border-amber-200 text-xs text-amber-800 flex items-center gap-2">
-                <AlertTriangle size={14} className="shrink-0 text-amber-600" />
-                <span>Jumlah distribusi nilai ({totalDistribusi}) belum sama dengan jumlah peserta kelas ({jumlahMhs}). Pengiriman tetap diizinkan.</span>
-              </div>
-            )}
-            <div className="grid grid-cols-4 sm:grid-cols-7 gap-2">
-              {GRADE_KEYS.map((grade) => (
-                <div key={grade} className="p-2.5 rounded-xl border border-slate-200 bg-slate-50/50 text-center">
-                  <div className="text-xs font-bold text-slate-700">{grade}</div>
-                  <input
-                    type="number"
-                    min={0}
-                    disabled={isLockedForDosen}
-                    value={distribusiNilai[grade]}
-                    onChange={(e) => setDistribusiNilai((prev) => ({ ...prev, [grade]: Number(e.target.value) }))}
-                    className="input-field py-1 px-1 text-center font-mono text-xs mt-1"
-                  />
-                </div>
-              ))}
-            </div>
-          </MotionCard>
+          <EvalGradeDistributionCard
+            gradeKeys={GRADE_KEYS}
+            distribusiNilai={distribusiNilai}
+            jumlahMhs={jumlahMhs}
+            isLocked={isLockedForDosen}
+            onJumlahMhsChange={setJumlahMhs}
+            onGradeChange={(grade, val) => setDistribusiNilai((prev) => ({ ...prev, [grade]: val }))}
+          />
 
           <MotionCard index={2} interactive={false} className="card space-y-4">
             <WordRevealHeading as="h3" text="Keselarasan RPS & Rencana Perbaikan" className="text-base font-semibold text-slate-900" />
@@ -444,6 +434,8 @@ export default function Page() {
           <EvalEdomSummaryCard feedback={feedback} />
         </div>
       </form>
+
+      <ConfirmDeleteModal open={deleteModalOpen} title="Hapus Draf Evaluasi Perkuliahan" description="Apakah Anda yakin ingin menghapus data evaluasi perkuliahan ini? Status kelas akan kembali menjadi Belum Diisi." itemLabel={classLabel} confirmLabel="Hapus Evaluasi" onClose={() => setDeleteModalOpen(false)} onConfirm={handleDeleteEvaluation} />
     </div>
   );
 }

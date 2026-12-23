@@ -55,6 +55,21 @@ func (p *Publication) Editable() bool {
 		return false
 	}
 }
+func (p *Publication) Deletable() bool {
+	if p == nil || p.StatusVerifikasi == "TERVERIFIKASI" {
+		return false
+	}
+	switch p.Status {
+	case PubStatusDraft,
+		PubStatusDraf,
+		PubStatusDiajukan,
+		PubStatusRevisi,
+		PubStatusMenungguVerifikasi:
+		return true
+	default:
+		return false
+	}
+}
 func (p *Publication) Reviewer(id string) bool {
 	for _, r := range p.Reviews {
 		if r != nil && r.ReviewerID == id && r.Status != "DIBATALKAN" {
@@ -107,6 +122,29 @@ func (t *TravelOrder) Draft() bool {
 }
 func (t *TravelOrder) Editable() bool {
 	return t.Status == TripStatusDraft || t.Status == TripStatusDraf || t.Status == TripStatusDiajukan || t.Status == TripStatusPerluRevisi
+}
+func (t *TravelOrder) HasRealization() bool {
+	if t == nil {
+		return false
+	}
+	if t.TotalRealisasiBiaya > 0 || t.Report != nil {
+		return true
+	}
+	for _, c := range t.Costs {
+		if c != nil && (c.NominalRealisasi > 0 || c.RealisasiBiaya > 0) {
+			return true
+		}
+	}
+	return false
+}
+func (t *TravelOrder) Deletable() bool {
+	if t == nil || !t.Editable() {
+		return false
+	}
+	if strings.TrimSpace(t.NomorSuratTugas) != "" {
+		return false
+	}
+	return !t.HasRealization()
 }
 func (t *TravelOrder) Approved() bool {
 	return t.Status == TripStatusDisetujui || t.Status == TripStatusDisetujuiKaprodi

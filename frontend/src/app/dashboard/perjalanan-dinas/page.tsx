@@ -12,9 +12,11 @@ import {
 } from 'lucide-react';
 import PageHeader from '@/components/ui/PageHeader';
 import { DataTable } from '@/components/ui/DataTable';
+import ConfirmDeleteModal from '@/components/ui/ConfirmDeleteModal';
 import TripApprovalModal, { type TripDecision } from '@/components/perjalanan-dinas/TripApprovalModal';
 import TripCompletenessModal from '@/components/perjalanan-dinas/TripCompletenessModal';
 import { buildTripTableColumns } from '@/components/perjalanan-dinas/tripTableColumns';
+import { tripService } from '@/lib/api';
 import { useUser } from '@/lib/context';
 import { useBusinessTrips } from '@/lib/use-business-trips';
 import {
@@ -77,6 +79,7 @@ export default function PerjalananDinasPage() {
   };
   const [selectedTripForApproval, setSelectedTripForApproval] = useState<BusinessTrip | null>(null);
   const [selectedTripForCompleteness, setSelectedTripForCompleteness] = useState<BusinessTrip | null>(null);
+  const [tripToDelete, setTripToDelete] = useState<BusinessTrip | null>(null);
   const [successToast, setSuccessToast] = useState<string | null>(null);
 
   const scopedTrips = useMemo(() => {
@@ -184,8 +187,19 @@ export default function PerjalananDinasPage() {
     );
   };
 
+  const handleDeleteTrip = async () => {
+    if (!tripToDelete) return;
+    const tujuan = tripToDelete.tujuan;
+    await tripService.deleteTrip(tripToDelete.id);
+    setTripToDelete(null);
+    await reload();
+    showToast(`Pengajuan perjalanan dinas ke ${tujuan} berhasil dihapus.`);
+  };
+
   const columns = buildTripTableColumns({
     userId: user.id,
+    actor: user,
+    currentRole,
     isKaprodi,
     isAdminProdi,
     isDosen,
@@ -195,6 +209,7 @@ export default function PerjalananDinasPage() {
     onApprove: setSelectedTripForApproval,
     onVerifyCompleteness: setSelectedTripForCompleteness,
     onViewDetail: (tripId) => router.push(`/dashboard/perjalanan-dinas/${tripId}`),
+    onDelete: setTripToDelete,
   });
 
   const pageDescription = isKaprodi
@@ -360,6 +375,16 @@ export default function PerjalananDinasPage() {
         open={Boolean(selectedTripForCompleteness)}
         onClose={() => setSelectedTripForCompleteness(null)}
         onConfirmed={handleConfirmedCompleteness}
+      />
+
+      <ConfirmDeleteModal
+        open={Boolean(tripToDelete)}
+        title="Hapus Pengajuan Perjalanan Dinas"
+        description="Apakah Anda yakin ingin menghapus pengajuan perjalanan dinas ini? Data yang sudah dihapus tidak dapat dikembalikan."
+        itemLabel={tripToDelete ? `Perjalanan Dinas ke ${tripToDelete.tujuan}` : undefined}
+        confirmLabel="Hapus Pengajuan"
+        onClose={() => setTripToDelete(null)}
+        onConfirm={handleDeleteTrip}
       />
     </div>
   );

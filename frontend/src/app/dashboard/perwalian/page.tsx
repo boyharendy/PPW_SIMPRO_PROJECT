@@ -7,6 +7,7 @@ import DataTable from '@/components/ui/DataTable';
 import StatusBadge from '@/components/ui/StatusBadge';
 import StatCard from '@/components/ui/StatCard';
 import Modal from '@/components/ui/Modal';
+import ConfirmDeleteModal from '@/components/ui/ConfirmDeleteModal';
 import { useUser } from '@/lib/context';
 import { supabasePerwalian } from '@/lib/supabase';
 import type {
@@ -26,6 +27,7 @@ import {
   Plus,
   Bell,
   Eye,
+  Edit3,
   FileCheck,
   Send,
   PieChart,
@@ -86,6 +88,8 @@ export default function LaporanPerwalianPage() {
 
   // Modal forms
   const [showCreateClassModal, setShowCreateClassModal] = useState(false);
+  const [editingReport, setEditingReport] = useState<ClassPerwalianReport | null>(null);
+  const [reportToDelete, setReportToDelete] = useState<ClassPerwalianReport | null>(null);
   const [showCreateSessionModal, setShowCreateSessionModal] = useState(false);
   const [showVerifyModal, setShowVerifyModal] = useState(false);
   const [verifyNotes, setVerifyNotes] = useState('');
@@ -192,11 +196,101 @@ export default function LaporanPerwalianPage() {
     return matchAngkatan && matchStatus;
   });
 
-  // Handle submit Ketua Kelas
+  const canModifyClassReport = (report: ClassPerwalianReport | null | undefined): boolean => {
+    if (!report) return false;
+    if (report.status !== 'DRAF' && report.status !== 'TERKIRIM') return false;
+    return (
+      currentRole === 'KETUA_KELAS' ||
+      currentRole === 'DOSEN_WALI' ||
+      currentRole === 'KAPRODI' ||
+      currentRole === 'ADMIN_PRODI'
+    );
+  };
+
+  const resetClassReportForm = () => {
+    setFormKelas('IF-2022-A');
+    setFormAngkatan('2022');
+    setFormKondisiUmum('');
+    setFormKendalaAkademik('');
+    setFormKendalaNonAkademik('');
+    setFormAspirasi('');
+    setAttentionList([{ nim: '', nama: '', isu: '', persentase_kehadiran: 70, catatan: '' }]);
+  };
+
+  const openCreateClassModal = () => {
+    setEditingReport(null);
+    resetClassReportForm();
+    setShowCreateClassModal(true);
+  };
+
+  const openEditClassModal = (report: ClassPerwalianReport) => {
+    if (!canModifyClassReport(report)) return;
+    setSelectedReport(null);
+    setEditingReport(report);
+    setFormKelas(report.kelas || 'IF-2022-A');
+    setFormAngkatan(String(report.angkatan || 2022));
+    setFormKondisiUmum(report.kondisi_umum || '');
+    setFormKendalaAkademik(report.kendala_akademik || '');
+    setFormKendalaNonAkademik(report.kendala_non_akademik || '');
+    setFormAspirasi(report.aspirasi_mahasiswa || '');
+    setAttentionList(
+      report.mahasiswa_perhatian && report.mahasiswa_perhatian.length > 0
+        ? report.mahasiswa_perhatian.map((m) => ({
+            nim: m.nim || '',
+            nama: m.nama || '',
+            isu: m.isu || '',
+            persentase_kehadiran: m.persentase_kehadiran ?? 75,
+            catatan: m.catatan || '',
+          }))
+        : [{ nim: '', nama: '', isu: '', persentase_kehadiran: 70, catatan: '' }]
+    );
+    setShowCreateClassModal(true);
+  };
+
+  const handleDeleteClassReport = async () => {
+    if (!reportToDelete) return;
+    const deletedId = reportToDelete.id;
+    const kelasLabel = reportToDelete.kelas;
+    await supabasePerwalian.deleteLaporan(deletedId);
+    setClassReports((prev) => prev.filter((r) => r.id !== deletedId));
+    setSelectedReport((prev) => (prev?.id === deletedId ? null : prev));
+    setReportToDelete(null);
+    setReminderToast(`Laporan perwalian kelas ${kelasLabel} berhasil dihapus.`);
+    setTimeout(() => setReminderToast(null), 6000);
+  };
+
+  // Handle submit Ketua Kelas (Create atau Edit)
   const handleSaveClassReport = async (statusToSave: PerwalianStatus) => {
     const validAttentionStudents = attentionList.filter((s) => s.nim.trim() !== '');
 
     try {
+      if (editingReport) {
+        const updated = await supabasePerwalian.updateLaporan(editingReport.id, {
+          kelas: formKelas,
+          angkatan: parseInt(formAngkatan) || editingReport.angkatan || 2024,
+          semester: editingReport.semester || 'GANJIL',
+          tahun_akademik: editingReport.tahun_akademik || '2024/2025',
+          kondisi_umum: formKondisiUmum || 'Perkuliahan berjalan lancar dan mahasiswa aktif mengikuti sesi perkuliahan.',
+          kendala_akademik: formKendalaAkademik || 'Tidak ada kendala akademik mayor.',
+          kendala_non_akademik: formKendalaNonAkademik || 'Tidak ada kendala sarana prasarana.',
+          aspirasi_mahasiswa: formAspirasi || 'Mohon materi kuliah tetap diunggah ke portal tepat waktu.',
+          mahasiswa_perhatian: validAttentionStudents,
+          status: statusToSave,
+        });
+
+        setClassReports((prev) => prev.map((r) => (r.id === updated.id ? updated : r)));
+        setEditingReport(null);
+        setShowCreateClassModal(false);
+        resetClassReportForm();
+
+        const message = statusToSave === 'TERKIRIM'
+          ? `Perubahan laporan perwalian kelas ${updated.kelas} berhasil disimpan dan dikirim ke Dosen Wali.`
+          : `Perubahan draf laporan perwalian kelas ${updated.kelas} berhasil disimpan.`;
+        setReminderToast(message);
+        setTimeout(() => setReminderToast(null), 6000);
+        return;
+      }
+
       const saved = await supabasePerwalian.createLaporan({
         kelas: formKelas,
         angkatan: parseInt(formAngkatan) || 2024,
@@ -215,13 +309,7 @@ export default function LaporanPerwalianPage() {
 
       setClassReports((prev) => [saved, ...prev]);
       setShowCreateClassModal(false);
-
-      // Reset Form
-      setFormKondisiUmum('');
-      setFormKendalaAkademik('');
-      setFormKendalaNonAkademik('');
-      setFormAspirasi('');
-      setAttentionList([{ nim: '', nama: '', isu: '', persentase_kehadiran: 70, catatan: '' }]);
+      resetClassReportForm();
 
       const message = statusToSave === 'TERKIRIM'
         ? `Laporan perwalian kelas ${formKelas} berhasil dikirimkan ke Dosen Wali untuk verifikasi.`
@@ -373,29 +461,57 @@ export default function LaporanPerwalianPage() {
     {
       key: 'aksi',
       header: 'Aksi',
-      render: (row: ClassPerwalianReport) => (
-        <div className="flex items-center gap-1.5">
-          <button
-            onClick={() => setSelectedReport(row)}
-          >
-            <Eye className="h-3.5 w-3.5" />
-            <span>Detail</span>
-          </button>
-          {row.status === 'TERKIRIM' && (currentRole === 'DOSEN_WALI' || currentRole === 'KAPRODI') && (
+      render: (row: ClassPerwalianReport) => {
+        const canModify = canModifyClassReport(row);
+        return (
+          <div className="flex items-center gap-1.5 flex-wrap">
             <button
-              onClick={() => {
-                setSelectedReport(row);
-                setShowVerifyModal(true);
-              }}
-              className="p-1.5 rounded-lg bg-emerald-600 text-white hover:bg-emerald-700 text-xs font-semibold flex items-center gap-1 shadow-xs transition-colors"
-              title="Verifikasi Laporan"
+              type="button"
+              onClick={() => setSelectedReport(row)}
+              className="p-1.5 rounded-lg border border-slate-200 bg-white text-slate-700 hover:bg-slate-50 text-xs font-semibold flex items-center gap-1 transition-colors"
             >
-              <FileCheck className="h-3.5 w-3.5" />
-              <span>Verifikasi</span>
+              <Eye className="h-3.5 w-3.5" />
+              <span>Detail</span>
             </button>
-          )}
-        </div>
-      ),
+            {canModify && (
+              <>
+                <button
+                  type="button"
+                  onClick={() => openEditClassModal(row)}
+                  className="p-1.5 rounded-lg border border-blue-200 bg-blue-50 text-blue-700 hover:bg-blue-100 text-xs font-semibold flex items-center gap-1 transition-colors"
+                  title="Edit Laporan"
+                >
+                  <Edit3 className="h-3.5 w-3.5" />
+                  <span>Edit</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setReportToDelete(row)}
+                  className="p-1.5 rounded-lg border border-rose-200 bg-rose-50 text-rose-700 hover:bg-rose-100 text-xs font-semibold flex items-center gap-1 transition-colors"
+                  title="Hapus Laporan"
+                >
+                  <Trash2 className="h-3.5 w-3.5" />
+                  <span>Hapus</span>
+                </button>
+              </>
+            )}
+            {row.status === 'TERKIRIM' && (currentRole === 'DOSEN_WALI' || currentRole === 'KAPRODI') && (
+              <button
+                type="button"
+                onClick={() => {
+                  setSelectedReport(row);
+                  setShowVerifyModal(true);
+                }}
+                className="p-1.5 rounded-lg bg-emerald-600 text-white hover:bg-emerald-700 text-xs font-semibold flex items-center gap-1 shadow-xs transition-colors"
+                title="Verifikasi Laporan"
+              >
+                <FileCheck className="h-3.5 w-3.5" />
+                <span>Verifikasi</span>
+              </button>
+            )}
+          </div>
+        );
+      },
     },
   ];
 
@@ -488,7 +604,7 @@ export default function LaporanPerwalianPage() {
             </Link>
             {currentRole === 'KETUA_KELAS' && (
               <button
-                onClick={() => setShowCreateClassModal(true)}
+                onClick={openCreateClassModal}
                 className="inline-flex items-center gap-1.5 rounded-lg bg-blue-600 px-4 py-2 text-sm font-semibold text-white hover:bg-blue-700 shadow-xs transition-colors"
               >
                 <Plus className="h-4 w-4" />
@@ -779,11 +895,18 @@ export default function LaporanPerwalianPage() {
         </div>
       )}
 
-      {/* MODAL: Formulir Laporan Ketua Kelas */}
+      {/* MODAL: Formulir Laporan Ketua Kelas (Buat / Edit) */}
       <Modal
         isOpen={showCreateClassModal}
-        onClose={() => setShowCreateClassModal(false)}
-        title="Formulir Laporan Perwalian Kelas — Ketua Kelas"
+        onClose={() => {
+          setShowCreateClassModal(false);
+          setEditingReport(null);
+        }}
+        title={
+          editingReport
+            ? `Edit Laporan Perwalian Kelas — ${editingReport.kelas}`
+            : 'Formulir Laporan Perwalian Kelas — Ketua Kelas'
+        }
       >
         <div className="space-y-5 max-h-[78vh] overflow-y-auto pr-1 text-xs sm:text-sm">
           <div className="p-3.5 bg-blue-50 border border-blue-200 rounded-xl text-blue-800 text-xs">
@@ -801,6 +924,9 @@ export default function LaporanPerwalianPage() {
                 onChange={(e) => setFormKelas(e.target.value)}
                 className="w-full rounded-lg border border-slate-300 p-2 text-xs bg-white"
               >
+                {!['IF-2022-A', 'SI-2023-B', 'SI-2024-A'].includes(formKelas) && formKelas && (
+                  <option value={formKelas}>{formKelas}</option>
+                )}
                 <option value="IF-2022-A">IF-2022-A</option>
                 <option value="SI-2023-B">SI-2023-B</option>
                 <option value="SI-2024-A">SI-2024-A</option>
@@ -942,16 +1068,18 @@ export default function LaporanPerwalianPage() {
 
           <div className="flex justify-end gap-2.5 pt-3 border-t border-slate-100">
             <button
+              type="button"
               onClick={() => handleSaveClassReport('DRAF')}
               className="px-3.5 py-2 rounded-lg border border-slate-300 text-slate-700 text-xs font-semibold hover:bg-slate-50 transition-colors"
             >
-              Simpan sebagai Draf
+              {editingReport ? 'Simpan Perubahan (Draf)' : 'Simpan sebagai Draf'}
             </button>
             <button
+              type="button"
               onClick={() => handleSaveClassReport('TERKIRIM')}
               className="px-4 py-2 rounded-lg bg-blue-600 text-white text-xs font-semibold hover:bg-blue-700 shadow-xs transition-colors"
             >
-              Kirim Resmi ke Dosen Wali
+              {editingReport ? 'Simpan & Kirim ke Dosen Wali' : 'Kirim Resmi ke Dosen Wali'}
             </button>
           </div>
         </div>
@@ -1226,8 +1354,33 @@ export default function LaporanPerwalianPage() {
               )}
             </div>
 
-            <div className="flex justify-end pt-3 border-t border-slate-100">
+            <div className="flex items-center justify-end gap-2 pt-3 border-t border-slate-100 flex-wrap">
+              {canModifyClassReport(selectedReport) && (
+                <>
+                  <button
+                    type="button"
+                    onClick={() => openEditClassModal(selectedReport)}
+                    className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg border border-blue-200 bg-blue-50 text-blue-700 text-xs font-semibold hover:bg-blue-100 transition-colors"
+                  >
+                    <Edit3 className="h-3.5 w-3.5" />
+                    <span>Edit Laporan</span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      const target = selectedReport;
+                      setSelectedReport(null);
+                      setReportToDelete(target);
+                    }}
+                    className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg border border-rose-200 bg-rose-50 text-rose-700 text-xs font-semibold hover:bg-rose-100 transition-colors"
+                  >
+                    <Trash2 className="h-3.5 w-3.5" />
+                    <span>Hapus Laporan</span>
+                  </button>
+                </>
+              )}
               <button
+                type="button"
                 onClick={() => setSelectedReport(null)}
                 className="px-4 py-2 rounded-lg bg-slate-800 text-white text-xs font-semibold hover:bg-slate-900 transition-colors"
               >
@@ -1358,6 +1511,15 @@ export default function LaporanPerwalianPage() {
           </div>
         </Modal>
       )}
+      <ConfirmDeleteModal
+        open={Boolean(reportToDelete)}
+        title="Hapus Laporan Perwalian"
+        description="Apakah Anda yakin ingin menghapus laporan perwalian ketua kelas ini? Laporan yang sudah dihapus tidak dapat dikembalikan."
+        itemLabel={reportToDelete ? `Kelas ${reportToDelete.kelas} — ${reportToDelete.ketua_kelas_nama}` : undefined}
+        confirmLabel="Hapus Laporan"
+        onClose={() => setReportToDelete(null)}
+        onConfirm={handleDeleteClassReport}
+      />
     </div>
   );
 }

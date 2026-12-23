@@ -146,8 +146,14 @@ func (u *tripUsecase) DeleteTrip(id string) error {
 	if err != nil {
 		return err
 	}
-	if existing.Status != model.TripStatusDraft && existing.Status != model.TripStatusDraf {
-		return errors.New("hanya draft perjalanan dinas yang dapat dihapus")
+	if !existing.Editable() {
+		return errors.New("hanya pengajuan perjalanan dinas berstatus Draf, Diajukan, atau Perlu Revisi yang dapat dihapus")
+	}
+	if strings.TrimSpace(existing.NomorSuratTugas) != "" {
+		return errors.New("perjalanan dinas yang sudah memiliki nomor surat tugas tidak dapat dihapus")
+	}
+	if existing.HasRealization() {
+		return errors.New("perjalanan dinas yang sudah memiliki realisasi biaya tidak dapat dihapus")
 	}
 	return u.repo.Delete(id)
 }

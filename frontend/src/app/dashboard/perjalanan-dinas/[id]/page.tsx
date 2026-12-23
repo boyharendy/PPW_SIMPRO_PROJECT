@@ -2,25 +2,19 @@
 
 import React, { useMemo, useState } from 'react';
 import Link from 'next/link';
-import { useParams } from 'next/navigation';
-import {
-  AlertTriangle,
-  Calendar,
-  CheckCircle2,
-  Edit3,
-  FileCheck,
-  MapPin,
-  Paperclip,
-  UploadCloud,
-} from 'lucide-react';
+import { useParams, useRouter } from 'next/navigation';
+import { AlertTriangle, Calendar, CheckCircle2, Edit3, FileCheck, MapPin, Paperclip, Trash2, UploadCloud } from 'lucide-react';
 import PageHeader from '@/components/ui/PageHeader';
 import { StatusBadge } from '@/components/ui/StatusBadge';
+import ConfirmDeleteModal from '@/components/ui/ConfirmDeleteModal';
 import TripApprovalModal, { type TripDecision } from '@/components/perjalanan-dinas/TripApprovalModal';
 import TripCompletenessModal from '@/components/perjalanan-dinas/TripCompletenessModal';
+import { tripService } from '@/lib/api';
 import { useUser } from '@/lib/context';
 import TripProofList from '@/components/perjalanan-dinas/TripProofList';
 import { useBusinessTrips } from '@/lib/use-business-trips';
 import {
+  canUserDeleteTrip,
   canUserEditTrip,
   getTripBudgetItem,
   getTripLeadName,
@@ -37,11 +31,13 @@ import WordRevealHeading from '@/components/motion/WordRevealHeading';
 
 export default function DetailPerjalananDinasPage() {
   const { id } = useParams<{ id: string }>();
+  const router = useRouter();
   const { user, currentRole } = useUser();
   const { trips, rkaDocs, isLoading, reload } = useBusinessTrips(id);
 
   const [showApprovalModal, setShowApprovalModal] = useState(false);
   const [showCompletenessModal, setShowCompletenessModal] = useState(false);
+  const [showDeleteModal, setShowDeleteModal] = useState(false);
   const [successToast, setSuccessToast] = useState<string | null>(null);
 
   const trip = useMemo(() => trips.find((t) => t.id === id), [trips, id]);
@@ -84,6 +80,7 @@ export default function DetailPerjalananDinasPage() {
   const isOwner = isTripOwnedByUser(trip, user);
 
   const canEdit = isTripEditable(trip) && canUserEditTrip(trip, user, currentRole);
+  const canDelete = canUserDeleteTrip(trip, user, currentRole);
 
   const canSubmitReport =
     (isAdminProdi || (isDosen && isOwner) || (isKaprodi && isOwner)) &&
@@ -120,6 +117,13 @@ export default function DetailPerjalananDinasPage() {
         ? 'Kelengkapan berkas perjalanan dinas dikonfirmasi selesai.'
         : 'Perjalanan dinas ditandai belum lengkap.'
     );
+  };
+
+  const handleDeleteTrip = async () => {
+    await tripService.deleteTrip(trip.id);
+    setShowDeleteModal(false);
+    router.push('/dashboard/perjalanan-dinas');
+    router.refresh();
   };
 
   return (
@@ -161,6 +165,12 @@ export default function DetailPerjalananDinasPage() {
               >
                 <Edit3 size={14} /> Edit Pengajuan
               </Link>
+            )}
+
+            {canDelete && (
+              <button type="button" onClick={() => setShowDeleteModal(true)} className="btn-secondary text-xs px-3.5 py-2 flex items-center gap-1.5 text-rose-700 border-rose-200 hover:bg-rose-50">
+                <Trash2 size={14} /> Hapus
+              </button>
             )}
 
             {canSubmitReport && (
@@ -417,20 +427,9 @@ export default function DetailPerjalananDinasPage() {
         </div>
       </MotionCard>
 
-      <TripApprovalModal
-        trip={trip}
-        rkaDocs={rkaDocs}
-        open={showApprovalModal}
-        onClose={() => setShowApprovalModal(false)}
-        onDecided={handleDecided}
-      />
-
-      <TripCompletenessModal
-        trip={trip}
-        open={showCompletenessModal}
-        onClose={() => setShowCompletenessModal(false)}
-        onConfirmed={handleConfirmedCompleteness}
-      />
+      <TripApprovalModal trip={trip} rkaDocs={rkaDocs} open={showApprovalModal} onClose={() => setShowApprovalModal(false)} onDecided={handleDecided} />
+      <TripCompletenessModal trip={trip} open={showCompletenessModal} onClose={() => setShowCompletenessModal(false)} onConfirmed={handleConfirmedCompleteness} />
+      <ConfirmDeleteModal open={showDeleteModal} title="Hapus Pengajuan Perjalanan Dinas" description="Apakah Anda yakin ingin menghapus pengajuan perjalanan dinas ini? Data yang sudah dihapus tidak dapat dikembalikan." itemLabel={`Perjalanan Dinas ke ${trip.tujuan}`} confirmLabel="Hapus Pengajuan" onClose={() => setShowDeleteModal(false)} onConfirm={handleDeleteTrip} />
     </div>
   );
 }

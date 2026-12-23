@@ -1,7 +1,7 @@
 'use client';
 
 import React from 'react';
-import { CheckCircle2, MessageSquare, Plus, ShieldCheck, Star, Trash2 } from 'lucide-react';
+import { AlertTriangle, CheckCircle2, MessageSquare, Plus, ShieldCheck, Star, Trash2 } from 'lucide-react';
 import MotionCard from '@/components/motion/MotionCard';
 import WordRevealHeading from '@/components/motion/WordRevealHeading';
 import type { StudentFeedbackSummary } from '@/lib/api';
@@ -132,6 +132,68 @@ export function EvalCpmkSection({
             })}
           </tbody>
         </table>
+      </div>
+    </MotionCard>
+  );
+}
+
+export function EvalGradeDistributionCard<G extends string>({
+  gradeKeys,
+  distribusiNilai,
+  jumlahMhs,
+  isLocked,
+  onJumlahMhsChange,
+  onGradeChange,
+}: {
+  gradeKeys: readonly G[];
+  distribusiNilai: Record<G, number>;
+  jumlahMhs: number;
+  isLocked: boolean;
+  onJumlahMhsChange: (n: number) => void;
+  onGradeChange: (grade: G, val: number) => void;
+}) {
+  const totalDistribusi = gradeKeys.reduce((sum, g) => sum + (distribusiNilai[g] || 0), 0);
+  const gradeMismatch = totalDistribusi !== jumlahMhs;
+
+  return (
+    <MotionCard index={1} interactive={false} className="card space-y-3">
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <WordRevealHeading as="h3" text="Distribusi Nilai Akhir" className="text-base font-semibold text-slate-900" />
+        <div className="flex items-center gap-2 text-xs text-slate-600">
+          <span>Total Input: <strong>{totalDistribusi}</strong> dari</span>
+          <input
+            type="number"
+            min={1}
+            max={500}
+            disabled={isLocked}
+            value={jumlahMhs}
+            onChange={(e) => onJumlahMhsChange(Number(e.target.value) || 1)}
+            className="input-field py-1 px-2 w-18 text-center font-mono text-xs"
+            aria-label="Jumlah Mahasiswa Kelas"
+          />
+          <span>Mahasiswa</span>
+        </div>
+      </div>
+      {gradeMismatch && (
+        <div className="p-2.5 rounded-lg bg-amber-50 border border-amber-200 text-xs text-amber-800 flex items-center gap-2">
+          <AlertTriangle size={14} className="shrink-0 text-amber-600" />
+          <span>Jumlah distribusi nilai ({totalDistribusi}) belum sama dengan jumlah peserta kelas ({jumlahMhs}). Pengiriman tetap diizinkan.</span>
+        </div>
+      )}
+      <div className="grid grid-cols-4 sm:grid-cols-7 gap-2">
+        {gradeKeys.map((grade) => (
+          <div key={grade} className="p-2.5 rounded-xl border border-slate-200 bg-slate-50/50 text-center">
+            <div className="text-xs font-bold text-slate-700">{grade}</div>
+            <input
+              type="number"
+              min={0}
+              disabled={isLocked}
+              value={distribusiNilai[grade]}
+              onChange={(e) => onGradeChange(grade, Number(e.target.value))}
+              className="input-field py-1 px-1 text-center font-mono text-xs mt-1"
+            />
+          </div>
+        ))}
       </div>
     </MotionCard>
   );

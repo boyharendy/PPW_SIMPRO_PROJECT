@@ -98,6 +98,66 @@ export const tokenStorage = {
 };
 
 const inflightRoleRequests = new Map<string, Promise<AuthResponse | null>>();
+let inflightRefreshRequest: Promise<string | null> | null = null;
+
+/**
+ * Refresh expired access token using refresh_token (POST /api/v1/auth/refresh).
+ * Uses a shared inflight promise so concurrent 401 responses only trigger one refresh call.
+ */
+export async function refreshAccessToken(): Promise<string | null> {
+  if (typeof window === 'undefined') return null;
+
+  const refreshToken = tokenStorage.getRefreshToken();
+  if (!refreshToken) return null;
+
+  if (inflightRefreshRequest) {
+    return inflightRefreshRequest;
+  }
+
+  inflightRefreshRequest = (async (): Promise<string | null> => {
+    try {
+      const response = await fetch(`${resolveApiBaseUrl()}/auth/refresh`, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          Accept: 'application/json',
+        },
+        body: JSON.stringify({ refresh_token: refreshToken }),
+      });
+
+      if (!response.ok) {
+        tokenStorage.clearTokens();
+        return null;
+      }
+
+      const json = (await response.json()) as ApiResponse<AuthResponse>;
+      const newAccessToken = json?.data?.tokens?.access_token || json?.data?.token;
+      const newRefreshToken = json?.data?.tokens?.refresh_token || json?.data?.refresh_token;
+
+      if (!newAccessToken) {
+        return null;
+      }
+
+      tokenStorage.setAccessToken(newAccessToken);
+      if (newRefreshToken) {
+        tokenStorage.setRefreshToken(newRefreshToken);
+      }
+
+      const activeRole = json?.data?.user?.active_role || tokenStorage.getActiveRole();
+      if (activeRole) {
+        tokenStorage.setTokenRole(activeRole);
+      }
+
+      return newAccessToken;
+    } catch {
+      return null;
+    } finally {
+      inflightRefreshRequest = null;
+    }
+  })();
+
+  return inflightRefreshRequest;
+}
 
 /**
  * Mint or synchronize a backend JWT session matching the active UI role
@@ -213,8 +273,9 @@ export async function apiRequest<T = unknown>(
 ): Promise<ApiResponse<T>> {
   const timeoutMs = options.timeout || Number(process.env.NEXT_PUBLIC_API_TIMEOUT) || 15000;
   const normalizedEndpoint = endpoint.startsWith('/') ? endpoint : `/${endpoint}`;
-  const isRoleSessionEndpoint = normalizedEndpoint === '/auth/role-session';
-  const requiresAuth = options.requiresAuth !== false && !isRoleSessionEndpoint;
+  const isAuthBypassEndpoint =
+    normalizedEndpoint === '/auth/role-session' || normalizedEndpoint === '/auth/refresh';
+  const requiresAuth = options.requiresAuth !== false && !isAuthBypassEndpoint;
 
   const queryString = buildQueryString(options.params);
   const url = `${resolveApiBaseUrl()}${normalizedEndpoint}${queryString}`;
@@ -260,11 +321,17 @@ export async function apiRequest<T = unknown>(
 
     clearTimeout(timeoutId);
 
-    // Auto-recover expired/invalid or stale-role token once in dev role-session mode
+    // Auto-recover expired/invalid token once via /auth/refresh, then fallback to role-session
     const activeRole = tokenStorage.getActiveRole() || 'KAPRODI';
     const isStaleRole403 = response.status === 403 && tokenStorage.getTokenRole() !== activeRole;
     if ((response.status === 401 || isStaleRole403) && requiresAuth && !options._retried) {
-      const freshToken = await ensureRoleSessionToken(activeRole, true);
+      let freshToken: string | null = null;
+      if (response.status === 401 && !isStaleRole403) {
+        freshToken = await refreshAccessToken();
+      }
+      if (!freshToken) {
+        freshToken = await ensureRoleSessionToken(activeRole, true);
+      }
       if (freshToken) {
         const retryHeaders = new Headers(options.headers || {});
         retryHeaders.delete('Authorization');

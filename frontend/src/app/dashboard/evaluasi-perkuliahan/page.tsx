@@ -3,8 +3,9 @@
 import React, { useState, useEffect, useMemo } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
-import { Eye, Edit3, BarChart3, Plus, Search } from 'lucide-react';
+import { Eye, Edit3, BarChart3, Plus, Search, Trash2, CheckCircle2 } from 'lucide-react';
 import PageHeader from '@/components/ui/PageHeader';
+import ConfirmDeleteModal from '@/components/ui/ConfirmDeleteModal';
 import { AddCourseClassModal } from '@/components/srms/QuickReferenceModals';
 import { DataTable, DataTableColumn } from '@/components/ui/DataTable';
 import { StatusBadge } from '@/components/ui/StatusBadge';
@@ -44,6 +45,7 @@ export default function Page() {
   const isDosen = user.activeRole === 'DOSEN' || user.activeRole === 'DOSEN_VERIFIKATOR';
   const isGkm = user.activeRole === 'GKM';
   const isKaprodi = user.activeRole === 'KAPRODI';
+  const isAdminProdi = user.activeRole === 'ADMIN_PRODI';
   const isGkmOrKaprodi = isGkm || isKaprodi;
 
   const [evaluations, setEvaluations] = useState<CourseEvaluation[]>([]);
@@ -55,6 +57,8 @@ export default function Page() {
   const [searchQuery, setSearchQuery] = useState<string>('');
   const [isLoading, setIsLoading] = useState(true);
   const [addClassOpen, setAddClassOpen] = useState(false);
+  const [classToDelete, setClassToDelete] = useState<KelasEvalRow | null>(null);
+  const [successNotice, setSuccessNotice] = useState<string | null>(null);
 
   useEffect(() => {
     let active = true;
@@ -139,6 +143,16 @@ export default function Page() {
     );
   }, [rows, filterStatus, searchQuery]);
 
+  const handleDeleteClass = async () => {
+    if (!classToDelete) return;
+    const deletedId = classToDelete.id;
+    const label = `${classToDelete.kodeMk} — ${classToDelete.namaMk} (Kelas ${classToDelete.kelas})`;
+    await referenceService.deleteCourseClass(deletedId);
+    setClasses((prev) => prev.filter((c) => c.id !== deletedId));
+    setClassToDelete(null);
+    setSuccessNotice(`Kelas perkuliahan ${label} berhasil dihapus.`);
+  };
+
   const columns: DataTableColumn<KelasEvalRow>[] = [
     {
       key: 'mk',
@@ -172,14 +186,34 @@ export default function Page() {
       className: 'text-right',
       render: (r) => {
         const editable = isDosen && (r.status === 'BELUM' || r.status === 'DRAF');
+        const isOwner = !r.dosenId || r.dosenId.toLowerCase() === (user.id || '').toLowerCase();
+        const canDeleteClass =
+          r.status === 'BELUM' && (isKaprodi || isGkm || isAdminProdi || (isDosen && isOwner));
         return (
-          <Link
-            href={`/dashboard/evaluasi-perkuliahan/${r.id}`}
-            className={editable ? 'btn-primary text-xs px-3 py-1.5' : 'btn-secondary text-xs px-3 py-1.5'}
-          >
-            {editable ? <Edit3 size={13} /> : <Eye size={13} />}
-            {editable ? 'Isi Evaluasi' : 'Buka Detail'}
-          </Link>
+          <div className="flex items-center justify-end gap-2 whitespace-nowrap">
+            <Link
+              href={`/dashboard/evaluasi-perkuliahan/${r.id}`}
+              onClick={(e) => e.stopPropagation()}
+              className={editable ? 'btn-primary text-xs px-3 py-1.5' : 'btn-secondary text-xs px-3 py-1.5'}
+            >
+              {editable ? <Edit3 size={13} /> : <Eye size={13} />}
+              {editable ? 'Isi Evaluasi' : 'Buka Detail'}
+            </Link>
+            {canDeleteClass && (
+              <button
+                type="button"
+                onClick={(e) => {
+                  e.stopPropagation();
+                  setClassToDelete(r);
+                }}
+                className="btn-secondary text-xs px-2.5 py-1.5 text-rose-700 border-rose-200 hover:bg-rose-50"
+                title="Hapus Kelas"
+                aria-label={`Hapus kelas ${r.kodeMk} kelas ${r.kelas}`}
+              >
+                <Trash2 size={13} /> Hapus Kelas
+              </button>
+            )}
+          </div>
         );
       },
     },
@@ -214,6 +248,18 @@ export default function Page() {
           </div>
         }
       />
+
+      {successNotice && (
+        <div className="rounded-xl border border-emerald-200 bg-emerald-50 p-3.5 text-xs text-emerald-800 flex items-center justify-between gap-2">
+          <div className="flex items-center gap-2">
+            <CheckCircle2 size={15} className="text-emerald-600 shrink-0" />
+            <span className="font-medium">{successNotice}</span>
+          </div>
+          <button type="button" onClick={() => setSuccessNotice(null)} className="font-bold text-emerald-700 hover:underline">
+            Tutup
+          </button>
+        </div>
+      )}
 
       <MotionCard index={0} interactive={false} className="card space-y-4">
         <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-3">
@@ -263,6 +309,16 @@ export default function Page() {
         onCourseCreated={(c) => setCourses((prev) => [...prev.filter((x) => x.id !== c.id), c])}
         onLecturerCreated={(l) => setLecturers((prev) => [...prev.filter((x) => x.id !== l.id), l])}
         onCreated={(cls) => setClasses((prev) => [cls, ...prev])}
+      />
+
+      <ConfirmDeleteModal
+        open={Boolean(classToDelete)}
+        title="Hapus Kelas Perkuliahan"
+        description="Apakah Anda yakin ingin menghapus kelas perkuliahan ini? Hanya kelas yang belum memiliki evaluasi maupun umpan balik mahasiswa yang dapat dihapus."
+        itemLabel={classToDelete ? `${classToDelete.kodeMk} — ${classToDelete.namaMk} (Kelas ${classToDelete.kelas})` : undefined}
+        confirmLabel="Hapus Kelas"
+        onClose={() => setClassToDelete(null)}
+        onConfirm={handleDeleteClass}
       />
     </div>
   );

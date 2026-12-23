@@ -75,6 +75,14 @@ const EDITABLE_PUBLICATION_STATUSES = new Set<string>([
   'MENUNGGU_VERIFIKASI',
 ]);
 
+const DELETABLE_PUBLICATION_STATUSES = new Set<string>([
+  'DRAF',
+  'DRAFT',
+  'DIAJUKAN',
+  'REVISI',
+  'MENUNGGU_VERIFIKASI',
+]);
+
 /**
  * Periksa apakah publikasi masih boleh diedit:
  * hanya DRAF, REVIEW_INTERNAL, DIAJUKAN, DALAM_REVIEW, REVISI, atau MENUNGGU_VERIFIKASI,
@@ -84,6 +92,17 @@ export function isPublicationEditable(pub: Publication | null | undefined): bool
   if (!pub) return false;
   if (pub.status_verifikasi === 'TERVERIFIKASI') return false;
   return EDITABLE_PUBLICATION_STATUSES.has(pub.status);
+}
+
+/**
+ * Periksa apakah publikasi aman untuk dihapus:
+ * hanya pada status DRAF, DIAJUKAN, REVISI, atau MENUNGGU_VERIFIKASI,
+ * selama status_verifikasi !== 'TERVERIFIKASI' dan belum TERBIT.
+ */
+export function isPublicationDeletable(pub: Publication | null | undefined): boolean {
+  if (!pub) return false;
+  if (pub.status_verifikasi === 'TERVERIFIKASI') return false;
+  return DELETABLE_PUBLICATION_STATUSES.has(pub.status);
 }
 
 /**
@@ -122,6 +141,23 @@ export function canUserEditPublication(
   currentRole: string
 ): boolean {
   if (!pub || !isPublicationEditable(pub)) return false;
+  if (currentRole === 'KAPRODI') return true;
+  if (isPublicationAuthor(pub, actor)) return true;
+
+  const publisherType =
+    pub.tipe_pencatat || (pub.authors?.[0]?.tipe_penulis === 'MAHASISWA' ? 'MAHASISWA' : 'DOSEN');
+  return publisherType === 'MAHASISWA' ? currentRole === 'MAHASISWA' : currentRole === 'DOSEN';
+}
+
+/**
+ * Periksa apakah pengguna berwenang menghapus publikasi (pembuat/penulis atau KAPRODI).
+ */
+export function canUserDeletePublication(
+  pub: Publication | null | undefined,
+  actor: string | PublicationActorIdentity,
+  currentRole: string
+): boolean {
+  if (!pub || !isPublicationDeletable(pub)) return false;
   if (currentRole === 'KAPRODI') return true;
   if (isPublicationAuthor(pub, actor)) return true;
 

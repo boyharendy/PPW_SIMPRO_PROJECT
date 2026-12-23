@@ -138,6 +138,14 @@ export const ROLE_PERSONAS: Record<string, RolePersona> = {
   },
 };
 
+function hasViolenceHandlingAccess(role: Role, backendFlag?: boolean): boolean {
+  if (typeof backendFlag === 'boolean') {
+    return backendFlag;
+  }
+  const persona = ROLE_PERSONAS[role];
+  return persona ? persona.penanganan_kekerasan : false;
+}
+
 export function buildUserForRole(role: Role): AuthUser {
   const persona = ROLE_PERSONAS[role] || ROLE_PERSONAS.KAPRODI;
   return {
@@ -226,7 +234,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
         email: sessionData.user.email,
         roles: [...CANONICAL_ROLES],
         activeRole: role,
-        penanganan_kekerasan: sessionData.user.penanganan_kekerasan,
+        penanganan_kekerasan: hasViolenceHandlingAccess(role, sessionData.user.penanganan_kekerasan),
       });
     } else {
       setUser(buildUserForRole(role));
@@ -253,7 +261,6 @@ export function AppProvider({ children }: { children: ReactNode }) {
       const targetRole: Role = CANONICAL_ROLES.find((r) => r === saved) || 'KAPRODI';
       tokenStorage.setActiveRole(targetRole);
       if (targetRole === 'MITRA') {
-        tokenStorage.clearTokens();
         if (isMounted) {
           setUser(buildUserForRole(targetRole));
           setNotifications([]);
@@ -277,7 +284,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
           email: sessionData.user.email,
           roles: [...CANONICAL_ROLES],
           activeRole: targetRole,
-          penanganan_kekerasan: sessionData.user.penanganan_kekerasan,
+          penanganan_kekerasan: hasViolenceHandlingAccess(targetRole, sessionData.user.penanganan_kekerasan),
         });
       } else {
         setUser(buildUserForRole(targetRole));
@@ -319,7 +326,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
         nama_lengkap: u.nama_lengkap,
         email: u.email,
         roles: [...CANONICAL_ROLES],
-        penanganan_kekerasan: u.penanganan_kekerasan,
+        penanganan_kekerasan: hasViolenceHandlingAccess(activeRole, u.penanganan_kekerasan),
         activeRole,
       });
       setIsAuthenticated(true);

@@ -74,3 +74,72 @@ func TestPublicationHandlerUpdateMetadataAndAuthorsPermissions(t *testing.T) {
 		t.Fatalf("expected 403 after TERBIT for Kaprodi, got %d: %s", rec.Code, rec.Body.String())
 	}
 }
+
+func TestPublicationHandlerDeletePermissionsAndStatusGuards(t *testing.T) {
+	gin.SetMode(gin.TestMode)
+	repo := repository.NewMemoryPublicationRepository()
+	uc := usecase.NewPublicationUsecase(repo)
+	h := NewPublicationHandler(uc)
+
+	createPub := func(creatorID, judul string, submit bool) *model.Publication {
+		created, err := uc.CreatePublication(creatorID, &model.Publication{
+			Judul:       judul,
+			Tipe:        model.PubJurnal,
+			TahunTerbit: 2026,
+			Authors: []*model.PublicationAuthor{
+				{NamaPenulis: "Ir. Hendra Wijaya, M.Sc.", UserID: creatorID, TipePenulis: "DOSEN", Peran: "PENULIS_PERTAMA", Urutan: 1, PersentaseKontribusi: 100},
+			},
+		})
+		if err != nil {
+			t.Fatalf("CreatePublication failed: %v", err)
+		}
+		if submit {
+			if err := uc.SubmitPublication(created.ID); err != nil {
+				t.Fatalf("SubmitPublication failed: %v", err)
+			}
+		}
+		return created
+	}
+
+	sendDelete := func(pubID, actorID string, role model.Role) *httptest.ResponseRecorder {
+		rec := httptest.NewRecorder()
+		c, _ := gin.CreateTestContext(rec)
+		req := httptest.NewRequest(http.MethodDelete, "/api/v1/publications/"+pubID, nil)
+		c.Request = req
+		c.Params = gin.Params{{Key: "id", Value: pubID}}
+		c.Set(middleware.CtxUserID, actorID)
+		c.Set(middleware.CtxActiveRole, role)
+		h.DeletePublication(c)
+		return rec
+	}
+
+	// 1. Unrelated lecturer cannot delete DIAJUKAN publication (403), author can (200)
+	p1 := createPub("dosen-1", "Publikasi Diajukan", true)
+	if rec := sendDelete(p1.ID, "dosen-other", model.RoleDosen); rec.Code != http.StatusForbidden {
+		t.Fatalf("expected 403 for unrelated lecturer deleting publication, got %d: %s", rec.Code, rec.Body.String())
+	}
+	if rec := sendDelete(p1.ID, "dosen-1", model.RoleDosen); rec.Code != http.StatusOK {
+		t.Fatalf("expected 200 for author deleting DIAJUKAN publication, got %d: %s", rec.Code, rec.Body.String())
+	}
+
+	// 2. Kaprodi can delete REVISI publication (200)
+	p2 := createPub("dosen-1", "Publikasi Revisi", true)
+	if _, err := uc.UpdatePublicationStatus(p2.ID, "dosen-1", model.PubStatusRevisi, "Revisi minor", ""); err != nil {
+		t.Fatalf("UpdatePublicationStatus REVISI failed: %v", err)
+	}
+	if rec := sendDelete(p2.ID, "kaprodi-1", model.RoleKaprodi); rec.Code != http.StatusOK {
+		t.Fatalf("expected 200 for Kaprodi deleting REVISI publication, got %d: %s", rec.Code, rec.Body.String())
+	}
+
+	// 3. Published (TERBIT) publication cannot be deleted even by author or Kaprodi (403)
+	p3 := createPub("dosen-1", "Publikasi Terbit", true)
+	if _, err := uc.UpdatePublicationStatus(p3.ID, "dosen-1", model.PubStatusTerbit, "Terbit", ""); err != nil {
+		t.Fatalf("UpdatePublicationStatus TERBIT failed: %v", err)
+	}
+	if rec := sendDelete(p3.ID, "dosen-1", model.RoleDosen); rec.Code != http.StatusForbidden {
+		t.Fatalf("expected 403 deleting TERBIT publication by author, got %d: %s", rec.Code, rec.Body.String())
+	}
+	if rec := sendDelete(p3.ID, "kaprodi-1", model.RoleKaprodi); rec.Code != http.StatusForbidden {
+		t.Fatalf("expected 403 deleting TERBIT publication by Kaprodi, got %d: %s", rec.Code, rec.Body.String())
+	}
+}

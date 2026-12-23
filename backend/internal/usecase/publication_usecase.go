@@ -189,8 +189,8 @@ func (u *publicationUsecase) DeletePublication(id string) error {
 	if err != nil {
 		return err
 	}
-	if existing.Status == model.PubStatusTerverifikasi || existing.StatusVerifikasi == "TERVERIFIKASI" {
-		return errors.New("publikasi terverifikasi tidak dapat dihapus")
+	if !existing.Deletable() {
+		return errors.New("publikasi hanya dapat dihapus pada status Draf, Diajukan, Revisi, atau Menunggu Verifikasi selama belum terverifikasi dan belum terbit")
 	}
 	return u.repo.Delete(id)
 }
