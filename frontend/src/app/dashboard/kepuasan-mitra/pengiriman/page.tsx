@@ -132,9 +132,10 @@ function PengirimanMitraContent() {
 
   const handleRemind = async (inv: EnrichedInv) => {
     if (!isKoordinator) return;
-    const ok = await runInvitationAction(inv, () => surveyService.remindInvitation(inv.id), 'Pengingat gagal dicatat.');
+    const ok = await runInvitationAction(inv, () => surveyService.remindInvitation(inv.id), 'Pengingat gagal disiapkan.');
     if (ok) {
-      setNotice(`Pengingat evaluasi untuk ${inv.nama_mitra || inv.placement?.partner?.nama_mitra || 'mitra'} telah dicatat.`);
+      setLinkModalInv(inv);
+      setNotice(`Bagikan kembali tautan ini kepada ${inv.nama_mitra || inv.placement?.partner?.nama_mitra || 'mitra'} sebagai pengingat; sistem tidak mengirim pesan otomatis.`);
     }
   };
 
@@ -160,12 +161,13 @@ function PengirimanMitraContent() {
     const mitra = inv.nama_mitra || inv.placement?.partner?.nama_mitra || 'Mitra Perusahaan';
     const mhs = inv.nama_mahasiswa || inv.placement?.student?.nama_lengkap || 'Mahasiswa';
     const prog = inv.program || inv.placement?.program || 'Kerja Praktik';
-    const phone = inv.placement?.partner?.telepon_kontak?.replace(/[^0-9]/g, '') || '628123456789';
+    const phone = inv.placement?.partner?.telepon_kontak?.replace(/[^0-9]/g, '').replace(/^0/, '62') || '';
     const text = encodeURIComponent(
       `Yth. Bapak/Ibu ${pic} (${mitra}),\n\n` +
       `Sehubungan dengan program ${prog} mahasiswa kami (${mhs}), mohon kesediaan Bapak/Ibu mengisi kuesioner evaluasi kepuasan mitra pada tautan berikut:\n${link}\n\n` +
       `Terima kasih atas kerja samanya.\n— Program Studi Sistem Informasi`
     );
+    // Tanpa nomor PIC, WhatsApp meminta pengguna memilih kontak sendiri.
     window.open(`https://wa.me/${phone}?text=${text}`, '_blank');
   };
 
@@ -307,8 +309,8 @@ function PengirimanMitraContent() {
                 type="button"
                 disabled={busy}
                 onClick={() => void handleRemind(r)}
-                title="Kirim Pengingat"
-                aria-label="Kirim Pengingat"
+                title="Bagikan Pengingat"
+                aria-label="Bagikan Pengingat"
                 className="w-8 h-8 rounded-lg border border-slate-200 bg-white text-slate-600 hover:bg-slate-50 hover:text-blue-600 inline-flex items-center justify-center transition-colors cursor-pointer"
               >
                 <Bell size={14} aria-hidden="true" />

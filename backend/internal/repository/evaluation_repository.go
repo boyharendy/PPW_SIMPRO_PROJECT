@@ -3,6 +3,7 @@ package repository
 import (
 	"errors"
 	"fmt"
+	"strings"
 	"sync"
 	"time"
 
@@ -45,6 +46,28 @@ func (r *supabaseEvaluationRepository) FindAll() ([]*model.CourseEvaluation, err
 	if err != nil {
 		return nil, fmt.Errorf("gagal query course_evaluations: %w", err)
 	}
+	if len(evals) == 0 {
+		return evals, nil
+	}
+	ids := make([]string, 0, len(evals))
+	byID := make(map[string]*model.CourseEvaluation, len(evals))
+	for _, e := range evals {
+		e.RestoreColumns()
+		ids = append(ids, e.ID)
+		byID[e.ID] = e
+	}
+	var cpmks []*model.CpmkEvaluation
+	if err := r.client.Select("cpmk_evaluations", map[string]string{
+		"evaluation_id": "in.(" + strings.Join(ids, ",") + ")",
+		"order":         "kode_cpmk.asc",
+	}, &cpmks); err != nil {
+		return nil, fmt.Errorf("gagal query cpmk_evaluations: %w", err)
+	}
+	for _, c := range cpmks {
+		if e := byID[c.EvaluationID]; e != nil {
+			e.CPMKList = append(e.CPMKList, c)
+		}
+	}
 	return evals, nil
 }
 
@@ -77,6 +100,7 @@ func (r *supabaseEvaluationRepository) FindByClassID(classID string) (*model.Cou
 }
 
 func (r *supabaseEvaluationRepository) loadRelations(eval *model.CourseEvaluation) {
+	eval.RestoreColumns()
 	var cpmks []*model.CpmkEvaluation
 	_ = r.client.Select("cpmk_evaluations", map[string]string{
 		"evaluation_id": fmt.Sprintf("eq.%s", eval.ID),
@@ -127,14 +151,30 @@ func (r *supabaseEvaluationRepository) Save(eval *model.CourseEvaluation) (*mode
 		payload["diisi_oleh"] = eval.DiisiOleh
 	}
 
-	var inserted []*model.CourseEvaluation
-	err := r.client.Insert("course_evaluations", payload, &inserted)
+	if eval.IsSubmitted {
+		payload["submitted_at"] = time.Now()
+	}
+
+	byID := map[string]string{"id": fmt.Sprintf("eq.%s", eval.ID)}
+	var stored []*model.CourseEvaluation
+	if err := r.client.Select("course_evaluations", byID, &stored); err != nil {
+		return nil, err
+	}
+	var err error
+	if len(stored) == 0 {
+		err = r.client.Insert("course_evaluations", payload, nil)
+	} else {
+		err = r.client.Update("course_evaluations", byID, payload, nil)
+	}
 	if err != nil {
-		err = r.client.Update("course_evaluations", map[string]string{
-			"id": fmt.Sprintf("eq.%s", eval.ID),
-		}, payload, nil)
-		if err != nil {
-			return nil, err
+		return nil, fmt.Errorf("gagal menyimpan evaluasi perkuliahan: %w", err)
+	}
+
+	// Rincian CPMK dan nilai diganti seluruhnya agar penyimpanan ulang tidak menggandakan baris.
+	byEvaluation := map[string]string{"evaluation_id": fmt.Sprintf("eq.%s", eval.ID)}
+	for _, table := range []string{"cpmk_evaluations", "course_evaluation_grades"} {
+		if err := r.client.Delete(table, byEvaluation); err != nil {
+			return nil, fmt.Errorf("gagal memperbarui rincian evaluasi: %w", err)
 		}
 	}
 
@@ -151,22 +191,56 @@ func (r *supabaseEvaluationRepository) Save(eval *model.CourseEvaluation) (*mode
 			"realisasi_ketercapaian": cpmk.RealisasiKetercapaian,
 			"persentase_lulus":       cpmk.PersentaseLulus,
 		}
-		_ = r.client.Insert("cpmk_evaluations", cPayload, nil)
+		if err := r.client.Insert("cpmk_evaluations", cPayload, nil); err != nil {
+			return nil, fmt.Errorf("gagal menyimpan capaian CPMK: %w", err)
+		}
+	}
+	for _, g := range eval.Grades {
+		if err := r.client.Insert("course_evaluation_grades", map[string]interface{}{
+			"evaluation_id":    eval.ID,
+			"nilai_huruf":      g.NilaiHuruf,
+			"jumlah_mahasiswa": g.JumlahMahasiswa,
+		}, nil); err != nil {
+			return nil, fmt.Errorf("gagal menyimpan distribusi nilai: %w", err)
+		}
 	}
 
+	var storedPlans []*model.CourseImprovementPlan
+	if err := r.client.Select("course_improvement_plans", byEvaluation, &storedPlans); err != nil {
+		return nil, err
+	}
+	obsolete := make(map[string]bool, len(storedPlans))
+	for _, p := range storedPlans {
+		obsolete[p.ID] = true
+	}
 	for _, p := range eval.ImprovementPlans {
 		if p.ID == "" {
 			p.ID = uuid.New().String()
 		}
 		pPayload := map[string]interface{}{
-			"id":                  p.ID,
-			"evaluation_id":       eval.ID,
-			"course_id":           eval.CourseID,
 			"uraian":              p.Uraian,
 			"target_komponen_rps": p.TargetKomponenRPS,
 			"status":              p.Status,
 		}
-		_ = r.client.Insert("course_improvement_plans", pPayload, nil)
+		if eval.CourseID != "" {
+			pPayload["course_id"] = eval.CourseID
+		}
+		if obsolete[p.ID] {
+			delete(obsolete, p.ID)
+			err = r.client.Update("course_improvement_plans", map[string]string{"id": fmt.Sprintf("eq.%s", p.ID)}, pPayload, nil)
+		} else {
+			pPayload["id"] = p.ID
+			pPayload["evaluation_id"] = eval.ID
+			err = r.client.Insert("course_improvement_plans", pPayload, nil)
+		}
+		if err != nil {
+			return nil, fmt.Errorf("gagal menyimpan rencana perbaikan: %w", err)
+		}
+	}
+	for id := range obsolete {
+		if err := r.client.Delete("course_improvement_plans", map[string]string{"id": fmt.Sprintf("eq.%s", id)}); err != nil {
+			return nil, fmt.Errorf("gagal menghapus rencana perbaikan lama: %w", err)
+		}
 	}
 
 	return eval, nil
@@ -255,12 +329,16 @@ func (r *supabaseEvaluationRepository) ReviewEvaluation(id string, reviewerID, c
 		pPayload := map[string]interface{}{
 			"id":                  p.ID,
 			"evaluation_id":       id,
-			"course_id":           p.CourseID,
 			"uraian":              p.Uraian,
 			"target_komponen_rps": p.TargetKomponenRPS,
 			"status":              "BELUM_DITERAPKAN",
 		}
-		_ = r.client.Insert("course_improvement_plans", pPayload, nil)
+		if p.CourseID != "" {
+			pPayload["course_id"] = p.CourseID
+		}
+		if err := r.client.Insert("course_improvement_plans", pPayload, nil); err != nil {
+			return fmt.Errorf("gagal menyimpan rencana perbaikan: %w", err)
+		}
 	}
 	return nil
 }
@@ -343,6 +421,15 @@ func (r *memoryEvaluationRepository) Save(eval *model.CourseEvaluation) (*model.
 			cpmk.ID = uuid.New().String()
 		}
 		cpmk.EvaluationID = eval.ID
+	}
+	keep := make(map[string]bool, len(eval.ImprovementPlans))
+	for _, p := range eval.ImprovementPlans {
+		keep[p.ID] = true
+	}
+	for id, p := range r.plans {
+		if p.EvaluationID == eval.ID && !keep[id] {
+			delete(r.plans, id)
+		}
 	}
 	for _, g := range eval.Grades {
 		if g.ID == "" {

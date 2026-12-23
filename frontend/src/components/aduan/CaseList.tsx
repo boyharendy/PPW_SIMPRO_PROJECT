@@ -26,9 +26,11 @@ export interface CaseRow {
   diteruskan_ke_satgas_tanggal?: string;
   nomor_referensi_satgas?: string;
   umur_hari?: number;
+  is_escalated_kaprodi?: boolean;
+  solusi_tindak_lanjut?: string;
   dispositions?: {
     id: string;
-    tenggat: string;
+    deadline_tindak_lanjut?: string;
     status: string;
     catatan?: string;
   }[];
@@ -45,13 +47,13 @@ export interface CaseRow {
 
 function isDispositionOverdue(tenggat?: string, status?: string): boolean {
   if (!tenggat || status === 'SELESAI') return false;
-  const deadline = new Date(tenggat).getTime();
-  return !Number.isNaN(deadline) && deadline < Date.now();
+  // Tenggat berlaku sampai akhir hari yang ditetapkan.
+  return tenggat.slice(0, 10) < new Date().toLocaleDateString('en-CA');
 }
 
 export function isCaseEscalatedToKaprodi(c: CaseRow): boolean {
   if (c.status === 'SELESAI' || c.status === 'DITUTUP') return false;
-  if (c.dispositions?.some((d) => d.status === 'DIESKALASI' || isDispositionOverdue(d.tenggat, d.status))) {
+  if (c.is_escalated_kaprodi || c.dispositions?.some((d) => isDispositionOverdue(d.deadline_tindak_lanjut, d.status))) {
     return true;
   }
   const entered = c.tanggal_pengaduan || c.tanggal_diterima;

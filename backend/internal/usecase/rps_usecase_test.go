@@ -8,6 +8,17 @@ import (
 	"simpro-backend/internal/usecase"
 )
 
+// ratedChecklist mengisi kelima komponen; komponen referensi memakai hasil yang diberikan.
+func ratedChecklist(referensi string) []*model.RpsReviewItem {
+	return []*model.RpsReviewItem{
+		{Komponen: model.RpsKomponenCplCpmk, Hasil: "SESUAI"},
+		{Komponen: model.RpsKomponenBahanKajian, Hasil: "SESUAI"},
+		{Komponen: model.RpsKomponenMetode, Hasil: "SESUAI"},
+		{Komponen: model.RpsKomponenPenilaian, Hasil: "SESUAI"},
+		{Komponen: model.RpsKomponenReferensi, Hasil: referensi, Catatan: "Referensi 5 tahun terakhir"},
+	}
+}
+
 func TestRpsUsecase(t *testing.T) {
 	repo := repository.NewMemoryRpsRepository()
 	uc := usecase.NewRpsUsecase(repo)
@@ -144,7 +155,7 @@ func TestRpsUsecase_UpdateGuardsStatuses(t *testing.T) {
 	}
 
 	// 4. Reviewer requests revision -> PERLU_REVISI -> allowed
-	if err := uc.ReviewSubmission(created.ID, "dosen-peer-1", "Perlu perbaikan referensi", "PERLU_REVISI"); err != nil {
+	if err := uc.ReviewSubmissionWithChecklist(created.ID, "dosen-peer-1", "Perlu perbaikan referensi", "PERLU_REVISI", ratedChecklist("PERLU_PERBAIKAN")); err != nil {
 		t.Fatalf("ReviewSubmission PERLU_REVISI failed: %v", err)
 	}
 	if _, err := uc.UpdateSubmission(created.ID, &model.RpsSubmission{
@@ -161,7 +172,7 @@ func TestRpsUsecase_UpdateGuardsStatuses(t *testing.T) {
 	if err := uc.AssignReviewers(created.ID, []string{"dosen-peer-1"}); err != nil {
 		t.Fatalf("AssignReviewers after revision failed: %v", err)
 	}
-	if err := uc.ReviewSubmission(created.ID, "dosen-peer-1", "Sudah sesuai", "DISETUJUI"); err != nil {
+	if err := uc.ReviewSubmissionWithChecklist(created.ID, "dosen-peer-1", "Sudah sesuai", "DISETUJUI", ratedChecklist("SESUAI")); err != nil {
 		t.Fatalf("ReviewSubmission DISETUJUI failed: %v", err)
 	}
 	if _, err := uc.UpdateSubmission(created.ID, &model.RpsSubmission{

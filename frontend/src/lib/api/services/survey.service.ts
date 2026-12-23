@@ -1,5 +1,6 @@
 import { apiRequest } from '../client';
 import { API_ENDPOINTS } from '../endpoints';
+import { currentAcademicYear } from '@/lib/survey-programs';
 import { isUuid, readList } from './service-helpers';
 import type { ApiResponse, SurveyRecap } from '@/lib/types/api';
 import type {
@@ -100,9 +101,11 @@ function normalizeTemplate(raw: BackendSurvey): PartnerSurveyTemplate {
   const status: SurveyTemplateStatus =
     raw.status === 'AKTIF' || raw.status === 'ARSIP' || raw.status === 'DRAF'
       ? raw.status
-      : raw.is_active
-        ? 'AKTIF'
-        : 'DRAF';
+      : (raw.status as string | undefined) === 'DIARSIPKAN'
+        ? 'ARSIP'
+        : raw.is_active
+          ? 'AKTIF'
+          : 'DRAF';
 
   const aspectsFromQuestions: PartnerSurveyAspect[] | undefined = Array.isArray(raw.questions)
     ? raw.questions.map((q, idx) => ({
@@ -123,6 +126,7 @@ function normalizeTemplate(raw: BackendSurvey): PartnerSurveyTemplate {
     id: raw.id || '',
     program: normalizeProgram(raw.program),
     nama: raw.nama || raw.judul || 'Instrumen Survei Kepuasan Mitra',
+    tahun_akademik: raw.tahun_akademik || '',
     skala_maks: raw.skala_maks || maxScaleFromQuestions || 5,
     status,
     dibuat_oleh: raw.dibuat_oleh || '',
@@ -141,7 +145,7 @@ function toBackendSurveyPayload(data: Partial<PartnerSurveyTemplate>): Record<st
     judul: data.nama || 'Instrumen Survei Kepuasan Mitra',
     nama: data.nama || 'Instrumen Survei Kepuasan Mitra',
     program: data.program || 'KP',
-    tahun_akademik: '2024/2025',
+    tahun_akademik: data.tahun_akademik || currentAcademicYear(),
     skala_maks: skalaMaks,
     status: data.status || 'DRAF',
     is_active: data.status === 'AKTIF',

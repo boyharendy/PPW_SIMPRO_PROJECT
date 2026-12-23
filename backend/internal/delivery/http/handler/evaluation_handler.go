@@ -1,6 +1,7 @@
 package handler
 
 import (
+	"errors"
 	"net/http"
 	"strings"
 
@@ -26,7 +27,38 @@ func (h *EvaluationHandler) GetEvaluations(c *gin.Context) {
 		response.InternalServerError(c, "Gagal mengambil daftar evaluasi perkuliahan: "+err.Error())
 		return
 	}
+	if evaluationLecturer(c) {
+		mine := make([]*model.CourseEvaluation, 0)
+		for _, e := range evals {
+			if h.usecase.CheckClassOwner(e.CourseClassID, c.GetString(middleware.CtxUserID)) == nil {
+				mine = append(mine, e)
+			}
+		}
+		evals = mine
+	}
 	response.Success(c, http.StatusOK, "Daftar evaluasi perkuliahan berhasil diambil", evals)
+}
+
+// evaluationLecturer: dosen hanya boleh mengakses evaluasi kelas yang diampunya; GKM/Kaprodi melihat semua.
+func evaluationLecturer(c *gin.Context) bool {
+	role := middleware.NormalizeRole(middleware.ActiveRole(c))
+	return role == model.RoleDosen || role == model.RoleDosenVerifikator
+}
+
+func (h *EvaluationHandler) classAllowed(c *gin.Context, classID string) bool {
+	if !evaluationLecturer(c) {
+		return true
+	}
+	err := h.usecase.CheckClassOwner(classID, c.GetString(middleware.CtxUserID))
+	switch {
+	case err == nil:
+		return true
+	case errors.Is(err, usecase.ErrNotClassLecturer):
+		response.Forbidden(c, "Evaluasi ini milik kelas yang diampu dosen lain")
+	default:
+		response.NotFound(c, "Kelas perkuliahan tidak ditemukan")
+	}
+	return false
 }
 
 func (h *EvaluationHandler) GetEvaluationByID(c *gin.Context) {
@@ -36,11 +68,17 @@ func (h *EvaluationHandler) GetEvaluationByID(c *gin.Context) {
 		response.NotFound(c, "Evaluasi perkuliahan tidak ditemukan")
 		return
 	}
+	if !h.classAllowed(c, eval.CourseClassID) {
+		return
+	}
 	response.Success(c, http.StatusOK, "Detail evaluasi perkuliahan berhasil diambil", eval)
 }
 
 func (h *EvaluationHandler) GetEvaluationByClass(c *gin.Context) {
 	classID := c.Param("classId")
+	if !h.classAllowed(c, classID) {
+		return
+	}
 	eval, err := h.usecase.GetEvaluationByClass(classID)
 	if err != nil {
 		response.NotFound(c, "Evaluasi untuk kelas ini belum diisi")
@@ -58,9 +96,21 @@ func (h *EvaluationHandler) SaveEvaluation(c *gin.Context) {
 	if id := c.Param("id"); id != "" && req.ID == "" {
 		req.ID = id
 	}
-	if req.DiisiOleh == "" {
-		req.DiisiOleh = c.GetString(middleware.CtxUserID)
+	if req.CourseClassID == "" && req.ID != "" {
+		if stored, err := h.usecase.GetEvaluationByID(req.ID); err == nil {
+			req.CourseClassID = stored.CourseClassID
+		}
 	}
+	if req.CourseClassID == "" {
+		response.BadRequest(c, "Kelas perkuliahan wajib dipilih", nil)
+		return
+	}
+	if !h.classAllowed(c, req.CourseClassID) {
+		return
+	}
+	// Pengisi selalu dari sesi; hasil tinjauan hanya ditetapkan lewat endpoint peninjauan.
+	req.DiisiOleh = c.GetString(middleware.CtxUserID)
+	req.CatatanGKM, req.DitinjauOleh, req.DitinjauAt, req.FeedbackSummary = "", "", nil, nil
 	saved, err := h.usecase.SaveEvaluation(&req)
 	if err != nil {
 		if strings.Contains(strings.ToLower(err.Error()), "sudah ditinjau") {
@@ -85,7 +135,7 @@ func (h *EvaluationHandler) DeleteEvaluation(c *gin.Context) {
 	}
 	role := middleware.NormalizeRole(middleware.ActiveRole(c))
 	userID := strings.TrimSpace(c.GetString(middleware.CtxUserID))
-	isOwner := existing.DiisiOleh == "" || strings.EqualFold(strings.TrimSpace(existing.DiisiOleh), userID)
+	isOwner := h.usecase.CheckClassOwner(existing.CourseClassID, userID) == nil
 	if role != model.RoleKaprodi && !((role == model.RoleDosen || role == model.RoleDosenVerifikator) && isOwner) {
 		response.Forbidden(c, "Tidak berwenang menghapus evaluasi perkuliahan ini")
 		return
@@ -103,6 +153,9 @@ func (h *EvaluationHandler) DeleteEvaluation(c *gin.Context) {
 
 func (h *EvaluationHandler) SubmitEvaluation(c *gin.Context) {
 	classID := c.Param("classId")
+	if !h.classAllowed(c, classID) {
+		return
+	}
 	if err := h.usecase.SubmitEvaluation(classID); err != nil {
 		if strings.Contains(strings.ToLower(err.Error()), "sudah ditinjau") {
 			response.Forbidden(c, err.Error())
@@ -163,6 +216,13 @@ func (h *EvaluationHandler) GetRecap(c *gin.Context) {
 // GET /evaluations/:id/student-feedback (Umpan Balik EDOM Mahasiswa)
 func (h *EvaluationHandler) GetStudentFeedback(c *gin.Context) {
 	id := c.Param("id")
+	classID := id
+	if eval, err := h.usecase.GetEvaluationByID(id); err == nil {
+		classID = eval.CourseClassID
+	}
+	if !h.classAllowed(c, classID) {
+		return
+	}
 	fb, err := h.usecase.GetStudentFeedback(id)
 	if err != nil {
 		response.NotFound(c, "Umpan balik mahasiswa tidak ditemukan: "+err.Error())

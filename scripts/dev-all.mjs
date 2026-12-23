@@ -1,4 +1,5 @@
 import { spawn } from 'node:child_process';
+import { createRequire } from 'node:module';
 import net from 'node:net';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -53,7 +54,8 @@ if (backendBusy) {
 }
 
 const frontendDir = path.join(rootDir, 'frontend');
-const nextBin = path.join(frontendDir, 'node_modules', 'next', 'dist', 'bin', 'next');
+// npm workspaces dapat memasang Next.js di node_modules root maupun frontend.
+const nextBin = createRequire(path.join(frontendDir, 'package.json')).resolve('next/dist/bin/next');
 const frontendProc = spawn(process.execPath, [nextBin, 'dev'], {
   cwd: frontendDir,
   stdio: 'inherit',

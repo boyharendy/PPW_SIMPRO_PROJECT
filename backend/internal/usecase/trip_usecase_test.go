@@ -18,8 +18,9 @@ func TestTripUsecase(t *testing.T) {
 	rkaDoc := &model.RkaDocument{
 		TahunAnggaran: "2025",
 		PaguTotal:     50000000,
+		Status:        model.BudgetStatusAktif,
 		BudgetItems: []*model.RkaBudgetItem{
-			{ID: "pos-sppd-1", KodeMataAnggaran: "5.2.1", NamaKegiatan: "Dinas", AnggaranAlokasi: 50000000},
+			{ID: "pos-sppd-1", KodeMataAnggaran: "5.2.1", NamaKegiatan: "Dinas", AnggaranAlokasi: 50000000, IsActive: true},
 		},
 	}
 	_, _ = rkaRepo.Create(rkaDoc)

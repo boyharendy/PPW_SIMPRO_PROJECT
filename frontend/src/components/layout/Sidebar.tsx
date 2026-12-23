@@ -743,20 +743,6 @@ export default function Sidebar() {
                     Akses Publik (Non-Login)
                   </p>
                   <Link
-                    href="/mitra/isi/tok-telkom-2025"
-                    onClick={() => {
-                      if (!isDesktop) setMobileSidebarOpen(false);
-                    }}
-                    className="flex items-center px-3.5 py-2 text-sm text-slate-600 hover:text-blue-600 hover:bg-slate-50 rounded-xl transition-colors overflow-hidden whitespace-nowrap cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-600 focus-visible:ring-offset-1"
-                    target="_blank"
-                    title={!isExpanded ? 'Kuesioner Mitra (Demo)' : undefined}
-                  >
-                    <div className="w-5 h-5 flex items-center justify-center flex-shrink-0">
-                      <ExternalLink className="w-4 h-4 text-slate-400" />
-                    </div>
-                    <span className="ml-2.5 truncate">Kuesioner Mitra (Demo)</span>
-                  </Link>
-                  <Link
                     href="/aduan/lacak"
                     onClick={() => {
                       if (!isDesktop) setMobileSidebarOpen(false);

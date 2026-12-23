@@ -31,9 +31,7 @@ export default function Page() {
         return (
           s.gkm_reviewer_id === user.id ||
           s.reviewer_ids?.includes(user.id) ||
-          s.reviews?.some((r) => r.reviewer_id === user.id) ||
-          s.status === 'DIAJUKAN' ||
-          s.status === 'DIREVIEW'
+          s.reviews?.some((r) => r.reviewer_id === user.id)
         );
       });
       setTasks(filtered);
@@ -47,6 +45,10 @@ export default function Page() {
       active = false;
     };
   }, [user.activeRole, user.id]);
+
+  // Formulir telaah hanya untuk reviewer yang ditugaskan dan selama RPS masih direview.
+  const canReview = (r: EnrichedRpsSubmission) =>
+    r.status === 'DIREVIEW' && (r.gkm_reviewer_id === user.id || Boolean(r.reviewer_ids?.includes(user.id)));
 
   const columns: DataTableColumn<EnrichedRpsSubmission>[] = [
     {
@@ -92,14 +94,14 @@ export default function Page() {
       header: 'Aksi',
       className: 'text-right',
       render: (r) => {
-        const isDone = r.status === 'DISETUJUI' || r.status === 'DISAHKAN';
+        const isDone = !canReview(r);
         return (
           <Link
             href={isDone ? `/dashboard/rps/${r.id}` : `/dashboard/rps/review/${r.id}`}
             className={isDone ? 'btn-secondary text-xs px-3 py-1.5' : 'btn-primary text-xs px-3 py-1.5'}
           >
             {isDone ? <Eye size={13} /> : <FileCheck size={13} />}
-            {isDone ? 'Lihat Hasil' : 'Telaah RPS'}
+            {isDone ? 'Lihat Detail' : 'Telaah RPS'}
           </Link>
         );
       },
@@ -123,7 +125,7 @@ export default function Page() {
             columns={columns}
             data={tasks}
             onRowClick={(r) => {
-              const isDone = r.status === 'DISETUJUI' || r.status === 'DISAHKAN';
+              const isDone = !canReview(r);
               router.push(isDone ? `/dashboard/rps/${r.id}` : `/dashboard/rps/review/${r.id}`);
             }}
             emptyMessage="Tidak ada tugas review RPS aktif saat ini."

@@ -20,7 +20,8 @@ export default function PublicShell({
   children,
   title,
   badgeText = 'Portal Publik Akademik',
-  showBackToPortal = true,
+  // Halaman publik dibuka mitra dan pelapor tanpa akun, jadi tautan ke dashboard tidak ditampilkan.
+  showBackToPortal = false,
 }: PublicShellProps) {
   return (
     <SmoothScrollProvider mode="window">

@@ -19,6 +19,8 @@ type RpsRepository interface {
 	Update(id string, sub *model.RpsSubmission) (*model.RpsSubmission, error)
 	Delete(id string) error
 	UpdateStatus(id string, status model.RpsStatus) error
+	Ratify(id string, by model.RpsRatification) error
+	FindReview(id string) (*model.RpsReview, error)
 	AssignReviewer(id string, reviewerID string) error
 	AddReview(review *model.RpsReview) error
 	GetRecap() (*model.RpsRecap, error)
@@ -32,6 +34,9 @@ type RpsRepository interface {
 // ============================================================
 // Supabase Implementation
 // ============================================================
+
+// rpsItemUnrated menandai komponen checklist yang belum dinilai reviewer.
+const rpsItemUnrated = "BELUM_DINILAI"
 
 type supabaseRpsRepository struct {
 	client database.Store
@@ -238,6 +243,33 @@ func (r *supabaseRpsRepository) UpdateStatus(id string, status model.RpsStatus) 
 	}, payload, nil)
 }
 
+func (r *supabaseRpsRepository) Ratify(id string, by model.RpsRatification) error {
+	payload := map[string]interface{}{
+		"status":      string(model.RpsStatusDisahkanKaprodi),
+		"disahkan_at": time.Now(),
+	}
+	if by.OlehID != "" {
+		payload["disahkan_oleh"] = by.OlehID
+	}
+	if by.Catatan != "" {
+		payload["catatan_pengesahan"] = by.Catatan
+	}
+	return r.client.Update("rps_submissions", map[string]string{
+		"id": fmt.Sprintf("eq.%s", id),
+	}, payload, nil)
+}
+
+func (r *supabaseRpsRepository) FindReview(id string) (*model.RpsReview, error) {
+	var reviews []*model.RpsReview
+	if err := r.client.Select("rps_reviews", map[string]string{"id": fmt.Sprintf("eq.%s", id), "limit": "1"}, &reviews); err != nil || len(reviews) == 0 {
+		return nil, errors.New("review tidak ditemukan")
+	}
+	if err := r.client.Select("rps_review_items", map[string]string{"rps_review_id": fmt.Sprintf("eq.%s", id)}, &reviews[0].Items); err != nil {
+		return nil, err
+	}
+	return reviews[0], nil
+}
+
 func (r *supabaseRpsRepository) AssignReviewer(id string, reviewerID string) error {
 	return r.AssignReviewers(id, []string{reviewerID})
 }
@@ -276,7 +308,7 @@ func (r *supabaseRpsRepository) AssignReviewers(id string, reviewerIDs []string)
 				if err := r.client.Insert("rps_review_items", map[string]interface{}{
 					"rps_review_id": inserted[0].ID,
 					"komponen":      k,
-					"hasil":         "SESUAI",
+					"hasil":         rpsItemUnrated,
 				}, nil); err != nil {
 					return err
 				}
@@ -579,6 +611,32 @@ func (r *memoryRpsRepository) UpdateStatus(id string, status model.RpsStatus) er
 	return nil
 }
 
+func (r *memoryRpsRepository) Ratify(id string, by model.RpsRatification) error {
+	if err := r.UpdateStatus(id, model.RpsStatusDisahkanKaprodi); err != nil {
+		return err
+	}
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	r.subs[id].DisahkanOleh = by.OlehID
+	if by.Catatan != "" {
+		r.subs[id].CatatanPengesahan = by.Catatan
+	}
+	return nil
+}
+
+func (r *memoryRpsRepository) FindReview(id string) (*model.RpsReview, error) {
+	r.mu.RLock()
+	defer r.mu.RUnlock()
+	for _, reviews := range r.reviews {
+		for _, review := range reviews {
+			if review.ID == id {
+				return review, nil
+			}
+		}
+	}
+	return nil, errors.New("review tidak ditemukan")
+}
+
 func (r *memoryRpsRepository) AssignReviewer(id string, reviewerID string) error {
 	return r.AssignReviewers(id, []string{reviewerID})
 }
@@ -603,11 +661,11 @@ func (r *memoryRpsRepository) AssignReviewers(id string, reviewerIDs []string) e
 			Komentar:        "-",
 			Rekomendasi:     "SEDANG_DIREVIEW",
 			Items: []*model.RpsReviewItem{
-				{ID: uuid.New().String(), Komponen: model.RpsKomponenCplCpmk, Hasil: "SESUAI"},
-				{ID: uuid.New().String(), Komponen: model.RpsKomponenBahanKajian, Hasil: "SESUAI"},
-				{ID: uuid.New().String(), Komponen: model.RpsKomponenMetode, Hasil: "SESUAI"},
-				{ID: uuid.New().String(), Komponen: model.RpsKomponenPenilaian, Hasil: "SESUAI"},
-				{ID: uuid.New().String(), Komponen: model.RpsKomponenReferensi, Hasil: "SESUAI"},
+				{ID: uuid.New().String(), Komponen: model.RpsKomponenCplCpmk, Hasil: rpsItemUnrated},
+				{ID: uuid.New().String(), Komponen: model.RpsKomponenBahanKajian, Hasil: rpsItemUnrated},
+				{ID: uuid.New().String(), Komponen: model.RpsKomponenMetode, Hasil: rpsItemUnrated},
+				{ID: uuid.New().String(), Komponen: model.RpsKomponenPenilaian, Hasil: rpsItemUnrated},
+				{ID: uuid.New().String(), Komponen: model.RpsKomponenReferensi, Hasil: rpsItemUnrated},
 			},
 			CreatedAt: time.Now(),
 		}

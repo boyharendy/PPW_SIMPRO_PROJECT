@@ -86,7 +86,7 @@ export default function PublicLacakAduanPage() {
               <input
                 id="ticket"
                 className="input-field font-mono text-sm"
-                placeholder="Contoh: TKT-XXXX-XXXX"
+                placeholder="Contoh: ADU-1A2B3C4D…"
                 required
                 autoComplete="off"
                 spellCheck={false}
@@ -128,6 +128,23 @@ export default function PublicLacakAduanPage() {
               </div>
 
               <StatusStepper steps={steps} currentStepId={record.status} />
+
+              {(record.solusi_tindak_lanjut || record.alasan_penutupan) && (
+                <div className="p-4 rounded-xl bg-emerald-50 border border-emerald-200 text-sm space-y-2">
+                  {record.solusi_tindak_lanjut && (
+                    <div>
+                      <strong className="block text-xs text-emerald-900">Hasil Penyelesaian</strong>
+                      <p className="whitespace-pre-wrap text-slate-700">{record.solusi_tindak_lanjut}</p>
+                    </div>
+                  )}
+                  {record.alasan_penutupan && (
+                    <div>
+                      <strong className="block text-xs text-emerald-900">Catatan Penutupan</strong>
+                      <p className="whitespace-pre-wrap text-slate-700">{record.alasan_penutupan}</p>
+                    </div>
+                  )}
+                </div>
+              )}
 
               {record.lampiran_id && (
                 <div>

@@ -14,6 +14,8 @@ export interface PageHeaderProps {
   badge?: ReactNode;
   backHref?: string;
   backLabel?: string;
+  /** Selalu letakkan tombol aksi di bawah judul, untuk halaman dengan banyak menu. */
+  actionsBelow?: boolean;
 }
 
 export function PageHeader({
@@ -25,13 +27,15 @@ export function PageHeader({
   badge,
   backHref,
   backLabel,
+  actionsBelow = false,
 }: PageHeaderProps) {
   const descText = subtitle || description;
   const actionContent = actions || action;
 
+  // Bila sisa ruang judul kurang dari 20rem (basis-80), tombol aksi turun ke bawah judul.
   return (
-    <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 mb-6">
-      <div className="flex items-start gap-3 min-w-0">
+    <div className={`flex flex-col gap-3 mb-6 ${actionsBelow ? '' : 'sm:flex-row sm:flex-wrap sm:items-center justify-between'}`}>
+      <div className={`flex items-start gap-3 min-w-0 ${actionsBelow ? '' : 'sm:flex-1 sm:basis-80'}`}>
         {backHref && (
           <Link
             href={backHref}
@@ -60,7 +64,7 @@ export function PageHeader({
       </div>
 
       {actionContent && (
-        <div className="shrink-0 flex items-center gap-2 flex-wrap sm:flex-nowrap">
+        <div className="flex items-center gap-2 flex-wrap min-w-0 max-w-full">
           {actionContent}
         </div>
       )}

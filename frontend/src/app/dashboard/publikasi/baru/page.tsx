@@ -13,6 +13,8 @@ import { AddLecturerModal } from '@/components/srms/QuickReferenceModals';
 import { useUser } from '@/lib/context';
 import { publicationService } from '@/lib/api/services/publication.service';
 import type { AuthorRole, AuthorType, PublicationRank, PublicationStatus, PublicationType } from '@/lib/types';
+import EvidenceField from '@/components/publikasi/EvidenceField';
+import { uploadEntityDocument } from '@/lib/rps-document';
 import MotionCard from '@/components/motion/MotionCard';
 import WordRevealHeading from '@/components/motion/WordRevealHeading';
 
@@ -87,6 +89,8 @@ export default function Page() {
   const [tahun, setTahun] = useState(String(new Date().getFullYear()));
   const [doi, setDoi] = useState('');
   const [urlPublikasi, setUrlPublikasi] = useState('');
+  const [buktiLink, setBuktiLink] = useState('');
+  const [buktiFile, setBuktiFile] = useState<File | null>(null);
   const [penulisList, setPenulisList] = useState<Penulis[]>([
     {
       user_id: user.id,
@@ -127,6 +131,20 @@ export default function Page() {
       setErrorMsg('Judul publikasi wajib diisi.');
       return;
     }
+    if (!namaTarget.trim()) {
+      setErrorMsg('Nama target jurnal, konferensi, atau penerbit wajib diisi.');
+      return;
+    }
+    // Penulis pertama boleh dikosongkan karena otomatis memakai nama pencatat.
+    const unnamed = penulisList.findIndex((p, i) => i > 0 && !p.nama.trim());
+    if (unnamed > 0) {
+      setErrorMsg(`Nama penulis ke-${unnamed + 1} wajib diisi.`);
+      return;
+    }
+    if (targetStatus !== 'DRAF' && !buktiLink.trim() && !buktiFile) {
+      setErrorMsg('Sertakan bukti submit (tautan atau berkas) untuk mengajukan, atau simpan sebagai draf.');
+      return;
+    }
     if (hasMahasiswa && targetStatus !== 'DRAF' && !eligibleVerifiers.some((d) => d.id === verifikator)) {
       setErrorMsg('Pilih Dosen Verifikator (Dosen Pembimbing / Penulis Pendamping) terlebih dahulu.');
       return;
@@ -158,7 +176,7 @@ export default function Page() {
       const created = await publicationService.createPublication({
         judul: judul.trim(),
         jenis,
-        nama_target: namaTarget.trim() || 'Target Publikasi',
+        nama_target: namaTarget.trim(),
         peringkat: peringkat || 'NON_PERINGKAT',
         tahun: Number(tahun),
         doi: doi.trim() || undefined,
@@ -168,9 +186,13 @@ export default function Page() {
       });
       if (targetStatus !== 'DRAF') {
         try {
-          await publicationService.submitPublication(created.data.id);
-        } catch {
-          window.alert('Draf sudah tersimpan, tetapi pengajuan publikasi belum berhasil. Buka draf untuk melanjutkan.');
+          const bukti = buktiFile
+            ? await uploadEntityDocument('PUBLICATION', created.data.id, buktiFile)
+            : buktiLink.trim();
+          await publicationService.submitPublication(created.data.id, bukti);
+        } catch (err) {
+          const alasan = err instanceof Error ? ` (${err.message})` : '';
+          window.alert(`Draf sudah tersimpan, tetapi pengajuan publikasi belum berhasil${alasan}. Buka draf untuk melanjutkan.`);
           router.push('/dashboard/publikasi/' + created.data.id);
           return;
         }
@@ -363,6 +385,12 @@ export default function Page() {
               </select>
             </MotionCard>
           )}
+
+          <MotionCard index={3} interactive={false} className="bg-white rounded-2xl border border-slate-200 shadow-sm p-5 space-y-3">
+            <WordRevealHeading as="h2" text="Bukti Submit" className="text-lg font-semibold text-slate-800" />
+            <p className="text-xs text-slate-500">Diperlukan saat menekan Ajukan. Draf dapat disimpan tanpa bukti.</p>
+            <EvidenceField label="Bukti Submit" link={buktiLink} onLinkChange={setBuktiLink} file={buktiFile} onFileChange={setBuktiFile} />
+          </MotionCard>
 
           {/* Footer Actions */}
           <div className="flex items-center justify-end gap-3 flex-wrap">

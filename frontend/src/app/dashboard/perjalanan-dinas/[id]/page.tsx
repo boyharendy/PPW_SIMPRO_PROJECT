@@ -306,7 +306,7 @@ export default function DetailPerjalananDinasPage() {
               {budgetItem
                 ? `${budgetItem.kode_pos} — ${budgetItem.nama_pos}`
                 : trip.sumber_dana === 'RKA_PRODI'
-                ? trip.rka_budget_item_id || 'Belum ditautkan'
+                ? trip.rka_budget_item_id ? 'Pos RKA tertaut (tahun anggaran tidak aktif)' : 'Belum ditautkan'
                 : 'Non-RKA Prodi'}
             </span>
             {budgetItem?.sisa_anggaran !== undefined && (

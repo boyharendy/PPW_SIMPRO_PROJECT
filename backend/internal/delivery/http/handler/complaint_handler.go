@@ -154,7 +154,15 @@ func (h *ComplaintHandler) GetPublicComplaint(c *gin.Context) {
 			messages = append(messages, gin.H{"pengirim": m.SenderType, "isi": m.Pesan, "tanggal": m.CreatedAt.Format("2006-01-02"), "lampiran_id": attachmentID(m.LampiranURL)})
 		}
 	}
-	response.Success(c, 200, "Status tiket", gin.H{"nomor_aduan": row.NomorAduan, "kategori": row.Kategori, "status": row.Status, "tanggal_diterima": row.TanggalPengaduan, "rating_kepuasan": row.RatingKepuasan, "messages": messages, "lampiran_id": attachmentID(row.LampiranURL)})
+	// Disposisi adalah urusan internal; pelapor melihatnya sebagai sedang ditindaklanjuti.
+	status, solusi, alasan := row.Status, "", ""
+	if status == model.ComplaintStatusDidisposisikan {
+		status = model.ComplaintStatusDitindaklanjuti
+	}
+	if status == model.ComplaintStatusSelesai || status == model.ComplaintStatusDitutup {
+		solusi, alasan = row.SolusiTindakLanjut, row.AlasanPenutupan
+	}
+	response.Success(c, 200, "Status tiket", gin.H{"nomor_aduan": row.NomorAduan, "kategori": row.Kategori, "status": status, "solusi_tindak_lanjut": solusi, "alasan_penutupan": alasan, "tanggal_diterima": row.TanggalPengaduan, "rating_kepuasan": row.RatingKepuasan, "messages": messages, "lampiran_id": attachmentID(row.LampiranURL)})
 }
 func attachmentID(value string) string {
 	if uuid.Validate(value) == nil {
@@ -413,9 +421,11 @@ func (h *ComplaintHandler) AddDisposition(c *gin.Context) {
 	var deadlineTime *time.Time
 	if req.Deadline != "" {
 		t, err := time.Parse("2006-01-02", req.Deadline)
-		if err == nil {
-			deadlineTime = &t
+		if err != nil {
+			response.BadRequest(c, "Tenggat tindak lanjut tidak valid", nil)
+			return
 		}
+		deadlineTime = &t
 	}
 
 	if err := h.usecase.AddDisposition(id, userID, req.KepadaPetugasID, req.Catatan, deadlineTime); err != nil {

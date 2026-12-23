@@ -6,6 +6,7 @@ import { AlertCircle, CheckCircle2, Lock, Plus } from 'lucide-react';
 import PageHeader from '@/components/ui/PageHeader';
 import RkaWorkingActivityCard from '@/components/rka/RkaWorkingActivityCard';
 import { rkaService } from '@/lib/api';
+import { useLecturers } from '@/lib/hooks/useLecturers';
 import { useUser } from '@/lib/context';
 import {
   canEditRkaMetadata,
@@ -23,6 +24,8 @@ export default function Page() {
   const { user, currentRole } = useUser();
   const isKaprodi = currentRole === 'KAPRODI';
   const canEditRka = isKaprodi || currentRole === 'ADMIN_PRODI';
+
+  const lecturers = useLecturers();
 
   const [doc, setDoc] = useState<RkaDocument | null>(null);
   const [judulRka, setJudulRka] = useState('');
@@ -72,7 +75,7 @@ export default function Page() {
       target_indikator: '100%',
       jadwal_mulai: `${tahun || '2025'}-03-01`,
       jadwal_selesai: `${tahun || '2025'}-11-30`,
-      penanggung_jawab_id: user.id,
+      penanggung_jawab_id: '',
       status_pelaksanaan: 'BELUM_DILAKSANAKAN',
       is_active: true,
       budget_items: [
@@ -303,6 +306,7 @@ export default function Page() {
           <RkaWorkingActivityCard
             key={k.id}
             activity={k}
+            lecturers={lecturers}
             index={idx}
             onUpdateActivity={(patch) => handleUpdateKegiatan(k.id, patch)}
             onDeleteActivity={() => handleDeleteKegiatan(k.id)}

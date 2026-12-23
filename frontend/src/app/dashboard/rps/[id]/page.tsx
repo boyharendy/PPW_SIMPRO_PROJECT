@@ -3,29 +3,22 @@
 import React, { useState, useEffect, useCallback } from 'react';
 import Link from 'next/link';
 import { useParams } from 'next/navigation';
-import { CheckCircle2, UserPlus, Send, Check, FileCheck, ShieldCheck, Upload, Plus, Edit3 } from 'lucide-react';
+import { CheckCircle2, UserPlus, Send, FileCheck, ShieldCheck, Upload, Plus, Edit3 } from 'lucide-react';
 import PageHeader from '@/components/ui/PageHeader';
 import { StatusBadge } from '@/components/ui/StatusBadge';
 import Modal from '@/components/ui/Modal';
 import LoadErrorNotice, { errorText } from '@/components/ui/LoadErrorNotice';
+import { RpsImprovementPlansCard, RpsReviewResultCard } from '@/components/rps/RpsReviewCards';
 import RpsDocumentLink from '@/components/rps/RpsDocumentLink';
 import { uploadRpsDocument } from '@/lib/rps-document';
 import { AddLecturerModal } from '@/components/srms/QuickReferenceModals';
 import { formatDateShort } from '@/lib/utils';
 import { canUserEditRps, isRpsEditable } from '@/lib/rps-utils';
 import { useApp } from '@/lib/context';
-import { rpsService, referenceService, type EnrichedRpsSubmission } from '@/lib/api';
+import { rpsService, referenceService, latestRpsReview, type EnrichedRpsSubmission } from '@/lib/api';
 import type { EligibleLecturerOption } from '@/lib/publication-verifiers';
 import MotionCard from '@/components/motion/MotionCard';
 import WordRevealHeading from '@/components/motion/WordRevealHeading';
-
-const PILAR_LABELS: Record<string, string> = {
-  KESELARASAN_CPL_CPMK: '1. Keselarasan CPL – CPMK – Sub CPMK',
-  BAHAN_KAJIAN: '2. Bahan Kajian & Kedalaman Materi',
-  METODE_PEMBELAJARAN: '3. Metode & Skenario Pembelajaran',
-  BENTUK_BOBOT_PENILAIAN: '4. Bentuk & Bobot Penilaian Asesmen',
-  REFERENSI: '5. Referensi Pustaka Terkini',
-};
 
 export default function Page() {
   const { id } = useParams<{ id: string }>();
@@ -82,34 +75,24 @@ export default function Page() {
   }
 
   const canEditRps = canUserEditRps(rps, user, user.activeRole);
-  const canAssignReviewer = (user.activeRole === 'GKM' || user.activeRole === 'KAPRODI') && rps.status !== 'DISAHKAN';
+  const canAssignReviewer = (user.activeRole === 'GKM' || user.activeRole === 'KAPRODI') && (rps.status === 'DIAJUKAN' || rps.status === 'DIREVIEW');
   const canSubmitDraft = user.activeRole === 'DOSEN' && (rps.status === 'DRAF' || rps.status === 'PERLU_REVISI');
   const canUpdateVersion = user.activeRole === 'DOSEN' && isRpsEditable(rps) && canEditRps;
   const canRatify = user.activeRole === 'KAPRODI' && rps.status === 'DISETUJUI';
   const canOpenReviewForm =
     (user.activeRole === 'GKM' || user.activeRole === 'DOSEN') &&
     rps.dosen_pengampu_id !== user.id &&
-    (rps.status === 'DIAJUKAN' || rps.status === 'DIREVIEW');
+    rps.status === 'DIREVIEW' &&
+    Boolean(rps.reviews?.some((r) => r.reviewer_id === user.id && r.status === 'DITUGASKAN'));
 
   const eligibleReviewers = lecturers.filter((l) => l.id !== rps.dosen_pengampu_id);
-  const latestReview = rps.reviews?.[0];
+  const latestReview = latestRpsReview(rps);
   const isReviewCompleted =
     latestReview?.status === 'SELESAI' ||
     rps.status === 'DISETUJUI' ||
     rps.status === 'PERLU_REVISI' ||
     rps.status === 'DISAHKAN';
   const canViewReviewDetails = isReviewCompleted || user.activeRole !== 'DOSEN' || rps.dosen_pengampu_id !== user.id;
-  const reviewItems =
-    latestReview?.items && latestReview.items.length > 0
-      ? latestReview.items
-      : Object.keys(PILAR_LABELS).map((k, idx) => ({
-          id: `default-${idx}`,
-          review_id: 'rev',
-          komponen: k,
-          hasil: rps.status === 'DISAHKAN' || rps.status === 'DISETUJUI' ? 'SESUAI' : 'BELUM_DINILAI',
-          catatan: '',
-        }));
-
   const handleSubmitForReview = async () => {
     setIsBusy(true);
     try {
@@ -259,16 +242,19 @@ export default function Page() {
             <div>
               <span className="text-xs text-slate-500 block">Dosen Reviewer</span>
               <span className="font-medium text-slate-800">
-                {latestReview?.reviewer?.nama_lengkap || 'Belum Ditugaskan'}
+                {rps.reviewer_nama || 'Belum Ditugaskan'}
               </span>
             </div>
             <div>
               <span className="text-xs text-slate-500 block">Status Pengesahan</span>
               <span className="font-medium text-slate-800">
-                {rps.disahkan_at ? `Disahkan pada ${formatDateShort(rps.disahkan_at)}` : 'Menunggu penyelesaian review & pengesahan'}
+                {rps.disahkan_at ? `Disahkan ${rps.disahkan_oleh_nama ? `oleh ${rps.disahkan_oleh_nama} ` : ''}pada ${formatDateShort(rps.disahkan_at)}` : 'Menunggu penyelesaian review & pengesahan'}
               </span>
             </div>
           </div>
+          {rps.disahkan_at && rps.catatan_pengesahan && (
+            <p className="text-xs text-slate-600"><span className="font-semibold text-slate-700">Catatan pengesahan: </span>{rps.catatan_pengesahan}</p>
+          )}
           {rps.catatan_pengaju && (
             <div className="p-3 rounded-xl border border-slate-200 bg-slate-50/70 text-xs text-slate-700">
               <span className="font-semibold text-slate-800 block mb-1">Ringkasan Pembaruan Versi RPS</span>
@@ -296,58 +282,8 @@ export default function Page() {
         </MotionCard>
       </div>
 
-      <MotionCard index={2} interactive={false} className="card space-y-4">
-        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
-          <div>
-            <WordRevealHeading as="h3" text="Hasil Telaah 5 Komponen Mutu RPS" className="text-base font-semibold text-slate-900" />
-            <p className="text-xs text-slate-500 mt-0.5">
-              Rekomendasi Reviewer: <strong>{latestReview?.rekomendasi || 'Menunggu Penilaian'}</strong>
-            </p>
-          </div>
-          {latestReview?.rekomendasi && <StatusBadge status={latestReview.rekomendasi} size="sm" />}
-        </div>
-
-        {!canViewReviewDetails ? (
-          <div className="p-4 rounded-xl border border-slate-200 bg-slate-50 text-xs text-slate-600">
-            Hasil telaah reviewer belum dapat ditampilkan kepada dosen pengampu sebelum proses review diselesaikan.
-          </div>
-        ) : (
-          <>
-            <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
-              {reviewItems.map((item) => (
-                <div key={item.id} className="p-3.5 rounded-xl border border-slate-200 bg-slate-50/40 space-y-1">
-                  <div className="flex items-center justify-between gap-2 text-sm">
-                    <span className="font-medium text-slate-900">{PILAR_LABELS[item.komponen] || item.komponen}</span>
-                    {item.hasil === 'SESUAI' ? (
-                      <span className="inline-flex items-center gap-1 text-xs font-semibold text-emerald-700 bg-emerald-50 px-2 py-0.5 rounded-md border border-emerald-200">
-                        <Check size={12} /> Sesuai
-                      </span>
-                    ) : item.hasil === 'PERLU_PERBAIKAN' ? (
-                      <span className="text-xs font-semibold text-amber-700 bg-amber-50 px-2 py-0.5 rounded-md border border-amber-200">
-                        Perlu Perbaikan
-                      </span>
-                    ) : item.hasil === 'TIDAK_SESUAI' ? (
-                      <span className="text-xs font-semibold text-rose-700 bg-rose-50 px-2 py-0.5 rounded-md border border-rose-200">
-                        Tidak Sesuai
-                      </span>
-                    ) : (
-                      <span className="text-xs text-slate-400">Belum Dinilai</span>
-                    )}
-                  </div>
-                  {item.catatan && <p className="text-xs text-slate-600">{item.catatan}</p>}
-                </div>
-              ))}
-            </div>
-
-            {latestReview?.catatan_umum && (
-              <div className="p-3.5 rounded-xl border border-slate-200 bg-white text-sm">
-                <span className="text-xs font-semibold text-slate-700 block mb-1">Catatan Evaluasi Reviewer</span>
-                <p className="text-slate-600 leading-relaxed">&ldquo;{latestReview.catatan_umum}&rdquo;</p>
-              </div>
-            )}
-          </>
-        )}
-      </MotionCard>
+      <RpsReviewResultCard review={latestReview} visible={canViewReviewDetails} />
+      <RpsImprovementPlansCard plans={rps.improvement_plans} />
 
       <Modal open={versionModalOpen} onClose={() => setVersionModalOpen(false)} title="Perbarui Versi Berkas RPS" size="md">
         <form onSubmit={(e) => void handleUploadNewVersion(e)} className="space-y-4">

@@ -2,9 +2,12 @@ package usecase
 
 import (
 	"errors"
+	"fmt"
+	"net/mail"
 	"strings"
 	"time"
 
+	"github.com/google/uuid"
 	"simpro-backend/internal/model"
 	"simpro-backend/internal/repository"
 )
@@ -30,6 +33,10 @@ type SurveyUsecase interface {
 	ResendInvitation(id string) error
 	CancelInvitation(id string) error
 	CheckInvitationScope(id string, role model.Role) error
+	CheckSurveyScope(id string, role model.Role) error
+	CheckProgramScope(program model.PartnerProgramType, role model.Role) error
+	CheckResponseScope(id string, role model.Role) error
+	SurveyProgram(id string) (model.PartnerProgramType, error)
 	GetPlacements(program, academicPeriodID string) ([]*model.StudentPlacement, error)
 	VoidResponse(id string, voidedBy, alasan string) error
 	GetResponses(surveyID string) ([]*model.PartnerResponseSubmission, error)
@@ -58,15 +65,107 @@ func (u *surveyUsecase) CreateSurvey(survey *model.PartnerSurvey) (*model.Partne
 	if survey.Program == "" {
 		survey.Program = model.ProgramKerjaPraktik
 	}
-	survey.IsActive = true
+	// Instrumen yang dibuat sebagai draf baru dipakai setelah diaktifkan.
+	survey.IsActive = survey.Status != surveyDraft
+	if err := prepareQuestions(survey, nil); err != nil {
+		return nil, err
+	}
 	return u.repo.CreateSurvey(survey)
 }
 
+const (
+	surveyDraft    = "DRAF"
+	surveyArchived = "DIARSIPKAN"
+)
+
+// prepareQuestions memeriksa susunan aspek dan memberi ID pada butir baru. Butir yang sudah
+// tersimpan mempertahankan ID-nya; ID asing dianggap butir baru.
+func prepareQuestions(survey *model.PartnerSurvey, existing []*model.SurveyQuestion) error {
+	if survey.SkalaMaks < 0 || survey.SkalaMaks > 5 || survey.SkalaMaks == 1 {
+		return errors.New("skala penilaian harus antara 1–2 sampai 1–5")
+	}
+	known := map[string]bool{}
+	for _, q := range existing {
+		known[q.ID] = true
+	}
+	for i, q := range survey.Questions {
+		if q == nil || strings.TrimSpace(q.Aspek) == "" {
+			return errors.New("nama aspek penilaian wajib diisi")
+		}
+		if q.Bobot < 0 || q.Bobot > 100 {
+			return fmt.Errorf("bobot aspek %q harus antara 0 dan 100", q.Aspek)
+		}
+		if q.ID == "" || !known[q.ID] {
+			q.ID = uuid.NewString()
+		}
+		if survey.ID != "" {
+			q.SurveyID = survey.ID
+		}
+		if q.Urutan == 0 {
+			q.Urutan = i + 1
+		}
+		if q.SkalaMin == 0 {
+			q.SkalaMin = 1
+		}
+		if q.SkalaMax == 0 {
+			q.SkalaMax = survey.SkalaMaks
+			if q.SkalaMax == 0 {
+				q.SkalaMax = 5
+			}
+		}
+	}
+	return nil
+}
+
+// UpdateSurvey hanya mengubah isi instrumen. Pengaktifan dan pengarsipan lewat aksi tersendiri,
+// dan instrumen yang sudah punya respons dikunci supaya nilainya tetap dapat dibandingkan.
 func (u *surveyUsecase) UpdateSurvey(id string, survey *model.PartnerSurvey) (*model.PartnerSurvey, error) {
+	existing, err := u.repo.FindSurveyByID(id)
+	if err != nil {
+		return nil, err
+	}
+	if existing.Status == surveyArchived || existing.Status == "ARSIP" {
+		return nil, errors.New("instrumen yang diarsipkan tidak dapat diubah")
+	}
+	responses, err := u.repo.FindResponses(id)
+	if err != nil {
+		return nil, err
+	}
+	if len(responses) > 0 {
+		return nil, errors.New("instrumen sudah memiliki respons mitra; duplikasi sebagai draf baru untuk mengubahnya")
+	}
+	survey.ID = id
+	survey.IsActive = existing.IsActive
+	survey.Status = existing.Status
+	if strings.TrimSpace(survey.Judul) == "" {
+		survey.Judul = existing.Judul
+	}
+	if survey.Program == "" {
+		survey.Program = existing.Program
+	}
+	if strings.TrimSpace(survey.TahunAkademik) == "" {
+		survey.TahunAkademik = existing.TahunAkademik
+	}
+	if survey.SkalaMaks == 0 {
+		survey.SkalaMaks = existing.SkalaMaks
+	}
+	if err := prepareQuestions(survey, existing.Questions); err != nil {
+		return nil, err
+	}
 	return u.repo.UpdateSurvey(id, survey)
 }
 
 func (u *surveyUsecase) DeleteSurvey(id string) error {
+	if _, err := u.repo.FindSurveyByID(id); err != nil {
+		return err
+	}
+	responses, err := u.repo.FindResponses(id)
+	if err != nil {
+		return err
+	}
+	if len(responses) > 0 {
+		return errors.New("instrumen sudah memiliki respons mitra; arsipkan instrumen ini sebagai gantinya")
+	}
 	return u.repo.DeleteSurvey(id)
 }
 
@@ -77,6 +176,18 @@ func (u *surveyUsecase) CreateInvitation(inv *model.PartnerInvitation) (*model.P
 	if inv.PartnerID == "" {
 		return nil, errors.New("partner_id (mitra penempatan) wajib diisi")
 	}
+	inv.EmailTujuan = strings.TrimSpace(inv.EmailTujuan)
+	if addr, err := mail.ParseAddress(inv.EmailTujuan); err != nil || addr.Address != inv.EmailTujuan {
+		return nil, errors.New("format email pembimbing mitra tidak valid")
+	}
+	survey, err := u.repo.FindSurveyByID(inv.SurveyID)
+	if err != nil {
+		return nil, err
+	}
+	if !surveyUsable(survey) {
+		return nil, errors.New("instrumen belum aktif atau sudah diarsipkan; aktifkan instrumen sebelum membuat undangan")
+	}
+	inv.Program = string(survey.Program)
 	return u.repo.CreateInvitation(inv)
 }
 
@@ -102,6 +213,9 @@ func (u *surveyUsecase) GetPublicSurvey(token string) (*model.PartnerSurvey, *mo
 	if err != nil {
 		return nil, nil, err
 	}
+	if inv.Status == invitationCancelled || !inv.IsCompleted && invitationLapsed(inv) {
+		return nil, nil, errors.New("tautan survei sudah dibatalkan atau kedaluwarsa")
+	}
 	survey, err := u.repo.FindSurveyByID(inv.SurveyID)
 	if err != nil {
 		return nil, nil, err
@@ -109,10 +223,98 @@ func (u *surveyUsecase) GetPublicSurvey(token string) (*model.PartnerSurvey, *mo
 	return survey, inv, nil
 }
 
+func surveyUsable(s *model.PartnerSurvey) bool {
+	return s.IsActive && s.Status != surveyDraft && s.Status != surveyArchived && s.Status != "ARSIP"
+}
+
+// validateAnswers memastikan setiap aspek dinilai tepat satu kali dan nilainya sesuai skala instrumen.
+func validateAnswers(survey *model.PartnerSurvey, answers []*model.PartnerResponseAnswer) error {
+	if len(survey.Questions) == 0 {
+		return errors.New("instrumen belum memiliki aspek penilaian")
+	}
+	byID := make(map[string]*model.SurveyQuestion, len(survey.Questions))
+	anyActive := false
+	for _, q := range survey.Questions {
+		byID[q.ID] = q
+		anyActive = anyActive || q.IsActive
+	}
+	seen := map[string]bool{}
+	for _, a := range answers {
+		if a == nil {
+			return errors.New("jawaban kuesioner kosong")
+		}
+		q := byID[a.QuestionID]
+		if q == nil {
+			return errors.New("jawaban merujuk aspek yang tidak ada pada instrumen ini")
+		}
+		if seen[a.QuestionID] {
+			return fmt.Errorf("aspek %q dinilai lebih dari satu kali", q.Aspek)
+		}
+		seen[a.QuestionID] = true
+		lowest, highest := q.SkalaMin, q.SkalaMax
+		if lowest < 1 {
+			lowest = 1
+		}
+		if highest < 1 {
+			highest = survey.SkalaMaks
+		}
+		if highest < 1 {
+			highest = 5
+		}
+		if a.Nilai < lowest || a.Nilai > highest {
+			return fmt.Errorf("nilai aspek %q harus antara %d dan %d", q.Aspek, lowest, highest)
+		}
+		a.Aspek = q.Aspek
+	}
+	for _, q := range survey.Questions {
+		if (q.IsActive || !anyActive) && !seen[q.ID] {
+			return fmt.Errorf("aspek %q belum dinilai", q.Aspek)
+		}
+	}
+	return nil
+}
+
+// linkToInvitation menyalin data mitra, program, periode, dan mahasiswa dari undangan supaya
+// respons tidak bergantung pada data yang dikirim pengisi.
+func linkToInvitation(sub *model.PartnerResponseSubmission, inv *model.PartnerInvitation, survey *model.PartnerSurvey) {
+	sub.InvitationID = inv.ID
+	sub.SurveyID = inv.SurveyID
+	sub.PartnerID = inv.PartnerID
+	sub.PlacementID = inv.PlacementID
+	if inv.NamaMitra != "" {
+		sub.NamaMitra = inv.NamaMitra
+	}
+	if inv.NamaMahasiswa != "" {
+		sub.NamaMahasiswa = inv.NamaMahasiswa
+	}
+	sub.Program = string(survey.Program)
+	if inv.Periode != "" {
+		sub.Periode = inv.Periode
+	} else if sub.Periode == "" {
+		sub.Periode = survey.TahunAkademik
+	}
+}
+
 func (u *surveyUsecase) SubmitPublicResponse(sub *model.PartnerResponseSubmission) error {
 	if sub.InvitationToken == "" {
 		return errors.New("token undangan wajib disertakan")
 	}
+	survey, inv, err := u.GetPublicSurvey(sub.InvitationToken)
+	if err != nil {
+		return err
+	}
+	if inv.IsCompleted || inv.Status == invitationFilled {
+		return errors.New("survei ini sudah pernah diisi sebelumnya")
+	}
+	if strings.TrimSpace(sub.NamaPengisi) == "" {
+		return errors.New("nama pengisi wajib diisi")
+	}
+	if err := validateAnswers(survey, sub.Answers); err != nil {
+		return err
+	}
+	linkToInvitation(sub, inv, survey)
+	sub.ID, sub.Status, sub.Sumber, sub.DiinputOleh = "", "", "TAUTAN_MITRA", ""
+	sub.SkorRataRata = averageScore(sub.Answers)
 	return u.repo.SubmitResponse(sub)
 }
 
@@ -120,9 +322,47 @@ func (u *surveyUsecase) SubmitManualResponse(userID string, sub *model.PartnerRe
 	if sub.SurveyID == "" {
 		return errors.New("survey_id wajib disertakan")
 	}
+	survey, err := u.repo.FindSurveyByID(sub.SurveyID)
+	if err != nil {
+		return err
+	}
+	if strings.TrimSpace(sub.NamaPengisi) == "" {
+		return errors.New("nama penilai mitra wajib diisi")
+	}
+	if strings.TrimSpace(sub.AlasanInputManual) == "" {
+		return errors.New("alasan input manual wajib diisi")
+	}
+	if err := validateAnswers(survey, sub.Answers); err != nil {
+		return err
+	}
+	if sub.InvitationID != "" {
+		inv, err := u.openInvitation(sub.InvitationID)
+		if err != nil {
+			return err
+		}
+		if inv.SurveyID != sub.SurveyID {
+			return errors.New("instrumen tidak sesuai dengan undangan mitra")
+		}
+		linkToInvitation(sub, inv, survey)
+	} else if sub.PartnerID == "" {
+		return errors.New("mitra yang dinilai wajib dipilih")
+	}
+	sub.ID, sub.Status = "", ""
 	sub.DiinputOleh = userID
 	sub.Sumber = "INPUT_KOORDINATOR"
+	sub.SkorRataRata = averageScore(sub.Answers)
 	return u.repo.SubmitManualResponse(sub)
+}
+
+func averageScore(answers []*model.PartnerResponseAnswer) float64 {
+	if len(answers) == 0 {
+		return 0
+	}
+	total := 0
+	for _, a := range answers {
+		total += a.Nilai
+	}
+	return float64(total) / float64(len(answers))
 }
 
 func (u *surveyUsecase) GetRecap(surveyID string) (*model.SurveyRecap, error) {
@@ -130,6 +370,13 @@ func (u *surveyUsecase) GetRecap(surveyID string) (*model.SurveyRecap, error) {
 }
 
 func (u *surveyUsecase) ActivateTemplate(id string) error {
+	survey, err := u.repo.FindSurveyByID(id)
+	if err != nil {
+		return err
+	}
+	if len(survey.Questions) == 0 {
+		return errors.New("tambahkan minimal satu aspek penilaian sebelum mengaktifkan instrumen")
+	}
 	return u.repo.ActivateTemplate(id)
 }
 
@@ -194,7 +441,8 @@ func (u *surveyUsecase) RemindInvitation(id string) error {
 	if invitationLapsed(inv) {
 		return errors.New("tautan undangan sudah kedaluwarsa; gunakan Kirim Ulang")
 	}
-	// Pengingat tidak mengubah status: undangan tetap TERKIRIM sampai diisi atau kedaluwarsa.
+	// Sistem belum mengirim email; koordinator membagikan tautannya sendiri. Status tetap TERKIRIM
+	// sampai diisi atau kedaluwarsa.
 	return nil
 }
 
@@ -244,20 +492,63 @@ func (u *surveyUsecase) CheckInvitationScope(id string, role model.Role) error {
 	if err != nil {
 		return err
 	}
-	survey, err := u.repo.FindSurveyByID(inv.SurveyID)
+	return u.CheckSurveyScope(inv.SurveyID, role)
+}
+
+func (u *surveyUsecase) SurveyProgram(id string) (model.PartnerProgramType, error) {
+	survey, err := u.repo.FindSurveyByID(id)
+	if err != nil {
+		return "", err
+	}
+	return survey.Program, nil
+}
+
+func (u *surveyUsecase) CheckSurveyScope(id string, role model.Role) error {
+	if programsForCoordinator(role) == nil {
+		return nil
+	}
+	program, err := u.SurveyProgram(id)
 	if err != nil {
 		return err
 	}
+	return u.CheckProgramScope(program, role)
+}
+
+func (u *surveyUsecase) CheckResponseScope(id string, role model.Role) error {
+	if programsForCoordinator(role) == nil {
+		return nil
+	}
+	responses, err := u.repo.FindResponses("")
+	if err != nil {
+		return err
+	}
+	for _, r := range responses {
+		if r.ID == id {
+			return u.CheckSurveyScope(r.SurveyID, role)
+		}
+	}
+	return errors.New("respons survei tidak ditemukan")
+}
+
+// CheckProgramScope menolak koordinator per program yang membuka data program lain.
+func (u *surveyUsecase) CheckProgramScope(program model.PartnerProgramType, role model.Role) error {
+	allowed := programsForCoordinator(role)
+	if allowed == nil {
+		return nil
+	}
+	if program == "" {
+		program = model.ProgramKerjaPraktik
+	}
 	for _, p := range allowed {
-		if survey.Program == p {
+		if program == p {
 			return nil
 		}
 	}
 	return ErrInvitationOutOfScope
 }
 
-// ErrInvitationOutOfScope menandai undangan milik program koordinator lain.
-var ErrInvitationOutOfScope = errors.New("undangan ini milik program koordinator lain")
+// ErrInvitationOutOfScope menandai instrumen, undangan, atau respons milik program koordinator lain.
+var ErrInvitationOutOfScope = errors.New("data ini milik program koordinator lain")
 
 func (u *surveyUsecase) GetPlacements(program, academicPeriodID string) ([]*model.StudentPlacement, error) {
 	return u.repo.FindPlacements(program, academicPeriodID)

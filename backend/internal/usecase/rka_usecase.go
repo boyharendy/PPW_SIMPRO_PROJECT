@@ -3,7 +3,11 @@ package usecase
 import (
 	"encoding/json"
 	"errors"
+	"fmt"
+	"math"
+	"strconv"
 	"strings"
+	"time"
 
 	"simpro-backend/internal/model"
 	"simpro-backend/internal/repository"
@@ -77,15 +81,45 @@ func recomputeAndValidateDocPagu(doc *model.RkaDocument) (float64, error) {
 	return total, nil
 }
 
+// collectActivityItems menyalin pos yang hanya ditulis di dalam kegiatan ke daftar pos dokumen,
+// karena realisasi dan serapan dihitung dari daftar itu.
+func collectActivityItems(doc *model.RkaDocument) {
+	listed := map[string]bool{}
+	for _, item := range doc.BudgetItems {
+		listed[item.ID] = item.ID != ""
+	}
+	for _, act := range doc.Activities {
+		for _, item := range act.BudgetItems {
+			if item.ID == "" || listed[item.ID] {
+				continue
+			}
+			listed[item.ID] = true
+			if item.ActivityID == "" {
+				item.ActivityID = act.ID
+			}
+			doc.BudgetItems = append(doc.BudgetItems, item)
+		}
+	}
+}
+
 func (u *rkaUsecase) CreateRka(doc *model.RkaDocument) (*model.RkaDocument, error) {
 	if strings.TrimSpace(string(doc.TahunAnggaran)) == "" {
 		return nil, errors.New("tahun anggaran wajib diisi")
+	}
+	year, err := strconv.Atoi(strings.TrimSpace(string(doc.TahunAnggaran)))
+	if err != nil || year < 2000 || year > 2100 {
+		return nil, errors.New("tahun anggaran harus berupa tahun yang valid, misalnya 2026")
+	}
+	doc.TahunAnggaran = model.FlexString(strconv.Itoa(year))
+	if existing, findErr := u.repo.FindByYear(string(doc.TahunAnggaran)); findErr == nil && existing != nil {
+		return nil, fmt.Errorf("dokumen RKA tahun anggaran %d sudah ada", year)
 	}
 	total, err := recomputeAndValidateDocPagu(doc)
 	if err != nil {
 		return nil, err
 	}
 	doc.PaguTotal = total
+	collectActivityItems(doc)
 	doc.Status = model.BudgetStatusDraf
 	return u.repo.Create(doc)
 }
@@ -96,6 +130,7 @@ func (u *rkaUsecase) UpdateRka(tahun string, doc *model.RkaDocument) (*model.Rka
 		return nil, err
 	}
 	doc.PaguTotal = total
+	collectActivityItems(doc)
 	return u.repo.Update(tahun, doc)
 }
 
@@ -142,7 +177,72 @@ func (u *rkaUsecase) UpdateRkaAs(tahun string, doc *model.RkaDocument, role mode
 	if (statusChanged || approvalChanged) && role != model.RoleKaprodi {
 		return nil, errors.New("hanya Kaprodi yang dapat mengesahkan, mengubah status, atau menutup RKA")
 	}
+	if ratifiedBudget(existingStatus) {
+		switch normalizeBudgetStatus(doc.Status) {
+		case model.BudgetStatusDraf, model.BudgetStatusDiajukan:
+			return nil, errors.New("RKA yang sudah disahkan tidak dapat dikembalikan ke draf; buat revisi baru")
+		}
+		if !approvalChanged && budgetPlanChanged(existing, doc) {
+			return nil, errors.New("kegiatan dan pagu RKA yang sudah disahkan hanya dapat diubah melalui revisi yang disetujui Kaprodi")
+		}
+	}
+	if len(doc.Activities) == 0 && len(doc.BudgetItems) == 0 {
+		// Pembaruan status/metadata saja: pagu yang tersimpan tidak boleh ikut menjadi nol.
+		doc.PaguTotal = existing.PaguTotal
+		return u.repo.Update(tahun, doc)
+	}
 	return u.UpdateRka(tahun, doc)
+}
+
+func ratifiedBudget(s model.BudgetStatus) bool {
+	return s == model.BudgetStatusAktif || s == model.BudgetStatusDisetujui
+}
+
+// allBudgetItems menggabungkan pos pada dokumen dan pos di dalam kegiatan tanpa duplikasi.
+func allBudgetItems(doc *model.RkaDocument) map[string]*model.RkaBudgetItem {
+	items := map[string]*model.RkaBudgetItem{}
+	for _, act := range doc.Activities {
+		for _, item := range act.BudgetItems {
+			items[item.ID] = item
+		}
+	}
+	for _, item := range doc.BudgetItems {
+		items[item.ID] = item
+	}
+	return items
+}
+
+// budgetPlanChanged membandingkan kegiatan dan alokasi pos. Status pelaksanaan boleh berubah
+// karena diperbarui saat realisasi dicatat.
+func budgetPlanChanged(existing, next *model.RkaDocument) bool {
+	before, after := allBudgetItems(existing), allBudgetItems(next)
+	if len(before) > 0 && len(after) > 0 {
+		for id, item := range after {
+			old := before[id]
+			if old == nil || math.Abs(old.AnggaranAlokasi-item.AnggaranAlokasi) >= 0.01 {
+				return true
+			}
+		}
+		for id, item := range before {
+			if item.IsActive && after[id] == nil {
+				return true
+			}
+		}
+	}
+	if len(existing.Activities) == 0 || len(next.Activities) == 0 {
+		return false
+	}
+	names := map[string]string{}
+	for _, act := range existing.Activities {
+		names[act.ID] = strings.TrimSpace(act.NamaKegiatan)
+	}
+	for _, act := range next.Activities {
+		name, known := names[act.ID]
+		if !known || name != strings.TrimSpace(act.NamaKegiatan) {
+			return true
+		}
+	}
+	return false
 }
 
 func (u *rkaUsecase) GetRealizations(tahun string) ([]*model.RkaRealization, error) {
@@ -153,6 +253,34 @@ func (u *rkaUsecase) AddRealization(tahun string, realization *model.RkaRealizat
 	if realization.BudgetItemId == "" || realization.Nominal <= 0 {
 		return errors.New("budget_item_id dan nominal valid wajib diisi")
 	}
+	doc, err := u.repo.FindByYear(tahun)
+	if err != nil {
+		if doc, err = u.repo.FindByID(tahun); err != nil {
+			return err
+		}
+	}
+	if !ratifiedBudget(normalizeBudgetStatus(doc.Status)) {
+		return errors.New("realisasi hanya dapat dicatat pada RKA yang sudah disahkan dan belum ditutup")
+	}
+	if allBudgetItems(doc)[realization.BudgetItemId] == nil {
+		return errors.New("pos anggaran tidak ditemukan pada RKA tahun ini")
+	}
+	realization.Uraian = strings.TrimSpace(realization.Uraian)
+	if realization.Uraian == "" {
+		return errors.New("uraian realisasi wajib diisi")
+	}
+	date, err := time.Parse("2006-01-02", realization.TanggalRealisasi)
+	if err != nil {
+		return errors.New("tanggal realisasi wajib diisi dengan format YYYY-MM-DD")
+	}
+	if strconv.Itoa(date.Year()) != string(doc.TahunAnggaran) {
+		return fmt.Errorf("tanggal realisasi harus berada pada tahun anggaran %s", doc.TahunAnggaran)
+	}
+	if realization.TanggalRealisasi > time.Now().Format("2006-01-02") {
+		return errors.New("tanggal realisasi tidak boleh di masa depan")
+	}
+	// Realisasi perjalanan dinas hanya berasal dari konfirmasi perjalanan, bukan input manual.
+	realization.SumberPencatatan, realization.TravelOrderID = "MANUAL", ""
 	return u.repo.AddRealization(realization)
 }
 

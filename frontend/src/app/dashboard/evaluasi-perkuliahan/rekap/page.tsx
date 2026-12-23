@@ -42,6 +42,16 @@ interface CourseAggregateRow {
   statusAgregat: string;
 }
 
+/** Rata-rata capaian CPMK (persen), bukan proporsi CPMK yang mencapai target. */
+function averageCpmk(list: CourseEvaluation['cpmk_list']): number {
+  if (!list || list.length === 0) return 0;
+  const total = list.reduce((sum, cp) => {
+    const raw = cp as unknown as { capaian_persen?: number; realisasi_ketercapaian?: number };
+    return sum + (raw.capaian_persen ?? raw.realisasi_ketercapaian ?? 0);
+  }, 0);
+  return Math.round(total / list.length);
+}
+
 export default function Page() {
   const { user } = useApp();
   const [evaluations, setEvaluations] = useState<CourseEvaluation[]>([]);
@@ -49,6 +59,7 @@ export default function Page() {
   const [courses, setCourses] = useState<Course[]>([]);
   const [periods, setPeriods] = useState<AcademicPeriod[]>([]);
   const [selectedPeriod, setSelectedPeriod] = useState<string>('ALL');
+  const [lecturerNames, setLecturerNames] = useState<Map<string, string>>(new Map());
   const [viewMode, setViewMode] = useState<EvalRecapMode>('MATA_KULIAH');
 
   useEffect(() => {
@@ -58,12 +69,14 @@ export default function Page() {
       referenceService.getCourseClasses(),
       referenceService.getCourses(),
       referenceService.getAcademicPeriods(),
-    ]).then(([evRes, clsRes, crsRes, perRes]) => {
+      referenceService.getLecturers(),
+    ]).then(([evRes, clsRes, crsRes, perRes, lecRes]) => {
       if (!active) return;
       setEvaluations(evRes.data || []);
       setClasses(clsRes.data || []);
       setCourses(crsRes.data || []);
       setPeriods(perRes.data || []);
+      setLecturerNames(new Map((lecRes.data || []).map((l) => [l.id, l.nama])));
     }).catch(() => {
       if (!active) return;
       setEvaluations([]);
@@ -95,7 +108,7 @@ export default function Page() {
           };
           return (raw.capaian_persen ?? raw.realisasi_ketercapaian ?? 0) >= (raw.target_persen ?? raw.target_ketercapaian ?? 70);
         }).length;
-        const pct = list.length > 0 ? Math.round((achieved / list.length) * 100) : 0;
+        const pct = averageCpmk(list);
         const normStatus = !ev
           ? 'BELUM'
           : (ev.status as string) === 'SUBMITTED'
@@ -109,7 +122,7 @@ export default function Page() {
           kodeMk: crs?.kode_mk || cls.course_id.toUpperCase(),
           namaMk: crs?.nama_mk || 'Mata Kuliah',
           kelas: cls.kode_kelas ? `Kelas ${cls.kode_kelas}` : 'Kelas A',
-          dosen: cls.dosen_pengampu?.nama_lengkap || 'Dosen Pengampu',
+          dosen: cls.dosen_pengampu?.nama_lengkap || lecturerNames.get(cls.dosen_pengampu_id) || 'Dosen Pengampu',
           status: normStatus,
           cpmkRatio: list.length > 0 ? `${achieved} / ${list.length}` : '-',
           cpmkPct: pct,
@@ -122,7 +135,7 @@ export default function Page() {
     return evaluations.map((ev) => {
       const list = ev.cpmk_list || [];
       const achieved = list.filter((cp) => (cp.capaian_persen ?? 0) >= (cp.target_persen ?? 70)).length;
-      const pct = list.length > 0 ? Math.round((achieved / list.length) * 100) : 0;
+      const pct = averageCpmk(list);
       return {
         id: ev.id,
         classId: ev.course_class_id,
@@ -138,7 +151,7 @@ export default function Page() {
         catatanGkm: ev.catatan_gkm || 'Menunggu peninjauan GKM',
       };
     });
-  }, [evaluations, classes, courses, selectedPeriod]);
+  }, [evaluations, classes, courses, selectedPeriod, lecturerNames]);
 
   const courseRows: CourseAggregateRow[] = useMemo(() => {
     const map = new Map<string, { kodeMk: string; namaMk: string; total: number; reported: number; sumPct: number }>();
@@ -184,9 +197,9 @@ export default function Page() {
         r.cpmkRatio === '-' ? (
           <span className="text-xs text-slate-400">Belum dilaporkan</span>
         ) : (
-          <div className="w-32">
+          <div className="w-36">
             <div className="flex items-center justify-between text-xs mb-1 tabular-nums">
-              <span className="font-semibold text-slate-800">{r.cpmkRatio}</span>
+              <span className="font-semibold text-slate-800" title="CPMK yang mencapai target">{r.cpmkRatio} tercapai</span>
               <span className="font-semibold text-blue-700">{r.cpmkPct}%</span>
             </div>
             <div className="w-full h-1.5 bg-slate-100 rounded-full overflow-hidden">

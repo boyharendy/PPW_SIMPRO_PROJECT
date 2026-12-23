@@ -1,5 +1,6 @@
 'use client';
 
+import Link from 'next/link';
 import type { SurveyRecap } from '@/lib/types/api';
 import type { PartnerSurveyTemplate } from '@/lib/types';
 import MotionCard from '@/components/motion/MotionCard';
@@ -7,12 +8,22 @@ import MotionCard from '@/components/motion/MotionCard';
 interface SurveyRecapPanelProps {
   recap: SurveyRecap | null;
   loading: boolean;
+  /** Rekap atau daftar instrumen gagal dimuat (bukan sekadar belum ada data). */
+  failed: boolean;
+  /** Peran aktif boleh membuat instrumen, sehingga keadaan kosong menampilkan tautannya. */
+  canManage: boolean;
   templates: PartnerSurveyTemplate[];
   selectedId: string;
   onSelect: (id: string) => void;
   /** partner_id → nama mitra, untuk menampilkan indeks per mitra dengan nama. */
   partnerNames: Map<string, string>;
 }
+
+const PROGRAM_LABELS: [string, string][] = [
+  ['KP', 'Kerja Praktik (KP)'],
+  ['PSI', 'Proyek Sistem Informasi (PSI)'],
+  ['PDLK', 'Pembelajaran di Luar Kampus (PDLK)'],
+];
 
 const fmt = (n: number) => n.toLocaleString('id-ID', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 
@@ -44,15 +55,16 @@ function Section({ title, children, empty }: { title: string; children: React.Re
 }
 
 /**
- * Rekap & tren kepuasan mitra: indeks keseluruhan, per aspek, per mitra,
+ * Rekap & tren kepuasan mitra: indeks keseluruhan, per program, per aspek, per mitra,
  * tren antar periode pada program yang sama, dan tingkat respons.
  */
-export default function SurveyRecapPanel({ recap, loading, templates, selectedId, onSelect, partnerNames }: SurveyRecapPanelProps) {
+export default function SurveyRecapPanel({ recap, loading, failed, canManage, templates, selectedId, onSelect, partnerNames }: SurveyRecapPanelProps) {
   const max = recap?.skala_maks || 5;
   const aspek = Object.entries(recap?.skor_per_aspek || {}).sort((a, b) => b[1] - a[1]);
   const mitra = Object.entries(recap?.skor_per_mitra || {})
     .map(([id, v]) => [partnerNames.get(id) || 'Mitra tanpa nama', v] as const)
     .sort((a, b) => b[1] - a[1]);
+  const program = PROGRAM_LABELS.filter(([key]) => recap?.skor_per_program?.[key] !== undefined);
   const tren = recap?.tren_periode || [];
   const responden = recap?.total_responden ?? 0;
   const undangan = recap?.total_undangan ?? 0;
@@ -84,8 +96,25 @@ export default function SurveyRecapPanel({ recap, loading, templates, selectedId
 
       {loading ? (
         <p className="py-8 text-center text-sm text-slate-500">Memuat rekap…</p>
-      ) : !recap ? (
+      ) : failed && !recap ? (
         <p className="py-8 text-center text-sm text-slate-500">Rekap belum dapat dimuat. Coba muat ulang halaman.</p>
+      ) : templates.length === 0 ? (
+        <div className="py-8 text-center text-sm text-slate-500 space-y-1">
+          <p className="font-medium text-slate-700">Belum ada instrumen kuesioner.</p>
+          {canManage ? (
+            <p>
+              Buat dan aktifkan instrumen di halaman{' '}
+              <Link href="/dashboard/kepuasan-mitra/instrumen" className="font-semibold text-blue-600 hover:underline">
+                Instrumen
+              </Link>{' '}
+              untuk mulai menghitung indeks.
+            </p>
+          ) : (
+            <p>Indeks akan muncul setelah koordinator KP/PSI/PDLK membuat instrumen dan mitra mengisinya.</p>
+          )}
+        </div>
+      ) : !recap ? (
+        <p className="py-8 text-center text-sm text-slate-500">Memuat rekap…</p>
       ) : (
         <div className="grid grid-cols-1 lg:grid-cols-3 gap-6 lg:divide-x lg:divide-slate-100">
           <div className="space-y-4">
@@ -109,6 +138,14 @@ export default function SurveyRecapPanel({ recap, loading, templates, selectedId
                 <dd className="text-[11px] text-slate-400">{responden} dari {undangan} undangan</dd>
               </div>
             </dl>
+            <Section title="Per program" empty={program.length === 0}>
+              <p className="text-[11px] text-slate-400">Gabungan semua instrumen dan periode.</p>
+              <div className="space-y-3">
+                {program.map(([key, label]) => (
+                  <ScoreBar key={key} label={label} value={recap.skor_per_program?.[key] ?? 0} max={max} />
+                ))}
+              </div>
+            </Section>
           </div>
 
           <div className="lg:pl-6">

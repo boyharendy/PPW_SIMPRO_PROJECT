@@ -58,6 +58,7 @@ export default function Page() {
     size: number;
     dataUrl?: string;
   } | null>(null);
+  const [proofLink, setProofLink] = useState('');
   const [formError, setFormError] = useState<string | null>(null);
   const [isSubmitting, setIsSubmitting] = useState(false);
 
@@ -131,10 +132,14 @@ export default function Page() {
         ? 'TERLAKSANA'
         : 'BERJALAN'
     );
-    setTanggalRealisasi(new Date().toISOString().split('T')[0]);
+    // Tanggal harus berada pada tahun anggaran dokumen.
+    const today = new Date().toLocaleDateString('en-CA');
+    const year = String(doc?.tahun_anggaran || '');
+    setTanggalRealisasi(!year || today.startsWith(year) ? today : `${year}-12-31` < today ? `${year}-12-31` : today);
     setNominal('');
     setUraian('');
     setProofFileMeta(null);
+    setProofLink('');
     setFormError(null);
     setModalOpen(true);
   };
@@ -170,7 +175,7 @@ export default function Page() {
         name: file.name,
         type: file.type,
         size: file.size,
-        dataUrl: typeof reader.result === 'string' && file.size <= 1024 * 1024 ? reader.result : undefined,
+        dataUrl: typeof reader.result === 'string' ? reader.result : undefined,
       });
     };
     reader.readAsDataURL(file);
@@ -194,8 +199,13 @@ export default function Page() {
       setFormError('Uraian pengeluaran wajib diisi.');
       return;
     }
-    if (!proofFileMeta) {
-      setFormError('Unggah bukti pengeluaran (PDF, JPG, PNG, DOCX, atau XLSX).');
+    const link = proofLink.trim();
+    if (link && !/^https?:\/\/\S+$/i.test(link)) {
+      setFormError('Tautan bukti harus diawali http:// atau https://.');
+      return;
+    }
+    if (!proofFileMeta && !link) {
+      setFormError('Unggah bukti pengeluaran atau isi tautan bukti.');
       return;
     }
 
@@ -208,10 +218,11 @@ export default function Page() {
         nominal_realisasi: nominalNum,
         uraian: uraian.trim(),
         sumber_pencatatan: 'MANUAL',
-        nama_berkas_bukti: proofFileMeta.name,
-        mime_type_bukti: proofFileMeta.type,
-        ukuran_berkas_bukti: proofFileMeta.size,
-        data_url_bukti: proofFileMeta.dataUrl,
+        bukti_transaksi_url: link || undefined,
+        nama_berkas_bukti: proofFileMeta?.name,
+        mime_type_bukti: proofFileMeta?.type,
+        ukuran_berkas_bukti: proofFileMeta?.size,
+        data_url_bukti: proofFileMeta?.dataUrl,
         status_pelaksanaan: statusPelaksanaan,
         dicatat_oleh: user.id,
         actorName: user.name,
@@ -394,6 +405,8 @@ export default function Page() {
         nominal={nominal}
         uraian={uraian}
         proofFileMeta={proofFileMeta}
+        proofLink={proofLink}
+        onChangeProofLink={setProofLink}
         isSubmitting={isSubmitting}
         onClose={() => setModalOpen(false)}
         onSubmit={handleAddRealization}

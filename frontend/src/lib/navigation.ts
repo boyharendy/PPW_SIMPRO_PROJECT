@@ -45,6 +45,9 @@ export const isNavItemVisible = (
   return true;
 };
 
+/** Menu realisasi & serapan membuka tahun berjalan; halamannya memilih RKA terbaru bila tahun itu belum ada. */
+const CURRENT_YEAR = new Date().getFullYear();
+
 export const NAV_ITEMS: NavItem[] = [
   // 1. Dashboard
   {
@@ -312,14 +315,14 @@ export const NAV_ITEMS: NavItem[] = [
   },
   {
     title: 'Realisasi Anggaran RKA',
-    href: '/dashboard/rka/2025/realisasi',
+    href: `/dashboard/rka/${CURRENT_YEAR}/realisasi`,
     icon: 'FileText',
     roles: ['ADMIN_PRODI', 'KAPRODI'],
     category: 'Anggaran & RKA',
   },
   {
     title: 'Monitoring Serapan',
-    href: '/dashboard/rka/2025/serapan',
+    href: `/dashboard/rka/${CURRENT_YEAR}/serapan`,
     icon: 'PieChart',
     roles: ['ADMIN_PRODI', 'KAPRODI'],
     category: 'Anggaran & RKA',

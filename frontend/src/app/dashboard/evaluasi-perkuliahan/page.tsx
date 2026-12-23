@@ -129,8 +129,7 @@ export default function Page() {
     });
 
     if (isDosen) {
-      const mine = mappedFromClasses.filter((r) => r.dosenId === user.id);
-      return mine.length > 0 ? mine : mappedFromClasses;
+      return mappedFromClasses.filter((r) => r.dosenId === user.id);
     }
     return mappedFromClasses;
   }, [classes, courses, evaluations, isDosen, lecturers, user.id]);

@@ -13,6 +13,19 @@ import (
 	"simpro-backend/internal/usecase"
 )
 
+func moveStages(uc usecase.PublicationUsecase, id string, stages ...model.PublicationStatus) error {
+	for _, st := range stages {
+		if _, err := uc.UpdatePublicationStatus(id, "dosen-1", st, "", "10.1234/uji"); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+func publishFully(uc usecase.PublicationUsecase, id string) error {
+	return moveStages(uc, id, model.PubStatusDalamReview, model.PubStatusDiterima, model.PubStatusTerbit)
+}
+
 func TestPublicationHandlerUpdateMetadataAndAuthorsPermissions(t *testing.T) {
 	gin.SetMode(gin.TestMode)
 	repo := repository.NewMemoryPublicationRepository()
@@ -30,7 +43,7 @@ func TestPublicationHandlerUpdateMetadataAndAuthorsPermissions(t *testing.T) {
 	if err != nil {
 		t.Fatalf("CreatePublication failed: %v", err)
 	}
-	if err := uc.SubmitPublication(created.ID); err != nil {
+	if err := uc.SubmitPublication(created.ID, created.CreatedBy, "submit.pdf"); err != nil {
 		t.Fatalf("SubmitPublication failed: %v", err)
 	}
 
@@ -64,7 +77,7 @@ func TestPublicationHandlerUpdateMetadataAndAuthorsPermissions(t *testing.T) {
 	}
 
 	// After status becomes TERBIT -> 403 Forbidden even for author & Kaprodi
-	if _, err := uc.UpdatePublicationStatus(created.ID, "dosen-1", model.PubStatusTerbit, "Terbit", ""); err != nil {
+	if err := publishFully(uc, created.ID); err != nil {
 		t.Fatalf("UpdatePublicationStatus TERBIT failed: %v", err)
 	}
 	if rec := sendUpdate(http.MethodPut, "dosen-1", model.RoleDosen, "Edit Setelah Terbit"); rec.Code != http.StatusForbidden {
@@ -94,7 +107,7 @@ func TestPublicationHandlerDeletePermissionsAndStatusGuards(t *testing.T) {
 			t.Fatalf("CreatePublication failed: %v", err)
 		}
 		if submit {
-			if err := uc.SubmitPublication(created.ID); err != nil {
+			if err := uc.SubmitPublication(created.ID, created.CreatedBy, "submit.pdf"); err != nil {
 				t.Fatalf("SubmitPublication failed: %v", err)
 			}
 		}
@@ -124,7 +137,7 @@ func TestPublicationHandlerDeletePermissionsAndStatusGuards(t *testing.T) {
 
 	// 2. Kaprodi can delete REVISI publication (200)
 	p2 := createPub("dosen-1", "Publikasi Revisi", true)
-	if _, err := uc.UpdatePublicationStatus(p2.ID, "dosen-1", model.PubStatusRevisi, "Revisi minor", ""); err != nil {
+	if err := moveStages(uc, p2.ID, model.PubStatusDalamReview, model.PubStatusRevisi); err != nil {
 		t.Fatalf("UpdatePublicationStatus REVISI failed: %v", err)
 	}
 	if rec := sendDelete(p2.ID, "kaprodi-1", model.RoleKaprodi); rec.Code != http.StatusOK {
@@ -133,7 +146,7 @@ func TestPublicationHandlerDeletePermissionsAndStatusGuards(t *testing.T) {
 
 	// 3. Published (TERBIT) publication cannot be deleted even by author or Kaprodi (403)
 	p3 := createPub("dosen-1", "Publikasi Terbit", true)
-	if _, err := uc.UpdatePublicationStatus(p3.ID, "dosen-1", model.PubStatusTerbit, "Terbit", ""); err != nil {
+	if err := publishFully(uc, p3.ID); err != nil {
 		t.Fatalf("UpdatePublicationStatus TERBIT failed: %v", err)
 	}
 	if rec := sendDelete(p3.ID, "dosen-1", model.RoleDosen); rec.Code != http.StatusForbidden {

@@ -74,6 +74,7 @@ function fromServerRealization(raw: ServerRealization): RkaRealization {
     uraian: raw.uraian,
     sumber_pencatatan: raw.sumber_pencatatan === 'PERJALANAN_DINAS' ? 'PERJALANAN_DINAS' : 'MANUAL',
     business_trip_id: raw.travel_order_id || extra.business_trip_id,
+    bukti_transaksi_url: raw.bukti_transaksi_url || undefined,
     status: extra.status === 'DIBATALKAN' ? 'DIBATALKAN' : 'AKTIF',
     dicatat_oleh: raw.dicatat_oleh || '',
     created_at: raw.created_at || '',
@@ -640,6 +641,7 @@ export const rkaService = {
         nominal: Number(data.nominal_realisasi) || 0,
         uraian: data.uraian || 'Pengeluaran anggaran',
         sumber_pencatatan: data.sumber_pencatatan || 'MANUAL',
+        bukti_transaksi_url: data.bukti_transaksi_url,
         client_state: {
           nama_berkas_bukti: data.nama_berkas_bukti,
           mime_type_bukti: data.mime_type_bukti,

@@ -3,6 +3,8 @@
 import React, { useEffect, useState } from 'react';
 import Modal from '@/components/ui/Modal';
 import { referenceService } from '@/lib/api';
+import { useApp } from '@/lib/context';
+import { surveyProgramOptions } from '@/lib/survey-programs';
 import type { Partner, PartnerSurveyTemplate, PartnerSurveyInvitation } from '@/lib/types';
 
 interface Props {
@@ -16,7 +18,12 @@ export default function CreateInvitationModal({ open, onClose, templates, onCrea
   const [partners, setPartners] = useState<Partner[]>([]);
   const [selectedPartnerId, setSelectedPartnerId] = useState('');
   const [program, setProgram] = useState<'KP' | 'PSI' | 'PDLK'>('KP');
-  const [templateId, setTemplateId] = useState(templates[0]?.id || '');
+  const [templateId, setTemplateId] = useState('');
+  const { user } = useApp();
+  const programOptions = surveyProgramOptions(user.activeRole);
+  const activeProgram = programOptions.some((o) => o.value === program) ? program : programOptions[0].value;
+  const usable = templates.filter((t) => t.status === 'AKTIF' && t.program === activeProgram);
+  const assignedTmpl = usable.find((t) => t.id === templateId) || usable[0];
   const [mitra, setMitra] = useState('');
   const [mahasiswa, setMahasiswa] = useState('');
   const [nim, setNim] = useState('');
@@ -53,7 +60,7 @@ export default function CreateInvitationModal({ open, onClose, templates, onCrea
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!mitra.trim() || !mahasiswa.trim()) return;
+    if (!mitra.trim() || !mahasiswa.trim() || !assignedTmpl) return;
 
     let partnerId = selectedPartnerId || `partner-${Date.now()}`;
     if (!selectedPartnerId) {
@@ -68,13 +75,12 @@ export default function CreateInvitationModal({ open, onClose, templates, onCrea
       if (createdPartner.data?.id) partnerId = createdPartner.data.id;
     }
 
-    const assignedTmpl = templates.find((t) => t.id === templateId) || templates[0];
     const invId = `inv-${Date.now()}`;
     const token = `tok_${Date.now().toString(36)}_${Math.random().toString(36).substring(2, 6)}`;
 
     const newInv: PartnerSurveyInvitation = {
       id: invId,
-      template_id: assignedTmpl?.id || 'tmpl-kp-2025',
+      template_id: assignedTmpl.id,
       placement_id: `place-${Date.now()}`,
       token_hash: token,
       token_plain: token,
@@ -88,13 +94,13 @@ export default function CreateInvitationModal({ open, onClose, templates, onCrea
         partner_id: partnerId,
         student_id: `student-${Date.now()}`,
         academic_period_id: 'period-2025-ganjil',
-        program,
+        program: activeProgram,
         partner: {
           id: partnerId,
           nama_mitra: mitra.trim(),
           nama_kontak: pic.trim() || 'Pembimbing Lapangan',
           email_kontak: emailPic.trim() || undefined,
-          telepon_kontak: telepon.trim() || '6281234567890',
+          telepon_kontak: telepon.trim() || undefined,
           is_active: true,
         },
         student: {
@@ -124,30 +130,27 @@ export default function CreateInvitationModal({ open, onClose, templates, onCrea
   return (
     <Modal open={open} onClose={onClose} title="Tambah Penempatan Mitra & Buat Undangan" size="md">
       <form onSubmit={(e) => void handleSubmit(e)} className="space-y-3.5">
-        <div className="grid grid-cols-2 gap-3">
+        <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
           <div>
             <label className="text-xs font-semibold text-slate-700 block mb-1">Program</label>
             <select
-              value={program}
+              value={activeProgram}
               onChange={(e) => setProgram(e.target.value as 'KP' | 'PSI' | 'PDLK')}
               className="select-field"
             >
-              <option value="KP">Kerja Praktik (KP)</option>
-              <option value="PSI">Proyek SI (PSI)</option>
-              <option value="PDLK">PDLK</option>
+              {programOptions.map((o) => <option key={o.value} value={o.value}>{o.label}</option>)}
             </select>
           </div>
           <div>
             <label className="text-xs font-semibold text-slate-700 block mb-1">Pilih Kuesioner</label>
             <select
-              value={templateId || templates[0]?.id}
+              value={assignedTmpl?.id || ''}
               onChange={(e) => setTemplateId(e.target.value)}
               className="select-field"
             >
-              {templates.map((tmpl) => (
-                <option key={tmpl.id} value={tmpl.id}>
-                  {tmpl.nama} ({tmpl.program})
-                </option>
+              {usable.length === 0 && <option value="">Belum ada instrumen aktif</option>}
+              {usable.map((tmpl) => (
+                <option key={tmpl.id} value={tmpl.id}>{tmpl.nama}</option>
               ))}
             </select>
           </div>
@@ -231,6 +234,7 @@ export default function CreateInvitationModal({ open, onClose, templates, onCrea
               onChange={(e) => setEmailPic(e.target.value)}
               placeholder="pic@mitra.co.id"
               className="input-field"
+              required
             />
           </div>
           <div>
@@ -249,7 +253,7 @@ export default function CreateInvitationModal({ open, onClose, templates, onCrea
           <button type="button" onClick={onClose} className="btn-secondary text-xs px-4 py-2">
             Batal
           </button>
-          <button type="submit" className="btn-primary text-xs px-4 py-2">
+          <button type="submit" disabled={!assignedTmpl} className="btn-primary text-xs px-4 py-2 disabled:opacity-50">
             Simpan &amp; Buat Tautan
           </button>
         </div>

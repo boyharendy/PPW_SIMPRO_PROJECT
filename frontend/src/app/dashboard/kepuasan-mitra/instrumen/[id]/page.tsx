@@ -10,6 +10,7 @@ import Modal from '@/components/ui/Modal';
 import { useApp } from '@/lib/context';
 import { surveyService } from '@/lib/api';
 import type { PartnerSurveyTemplate, PartnerSurveyAspect, SurveyProgram } from '@/lib/types';
+import { isAcademicYear, surveyProgramOptions } from '@/lib/survey-programs';
 import MotionCard from '@/components/motion/MotionCard';
 import WordRevealHeading from '@/components/motion/WordRevealHeading';
 
@@ -26,6 +27,8 @@ export default function Page() {
   const [template, setTemplate] = useState<PartnerSurveyTemplate | null>(null);
   const [namaTemplate, setNamaTemplate] = useState('');
   const [program, setProgram] = useState<SurveyProgram>('KP');
+  const [tahunAkademik, setTahunAkademik] = useState('');
+  const [loadError, setLoadError] = useState<string | null>(null);
   const [skalaMaks, setSkalaMaks] = useState<number>(5);
   const [aspeks, setAspeks] = useState<PartnerSurveyAspect[]>([]);
 
@@ -48,12 +51,16 @@ export default function Page() {
           setTemplate(res.data);
           setNamaTemplate(res.data.nama);
           setProgram(res.data.program);
+          setTahunAkademik(res.data.tahun_akademik || '');
+          setLoadError(null);
           setSkalaMaks(res.data.skala_maks === 4 ? 4 : 5);
           setAspeks(res.data.aspek || []);
         }
       })
-      .catch(() => {
-        if (active) setTemplate(null);
+      .catch((err) => {
+        if (!active) return;
+        setTemplate(null);
+        setLoadError(errorText(err, 'Instrumen gagal dimuat.'));
       });
     return () => {
       active = false;
@@ -68,17 +75,23 @@ export default function Page() {
   // Mengembalikan false bila penyimpanan gagal, agar aksi lanjutan tidak dijalankan.
   const saveFullTemplate = async (nextAspeks: PartnerSurveyAspect[], msg?: string): Promise<boolean> => {
     if (!template || !isEditable) return false;
+    if (tahunAkademik && !isAcademicYear(tahunAkademik)) {
+      setNotice('Tahun akademik harus berformat 2026/2027.', 'error');
+      return false;
+    }
     setIsSaving(true);
     try {
       const res = await surveyService.updateSurvey(template.id, {
         ...template,
         nama: namaTemplate.trim() || template.nama,
         program,
+        tahun_akademik: tahunAkademik.trim() || template.tahun_akademik,
         skala_maks: skalaMaks,
         aspek: nextAspeks,
       });
-      setAspeks(nextAspeks);
-      if (res.data) setTemplate({ ...res.data, aspek: nextAspeks });
+      // Pakai aspek dari server supaya aspek baru memakai ID yang tersimpan.
+      setAspeks(res.data?.aspek?.length ? res.data.aspek : nextAspeks);
+      if (res.data) setTemplate(res.data);
       if (msg) setNotice(msg);
       return true;
     } catch (err) {
@@ -235,8 +248,8 @@ export default function Page() {
   if (!template) {
     return (
       <div className="space-y-6">
-        <PageHeader title="Kelola Template Instrumen" description="Memuat detail template instrumen..." />
-        <div className="card text-center py-12 text-sm text-slate-500">Memuat data instrumen...</div>
+        <PageHeader title="Kelola Template Instrumen" description="Detail template instrumen kuesioner mitra." backHref="/dashboard/kepuasan-mitra/instrumen" backLabel="Kembali ke Daftar Instrumen" />
+        <div className="card text-center py-12 text-sm text-slate-500">{loadError || 'Memuat data instrumen...'}</div>
       </div>
     );
   }
@@ -298,7 +311,7 @@ export default function Page() {
 
       <MotionCard index={0} interactive={false} className="card space-y-4">
         <WordRevealHeading as="h2" text="Identitas & Skala Instrumen" className="text-base font-semibold text-slate-900" />
-        <div className="grid grid-cols-1 sm:grid-cols-4 gap-4">
+        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-4">
           <div className="sm:col-span-2">
             <label className="label">Nama Template Instrumen</label>
             <input type="text" value={namaTemplate} disabled={!isEditable} onChange={(e) => setNamaTemplate(e.target.value)} className="input-field" />
@@ -306,10 +319,12 @@ export default function Page() {
           <div>
             <label className="label">Program Penempatan</label>
             <select value={program} disabled={!isEditable} onChange={(e) => setProgram(e.target.value as SurveyProgram)} className="select-field">
-              <option value="KP">Kerja Praktik (KP)</option>
-              <option value="PSI">Proyek SI (PSI)</option>
-              <option value="PDLK">PDLK</option>
+              {surveyProgramOptions(user.activeRole).map((o) => <option key={o.value} value={o.value}>{o.label}</option>)}
             </select>
+          </div>
+          <div>
+            <label className="label">Tahun Akademik</label>
+            <input type="text" value={tahunAkademik} disabled={!isEditable} onChange={(e) => setTahunAkademik(e.target.value)} placeholder="2026/2027" className="input-field" />
           </div>
           <div>
             <label className="label">Skala Penilaian</label>

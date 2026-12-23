@@ -231,7 +231,17 @@ func (h *RpsHandler) UpdateImprovementPlans(c *gin.Context) {
 
 func (h *RpsHandler) RatifySubmission(c *gin.Context) {
 	id := c.Param("id")
-	if err := h.usecase.RatifySubmission(id); err != nil {
+	var req struct {
+		Catatan string `json:"catatan"`
+	}
+	if c.Request.ContentLength != 0 {
+		if err := c.ShouldBindJSON(&req); err != nil {
+			response.BadRequest(c, "Format catatan pengesahan tidak valid", err.Error())
+			return
+		}
+	}
+	by := model.RpsRatification{OlehID: c.GetString(middleware.CtxUserID), Catatan: req.Catatan}
+	if err := h.usecase.RatifySubmission(id, by); err != nil {
 		response.BadRequest(c, err.Error(), nil)
 		return
 	}

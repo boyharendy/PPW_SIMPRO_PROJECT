@@ -91,6 +91,8 @@ export default function Page() {
   }
 
   const narrativeText = data?.isi_aduan || data?.uraian;
+  // Tindak lanjut baru tersedia setelah aduan diverifikasi dan sebelum dinyatakan selesai.
+  const inHandling = Boolean(data && ['DIVERIFIKASI', 'DIDISPOSISIKAN', 'DITINDAKLANJUTI'].includes(data.status));
   const isRedactedForViewer = Boolean(data?.is_sensitif && !isPglK);
 
   return (
@@ -144,7 +146,7 @@ export default function Page() {
                     Tiket kategori sensitif hanya menampilkan metadata status untuk pemantauan SLA. Uraian lengkap dikelola secara eksklusif oleh Petugas PGL-K.
                   </p>
                   {data.nomor_referensi_satgas && (
-                    <p className="mt-1 font-semibold text-rose-700">Rujukan Satgas PPKS: {data.nomor_referensi_satgas}</p>
+                    <p className="mt-1 font-semibold text-rose-700">Rujukan Satgas PPKPT: {data.nomor_referensi_satgas}</p>
                   )}
                 </div>
               </div>
@@ -154,6 +156,12 @@ export default function Page() {
                 <p className="text-sm text-slate-700 whitespace-pre-wrap leading-relaxed bg-slate-50 p-4 rounded-xl border border-slate-200">
                   {narrativeText}
                 </p>
+                {data.solusi_tindak_lanjut && ['SELESAI', 'DITUTUP'].includes(data.status) && (
+                  <div className="p-3.5 rounded-xl bg-emerald-50 border border-emerald-200 text-sm text-slate-700">
+                    <strong className="block text-xs text-emerald-900">Hasil Penyelesaian</strong>
+                    <p className="whitespace-pre-wrap">{data.solusi_tindak_lanjut}</p>
+                  </div>
+                )}
                 {data.lampiran_url && (
                   <button type="button" className="btn-secondary text-xs" onClick={() => void download(data.lampiran_url!)}>
                     <Paperclip size={13} /> Buka Lampiran Bukti
@@ -227,7 +235,7 @@ export default function Page() {
                       </button>
                     )}
 
-                    {isManager && !['SELESAI', 'DITUTUP'].includes(data.status) && (
+                    {isManager && inHandling && !data.is_sensitif && (
                       <form onSubmit={(e) => postForm(e, 'dispositions')} className="p-3.5 rounded-xl border border-slate-200 bg-slate-50/50 space-y-3">
                         <div className="text-xs font-semibold text-slate-800">Disposisi Tindak Lanjut</div>
                         <div>
@@ -250,7 +258,7 @@ export default function Page() {
                         </div>
                         <div>
                           <label className="label">Tenggat Penyelesaian</label>
-                          <input name="deadline" type="date" className="input-field text-sm" required />
+                          <input name="deadline" type="date" min={new Date().toLocaleDateString('en-CA')} className="input-field text-sm" required />
                         </div>
                         <div>
                           <label className="label">Instruksi Tindak Lanjut</label>
@@ -260,12 +268,12 @@ export default function Page() {
                       </form>
                     )}
 
-                    {isPglK && data.is_sensitif && (
+                    {isPglK && inHandling && data.is_sensitif && (
                       <form onSubmit={(e) => postForm(e, 'forward-satgas')} className="p-3.5 rounded-xl border border-rose-200 bg-rose-50/40 space-y-3">
-                        <div className="text-xs font-semibold text-rose-900">Rujukan Resmi Satgas PPKS</div>
+                        <div className="text-xs font-semibold text-rose-900">Rujukan Resmi Satgas PPKPT</div>
                         <div>
                           <label className="label">Nomor Referensi Berkas</label>
-                          <input className="input-field text-sm" name="nomor_referensi" placeholder="Contoh: REF-PPKS-2025-01" required />
+                          <input className="input-field text-sm" name="nomor_referensi" placeholder="Contoh: REF-PPKPT-2026-01" required />
                         </div>
                         <div>
                           <label className="label">Petugas Penerima Satgas</label>
@@ -275,7 +283,7 @@ export default function Page() {
                       </form>
                     )}
 
-                    {!['SELESAI', 'DITUTUP'].includes(data.status) && (
+                    {inHandling && (
                       <form onSubmit={(e) => postForm(e, 'resolve')} className="p-3.5 rounded-xl border border-slate-200 bg-white space-y-3">
                         <div className="text-xs font-semibold text-slate-800">Tandai Aduan Selesai</div>
                         <div>

@@ -91,3 +91,15 @@ func TestExportServices(t *testing.T) {
 	}
 }
 
+
+func TestExportRkaSerapanWritesPercentages(t *testing.T) {
+	out := string(export.ExportRkaSerapanCSV(&model.RkaSerapan{
+		SerapanPerTriwulan: map[string]float64{"TW2": 5, "TW1": 17.5},
+		SerapanPerPos:      map[string]float64{"521111": 17.5},
+	}))
+	for _, want := range []string{"TRIWULAN,SERAPAN (%)", "TW1,17.50%\nTW2,5.00%", "521111,17.50%"} {
+		if !strings.Contains(strings.ReplaceAll(out, "\r\n", "\n"), want) {
+			t.Errorf("ekspor serapan tidak memuat %q:\n%s", want, out)
+		}
+	}
+}

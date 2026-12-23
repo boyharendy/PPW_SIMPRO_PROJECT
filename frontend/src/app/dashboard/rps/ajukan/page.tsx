@@ -82,7 +82,7 @@ export default function Page() {
       const apiPlans: CourseImprovementPlan[] = res.data || [];
       // Hanya rencana perbaikan nyata dari evaluasi perkuliahan sebelumnya yang ditampilkan.
       setRencanaList(
-        apiPlans.map((p) => ({
+        apiPlans.filter((p) => String(p.status).toUpperCase() !== 'SUDAH_DITERAPKAN').map((p) => ({
           id: p.id,
           uraian: p.uraian,
           kategori: p.kategori || 'CPMK_RPS',

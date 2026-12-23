@@ -7,6 +7,8 @@ export interface PublicCase {
   kategori: string;
   status: ComplaintStatus;
   tanggal_diterima: string;
+  solusi_tindak_lanjut?: string;
+  alasan_penutupan?: string;
   rating_kepuasan?: number;
   lampiran_id?: string;
   messages: { pengirim: string; isi: string; tanggal: string; lampiran_id?: string }[];

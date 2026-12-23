@@ -133,6 +133,31 @@ func trendPoints(buckets map[string]*trendBucket) []*model.SurveyTrendPoint {
 	return points
 }
 
+// recapProgram menyamakan nama panjang program dengan kode KP/PSI/PDLK agar
+// instrumen dengan penulisan berbeda dihitung sebagai satu program.
+func recapProgram(p model.PartnerProgramType) string {
+	switch p {
+	case model.ProgramKerjaPraktik:
+		return string(model.ProgramKP)
+	case model.ProgramProyekSistemInformasi:
+		return string(model.ProgramPSI)
+	case model.ProgramPembelajaranLuarKampus:
+		return string(model.ProgramPDLK)
+	}
+	return string(p)
+}
+
+// bucketScores mengembalikan rata-rata per kunci; kunci tanpa respons tidak dimuat.
+func bucketScores(buckets map[string]*trendBucket) map[string]float64 {
+	out := make(map[string]float64, len(buckets))
+	for k, b := range buckets {
+		if b.count > 0 {
+			out[k] = b.sum / float64(b.count)
+		}
+	}
+	return out
+}
+
 func responseRate(totalInv, totalResponden int) float64 {
 	if totalInv > 0 {
 		return float64(totalResponden) / float64(totalInv) * 100

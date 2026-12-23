@@ -19,6 +19,14 @@ func TestRpsHandlerUpdatePermissionsAndStatusGuards(t *testing.T) {
 	uc := usecase.NewRpsUsecase(repo)
 	h := NewRpsHandler(uc)
 
+	checklist := func(hasil string) []*model.RpsReviewItem {
+		var items []*model.RpsReviewItem
+		for _, k := range []string{model.RpsKomponenCplCpmk, model.RpsKomponenBahanKajian, model.RpsKomponenMetode, model.RpsKomponenPenilaian, model.RpsKomponenReferensi} {
+			items = append(items, &model.RpsReviewItem{Komponen: k, Hasil: hasil, Catatan: "catatan"})
+		}
+		return items
+	}
+
 	created, err := uc.CreateSubmission("dosen-1", &model.RpsSubmission{
 		CourseID:          "course-si301",
 		CourseName:        "Rekayasa Perangkat Lunak",
@@ -81,7 +89,7 @@ func TestRpsHandlerUpdatePermissionsAndStatusGuards(t *testing.T) {
 	}
 
 	// Move to PERLU_REVISI -> author allowed again (200 OK)
-	if err := uc.ReviewSubmission(created.ID, "dosen-reviewer-1", "Perlu perbaikan", "PERLU_REVISI"); err != nil {
+	if err := uc.ReviewSubmissionWithChecklist(created.ID, "dosen-reviewer-1", "Perlu perbaikan", "PERLU_REVISI", checklist("PERLU_PERBAIKAN")); err != nil {
 		t.Fatalf("ReviewSubmission PERLU_REVISI failed: %v", err)
 	}
 	if rec := sendUpdate(http.MethodPut, "dosen-1", model.RoleDosen, "/uploads/rps/v5.pdf", "Perbaikan selesai"); rec.Code != http.StatusOK {
@@ -95,7 +103,7 @@ func TestRpsHandlerUpdatePermissionsAndStatusGuards(t *testing.T) {
 	if err := uc.AssignReviewers(created.ID, []string{"dosen-reviewer-1"}); err != nil {
 		t.Fatalf("AssignReviewers after revision failed: %v", err)
 	}
-	if err := uc.ReviewSubmission(created.ID, "dosen-reviewer-1", "Disetujui", "DISETUJUI"); err != nil {
+	if err := uc.ReviewSubmissionWithChecklist(created.ID, "dosen-reviewer-1", "Disetujui", "DISETUJUI", checklist("SESUAI")); err != nil {
 		t.Fatalf("ReviewSubmission DISETUJUI failed: %v", err)
 	}
 	if rec := sendUpdate(http.MethodPut, "dosen-1", model.RoleDosen, "/uploads/rps/blocked2.pdf", "Blocked"); rec.Code != http.StatusForbidden {

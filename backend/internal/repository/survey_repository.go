@@ -95,6 +95,12 @@ func (r *supabaseSurveyRepository) CreateSurvey(survey *model.PartnerSurvey) (*m
 		"tahun_akademik": survey.TahunAkademik,
 		"is_active":      survey.IsActive,
 	}
+	if survey.Status != "" {
+		payload["status"] = survey.Status
+	}
+	if survey.SkalaMaks > 0 {
+		payload["skala_maks"] = survey.SkalaMaks
+	}
 
 	var inserted []*model.PartnerSurvey
 	if err := r.client.Insert("partner_surveys", payload, &inserted); err != nil {
@@ -114,7 +120,12 @@ func (r *supabaseSurveyRepository) CreateSurvey(survey *model.PartnerSurvey) (*m
 			"skala_min":  q.SkalaMin,
 			"skala_max":  q.SkalaMax,
 		}
-		_ = r.client.Insert("survey_questions", qPayload, nil)
+		if q.Bobot > 0 {
+			qPayload["bobot"] = q.Bobot
+		}
+		if err := r.client.Insert("survey_questions", qPayload, nil); err != nil {
+			return nil, fmt.Errorf("gagal menyimpan aspek penilaian: %w", err)
+		}
 	}
 
 	survey.CreatedAt = time.Now()
@@ -127,6 +138,15 @@ func (r *supabaseSurveyRepository) UpdateSurvey(id string, survey *model.Partner
 		"judul":     survey.Judul,
 		"is_active": survey.IsActive,
 	}
+	if survey.Program != "" {
+		payload["program"] = string(survey.Program)
+	}
+	if survey.TahunAkademik != "" {
+		payload["tahun_akademik"] = survey.TahunAkademik
+	}
+	if survey.SkalaMaks > 0 {
+		payload["skala_maks"] = survey.SkalaMaks
+	}
 	var updated []*model.PartnerSurvey
 	err := r.client.Update("partner_surveys", map[string]string{
 		"id": fmt.Sprintf("eq.%s", id),
@@ -134,7 +154,53 @@ func (r *supabaseSurveyRepository) UpdateSurvey(id string, survey *model.Partner
 	if err != nil {
 		return nil, err
 	}
+	if err := r.replaceQuestions(id, survey.Questions); err != nil {
+		return nil, err
+	}
 	return r.FindSurveyByID(id)
+}
+
+// replaceQuestions menyamakan aspek tersimpan dengan daftar baru. Pemanggil sudah memastikan
+// instrumen belum memiliki respons, jadi aspek yang dihapus tidak membawa nilai mitra.
+func (r *supabaseSurveyRepository) replaceQuestions(surveyID string, questions []*model.SurveyQuestion) error {
+	if len(questions) == 0 {
+		return nil
+	}
+	var stored []struct {
+		ID string `json:"id"`
+	}
+	if err := r.client.Select("survey_questions", map[string]string{
+		"survey_id": fmt.Sprintf("eq.%s", surveyID), "select": "id",
+	}, &stored); err != nil {
+		return fmt.Errorf("gagal membaca aspek penilaian: %w", err)
+	}
+	exists := map[string]bool{}
+	for _, s := range stored {
+		exists[s.ID] = true
+	}
+	for _, q := range questions {
+		row := map[string]interface{}{
+			"aspek": q.Aspek, "pertanyaan": q.Pertanyaan, "bobot": q.Bobot,
+			"urutan": q.Urutan, "skala_min": q.SkalaMin, "skala_max": q.SkalaMax,
+		}
+		var err error
+		if exists[q.ID] {
+			delete(exists, q.ID)
+			err = r.client.Update("survey_questions", map[string]string{"id": fmt.Sprintf("eq.%s", q.ID)}, row, nil)
+		} else {
+			row["id"], row["survey_id"] = q.ID, surveyID
+			err = r.client.Insert("survey_questions", row, nil)
+		}
+		if err != nil {
+			return fmt.Errorf("gagal menyimpan aspek penilaian: %w", err)
+		}
+	}
+	for removed := range exists {
+		if err := r.client.Delete("survey_questions", map[string]string{"id": fmt.Sprintf("eq.%s", removed)}); err != nil {
+			return fmt.Errorf("gagal menghapus aspek penilaian: %w", err)
+		}
+	}
+	return nil
 }
 
 func (r *supabaseSurveyRepository) DeleteSurvey(id string) error {
@@ -432,22 +498,25 @@ func (r *supabaseSurveyRepository) GetRecap(surveyID string) (*model.SurveyRecap
 
 	nums := computeRecap(survey.Questions, responses)
 
-	// Tren antar periode: semua instrumen pada program yang sama, dikelompokkan per tahun akademik.
+	// Indeks per program memakai semua instrumen; tren antar periode hanya instrumen
+	// pada program yang sama, dikelompokkan per tahun akademik.
 	buckets := map[string]*trendBucket{}
-	var sameProgram []*model.PartnerSurvey
+	programs := map[string]*trendBucket{}
+	addTrend(buckets, survey.TahunAkademik, responses)
+	addTrend(programs, recapProgram(survey.Program), responses)
+	var all []*model.PartnerSurvey
 	_ = r.client.Select("partner_surveys", map[string]string{
-		"program": fmt.Sprintf("eq.%s", survey.Program),
-		"select":  "id,tahun_akademik",
-	}, &sameProgram)
-	for _, s := range sameProgram {
+		"select": "id,program,tahun_akademik",
+	}, &all)
+	for _, s := range all {
 		if s.ID == surveyID {
-			addTrend(buckets, survey.TahunAkademik, responses)
-			continue
+			continue // sudah dihitung di atas
 		}
-		addTrend(buckets, s.TahunAkademik, r.loadRecapResponses(s.ID, false))
-	}
-	if len(sameProgram) == 0 {
-		addTrend(buckets, survey.TahunAkademik, responses)
+		resp := r.loadRecapResponses(s.ID, false)
+		addTrend(programs, recapProgram(s.Program), resp)
+		if s.Program == survey.Program {
+			addTrend(buckets, s.TahunAkademik, resp)
+		}
 	}
 
 	return &model.SurveyRecap{
@@ -458,7 +527,7 @@ func (r *supabaseSurveyRepository) GetRecap(surveyID string) (*model.SurveyRecap
 		ResponseRate:   responseRate(totalInv, nums.Responden),
 		SkorRataRata:   nums.SkorRataRata,
 		SkorPerAspek:   nums.SkorPerAspek,
-		SkorPerProgram: map[string]float64{string(survey.Program): nums.SkorRataRata},
+		SkorPerProgram: bucketScores(programs),
 		SkorPerMitra:   nums.SkorPerMitra,
 		TrenPeriode:    trendPoints(buckets),
 	}, nil
@@ -669,6 +738,15 @@ func (r *memorySurveyRepository) UpdateSurvey(id string, survey *model.PartnerSu
 	}
 	existing.Judul = survey.Judul
 	existing.IsActive = survey.IsActive
+	if survey.Program != "" {
+		existing.Program = survey.Program
+	}
+	if survey.TahunAkademik != "" {
+		existing.TahunAkademik = survey.TahunAkademik
+	}
+	if survey.SkalaMaks > 0 {
+		existing.SkalaMaks = survey.SkalaMaks
+	}
 	if len(survey.Questions) > 0 {
 		existing.Questions = survey.Questions
 	}
@@ -980,17 +1058,19 @@ func (r *memorySurveyRepository) GetRecap(surveyID string) (*model.SurveyRecap, 
 	responses := r.recapResponsesLocked(surveyID)
 	nums := computeRecap(s.Questions, responses)
 
-	// Tren antar periode: semua instrumen pada program yang sama, per tahun akademik.
+	// Indeks per program memakai semua instrumen; tren antar periode hanya instrumen
+	// pada program yang sama, per tahun akademik.
 	buckets := map[string]*trendBucket{}
+	programs := map[string]*trendBucket{}
 	for _, other := range r.surveys {
-		if other.Program != s.Program {
-			continue
+		resp := responses
+		if other.ID != surveyID {
+			resp = r.recapResponsesLocked(other.ID)
 		}
-		if other.ID == surveyID {
-			addTrend(buckets, s.TahunAkademik, responses)
-			continue
+		addTrend(programs, recapProgram(other.Program), resp)
+		if other.Program == s.Program {
+			addTrend(buckets, other.TahunAkademik, resp)
 		}
-		addTrend(buckets, other.TahunAkademik, r.recapResponsesLocked(other.ID))
 	}
 
 	return &model.SurveyRecap{
@@ -1001,7 +1081,7 @@ func (r *memorySurveyRepository) GetRecap(surveyID string) (*model.SurveyRecap, 
 		ResponseRate:   responseRate(totalInv, nums.Responden),
 		SkorRataRata:   nums.SkorRataRata,
 		SkorPerAspek:   nums.SkorPerAspek,
-		SkorPerProgram: map[string]float64{string(s.Program): nums.SkorRataRata},
+		SkorPerProgram: bucketScores(programs),
 		SkorPerMitra:   nums.SkorPerMitra,
 		TrenPeriode:    trendPoints(buckets),
 	}, nil

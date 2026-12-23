@@ -25,8 +25,12 @@ func TestRkaUsecase(t *testing.T) {
 		t.Fatalf("CreateRka failed: %v", err)
 	}
 
-	// 2. Add realization
+	// 2. Add realization: draf ditolak, RKA aktif diterima
 	item := created.BudgetItems[0]
+	if err := uc.AddRealization("2026", &model.RkaRealization{BudgetItemId: item.ID, Uraian: "Konsumsi", Nominal: 1, TanggalRealisasi: "2026-05-01"}); err == nil {
+		t.Fatal("realisasi pada RKA draf harus ditolak")
+	}
+	created.Status = model.BudgetStatusAktif
 	err = uc.AddRealization("2026", &model.RkaRealization{
 		BudgetItemId:    item.ID,
 		Uraian:           "Konsumsi Asesor",

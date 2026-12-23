@@ -20,6 +20,7 @@ import { formatDateShort } from '@/lib/utils';
 import { useApp } from '@/lib/context';
 import { surveyService } from '@/lib/api';
 import type { PartnerSurveyTemplate, SurveyProgram } from '@/lib/types';
+import { currentAcademicYear, isAcademicYear, surveyProgramOptions } from '@/lib/survey-programs';
 import MotionCard from '@/components/motion/MotionCard';
 
 const KOORDINATOR_ROLES = new Set([
@@ -28,6 +29,14 @@ const KOORDINATOR_ROLES = new Set([
   'KOORDINATOR_PSI',
   'KOORDINATOR_PDLK',
 ]);
+
+/** Susunan awal aspek; koordinator dapat mengubahnya selama instrumen masih draf. */
+const DEFAULT_ASPECTS = [
+  { nama_aspek: 'Integritas & Etika Profesional', deskripsi: 'Disiplin, tanggung jawab, dan etika kerja mahasiswa di lokasi mitra', bobot: 25 },
+  { nama_aspek: 'Kompetensi Teknis Bidang Sistem Informasi', deskripsi: 'Kemampuan analisis, rekayasa perangkat lunak, dan penyelesaian tugas teknis', bobot: 35 },
+  { nama_aspek: 'Komunikasi & Kolaborasi Tim', deskripsi: 'Kemampuan bekerja sama dan menyampaikan progres kepada pembimbing lapangan', bobot: 20 },
+  { nama_aspek: 'Inisiatif & Adaptabilitas', deskripsi: 'Kemandirian belajar dan kecepatan beradaptasi di lingkungan profesional', bobot: 20 },
+];
 
 export default function Page() {
   const { user } = useApp();
@@ -39,7 +48,11 @@ export default function Page() {
   const [modalOpen, setModalOpen] = useState(false);
   const [newProgram, setNewProgram] = useState<SurveyProgram>('KP');
   const [newNama, setNewNama] = useState('');
+  const [newTahun, setNewTahun] = useState(currentAcademicYear);
+  const programOptions = surveyProgramOptions(user.activeRole);
+  const selectedProgram = programOptions.some((o) => o.value === newProgram) ? newProgram : programOptions[0].value;
   const [newSkala, setNewSkala] = useState<number>(5);
+  const [createError, setCreateError] = useState<string | null>(null);
   const [busyId, setBusyId] = useState<string | null>(null);
   const [feedback, setFeedback] = useState<{ text: string; tone: 'ok' | 'error' } | null>(null);
   const [loadError, setLoadError] = useState<string | null>(null);
@@ -79,53 +92,22 @@ export default function Page() {
   const handleCreate = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!newNama.trim() || !isKoordinator) return;
+    if (!isAcademicYear(newTahun)) {
+      setCreateError('Tahun akademik harus berformat 2026/2027.');
+      return;
+    }
+    setCreateError(null);
     setBusyId('create');
     try {
       const tmplId = `tmpl-${Date.now()}`;
       await surveyService.createSurvey({
         id: tmplId,
-        program: newProgram,
+        program: selectedProgram,
+        tahun_akademik: newTahun.trim(),
         nama: newNama.trim(),
         skala_maks: newSkala,
         status: 'DRAF',
-        aspek: [
-          {
-            id: `asp-${tmplId}-1`,
-            template_id: tmplId,
-            nama_aspek: 'Integritas & Etika Profesional',
-            deskripsi: 'Disiplin, tanggung jawab, dan etika kerja mahasiswa di lokasi mitra',
-            bobot: 25,
-            urutan: 1,
-            is_active: true,
-          },
-          {
-            id: `asp-${tmplId}-2`,
-            template_id: tmplId,
-            nama_aspek: 'Kompetensi Teknis Bidang Sistem Informasi',
-            deskripsi: 'Kemampuan analisis, rekayasa perangkat lunak, dan penyelesaian tugas teknis',
-            bobot: 35,
-            urutan: 2,
-            is_active: true,
-          },
-          {
-            id: `asp-${tmplId}-3`,
-            template_id: tmplId,
-            nama_aspek: 'Komunikasi & Kolaborasi Tim',
-            deskripsi: 'Kemampuan bekerja sama dan menyampaikan progres kepada pembimbing lapangan',
-            bobot: 20,
-            urutan: 3,
-            is_active: true,
-          },
-          {
-            id: `asp-${tmplId}-4`,
-            template_id: tmplId,
-            nama_aspek: 'Inisiatif & Adaptabilitas',
-            deskripsi: 'Kemandirian belajar dan kecepatan beradaptasi di lingkungan profesional',
-            bobot: 20,
-            urutan: 4,
-            is_active: true,
-          },
-        ],
+        aspek: DEFAULT_ASPECTS.map((a, idx) => ({ ...a, id: `asp-${tmplId}-${idx + 1}`, template_id: tmplId, urutan: idx + 1, is_active: true })),
       });
       await loadTemplates();
       setNewNama('');
@@ -133,7 +115,7 @@ export default function Page() {
       setModalOpen(false);
       setFeedbackMsg('Template instrumen baru berhasil dibuat sebagai draf.');
     } catch (err) {
-      setFeedbackMsg(errorText(err, 'Gagal membuat template instrumen.'), 'error');
+      setCreateError(errorText(err, 'Gagal membuat template instrumen.'));
     } finally {
       setBusyId(null);
     }
@@ -212,7 +194,7 @@ export default function Page() {
         <div>
           <div className="font-semibold text-slate-900 text-sm">{r.nama}</div>
           <div className="text-xs text-slate-500 mt-0.5">
-            Skala 1–{r.skala_maks} • Diperbarui {formatDateShort(r.updated_at || r.created_at)}
+            {r.tahun_akademik ? `TA ${r.tahun_akademik} • ` : ''}Skala 1–{r.skala_maks} • Diperbarui {formatDateShort(r.updated_at || r.created_at)}
           </div>
         </div>
       ),
@@ -374,13 +356,11 @@ export default function Page() {
               <div>
                 <label className="label">Program Penempatan</label>
                 <select
-                  value={newProgram}
+                  value={selectedProgram}
                   onChange={(e) => setNewProgram(e.target.value as SurveyProgram)}
                   className="select-field"
                 >
-                  <option value="KP">Kerja Praktik (KP)</option>
-                  <option value="PSI">Proyek Sistem Informasi (PSI)</option>
-                  <option value="PDLK">Pembelajaran di Luar Kampus (PDLK)</option>
+                  {programOptions.map((o) => <option key={o.value} value={o.value}>{o.label}</option>)}
                 </select>
               </div>
               <div>
@@ -392,10 +372,21 @@ export default function Page() {
                 >
                   <option value={4}>Skala 1 – 4 (Likert 4)</option>
                   <option value={5}>Skala 1 – 5 (Likert 5)</option>
-                  <option value={7}>Skala 1 – 7 (Likert 7)</option>
-                  <option value={10}>Skala 1 – 10 (Numerik 10)</option>
                 </select>
               </div>
+            </div>
+
+            <div>
+              <label className="label">Tahun Akademik</label>
+              <input
+                type="text"
+                value={newTahun}
+                onChange={(e) => setNewTahun(e.target.value)}
+                placeholder="2026/2027"
+                className="input-field"
+                required
+              />
+              <p className="text-xs text-slate-500 mt-1">Menjadi periode pada tren kepuasan antar tahun.</p>
             </div>
 
             <div>
@@ -409,6 +400,10 @@ export default function Page() {
                 required
               />
             </div>
+
+            {createError && (
+              <div role="alert" className="p-3 rounded-xl bg-rose-50 border border-rose-200 text-xs font-medium text-rose-800">{createError}</div>
+            )}
 
             <div className="flex justify-end gap-2 pt-2 border-t border-slate-200">
               <button

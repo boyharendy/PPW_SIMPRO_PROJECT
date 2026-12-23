@@ -39,6 +39,7 @@ export interface PartnerSurveyTemplate {
   id: string;
   program: SurveyProgram;
   nama: string;
+  tahun_akademik?: string;
   skala_maks: number;
   status: SurveyTemplateStatus;
   dibuat_oleh: string;
@@ -195,6 +196,8 @@ export interface Publication {
   verifikator_nama?: string;
   diverifikasi_at?: string;
   catatan_verifikasi?: string;
+  is_forwarded_to_kinerja?: boolean;
+  forwarded_to_kinerja_at?: string;
   created_at: string;
   updated_at: string;
   authors: PublicationAuthor[];
@@ -396,6 +399,7 @@ export interface RkaRealization {
   mime_type_bukti?: string;
   ukuran_berkas_bukti?: number;
   data_url_bukti?: string;
+  bukti_transaksi_url?: string;
   status_pelaksanaan_saat_catat?: RkaActivityExecutionStatus;
   status: 'AKTIF' | 'DIBATALKAN';
   dicatat_oleh: string;
@@ -412,7 +416,7 @@ export type RpsReviewComponent =
   | 'METODE_PEMBELAJARAN'
   | 'BENTUK_BOBOT_PENILAIAN'
   | 'REFERENSI';
-export type RpsItemResult = 'SESUAI' | 'PERLU_PERBAIKAN' | 'TIDAK_SESUAI';
+export type RpsItemResult = 'SESUAI' | 'PERLU_PERBAIKAN' | 'TIDAK_SESUAI' | 'BELUM_DINILAI';
 
 export interface RpsReviewItem {
   id: string;

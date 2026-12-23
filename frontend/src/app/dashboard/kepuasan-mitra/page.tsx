@@ -12,13 +12,13 @@ import LoadErrorNotice, { errorText, loadOk } from '@/components/ui/LoadErrorNot
 import { formatDateShort } from '@/lib/utils';
 import { useApp } from '@/lib/context';
 import { referenceService, surveyService } from '@/lib/api';
-import type { SurveyRecap } from '@/lib/types/api';
 import type { Partner, PartnerSurveyResponse, PartnerSurveyInvitation, PartnerSurveyTemplate, SurveyProgram } from '@/lib/types';
 import MotionCard from '@/components/motion/MotionCard';
 import WordRevealHeading from '@/components/motion/WordRevealHeading';
 import MorphingTabBar from '@/components/motion/MorphingTabBar';
 import MorphingTabContent from '@/components/motion/MorphingTabContent';
 import SurveyRecapPanel from '@/components/kepuasan-mitra/SurveyRecapPanel';
+import { useSurveyRecap } from '@/components/kepuasan-mitra/useSurveyRecap';
 import VoidManualResponseButton from '@/components/kepuasan-mitra/VoidManualResponseButton';
 
 type EnrichedInvitation = PartnerSurveyInvitation & {
@@ -59,12 +59,12 @@ export default function Page() {
   const [invitations, setInvitations] = useState<EnrichedInvitation[]>([]);
   const [responses, setResponses] = useState<PartnerSurveyResponse[]>([]);
   const [selectedId, setSelectedId] = useState<string>('');
-  const [recap, setRecap] = useState<SurveyRecap | null>(null);
   const [selectedProgram, setSelectedProgram] = useState<ProgramFilter>('SEMUA');
   const [searchQuery, setSearchQuery] = useState('');
   const [detailRow, setDetailRow] = useState<OverviewRow | null>(null);
   const [loadError, setLoadError] = useState<string | null>(null);
   const [reloadKey, setReloadKey] = useState(0);
+  const [initialLoaded, setInitialLoaded] = useState(false);
 
   useEffect(() => {
     let active = true;
@@ -84,6 +84,8 @@ export default function Page() {
         if (!active) return;
         setResponses([]);
         setLoadError(errorText(err, 'Data kepuasan mitra gagal dimuat.'));
+      } finally {
+        if (active) setInitialLoaded(true);
       }
     }
     void loadInitial();
@@ -92,32 +94,8 @@ export default function Page() {
     };
   }, [user.activeRole, reloadKey]);
 
-  const [recapLoading, setRecapLoading] = useState(false);
-
-  useEffect(() => {
-    if (!selectedId) return;
-    let active = true;
-    queueMicrotask(() => {
-      if (active) setRecapLoading(true);
-    });
-    surveyService
-      .getRecap(selectedId)
-      .then((res) => {
-        if (active) setRecap(res.success && res.data ? res.data : null);
-        if (active && !res.success) setLoadError(res.message || 'Rekap kepuasan mitra gagal dimuat.');
-      })
-      .catch((err) => {
-        if (!active) return;
-        setRecap(null);
-        setLoadError(errorText(err, 'Rekap kepuasan mitra gagal dimuat.'));
-      })
-      .finally(() => {
-        if (active) setRecapLoading(false);
-      });
-    return () => {
-      active = false;
-    };
-  }, [selectedId, user.activeRole, reloadKey]);
+  const { recap, loading: recapLoading, error: recapError } = useSurveyRecap(selectedId, user.activeRole, reloadKey);
+  const notice = loadError || recapError;
 
   // Data induk mitra (referensi) untuk menamai indeks per mitra pada rekap.
   const [refPartners, setRefPartners] = useState<Partner[]>([]);
@@ -352,11 +330,13 @@ export default function Page() {
         }
       />
 
-      {loadError && <LoadErrorNotice message={loadError} onRetry={() => setReloadKey((k) => k + 1)} />}
+      {notice && <LoadErrorNotice message={notice} onRetry={() => setReloadKey((k) => k + 1)} />}
 
       <SurveyRecapPanel
         recap={recap}
-        loading={recapLoading}
+        loading={!initialLoaded || recapLoading}
+        failed={Boolean(notice)}
+        canManage={isKoordinator}
         templates={templates}
         selectedId={selectedId}
         onSelect={setSelectedId}

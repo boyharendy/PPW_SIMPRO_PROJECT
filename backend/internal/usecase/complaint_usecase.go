@@ -40,6 +40,7 @@ type complaintUsecase struct {
 	repo          repository.ComplaintRepository
 	pepper        []byte
 	permitManager *permit.PermitManager
+	refs          repository.ReferenceRepository
 }
 
 func NewComplaintUsecase(repo repository.ComplaintRepository) ComplaintUsecase {
@@ -49,8 +50,31 @@ func NewComplaintUsecase(repo repository.ComplaintRepository) ComplaintUsecase {
 	}
 	return NewSecureComplaints(repo, permit.NewPermitManager(""), key[:])
 }
-func NewSecureComplaints(repo repository.ComplaintRepository, manager *permit.PermitManager, pepper []byte) ComplaintUsecase {
-	return &complaintUsecase{repo: repo, permitManager: manager, pepper: pepper}
+func NewSecureComplaints(repo repository.ComplaintRepository, manager *permit.PermitManager, pepper []byte, refs ...repository.ReferenceRepository) ComplaintUsecase {
+	u := &complaintUsecase{repo: repo, permitManager: manager, pepper: pepper}
+	if len(refs) > 0 {
+		u.refs = refs[0]
+	}
+	return u
+}
+
+// inHandling: aduan sudah diverifikasi dan masih ditangani petugas.
+func inHandling(s model.ComplaintStatus) bool {
+	return s == model.ComplaintStatusDiverifikasi || s == model.ComplaintStatusDidisposisikan || s == model.ComplaintStatusDitindaklanjuti
+}
+
+func (u *complaintUsecase) requireHandling(id string) (*model.Complaint, error) {
+	c, err := u.repo.FindByID(id)
+	if err != nil {
+		return nil, err
+	}
+	if c.Status == model.ComplaintStatusDiterima {
+		return nil, errors.New("aduan harus diverifikasi lebih dahulu")
+	}
+	if !inHandling(c.Status) {
+		return nil, errors.New("aduan sudah selesai atau ditutup")
+	}
+	return c, nil
 }
 
 func (u *complaintUsecase) IssuePermit(ctx context.Context, userID string) (string, time.Time, error) {
@@ -120,6 +144,13 @@ func (u *complaintUsecase) GetPublicComplaint(ticket string) (*model.Complaint, 
 func (u *complaintUsecase) CreatePublicComplaint(req *model.PublicComplaintRequest) (*model.Complaint, error) {
 	if strings.TrimSpace(req.Judul) == "" || strings.TrimSpace(req.IsiAduan) == "" {
 		return nil, errors.New("judul dan isi aduan wajib diisi")
+	}
+
+	switch req.Kategori {
+	case model.ComplaintCatAkademik, model.ComplaintCatLayananAdministrasi, model.ComplaintCatKeuangan, model.ComplaintCatFasilitas,
+		model.ComplaintCatDosenTendik, model.ComplaintCatPerundunganKekerasan, model.ComplaintCatLainnya:
+	default:
+		return nil, errors.New("kategori aduan tidak dikenal")
 	}
 
 	key, exp, err := u.permitManager.Verify(req.PermitToken)
@@ -194,10 +225,30 @@ func (u *complaintUsecase) SubmitPublicRating(ticket string, rating int, komenta
 }
 
 func (u *complaintUsecase) UpdateComplaintStatus(id string, status model.ComplaintStatus, petugasID string) error {
-	return u.repo.UpdateStatus(id, status, petugasID)
+	switch status {
+	case model.ComplaintStatusDiverifikasi:
+		return u.VerifyComplaint(id, petugasID)
+	case model.ComplaintStatusDitindaklanjuti:
+		if _, err := u.requireHandling(id); err != nil {
+			return err
+		}
+		return u.repo.UpdateStatus(id, status, petugasID)
+	case model.ComplaintStatusSelesai:
+		return errors.New("aduan diselesaikan dengan mengisi uraian penyelesaian")
+	case model.ComplaintStatusDitutup:
+		return errors.New("aduan ditutup dengan mengisi alasan penutupan")
+	}
+	return errors.New("status aduan tidak valid")
 }
 
 func (u *complaintUsecase) VerifyComplaint(id string, petugasID string) error {
+	c, err := u.repo.FindByID(id)
+	if err != nil {
+		return err
+	}
+	if c.Status != model.ComplaintStatusDiterima {
+		return errors.New("aduan ini sudah diverifikasi")
+	}
 	return u.repo.Verify(id, petugasID)
 }
 
@@ -205,12 +256,22 @@ func (u *complaintUsecase) ResolveComplaint(id string, petugasID, solusi string)
 	if strings.TrimSpace(solusi) == "" {
 		return errors.New("uraian solusi atau tindak lanjut penyelesaian aduan wajib diisi")
 	}
+	if _, err := u.requireHandling(id); err != nil {
+		return err
+	}
 	return u.repo.Resolve(id, petugasID, solusi)
 }
 
 func (u *complaintUsecase) CloseComplaint(id string, petugasID, alasan string) error {
 	if strings.TrimSpace(alasan) == "" {
 		return errors.New("alasan penutupan tiket aduan wajib diisi")
+	}
+	c, err := u.repo.FindByID(id)
+	if err != nil {
+		return err
+	}
+	if c.Status != model.ComplaintStatusSelesai {
+		return errors.New("tiket hanya dapat ditutup setelah aduan selesai ditangani")
 	}
 	return u.repo.Close(id, petugasID, alasan)
 }
@@ -234,6 +295,32 @@ func (u *complaintUsecase) AddInternalMessage(id string, senderID string, sender
 }
 
 func (u *complaintUsecase) AddDisposition(id string, dariPetugasID, kepadaPetugasID, catatan string, deadline *time.Time) error {
+	c, err := u.requireHandling(id)
+	if err != nil {
+		return err
+	}
+	if c.IsSensitif {
+		return errors.New("aduan kekerasan hanya ditangani petugas khusus dan tidak dapat didisposisikan")
+	}
+	if deadline == nil {
+		return errors.New("tenggat tindak lanjut wajib diisi")
+	}
+	if deadline.Format("2006-01-02") < time.Now().Format("2006-01-02") {
+		return errors.New("tenggat tindak lanjut tidak boleh sudah lewat")
+	}
+	if u.refs != nil {
+		lecturers, err := u.refs.Lecturers()
+		if err != nil {
+			return err
+		}
+		registered := false
+		for _, l := range lecturers {
+			registered = registered || l.ID == kepadaPetugasID
+		}
+		if !registered {
+			return errors.New("penanggung jawab tidak terdaftar")
+		}
+	}
 	disp := &model.ComplaintDisposition{
 		ComplaintID:          id,
 		DariPetugasID:        dariPetugasID,
@@ -248,6 +335,13 @@ func (u *complaintUsecase) AddDisposition(id string, dariPetugasID, kepadaPetuga
 }
 
 func (u *complaintUsecase) ForwardToSatgas(id, tanggal, nomorReferensi, petugasSatgas string) error {
+	c, err := u.requireHandling(id)
+	if err != nil {
+		return err
+	}
+	if !c.IsSensitif && c.Kategori != model.ComplaintCatPerundunganKekerasan {
+		return errors.New("hanya aduan perundungan atau kekerasan yang diteruskan ke satuan tugas")
+	}
 	if tanggal == "" {
 		tanggal = time.Now().Format("2006-01-02")
 	}

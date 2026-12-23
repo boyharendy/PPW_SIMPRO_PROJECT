@@ -122,6 +122,11 @@ type ComplaintRecap struct {
 	KategoriDist                  map[string]int `json:"kategori_distribusi"`
 }
 
+// Overdue: tenggat berlaku sampai akhir hari yang ditetapkan.
+func (d *ComplaintDisposition) Overdue(now time.Time) bool {
+	return d.DeadlineTindakLanjut != nil && d.DeadlineTindakLanjut.Format("2006-01-02") < now.Format("2006-01-02")
+}
+
 // PostgreSQL stores the disposition deadline as a calendar date.
 func (d *ComplaintDisposition) UnmarshalJSON(data []byte) error {
 	type fields ComplaintDisposition

@@ -43,7 +43,7 @@ func ExportSurveyRecapCSV(recap *model.SurveyRecap) []byte {
 	_ = w.Write([]string{""})
 
 	// Skor Per Mitra
-	_ = w.Write([]string{"ID MITRA", "SKOR RATA-RATA"})
+	_ = w.Write([]string{"MITRA", "SKOR RATA-RATA"})
 	for _, mitra := range sortedKeys(recap.SkorPerMitra) {
 		_ = w.Write([]string{mitra, fmt.Sprintf("%.2f", recap.SkorPerMitra[mitra])})
 	}
@@ -180,21 +180,15 @@ func ExportRkaSerapanCSV(serapan *model.RkaSerapan) []byte {
 	_ = w.Write([]string{"Persentase Serapan", fmt.Sprintf("%.2f%%", serapan.PersentaseSerapan)})
 	_ = w.Write([]string{""})
 
-	_ = w.Write([]string{"TRIWULAN", "SERAPAN (RP)"})
-	for tw, val := range serapan.SerapanPerTriwulan {
-		_ = w.Write([]string{
-			tw,
-			fmt.Sprintf("%.2f", val),
-		})
+	_ = w.Write([]string{"TRIWULAN", "SERAPAN (%)"})
+	for _, tw := range sortedKeys(serapan.SerapanPerTriwulan) {
+		_ = w.Write([]string{tw, fmt.Sprintf("%.2f%%", serapan.SerapanPerTriwulan[tw])})
 	}
 	_ = w.Write([]string{""})
 
-	_ = w.Write([]string{"POS ANGGARAN", "REALISASI (RP)"})
-	for pos, val := range serapan.SerapanPerPos {
-		_ = w.Write([]string{
-			pos,
-			fmt.Sprintf("%.2f", val),
-		})
+	_ = w.Write([]string{"POS / KATEGORI ANGGARAN", "SERAPAN (%)"})
+	for _, pos := range sortedKeys(serapan.SerapanPerPos) {
+		_ = w.Write([]string{pos, fmt.Sprintf("%.2f%%", serapan.SerapanPerPos[pos])})
 	}
 
 	w.Flush()

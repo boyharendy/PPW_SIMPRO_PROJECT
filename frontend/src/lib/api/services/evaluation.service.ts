@@ -36,6 +36,19 @@ function blankEvaluation(classId: string): CourseEvaluation {
   };
 }
 
+type RawPlan = CourseImprovementPlan & { target_komponen_rps?: string };
+
+/** Backend menyimpan kategori rencana sebagai `target_komponen_rps`. */
+export function normalizePlan(plan: CourseImprovementPlan): CourseImprovementPlan {
+  const raw = plan as RawPlan;
+  return { ...plan, kategori: plan.kategori || (raw.target_komponen_rps as CourseImprovementPlan['kategori']) || 'CPMK_RPS' };
+}
+
+const withPlans = (ev: CourseEvaluation): CourseEvaluation => ({
+  ...ev,
+  improvement_plans: ev.improvement_plans?.map(normalizePlan),
+});
+
 const EMPTY_RECAP: EvaluationRecap = { total_evaluasi: 0, selesai: 0, draf: 0, rata_rata_cpmk: 0 };
 
 export const evaluationService = {
@@ -51,7 +64,7 @@ export const evaluationService = {
   getEvaluationByClass: async (classId: string): Promise<ApiResponse<CourseEvaluation>> => {
     try {
       const res = await apiRequest<CourseEvaluation>(API_ENDPOINTS.EVALUATIONS.BY_CLASS(classId));
-      if (res.data) return res;
+      if (res.data) return { ...res, data: withPlans(res.data) };
     } catch (err) {
       // 404 = kelas belum punya evaluasi: tampilkan formulir kosong. Galat lain dilaporkan apa adanya.
       if (!(err && typeof err === 'object' && 'status' in err && (err as { status: number }).status === 404)) {
@@ -65,7 +78,7 @@ export const evaluationService = {
     if (!isUuid(id)) return evaluationService.getEvaluationByClass(id);
     try {
       const res = await apiRequest<CourseEvaluation>(API_ENDPOINTS.EVALUATIONS.DETAIL(id));
-      if (res.data) return res;
+      if (res.data) return { ...res, data: withPlans(res.data) };
     } catch {
       // ID bisa berupa ID kelas: coba jalur per kelas.
     }
@@ -142,7 +155,7 @@ export const evaluationService = {
   getImprovementPlansByCourse: async (courseId: string): Promise<ApiResponse<CourseImprovementPlan[]>> => {
     try {
       const res = await apiRequest<CourseImprovementPlan[]>(API_ENDPOINTS.EVALUATIONS.COURSE_PLANS(courseId));
-      return { ...res, data: Array.isArray(res.data) ? res.data : [] };
+      return { ...res, data: Array.isArray(res.data) ? res.data.map(normalizePlan) : [] };
     } catch (err) {
       return failedRead(err, [] as CourseImprovementPlan[]);
     }

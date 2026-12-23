@@ -441,6 +441,11 @@ func TestRouter_Publication_RBAC_And_StatusUpdate(t *testing.T) {
 		"tipe":          "JURNAL",
 		"tipe_pencatat": "MAHASISWA",
 		"tahun_terbit":  2025,
+		"verifikator_id": "dosen-pembimbing-1",
+		"authors": []map[string]any{
+			{"nama_penulis": "Sari Mahasiswa", "tipe_penulis": "MAHASISWA", "peran": "PENULIS_PERTAMA", "urutan": 1},
+			{"user_id": "dosen-pembimbing-1", "nama_penulis": "Dr. Pembimbing", "tipe_penulis": "DOSEN", "peran": "PEMBIMBING", "urutan": 2},
+		},
 	})
 	req, _ = http.NewRequest(http.MethodPost, "/api/v1/publications", bytes.NewBuffer(createBody))
 	req.Header.Set("Content-Type", "application/json")
@@ -471,6 +476,24 @@ func TestRouter_Publication_RBAC_And_StatusUpdate(t *testing.T) {
 	if w.Code != http.StatusCreated {
 		t.Fatalf("expected 201 for assigning internal reviewer, got %d: %s", w.Code, w.Body.String())
 	}
+
+	// Naskah yang masih direview internal belum boleh diajukan
+	statusURL := "/api/v1/publications/" + pubResp.Data.ID + "/status"
+	inReview, _ := json.Marshal(map[string]string{"status": "DIAJUKAN", "bukti": "Bukti_Submit.pdf"})
+	req, _ = http.NewRequest(http.MethodPatch, statusURL, bytes.NewBuffer(inReview))
+	req.Header.Set("Content-Type", "application/json")
+	req.Header.Set("Authorization", "Bearer "+mhsToken)
+	w = httptest.NewRecorder()
+	r.ServeHTTP(w, req)
+	if w.Code != http.StatusBadRequest {
+		t.Fatalf("expected 400 while internal review is running, got %d: %s", w.Code, w.Body.String())
+	}
+	req, _ = http.NewRequest(http.MethodPost, "/api/v1/publications", bytes.NewBuffer(createBody))
+	req.Header.Set("Content-Type", "application/json")
+	req.Header.Set("Authorization", "Bearer "+mhsToken)
+	w = httptest.NewRecorder()
+	r.ServeHTTP(w, req)
+	_ = json.Unmarshal(w.Body.Bytes(), &pubResp)
 
 	// Mahasiswa updates publication status directly to DIAJUKAN
 	statusBody, _ := json.Marshal(map[string]string{
@@ -563,7 +586,7 @@ func TestRouter_RoleSessionAndCrossRoleFlow(t *testing.T) {
 	pubData, _ := createdResp["data"].(map[string]any)
 	pubID, _ := pubData["id"].(string)
 
-	_ = jsonRequest(t, r, "/api/v1/publications/"+pubID+"/submit", mhsToken, map[string]any{}, http.StatusOK)
+	_ = jsonRequest(t, r, "/api/v1/publications/"+pubID+"/submit", mhsToken, map[string]any{"bukti": "https://jurnal.example.test/submit/1"}, http.StatusOK)
 
 	// Dosen Verifikator sees item in verification-queue and verifies it
 	req := httptest.NewRequest(http.MethodGet, "/api/v1/publications/verification-queue", nil)

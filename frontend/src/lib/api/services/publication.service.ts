@@ -83,7 +83,7 @@ export const publicationService = {
   assignVerifier: async (id: string, verifierId: string): Promise<ApiResponse<Publication>> => {
     return apiRequest<Publication>(API_ENDPOINTS.PUBLICATIONS.VERIFIER(id), {
       method: 'PUT',
-      body: { verifikator_id: verifierId },
+      body: { verifier_id: verifierId },
     });
   },
 
@@ -93,10 +93,15 @@ export const publicationService = {
     });
   },
 
-  submitPublication: async (id: string): Promise<ApiResponse<Publication>> => {
+  submitPublication: async (id: string, bukti: string): Promise<ApiResponse<Publication>> => {
     return apiRequest<Publication>(API_ENDPOINTS.PUBLICATIONS.SUBMIT(id), {
       method: 'POST',
+      body: { bukti },
     });
+  },
+
+  forwardToKinerja: async (id: string): Promise<ApiResponse<void>> => {
+    return apiRequest<void>(API_ENDPOINTS.PUBLICATIONS.FORWARD_KINERJA(id), { method: 'POST' });
   },
 
   addStageLog: async (id: string, data: Partial<PublicationStageLog>): Promise<ApiResponse<PublicationStageLog>> => {
@@ -118,7 +123,7 @@ export const publicationService = {
 
   updateStatus: async (
     id: string,
-    data: { status: string; catatan?: string; bukti?: string; tanggal_tahap?: string; jenis_bukti?: string }
+    data: { status: string; catatan?: string; bukti?: string; tanggal_tahap?: string }
   ): Promise<ApiResponse<Publication>> => {
     return apiRequest<Publication>(API_ENDPOINTS.PUBLICATIONS.STATUS(id), {
       method: 'PATCH',

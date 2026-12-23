@@ -53,6 +53,12 @@ type RpsReview struct {
 	CreatedAt       time.Time        `json:"created_at"`
 }
 
+// RpsRatification mencatat siapa yang mengesahkan RPS beserta catatannya.
+type RpsRatification struct {
+	OlehID  string
+	Catatan string
+}
+
 type RpsVersion struct {
 	ID              string    `json:"id"`
 	RpsSubmissionID string    `json:"rps_submission_id"`

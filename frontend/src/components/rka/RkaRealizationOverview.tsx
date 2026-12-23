@@ -6,6 +6,33 @@ import { formatFileSize } from '@/lib/rka-utils';
 import type { RkaActivity, RkaBudgetItem, RkaRealization } from '@/lib/types';
 import { formatDateShort, formatRupiah } from '@/lib/utils';
 
+/** Bukti hanya ditampilkan bila memang ada; bukti perjalanan dinas dilihat pada halaman perjalanannya. */
+function RealizationProof({ realization: r }: { realization: RkaRealization }) {
+  const href = r.data_url_bukti || r.bukti_transaksi_url;
+  const label = r.nama_berkas_bukti || (r.bukti_transaksi_url ? 'Buka tautan bukti' : '');
+  if (!label) {
+    return r.business_trip_id ? null : (
+      <span className="px-2 py-0.5 rounded-md bg-amber-50 text-amber-700 border border-amber-200">Belum ada bukti</span>
+    );
+  }
+  const text = (
+    <>
+      <Paperclip size={11} /> {label}
+      {r.ukuran_berkas_bukti ? ` (${formatFileSize(r.ukuran_berkas_bukti)})` : ''}
+    </>
+  );
+  if (!href) return <span className="inline-flex items-center gap-1 bg-slate-100 px-2 py-0.5 rounded-md">{text}</span>;
+  return (
+    <a
+      href={href}
+      {...(r.data_url_bukti ? { download: r.nama_berkas_bukti || 'bukti' } : { target: '_blank', rel: 'noopener noreferrer' })}
+      className="inline-flex items-center gap-1 bg-blue-50 text-blue-700 px-2 py-0.5 rounded-md hover:underline"
+    >
+      {text}
+    </a>
+  );
+}
+
 /**
  * Builds column definitions for the RKA realization history table.
  */
@@ -53,10 +80,7 @@ export function buildRkaRealizationColumns(
         <div className="max-w-md space-y-1">
           <div className="text-xs text-slate-700">{r.uraian}</div>
           <div className="flex items-center gap-2 flex-wrap text-[11px] text-slate-500">
-            <span className="inline-flex items-center gap-1 bg-slate-100 px-2 py-0.5 rounded-md">
-              <Paperclip size={11} /> {r.nama_berkas_bukti || 'Bukti terlampir'}
-              {r.ukuran_berkas_bukti ? ` (${formatFileSize(r.ukuran_berkas_bukti)})` : ''}
-            </span>
+            <RealizationProof realization={r} />
             {r.business_trip_id && (
               <Link
                 href={`/dashboard/perjalanan-dinas/${r.business_trip_id}`}

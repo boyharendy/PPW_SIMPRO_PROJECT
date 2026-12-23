@@ -119,15 +119,21 @@ func (h *PublicationHandler) UpdatePublicationStatus(c *gin.Context) {
 		Status  model.PublicationStatus `json:"status" binding:"required"`
 		Catatan string                  `json:"catatan"`
 		Bukti   string                  `json:"bukti"`
+		Tanggal string                  `json:"tanggal_tahap"`
 	}
 	if err := c.ShouldBindJSON(&req); err != nil {
 		response.BadRequest(c, "Status publikasi tidak valid", err.Error())
 		return
 	}
 
-	updated, err := h.usecase.UpdatePublicationStatus(id, userID, req.Status, req.Catatan, req.Bukti)
-	if err != nil {
+	stage := &model.PublicationStageLog{Tahap: req.Status, TanggalTahap: req.Tanggal, Catatan: req.Catatan, TautanBukti: req.Bukti}
+	if err := h.usecase.AddStageLog(id, userID, stage); err != nil {
 		response.BadRequest(c, err.Error(), nil)
+		return
+	}
+	updated, err := h.usecase.GetPublicationByID(id)
+	if err != nil {
+		response.InternalServerError(c, "Status tersimpan, tetapi detail publikasi gagal dimuat")
 		return
 	}
 	response.Success(c, http.StatusOK, "Status publikasi berhasil diperbarui", updated)
@@ -150,11 +156,32 @@ func (h *PublicationHandler) SubmitPublication(c *gin.Context) {
 		return
 	}
 	id := c.Param("id")
-	if err := h.usecase.SubmitPublication(id); err != nil {
+	var req struct {
+		Bukti string `json:"bukti"`
+	}
+	if c.Request.ContentLength != 0 {
+		if err := c.ShouldBindJSON(&req); err != nil {
+			response.BadRequest(c, "Data pengajuan publikasi tidak valid", err.Error())
+			return
+		}
+	}
+	if err := h.usecase.SubmitPublication(id, c.GetString(middleware.CtxUserID), req.Bukti); err != nil {
 		response.BadRequest(c, err.Error(), nil)
 		return
 	}
-	response.Success(c, http.StatusOK, "Publikasi berhasil diajukan untuk verifikasi", nil)
+	response.Success(c, http.StatusOK, "Publikasi berhasil diajukan", nil)
+}
+
+// ForwardToKinerja handles POST /api/v1/publications/:id/forward-kinerja
+func (h *PublicationHandler) ForwardToKinerja(c *gin.Context) {
+	if !h.permit(c, "assignReview") {
+		return
+	}
+	if err := h.usecase.ForwardToKinerja(c.Param("id")); err != nil {
+		response.BadRequest(c, err.Error(), nil)
+		return
+	}
+	response.Success(c, http.StatusOK, "Publikasi diteruskan ke data kinerja dosen", nil)
 }
 
 func (h *PublicationHandler) AddStageLog(c *gin.Context) {

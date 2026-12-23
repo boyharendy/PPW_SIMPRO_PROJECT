@@ -24,6 +24,17 @@ test('Kepuasan Mitra menampilkan indeks kepuasan, tingkat respons, dan filter pe
   assert.match(recapPanel, /Per mitra/);
   assert.match(recapPanel, /Tren antar periode/);
   assert.match(recapPanel, /Tingkat respons/);
+  // FR-28: indeks per program
+  assert.match(recapPanel, /title="Per program"/);
+  assert.match(recapPanel, /skor_per_program/);
+});
+
+test('Rekap Kepuasan Mitra membedakan belum ada instrumen dari gagal dimuat', () => {
+  const pageCode = readSrc('app/dashboard/kepuasan-mitra/page.tsx');
+  const recapPanel = readSrc('components/kepuasan-mitra/SurveyRecapPanel.tsx');
+  assert.match(recapPanel, /failed && !recap \?[\s\S]*?Rekap belum dapat dimuat/);
+  assert.match(recapPanel, /templates\.length === 0 \?[\s\S]*?Belum ada instrumen kuesioner/);
+  assert.match(pageCode, /failed=\{Boolean\(notice\)\}/);
 });
 
 test('Publikasi mendukung siklus penuh, tanggal tahap, filter verifikasi mahasiswa, rekap status, & teruskan kinerja dosen', () => {

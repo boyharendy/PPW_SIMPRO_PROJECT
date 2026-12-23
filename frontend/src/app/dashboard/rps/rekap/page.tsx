@@ -78,7 +78,7 @@ export default function Page() {
         sks: c.sks,
         dosen: sub?.dosen_pengampu_nama || sub?.dosen_pengampu?.nama_lengkap || 'Tim Pengampu MK',
         versi: sub ? `v${sub.versi_terbaru}.0` : '-',
-        reviewer: sub?.reviews?.[0]?.reviewer?.nama_lengkap || (sub ? 'Menunggu Penugasan' : '-'),
+        reviewer: sub?.reviewer_nama || (sub ? 'Menunggu Penugasan' : '-'),
         status: sub?.status || 'BELUM',
       };
     });
@@ -93,7 +93,7 @@ export default function Page() {
         sks: s.course?.sks || 3,
         dosen: s.dosen_pengampu_nama || s.dosen_pengampu?.nama_lengkap || 'Dosen Pengampu',
         versi: `v${s.versi_terbaru}.0`,
-        reviewer: s.reviews?.[0]?.reviewer?.nama_lengkap || 'Menunggu Penugasan',
+        reviewer: s.reviewer_nama || 'Menunggu Penugasan',
         status: s.status,
       }));
 

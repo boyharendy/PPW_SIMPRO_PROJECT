@@ -81,15 +81,17 @@ type application struct {
 }
 
 func (a application) handlers(ctx context.Context, r repos, rollback func(func())) delivery.RouterParams {
-	complaints := usecase.NewSecureComplaints(r.complaints, a.permits, []byte(a.cfg.TicketPepper))
+	complaints := usecase.NewSecureComplaints(r.complaints, a.permits, []byte(a.cfg.TicketPepper), r.ref)
 	files := usecase.NewPrivateAttachments(ctx, r.files, r.admin, a.objects, rollback)
+	surveys := handler.NewSurveyHandler(usecase.NewSurveyUsecase(r.surveys))
+	surveys.Partners = r.ref
 	return delivery.RouterParams{Config: a.cfg, AuthHandler: a.auth, HealthHandler: handler.NewHealthHandler(a.cfg),
 		UserHandler: handler.NewUserHandler(usecase.NewUserUsecase(r.users)), ReferenceHandler: handler.NewReferenceHandler(r.ref, r.eval),
 		ComplaintHandler: handler.NewComplaintHandler(complaints, files), AttachmentHandler: handler.NewAttachmentHandler(files, r.attachmentAccess),
-		PublicationHandler: handler.NewPublicationHandler(usecase.NewPublicationUsecase(r.pubs)), TripHandler: handler.NewTripHandler(usecase.NewTripUsecase(r.trips, r.rka), files),
-		RpsHandler: handler.NewRpsHandler(usecase.NewRpsUsecase(r.rps, r.eval)), EvaluationHandler: handler.NewEvaluationHandler(usecase.NewEvaluationUsecase(r.eval)),
+		PublicationHandler: handler.NewPublicationHandler(usecase.NewPublicationUsecase(r.pubs, r.ref)), TripHandler: handler.NewTripHandler(usecase.NewTripUsecase(r.trips, r.rka), files),
+		RpsHandler: handler.NewRpsHandler(usecase.NewCheckedRpsUsecase(r.rps, r.eval, r.ref)), EvaluationHandler: handler.NewEvaluationHandler(usecase.NewEvaluationUsecase(r.eval, r.ref)),
 		PerwalianHandler: handler.NewPerwalianHandler(usecase.NewPerwalianUsecase(r.perwalian)),
-		RkaHandler: handler.NewRkaHandler(usecase.NewRkaUsecase(r.rka)), SurveyHandler: handler.NewSurveyHandler(usecase.NewSurveyUsecase(r.surveys)),
+		RkaHandler: handler.NewRkaHandler(usecase.NewRkaUsecase(r.rka)), SurveyHandler: surveys,
 		DashboardHandler: handler.NewDashboardHandler(r.surveys, r.pubs, r.trips, r.rka, r.rps, r.eval, r.complaints), AdminHandler: handler.NewAdminHandler(usecase.NewAdminUsecase(r.admin, a.jobs))}
 }
 func (r repos) attachmentAccess(user *model.User, kind model.AttachmentEntityType, id string, write bool) bool {

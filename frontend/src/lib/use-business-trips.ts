@@ -7,7 +7,11 @@ import { tripService } from '@/lib/api/services/trip.service';
 import { useUser } from '@/lib/context';
 import { resolveTripUserName } from '@/lib/trip-utils';
 import { errorText } from '@/components/ui/LoadErrorNotice';
-import type { BusinessTrip, RkaDocument } from '@/lib/types';
+import { apiRequest } from '@/lib/api/client';
+import { API_ENDPOINTS } from '@/lib/api/endpoints';
+import type { BusinessTrip, RkaBudgetItem, RkaDocument } from '@/lib/types';
+
+type TripPos = Pick<RkaBudgetItem, 'id' | 'kode_pos' | 'nama_pos' | 'sisa_anggaran'>;
 
 function enrichTripNames(trips: BusinessTrip[], userNameMap: Record<string, string>): BusinessTrip[] {
   return trips.map((trip) => {
@@ -71,11 +75,19 @@ async function loadTripsAndBudgets(tripId: string | null | undefined, currentRol
     .getLecturers()
     .then((res) => res.data ?? []);
 
-  const [tripResult, budgets, lecturerResult] = await Promise.allSettled([
+  // Pelaksana tidak dapat membuka dokumen RKA, jadi nama pos diambil dari daftar pos perjalanan.
+  const fetchOptions =
+    currentRole === 'ADMIN_PRODI' || currentRole === 'KAPRODI'
+      ? Promise.resolve([] as TripPos[])
+      : apiRequest<TripPos[]>(API_ENDPOINTS.TRIPS.BUDGET_OPTIONS).then((res) => res.data ?? []);
+
+  const [tripResult, budgets, lecturerResult, optionResult] = await Promise.allSettled([
     fetchTrips,
     fetchBudgets,
     fetchLecturers,
+    fetchOptions,
   ]);
+  const posById = new Map((optionResult.status === 'fulfilled' ? optionResult.value : []).map((p) => [p.id, p]));
 
   const userNameMap: Record<string, string> = {};
   if (lecturerResult.status === 'fulfilled') {
@@ -89,7 +101,10 @@ async function loadTripsAndBudgets(tripId: string | null | undefined, currentRol
 
   const rawTrips = tripResult.status === 'fulfilled' ? tripResult.value : [];
   return {
-    trips: enrichTripNames(rawTrips, userNameMap),
+    trips: enrichTripNames(rawTrips, userNameMap).map((trip) => {
+      const pos = trip.rka_budget_item_id ? posById.get(trip.rka_budget_item_id) : undefined;
+      return pos && !trip.budget_item ? { ...trip, budget_item: pos as RkaBudgetItem } : trip;
+    }),
     rkaDocs: budgets.status === 'fulfilled' ? budgets.value : [],
     userNameMap,
     // Hanya kegagalan memuat perjalanan yang dilaporkan; data pendukung boleh kosong.

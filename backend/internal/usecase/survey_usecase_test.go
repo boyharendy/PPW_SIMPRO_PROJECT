@@ -48,6 +48,10 @@ func TestSurveyUsecase(t *testing.T) {
 		t.Fatalf("GetPlacements failed: %v", err)
 	}
 
+	if err := uc.ActivateTemplate(dup.ID); err != nil {
+		t.Fatalf("ActivateTemplate duplikat failed: %v", err)
+	}
+
 	// 4. Create Invitation & Actions (Send, Remind, Resend, Cancel)
 	inv, err := uc.CreateInvitation(&model.PartnerInvitation{
 		SurveyID:       dup.ID,

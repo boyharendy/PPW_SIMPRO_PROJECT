@@ -70,6 +70,14 @@ func (p *Publication) Deletable() bool {
 		return false
 	}
 }
+// Submitted menyatakan naskah sudah melewati tahap draf dan review internal.
+func (p *Publication) Submitted() bool {
+	switch p.Status {
+	case "", PubStatusDraft, PubStatusDraf, PubStatusReviewInternal:
+		return false
+	}
+	return true
+}
 func (p *Publication) Reviewer(id string) bool {
 	for _, r := range p.Reviews {
 		if r != nil && r.ReviewerID == id && r.Status != "DIBATALKAN" {

@@ -25,6 +25,8 @@ interface RkaRealizationModalProps {
   nominal: string;
   uraian: string;
   proofFileMeta: ProofFileMeta | null;
+  proofLink: string;
+  onChangeProofLink: (val: string) => void;
   isSubmitting: boolean;
   onClose: () => void;
   onSubmit: (e: React.FormEvent) => void;
@@ -53,6 +55,8 @@ export default function RkaRealizationModal({
   nominal,
   uraian,
   proofFileMeta,
+  proofLink,
+  onChangeProofLink,
   isSubmitting,
   onClose,
   onSubmit,
@@ -208,9 +212,17 @@ export default function RkaRealizationModal({
               </div>
             ) : (
               <p className="mt-1.5 text-[10px] text-slate-400">
-                Format yang diizinkan: PDF, JPG, PNG, DOCX, XLSX (Maks. 10 MB).
+                Format yang diizinkan: PDF, JPG, PNG, DOCX, XLSX (Maks. 700 KB).
               </p>
             )}
+            <input
+              type="url"
+              value={proofLink}
+              onChange={(e) => onChangeProofLink(e.target.value)}
+              aria-label="Tautan bukti pengeluaran"
+              placeholder="Atau tempel tautan bukti, mis. https://drive.google.com/..."
+              className="input-field text-xs mt-2"
+            />
           </div>
         </div>
 

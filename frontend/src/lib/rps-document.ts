@@ -23,13 +23,18 @@ export function isValidRpsLink(url: string): boolean {
 
 /** Unggah berkas RPS sebagai lampiran milik pengajuan, lalu kembalikan nilai `dokumen_url`-nya. */
 export async function uploadRpsDocument(rpsId: string, file: File): Promise<string> {
+  return uploadEntityDocument('RPS', rpsId, file);
+}
+
+/** Unggah berkas sebagai lampiran milik sebuah data, lalu kembalikan penanda `attachment:<id>`. */
+export async function uploadEntityDocument(entityType: 'RPS' | 'PUBLICATION', entityId: string, file: File): Promise<string> {
   const form = new FormData();
   form.set('file', file);
-  form.set('entity_type', 'RPS');
-  form.set('entity_id', rpsId);
+  form.set('entity_type', entityType);
+  form.set('entity_id', entityId);
   const res = await apiClient.upload<{ id?: string }>('/attachments', form);
   const id = res.data?.id;
-  if (!id) throw new Error('Server tidak mengembalikan identitas berkas RPS.');
+  if (!id) throw new Error('Server tidak mengembalikan identitas berkas.');
   return ATTACHMENT_PREFIX + id;
 }
 
@@ -40,7 +45,7 @@ export async function resolveRpsDocumentUrl(url: string): Promise<string> {
   if (kind === 'attachment') {
     const id = url.trim().slice(ATTACHMENT_PREFIX.length);
     const res = await apiClient.get<{ url: string }>('/attachments/' + encodeURIComponent(id) + '/url');
-    if (!res.data?.url) throw new Error('Tautan berkas RPS tidak tersedia.');
+    if (!res.data?.url) throw new Error('Tautan berkas tidak tersedia.');
     return new URL(res.data.url, window.location.origin).href;
   }
   throw new Error('Dokumen RPS belum diunggah.');

@@ -313,7 +313,7 @@ export default function TripApprovalModal({
               <span className="font-semibold text-slate-900">
                 {budgetItem
                   ? `${budgetItem.kode_pos} — ${budgetItem.nama_pos}`
-                  : trip.rka_budget_item_id || 'Pos RKA Perjalanan Dinas'}
+                  : 'Pos RKA tidak ditemukan'}
               </span>
             </div>
             {budgetItem?.sisa_anggaran !== undefined && (

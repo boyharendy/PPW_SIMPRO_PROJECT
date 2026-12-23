@@ -116,7 +116,7 @@ func (r *supabaseComplaintRepository) FindByID(id string) (*model.Complaint, err
 	// Check automatic escalation if disposition deadline is overdue
 	now := time.Now()
 	for _, d := range disps {
-		if d.DeadlineTindakLanjut != nil && d.DeadlineTindakLanjut.Before(now) &&
+		if d.Overdue(now) &&
 			c.Status != model.ComplaintStatusSelesai && c.Status != model.ComplaintStatusDitutup {
 			c.IsEscalatedKaprodi = true
 		}
@@ -425,7 +425,7 @@ func (r *memoryComplaintRepository) checkEscalation(c *model.Complaint) {
 	}
 	now := time.Now()
 	for _, d := range r.dispositions[c.ID] {
-		if d.DeadlineTindakLanjut != nil && d.DeadlineTindakLanjut.Before(now) {
+		if d.Overdue(now) {
 			c.IsEscalatedKaprodi = true
 			c.EscalatedAt = &now
 		}

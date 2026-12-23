@@ -2,6 +2,8 @@ package usecase
 
 import (
 	"errors"
+	"slices"
+	"strings"
 
 	"simpro-backend/internal/model"
 	"simpro-backend/internal/repository"
@@ -17,7 +19,7 @@ type RpsUsecase interface {
 	AssignReviewer(id string, reviewerID string) error
 	ReviewSubmission(id string, reviewerID string, komentar, rekomendasi string) error
 	ReviewSubmissionWithChecklist(id string, reviewerID string, komentar, rekomendasi string, items []*model.RpsReviewItem) error
-	RatifySubmission(id string) error
+	RatifySubmission(id string, ratification ...model.RpsRatification) error
 	GetRecap() (*model.RpsRecap, error)
 
 	AssignReviewers(id string, reviewerIDs []string) error
@@ -29,6 +31,12 @@ type RpsUsecase interface {
 type rpsUsecase struct {
 	repo     repository.RpsRepository
 	evalRepo repository.EvaluationRepository
+	refs     repository.ReferenceRepository
+}
+
+// NewCheckedRpsUsecase juga memeriksa mata kuliah, periode, dan reviewer terhadap data referensi.
+func NewCheckedRpsUsecase(repo repository.RpsRepository, evalRepo repository.EvaluationRepository, refs repository.ReferenceRepository) RpsUsecase {
+	return &rpsUsecase{repo: repo, evalRepo: evalRepo, refs: refs}
 }
 
 func NewRpsUsecase(repo repository.RpsRepository, evalRepo ...repository.EvaluationRepository) RpsUsecase {
@@ -44,12 +52,75 @@ func (u *rpsUsecase) GetSubmissions(courseID, status string) ([]*model.RpsSubmis
 }
 
 func (u *rpsUsecase) GetSubmissionByID(id string) (*model.RpsSubmission, error) {
-	return u.repo.FindByID(id)
+	sub, err := u.repo.FindByID(id)
+	if err != nil {
+		return nil, err
+	}
+	out := *sub
+	out.ImprovementPlans = u.carriedPlans(sub)
+	return &out, nil
+}
+
+// carriedPlans menggabungkan rencana perbaikan yang sudah ditandai pada RPS ini dengan rencana dari
+// evaluasi perkuliahan sebelumnya yang belum diterapkan, agar terlihat selama proses review.
+func (u *rpsUsecase) carriedPlans(sub *model.RpsSubmission) []*model.CourseImprovementPlan {
+	plans := slices.Clone(sub.ImprovementPlans)
+	if u.evalRepo == nil {
+		return plans
+	}
+	source, err := u.evalRepo.FindImprovementPlansByCourse(sub.CourseID)
+	if err != nil {
+		return plans
+	}
+	for _, p := range source {
+		if i := slices.IndexFunc(plans, func(known *model.CourseImprovementPlan) bool { return known.ID == p.ID }); i >= 0 {
+			plans[i] = p
+			continue
+		}
+		fromEarlierClass := !p.CreatedAt.After(sub.CreatedAt)
+		if p.AppliedInRpsID == sub.ID || (p.Status != "SUDAH_DITERAPKAN" && fromEarlierClass) {
+			plans = append(plans, p)
+		}
+	}
+	return plans
+}
+
+func (u *rpsUsecase) checkReference(courseID, periodID, exceptID string) error {
+	if u.refs == nil {
+		return nil
+	}
+	courses, err := u.refs.GetCourses()
+	if err != nil {
+		return err
+	}
+	if !slices.ContainsFunc(courses, func(c *model.Course) bool { return c.ID == courseID }) {
+		return errors.New("mata kuliah tidak ditemukan")
+	}
+	periods, err := u.refs.GetAcademicPeriods()
+	if err != nil {
+		return err
+	}
+	if !slices.ContainsFunc(periods, func(p *model.AcademicPeriod) bool { return p.ID == periodID }) {
+		return errors.New("periode akademik tidak ditemukan")
+	}
+	same, err := u.repo.FindAll(courseID, "")
+	if err != nil {
+		return err
+	}
+	for _, s := range same {
+		if s.AcademicPeriodID == periodID && s.ID != exceptID {
+			return errors.New("RPS mata kuliah ini sudah diajukan untuk periode yang sama")
+		}
+	}
+	return nil
 }
 
 func (u *rpsUsecase) CreateSubmission(userID string, sub *model.RpsSubmission) (*model.RpsSubmission, error) {
 	if sub.CourseID == "" || sub.AcademicPeriodID == "" {
 		return nil, errors.New("course_id dan academic_period_id wajib diisi")
+	}
+	if err := u.checkReference(sub.CourseID, sub.AcademicPeriodID, ""); err != nil {
+		return nil, err
 	}
 	sub.DosenPenyusunID = userID
 	sub.Status = model.RpsStatusDraft
@@ -76,6 +147,18 @@ func (u *rpsUsecase) UpdateSubmission(id string, sub *model.RpsSubmission) (*mod
 	}
 	if !existing.Editable() {
 		return nil, errors.New("pengajuan RPS hanya dapat diedit saat status Draf, Diajukan, atau Perlu Revisi")
+	}
+	if sub.CourseID != "" || sub.AcademicPeriodID != "" {
+		courseID, periodID := sub.CourseID, sub.AcademicPeriodID
+		if courseID == "" {
+			courseID = existing.CourseID
+		}
+		if periodID == "" {
+			periodID = existing.AcademicPeriodID
+		}
+		if err := u.checkReference(courseID, periodID, id); err != nil {
+			return nil, err
+		}
 	}
 	// Jaga integritas alur status & pengesahan: endpoint edit tidak boleh menimpa status/pengesahan.
 	sub.Status = ""
@@ -109,6 +192,36 @@ func (u *rpsUsecase) AssignReviewers(id string, reviewerIDs []string) error {
 	if len(reviewerIDs) == 0 {
 		return errors.New("minimal satu reviewer_id wajib ditentukan")
 	}
+	sub, err := u.repo.FindByID(id)
+	if err != nil {
+		return err
+	}
+	switch sub.Status {
+	case model.RpsStatusDiajukan, model.RpsStatusDireview, model.RpsStatusSedangDireview:
+	default:
+		return errors.New("reviewer hanya dapat ditetapkan untuk RPS yang sudah diajukan dan belum selesai ditelaah")
+	}
+	var lecturers []model.Lecturer
+	if u.refs != nil {
+		if lecturers, err = u.refs.Lecturers(); err != nil {
+			return err
+		}
+	}
+	seen := map[string]bool{}
+	for _, reviewerID := range reviewerIDs {
+		if seen[reviewerID] {
+			return errors.New("reviewer yang sama tidak dapat dipilih dua kali")
+		}
+		seen[reviewerID] = true
+		if u.refs != nil && !slices.ContainsFunc(lecturers, func(l model.Lecturer) bool { return l.ID == reviewerID }) {
+			return errors.New("reviewer harus dosen yang terdaftar")
+		}
+		for _, r := range sub.Reviews {
+			if sub.Status != model.RpsStatusDiajukan && r.ReviewerID == reviewerID && r.Status == "DITUGASKAN" {
+				return errors.New("dosen ini sudah ditugaskan sebagai reviewer")
+			}
+		}
+	}
 	return u.repo.AssignReviewers(id, reviewerIDs)
 }
 
@@ -124,16 +237,29 @@ func (u *rpsUsecase) ReviewSubmissionWithChecklist(id string, reviewerID string,
 	if sub.DosenPenyusunID == reviewerID {
 		return errors.New("penyusun tidak dapat menilai RPS sendiri")
 	}
+	if err := underReview(sub); err != nil {
+		return err
+	}
 	for _, review := range sub.Reviews {
 		if review.ReviewerID != reviewerID || review.Status != "DITUGASKAN" {
 			continue
+		}
+		if err = validRecommendation(rekomendasi); err != nil {
+			return err
+		}
+		checklist := items
+		if len(checklist) == 0 {
+			checklist = review.Items
+		}
+		if err = completeChecklist(checklist, rekomendasi); err != nil {
+			return err
 		}
 		if len(items) > 0 {
 			if err = u.UpdateReviewItems(review.ID, items); err != nil {
 				return err
 			}
 		}
-		return u.CompleteReview(review.ID, rekomendasi, komentar)
+		return u.repo.CompleteReview(review.ID, rekomendasi, komentar)
 	}
 	return errors.New("penugasan review aktif tidak ditemukan")
 }
@@ -142,12 +268,92 @@ func (u *rpsUsecase) UpdateReviewItems(reviewID string, items []*model.RpsReview
 	if len(items) == 0 {
 		return errors.New("daftar item instrumen review SPMI tidak boleh kosong")
 	}
+	for _, it := range items {
+		if it == nil || !slices.Contains(rpsChecklist, it.Komponen) {
+			return errors.New("komponen checklist review tidak dikenal")
+		}
+		if it.Hasil == "" && it.Sesuai {
+			it.Hasil = "SESUAI"
+		}
+		switch it.Hasil {
+		case "SESUAI":
+		case "PERLU_PERBAIKAN", "TIDAK_SESUAI":
+			if strings.TrimSpace(it.Catatan) == "" {
+				return errors.New("catatan wajib diisi untuk komponen yang belum sesuai")
+			}
+		default:
+			return errors.New("hasil setiap komponen harus Sesuai, Perlu Perbaikan, atau Tidak Sesuai")
+		}
+	}
 	return u.repo.UpdateReviewItems(reviewID, items)
 }
 
-func (u *rpsUsecase) CompleteReview(reviewID string, rekomendasi, komentar string) error {
+var rpsChecklist = []string{
+	model.RpsKomponenCplCpmk,
+	model.RpsKomponenBahanKajian,
+	model.RpsKomponenMetode,
+	model.RpsKomponenPenilaian,
+	model.RpsKomponenReferensi,
+}
+
+func underReview(sub *model.RpsSubmission) error {
+	if sub.Status != model.RpsStatusDireview && sub.Status != model.RpsStatusSedangDireview {
+		return errors.New("RPS ini tidak sedang dalam proses review")
+	}
+	return nil
+}
+
+func validRecommendation(rekomendasi string) error {
 	if rekomendasi != "PERLU_REVISI" && rekomendasi != "DISETUJUI" && rekomendasi != "DISETUJUI_GKM" {
 		return errors.New("rekomendasi review (DISETUJUI / PERLU_REVISI) wajib dipilih")
+	}
+	return nil
+}
+
+// completeChecklist memastikan kelima komponen dinilai reviewer dan sejalan dengan rekomendasinya.
+func completeChecklist(items []*model.RpsReviewItem, rekomendasi string) error {
+	result := map[string]string{}
+	for _, it := range items {
+		if it == nil {
+			continue
+		}
+		hasil := it.Hasil
+		if hasil == "" && it.Sesuai {
+			hasil = "SESUAI"
+		}
+		result[it.Komponen] = hasil
+	}
+	for _, komponen := range rpsChecklist {
+		switch result[komponen] {
+		case "SESUAI":
+		case "PERLU_PERBAIKAN", "TIDAK_SESUAI":
+			if rekomendasi != "PERLU_REVISI" {
+				return errors.New("RPS tidak dapat disetujui selama masih ada komponen yang belum sesuai")
+			}
+		default:
+			return errors.New("nilai kelima komponen checklist sebelum menyelesaikan review")
+		}
+	}
+	return nil
+}
+
+func (u *rpsUsecase) CompleteReview(reviewID string, rekomendasi, komentar string) error {
+	if err := validRecommendation(rekomendasi); err != nil {
+		return err
+	}
+	review, err := u.repo.FindReview(reviewID)
+	if err != nil {
+		return err
+	}
+	sub, err := u.repo.FindByID(review.RpsSubmissionID)
+	if err != nil {
+		return err
+	}
+	if err := underReview(sub); err != nil {
+		return err
+	}
+	if err := completeChecklist(review.Items, rekomendasi); err != nil {
+		return err
 	}
 	return u.repo.CompleteReview(reviewID, rekomendasi, komentar)
 }
@@ -173,10 +379,21 @@ func (u *rpsUsecase) UpdateImprovementPlans(submissionID string, plans []*model.
 			return ErrInvalidPlanStatus
 		}
 	}
-	return u.repo.UpdateImprovementPlans(submissionID, plans)
+	if err := u.repo.UpdateImprovementPlans(submissionID, plans); err != nil {
+		return err
+	}
+	// Catat pula pada evaluasi asalnya supaya status penerapan terlihat dari kedua sisi.
+	if u.evalRepo != nil {
+		for _, p := range plans {
+			if err := u.evalRepo.UpdateImprovementPlan(p.ID, p.Status, submissionID, p.CatatanPenerapan); err != nil {
+				return err
+			}
+		}
+	}
+	return nil
 }
 
-func (u *rpsUsecase) RatifySubmission(id string) error {
+func (u *rpsUsecase) RatifySubmission(id string, ratification ...model.RpsRatification) error {
 	existing, err := u.repo.FindByID(id)
 	if err != nil {
 		return err
@@ -184,7 +401,11 @@ func (u *rpsUsecase) RatifySubmission(id string) error {
 	if existing.Status != model.RpsStatusDisetujuiGKM && existing.Status != model.RpsStatusDisetujui {
 		return errors.New("RPS harus disetujui GKM terlebih dahulu sebelum disahkan Kaprodi")
 	}
-	return u.repo.UpdateStatus(id, model.RpsStatusDisahkanKaprodi)
+	var by model.RpsRatification
+	if len(ratification) > 0 {
+		by = ratification[0]
+	}
+	return u.repo.Ratify(id, by)
 }
 
 func (u *rpsUsecase) GetRecap() (*model.RpsRecap, error) {

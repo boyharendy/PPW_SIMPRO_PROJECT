@@ -2,8 +2,10 @@ package usecase
 
 import (
 	"errors"
+	"fmt"
 	"math"
 	"strings"
+	"time"
 
 	"simpro-backend/internal/model"
 	"simpro-backend/internal/repository"
@@ -68,6 +70,9 @@ func (u *tripUsecase) CreateTrip(userID string, trip *model.TravelOrder) (*model
 	if strings.TrimSpace(trip.Keperluan) == "" {
 		return nil, errors.New("keperluan dinas wajib diisi")
 	}
+	if err := validateTripDates(trip, false); err != nil {
+		return nil, err
+	}
 	if err := validateCosts(trip.Costs, false); err != nil {
 		return nil, err
 	}
@@ -88,6 +93,10 @@ func (u *tripUsecase) CreateTrip(userID string, trip *model.TravelOrder) (*model
 	}
 	if err := validateTripMembers(trip.Members); err != nil {
 		return nil, err
+	}
+	if len(trip.Members) == 0 {
+		// Tanpa daftar pelaksana, pengaju sendiri yang berangkat; rekap per pelaksana tetap terisi.
+		trip.Members = []*model.TravelMember{{UserID: userID, PeranTugas: "KETUA_ROMBONGAN"}}
 	}
 	return u.repo.Create(trip)
 }
@@ -112,6 +121,9 @@ func (u *tripUsecase) UpdateTrip(id string, trip *model.TravelOrder) (*model.Tra
 	if err := validateTripMembers(trip.Members); err != nil {
 		return nil, err
 	}
+	if err := validateTripDates(trip, existing.Status == model.TripStatusDiajukan); err != nil {
+		return nil, err
+	}
 	if existing.Status == model.TripStatusDiajukan {
 		sumberDana := trip.SumberDana
 		if sumberDana == "" {
@@ -123,6 +135,13 @@ func (u *tripUsecase) UpdateTrip(id string, trip *model.TravelOrder) (*model.Tra
 		}
 		if (sumberDana == "RKA_PRODI" || sumberDana == "RKAT_PRODI" || sumberDana == "RKA") && budgetID == "" {
 			return nil, errors.New("pos anggaran RKA wajib dipilih")
+		}
+		costs := trip.Costs
+		if costs == nil {
+			costs = existing.Costs
+		}
+		if err := u.checkTripBudget(sumberDana, budgetID, costs); err != nil {
+			return nil, err
 		}
 	}
 	if trip.Costs != nil {
@@ -169,7 +188,13 @@ func (u *tripUsecase) SubmitTrip(id string) error {
 	if (existing.SumberDana == "RKA_PRODI" || existing.SumberDana == "RKAT_PRODI" || existing.SumberDana == "RKA") && existing.RkaBudgetItemID == "" {
 		return errors.New("pos anggaran RKA wajib dipilih")
 	}
+	if err := validateTripDates(existing, true); err != nil {
+		return err
+	}
 	if err := requiredTripCosts(existing.Costs, false); err != nil {
+		return err
+	}
+	if err := u.checkTripBudget(existing.SumberDana, existing.RkaBudgetItemID, existing.Costs); err != nil {
 		return err
 	}
 	return u.repo.UpdateStatus(id, model.TripStatusDiajukan, "", nil)
@@ -257,6 +282,67 @@ func (u *tripUsecase) GetCompleteness(id string) (map[string]interface{}, error)
 
 func (u *tripUsecase) GetFlags() ([]map[string]interface{}, error) {
 	return u.repo.GetFlags()
+}
+
+// validateTripDates memeriksa urutan tanggal; draf boleh disimpan sebelum tanggalnya lengkap.
+func validateTripDates(trip *model.TravelOrder, required bool) error {
+	parse := func(value string) (time.Time, bool, error) {
+		value = strings.TrimSpace(value)
+		if value == "" {
+			return time.Time{}, false, nil
+		}
+		if len(value) > 10 {
+			value = value[:10]
+		}
+		date, err := time.Parse("2006-01-02", value)
+		return date, err == nil, err
+	}
+	departure, hasDeparture, err := parse(trip.TanggalBerangkat)
+	if err != nil {
+		return errors.New("format tanggal berangkat tidak valid")
+	}
+	back, hasReturn, err := parse(trip.TanggalKembali)
+	if err != nil {
+		return errors.New("format tanggal kembali tidak valid")
+	}
+	if required && (!hasDeparture || !hasReturn) {
+		return errors.New("tanggal berangkat dan tanggal kembali wajib diisi")
+	}
+	if hasDeparture && hasReturn && back.Before(departure) {
+		return errors.New("tanggal kembali tidak boleh sebelum tanggal berangkat")
+	}
+	return nil
+}
+
+// checkTripBudget menolak usulan yang estimasinya melebihi sisa pagu pos RKA.
+func (u *tripUsecase) checkTripBudget(sumberDana, budgetID string, costs []*model.TravelCost) error {
+	if u.rkaRepo == nil || budgetID == "" {
+		return nil
+	}
+	switch sumberDana {
+	case "RKA_PRODI", "RKAT_PRODI", "RKA":
+	default:
+		return nil
+	}
+	options, err := u.rkaRepo.TripBudgetOptions()
+	if err != nil {
+		return err
+	}
+	var estimate float64
+	for _, c := range costs {
+		if c != nil {
+			estimate += math.Max(c.NominalEstimasi, c.EstimasiBiaya)
+		}
+	}
+	for _, option := range options {
+		if option.ID == budgetID {
+			if estimate > option.SisaAnggaran+0.005 {
+				return fmt.Errorf("estimasi biaya Rp %.0f melebihi sisa pagu pos %s (Rp %.0f)", estimate, option.NamaPos, option.SisaAnggaran)
+			}
+			return nil
+		}
+	}
+	return errors.New("pos anggaran tidak ditemukan pada RKA yang aktif")
 }
 
 func validateTripMembers(members []*model.TravelMember) error {

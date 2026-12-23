@@ -78,6 +78,7 @@ export const API_ENDPOINTS = {
     DELETE: (id: string) => `/publications/${id}`,
     AUTHORS: (id: string) => `/publications/${id}/authors`,
     SUBMIT: (id: string) => `/publications/${id}/submit`,
+    FORWARD_KINERJA: (id: string) => `/publications/${id}/forward-kinerja`,
     STAGES: (id: string) => `/publications/${id}/stages`,
     VERIFY_STAGE: (stageId: string) => `/publications/stages/${stageId}/verify`,
     VERIFY: (id: string) => `/publications/${id}/verify`,

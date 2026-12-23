@@ -40,7 +40,7 @@ Untuk kembali memakai konfigurasi tim, hapus baris `NEXT_PUBLIC_DEV_SKIP_LOGIN` 
 
 ### Jika muncul pesan `Cannot find module` saat menjalankan `npm run dev`
 
-Jika pesan error menyebut `frontend/node_modules/next/dist/bin/next`, skrip gabungan mencari Next.js di lokasi tersebut. Pada instalasi npm workspace, Next.js dapat terpasang di `node_modules` pada root proyek. Jalankan `npm run dev --workspace frontend` dari root agar npm menemukan executable yang terpasang. Jika fitur yang digunakan memerlukan API, jalankan `npm run dev:backend` di terminal kedua sesuai panduan di atas.
+Dependensi belum terpasang atau pemasangannya terputus. Jalankan `npm install` dari root proyek, lalu ulangi `npm run dev`. Skrip gabungan menemukan Next.js di `node_modules` pada root maupun di dalam direktori frontend.
 
 ## Catatan audit
 
@@ -49,7 +49,7 @@ Pada audit read-only sebelumnya, 90 dari 90 tes frontend lulus dan pemeriksaan T
 ## Perintah Tersedia
 
 - `npm run dev --workspace frontend` - menjalankan frontend Next.js dari root proyek.
-- `npm run dev` - menjalankan skrip gabungan backend dan frontend. Skrip ini mengharapkan Next.js terpasang di dalam direktori frontend.
+- `npm run dev` - menjalankan skrip gabungan backend dan frontend.
 - `npm run dev:backend` - menjalankan API Go.
 - `npm run lint` - memeriksa kode dengan ESLint.
 - `npm run build` - membuat build produksi.

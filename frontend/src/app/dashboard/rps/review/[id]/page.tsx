@@ -7,6 +7,8 @@ import PageHeader from '@/components/ui/PageHeader';
 import RpsDocumentLink from '@/components/rps/RpsDocumentLink';
 import { useApp } from '@/lib/context';
 import { rpsService, type EnrichedRpsSubmission } from '@/lib/api';
+import type { RpsItemResult } from '@/lib/types';
+import { RpsImprovementPlansCard } from '@/components/rps/RpsReviewCards';
 import MotionCard from '@/components/motion/MotionCard';
 import WordRevealHeading from '@/components/motion/WordRevealHeading';
 
@@ -14,7 +16,8 @@ interface PilarCheck {
   komponen: string;
   nama: string;
   deskripsi: string;
-  hasil: 'SESUAI' | 'PERLU_PERBAIKAN' | 'TIDAK_SESUAI';
+  /** Kosong sampai reviewer memilih; tidak ada nilai bawaan. */
+  hasil: 'SESUAI' | 'PERLU_PERBAIKAN' | 'TIDAK_SESUAI' | '';
   catatan: string;
 }
 
@@ -23,35 +26,35 @@ const PILAR_DEFAULT: PilarCheck[] = [
     komponen: 'KESELARASAN_CPL_CPMK',
     nama: '1. Keselarasan CPL – CPMK – Sub CPMK',
     deskripsi: 'Keterpaduan pemetaan Capaian Pembelajaran Lulusan terhadap CPMK dan tahapan Sub-CPMK.',
-    hasil: 'SESUAI',
+    hasil: '',
     catatan: '',
   },
   {
     komponen: 'BAHAN_KAJIAN',
     nama: '2. Bahan Kajian & Kedalaman Materi',
     deskripsi: 'Keluasan materi pembelajaran per minggu sesuai jenjang KKNI Level 6.',
-    hasil: 'SESUAI',
+    hasil: '',
     catatan: '',
   },
   {
     komponen: 'METODE_PEMBELAJARAN',
     nama: '3. Metode & Skenario Pembelajaran',
     deskripsi: 'Penerapan pembelajaran berpusat pada mahasiswa (studi kasus / proyek kolaboratif).',
-    hasil: 'SESUAI',
+    hasil: '',
     catatan: '',
   },
   {
     komponen: 'BENTUK_BOBOT_PENILAIAN',
     nama: '4. Bentuk & Bobot Penilaian Asesmen',
     deskripsi: 'Proporsi bobot asesmen objektif, transparan, dan terukur terhadap masing-masing CPMK.',
-    hasil: 'SESUAI',
+    hasil: '',
     catatan: '',
   },
   {
     komponen: 'REFERENSI',
     nama: '5. Referensi Pustaka Terkini',
     deskripsi: 'Kemutakhiran buku ajar utama dan jurnal ilmiah pendukung dalam 5–10 tahun terakhir.',
-    hasil: 'SESUAI',
+    hasil: '',
     catatan: '',
   },
 ];
@@ -63,7 +66,8 @@ export default function Page() {
 
   const [rps, setRps] = useState<EnrichedRpsSubmission | null>(null);
   const [pilars, setPilars] = useState<PilarCheck[]>(PILAR_DEFAULT);
-  const [rekomendasi, setRekomendasi] = useState<'DISETUJUI' | 'PERLU_REVISI'>('DISETUJUI');
+  const [rekomendasi, setRekomendasi] = useState<'DISETUJUI' | 'PERLU_REVISI' | ''>('');
+  const [isAssigned, setIsAssigned] = useState(true);
   const [catatanUmum, setCatatanUmum] = useState('');
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
@@ -74,7 +78,8 @@ export default function Page() {
     rpsService.getSubmissionById(id).then((res) => {
       if (!active || !res.data) return;
       setRps(res.data);
-      const existing = res.data.reviews?.[0];
+      const existing = res.data.reviews?.find((r) => r.reviewer_id === user.id && r.status === 'DITUGASKAN');
+      setIsAssigned(Boolean(existing) && res.data.status === 'DIREVIEW');
       if (existing?.catatan_umum) setCatatanUmum(existing.catatan_umum);
       if (existing?.rekomendasi) setRekomendasi(existing.rekomendasi);
       if (existing?.items && existing.items.length > 0) {
@@ -90,7 +95,9 @@ export default function Page() {
                   ? 'TIDAK_SESUAI'
                   : matched.hasil === 'PERLU_PERBAIKAN'
                     ? 'PERLU_PERBAIKAN'
-                    : 'SESUAI',
+                    : matched.hasil === 'SESUAI'
+                      ? 'SESUAI'
+                      : '',
               catatan: matched.catatan || '',
             };
           })
@@ -102,16 +109,17 @@ export default function Page() {
     return () => {
       active = false;
     };
-  }, [id, user.activeRole]);
+  }, [id, user.activeRole, user.id]);
 
-  const hasPerbaikan = pilars.some((p) => p.hasil !== 'SESUAI');
+  const butuhPerbaikan = (p: PilarCheck) => p.hasil === 'PERLU_PERBAIKAN' || p.hasil === 'TIDAK_SESUAI';
+  const hasPerbaikan = pilars.some(butuhPerbaikan);
 
   const handleUpdatePilar = (komponen: string, field: 'hasil' | 'catatan', val: string) => {
     const next = pilars.map((p) =>
       p.komponen === komponen ? { ...p, [field]: val } : p
     ) as PilarCheck[];
     setPilars(next);
-    if (next.some((p) => p.hasil !== 'SESUAI')) {
+    if (next.some(butuhPerbaikan)) {
       setRekomendasi('PERLU_REVISI');
     }
     setErrorMsg(null);
@@ -121,13 +129,22 @@ export default function Page() {
     e.preventDefault();
     if (!id) return;
 
-    const missingNote = pilars.find((p) => p.hasil !== 'SESUAI' && !p.catatan.trim());
+    const unrated = pilars.find((p) => p.hasil === '');
+    if (unrated) {
+      setErrorMsg(`Pilih hasil telaah untuk komponen "${unrated.nama}".`);
+      return;
+    }
+    const missingNote = pilars.find((p) => butuhPerbaikan(p) && !p.catatan.trim());
     if (missingNote) {
       setErrorMsg(`Catatan perbaikan wajib diisi untuk komponen "${missingNote.nama}".`);
       return;
     }
     if (hasPerbaikan && rekomendasi === 'DISETUJUI') {
       setErrorMsg('Rekomendasi tidak dapat Disetujui apabila masih terdapat komponen yang Perlu Perbaikan.');
+      return;
+    }
+    if (!rekomendasi) {
+      setErrorMsg('Pilih rekomendasi akhir: Disetujui atau Perlu Revisi.');
       return;
     }
     if (!catatanUmum.trim()) {
@@ -143,7 +160,7 @@ export default function Page() {
         komentar: catatanUmum.trim(),
         items: pilars.map((p) => ({
           komponen: p.komponen,
-          hasil: p.hasil,
+          hasil: p.hasil as RpsItemResult,
           catatan: p.catatan.trim() || undefined,
         })),
       });
@@ -237,17 +254,19 @@ export default function Page() {
                   value={p.catatan}
                   onChange={(e) => handleUpdatePilar(p.komponen, 'catatan', e.target.value)}
                   placeholder={
-                    p.hasil !== 'SESUAI'
+                    butuhPerbaikan(p)
                       ? 'Wajib diisi: jelaskan bagian yang perlu diperbaiki atau tidak sesuai...'
                       : 'Catatan telaah tambahan (opsional)...'
                   }
                   className="input-field text-sm"
-                  required={p.hasil !== 'SESUAI'}
+                  required={butuhPerbaikan(p)}
                 />
               </div>
             ))}
           </div>
         </MotionCard>
+
+        <RpsImprovementPlansCard plans={rps?.improvement_plans} />
 
         <MotionCard index={2} interactive={false} className="card space-y-4">
           <WordRevealHeading as="h3" text="Rekomendasi Akhir Reviewer" className="text-base font-semibold text-slate-900" />
@@ -297,6 +316,12 @@ export default function Page() {
           </div>
         </MotionCard>
 
+        {!isAssigned && (
+          <div role="alert" className="p-3 rounded-xl bg-amber-50 border border-amber-200 text-xs font-medium text-amber-800">
+            Anda tidak memiliki penugasan review yang aktif untuk RPS ini, sehingga formulir tidak dapat dikirim.
+          </div>
+        )}
+
         {errorMsg && (
           <div className="p-3 rounded-xl bg-rose-50 border border-rose-200 text-xs font-medium text-rose-700 flex items-center gap-2">
             <AlertCircle size={15} className="shrink-0" />
@@ -306,7 +331,7 @@ export default function Page() {
 
         <div className="flex justify-end gap-2.5 pt-2">
           <button type="button" onClick={() => router.back()} className="btn-secondary text-sm">Batal</button>
-          <button type="submit" disabled={isSubmitting} className="btn-primary text-sm">
+          <button type="submit" disabled={isSubmitting || !isAssigned} className="btn-primary text-sm">
             {isSubmitting ? <CheckCircle2 size={15} /> : <Send size={15} />}
             {isSubmitting ? 'Menyimpan...' : 'Selesaikan Review RPS'}
           </button>

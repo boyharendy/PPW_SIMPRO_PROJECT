@@ -28,6 +28,7 @@ type PublicationRepository interface {
 	VerifyPublicationRecord(id string, verifierID string, statusVerifikasi string, catatan string) error
 	VerifyStage(stageID string, verifierID string, status string, catatan string) error
 	CompleteReview(reviewID string, rekomendasi string, catatan string) error
+	ForwardToKinerja(id string) error
 	GetRecap() (*model.PublicationRecap, error)
 }
 
@@ -288,7 +289,9 @@ func (r *supabasePublicationRepository) AddStageLog(log *model.PublicationStageL
 	if log.DicatatOleh != "" {
 		payload["dicatat_oleh"] = log.DicatatOleh
 	}
-	_ = r.UpdateStatus(log.PublicationID, log.Tahap)
+	if log.StatusVerifikasi != "" {
+		payload["status_verifikasi"] = log.StatusVerifikasi
+	}
 	return r.client.Insert("publication_stage_logs", payload, nil)
 }
 
@@ -430,6 +433,13 @@ func (r *supabasePublicationRepository) CompleteReview(reviewID string, rekomend
 	}, payload, nil)
 }
 
+func (r *supabasePublicationRepository) ForwardToKinerja(id string) error {
+	return r.client.Update("publications", map[string]string{"id": "eq." + id}, map[string]interface{}{
+		"is_forwarded_to_kinerja": true,
+		"forwarded_to_kinerja_at": time.Now().Format(time.RFC3339),
+	}, nil)
+}
+
 func (r *supabasePublicationRepository) GetRecap() (*model.PublicationRecap, error) {
 	var list []*model.Publication
 	_ = r.client.Select("publications", map[string]string{"select": "id,status,status_verifikasi,tipe,peringkat,tahun_terbit,is_forwarded_to_kinerja"}, &list)
@@ -458,7 +468,7 @@ func (r *supabasePublicationRepository) GetRecap() (*model.PublicationRecap, err
 		if p.StatusVerifikasi == "TERVERIFIKASI" || p.Status == model.PubStatusTerverifikasi || p.Status == model.PubStatusTerbit || p.Status == model.PubStatusDiterima {
 			recap.Terverifikasi++
 		}
-		if p.IsForwardedToKinerja || p.StatusVerifikasi == "TERVERIFIKASI" || p.Status == model.PubStatusTerverifikasi || p.Status == model.PubStatusTerbit {
+		if p.IsForwardedToKinerja {
 			recap.DiteruskanKeKinerja++
 		}
 		if pubHasStudent[p.ID] {
@@ -845,6 +855,19 @@ func (r *memoryPublicationRepository) CompleteReview(reviewID string, rekomendas
 	return errors.New("review publikasi tidak ditemukan")
 }
 
+func (r *memoryPublicationRepository) ForwardToKinerja(id string) error {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	pub, ok := r.publications[id]
+	if !ok {
+		return errors.New("publikasi tidak ditemukan")
+	}
+	now := time.Now()
+	pub.IsForwardedToKinerja = true
+	pub.ForwardedToKinerjaAt = &now
+	return nil
+}
+
 func (r *memoryPublicationRepository) GetRecap() (*model.PublicationRecap, error) {
 	r.mu.RLock()
 	defer r.mu.RUnlock()
@@ -864,7 +887,7 @@ func (r *memoryPublicationRepository) GetRecap() (*model.PublicationRecap, error
 		if p.StatusVerifikasi == "TERVERIFIKASI" || p.Status == model.PubStatusTerverifikasi || p.Status == model.PubStatusTerbit || p.Status == model.PubStatusDiterima {
 			recap.Terverifikasi++
 		}
-		if p.IsForwardedToKinerja || p.StatusVerifikasi == "TERVERIFIKASI" || p.Status == model.PubStatusTerverifikasi || p.Status == model.PubStatusTerbit {
+		if p.IsForwardedToKinerja {
 			recap.DiteruskanKeKinerja++
 		}
 		hasStudent := false

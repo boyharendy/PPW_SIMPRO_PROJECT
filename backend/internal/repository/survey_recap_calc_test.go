@@ -85,4 +85,30 @@ func TestMemoryRecapAbaikanVoidDanHitungTren(t *testing.T) {
 	if len(recap.TrenPeriode) != 2 || recap.TrenPeriode[0].Periode != "2024/2025" || !near(recap.TrenPeriode[0].SkorRataRata, 3) {
 		t.Errorf("tren antar periode salah (program lain tidak boleh ikut): %+v", recap.TrenPeriode)
 	}
+	// FR-28: indeks per program mencakup semua instrumen (KP = rata-rata 3 dan 5), bukan hanya yang dipilih.
+	if len(recap.SkorPerProgram) != 2 || !near(recap.SkorPerProgram["KP"], 4) || !near(recap.SkorPerProgram["PSI"], 2) {
+		t.Errorf("skor per program = %+v", recap.SkorPerProgram)
+	}
+}
+
+func TestMemoryRecapPerProgramSatukanAliasDanLewatiKosong(t *testing.T) {
+	r := &memorySurveyRepository{
+		surveys: map[string]*model.PartnerSurvey{
+			"a": {ID: "a", Program: model.ProgramKP},
+			"b": {ID: "b", Program: model.ProgramKerjaPraktik},
+			"c": {ID: "c", Program: model.ProgramPDLK}, // tanpa respons
+		},
+		invitations: map[string]*model.PartnerInvitation{},
+		submissions: map[string]*model.PartnerResponseSubmission{
+			"s1": {SurveyID: "a", SkorRataRata: 5},
+			"s2": {SurveyID: "b", SkorRataRata: 4},
+		},
+	}
+	recap, err := r.GetRecap("c")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(recap.SkorPerProgram) != 1 || !near(recap.SkorPerProgram["KP"], 4.5) {
+		t.Errorf("skor per program = %+v", recap.SkorPerProgram)
+	}
 }

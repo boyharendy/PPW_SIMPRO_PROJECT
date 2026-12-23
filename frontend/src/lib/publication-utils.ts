@@ -142,11 +142,7 @@ export function canUserEditPublication(
 ): boolean {
   if (!pub || !isPublicationEditable(pub)) return false;
   if (currentRole === 'KAPRODI') return true;
-  if (isPublicationAuthor(pub, actor)) return true;
-
-  const publisherType =
-    pub.tipe_pencatat || (pub.authors?.[0]?.tipe_penulis === 'MAHASISWA' ? 'MAHASISWA' : 'DOSEN');
-  return publisherType === 'MAHASISWA' ? currentRole === 'MAHASISWA' : currentRole === 'DOSEN';
+  return isPublicationAuthor(pub, actor);
 }
 
 /**
@@ -159,11 +155,33 @@ export function canUserDeletePublication(
 ): boolean {
   if (!pub || !isPublicationDeletable(pub)) return false;
   if (currentRole === 'KAPRODI') return true;
-  if (isPublicationAuthor(pub, actor)) return true;
+  return isPublicationAuthor(pub, actor);
+}
 
-  const publisherType =
-    pub.tipe_pencatat || (pub.authors?.[0]?.tipe_penulis === 'MAHASISWA' ? 'MAHASISWA' : 'DOSEN');
-  return publisherType === 'MAHASISWA' ? currentRole === 'MAHASISWA' : currentRole === 'DOSEN';
+/** Tahap berikutnya yang diizinkan; urutannya sama dengan aturan di backend. */
+const NEXT_PUBLICATION_STAGES: Record<string, string[]> = {
+  DRAF: ['DIAJUKAN'],
+  DRAFT: ['DIAJUKAN'],
+  REVIEW_INTERNAL: ['DIAJUKAN'],
+  MENUNGGU_VERIFIKASI: ['DALAM_REVIEW', 'DITOLAK'],
+  DIAJUKAN: ['DALAM_REVIEW', 'DITOLAK'],
+  DALAM_REVIEW: ['REVISI', 'DITERIMA', 'DITOLAK'],
+  REVISI: ['DALAM_REVIEW', 'DIAJUKAN', 'DITERIMA', 'DITOLAK'],
+  DITERIMA: ['TERBIT'],
+};
+
+export function nextPublicationStages(status: string): string[] {
+  return NEXT_PUBLICATION_STAGES[status] || [];
+}
+
+/** Reviewer internal hanya relevan sebelum naskah diajukan (atau saat direvisi). */
+export function canAssignInternalReviewer(status: string): boolean {
+  return ['DRAF', 'DRAFT', 'REVIEW_INTERNAL', 'REVISI'].includes(status);
+}
+
+/** Draf dan naskah yang masih direview internal belum menjadi tugas verifikator. */
+export function isPublicationSubmitted(status: string): boolean {
+  return !['DRAF', 'DRAFT', 'REVIEW_INTERNAL'].includes(status);
 }
 
 /**

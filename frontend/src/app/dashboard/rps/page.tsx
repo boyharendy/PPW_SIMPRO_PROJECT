@@ -135,8 +135,7 @@ export default function Page() {
       key: 'reviewer',
       header: 'Reviewer Ditugaskan',
       render: (r) => {
-        const revName = r.reviews?.[0]?.reviewer?.nama_lengkap;
-        return <span className="text-xs text-slate-600">{revName || 'Belum Ditugaskan'}</span>;
+        return <span className="text-xs text-slate-600">{r.reviewer_nama || 'Belum Ditugaskan'}</span>;
       },
     },
     {

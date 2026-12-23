@@ -68,6 +68,8 @@ type CourseEvaluation struct {
 	PenjelasanKesesuaian string                     `json:"penjelasan_kesesuaian,omitempty"`
 	Kendala              string                     `json:"kendala,omitempty"`
 	Solusi               string                     `json:"solusi,omitempty"`
+	KendalaKolom         string                     `json:"kendala_pembelajaran,omitempty"` // nama kolom database untuk Kendala
+	SolusiKolom          string                     `json:"solusi_rekomendasi,omitempty"`   // nama kolom database untuk Solusi
 	CatatanGKM           string                     `json:"catatan_gkm,omitempty"`
 	DitinjauOleh         string                     `json:"ditinjau_oleh,omitempty"`
 	DitinjauAt           *time.Time                 `json:"ditinjau_at,omitempty"`
@@ -78,6 +80,17 @@ type CourseEvaluation struct {
 	FeedbackSummary      *CourseFeedbackSummary     `json:"feedback_summary,omitempty"`
 	CreatedAt            time.Time                  `json:"created_at"`
 	UpdatedAt            time.Time                  `json:"updated_at"`
+}
+
+// RestoreColumns memindahkan isian yang nama kolom databasenya berbeda dari nama di API.
+func (e *CourseEvaluation) RestoreColumns() {
+	if e.Kendala == "" {
+		e.Kendala = e.KendalaKolom
+	}
+	if e.Solusi == "" {
+		e.Solusi = e.SolusiKolom
+	}
+	e.KendalaKolom, e.SolusiKolom = "", ""
 }
 
 type EvaluationRecap struct {

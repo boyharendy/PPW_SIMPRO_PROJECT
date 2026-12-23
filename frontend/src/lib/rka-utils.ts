@@ -32,7 +32,8 @@ export const RKA_SOURCE_OPTIONS = [
 ] as const;
 
 export const ALLOWED_PROOF_EXTENSIONS = ['pdf', 'jpg', 'jpeg', 'png', 'docx', 'xlsx'] as const;
-export const MAX_PROOF_FILE_SIZE_BYTES = 10 * 1024 * 1024; // 10 MB
+// Isi berkas ikut tersimpan pada data realisasi, dan server membatasi kiriman 1 MB.
+export const MAX_PROOF_FILE_SIZE_BYTES = 700 * 1024;
 
 /**
  * Hitung nominal pos anggaran dari volume * harga_satuan atau nominal langsung.
@@ -654,7 +655,7 @@ export function validateProofFile(file: File): { valid: boolean; error?: string 
   if (file.size > MAX_PROOF_FILE_SIZE_BYTES) {
     return {
       valid: false,
-      error: 'Ukuran berkas melebihi batas maksimum 10 MB.',
+      error: 'Ukuran berkas melebihi 700 KB. Kecilkan berkas atau isi tautan bukti.',
     };
   }
   return { valid: true };

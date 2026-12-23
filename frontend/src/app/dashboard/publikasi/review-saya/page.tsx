@@ -12,6 +12,7 @@ import { useApp } from '@/lib/context';
 import { publicationService, referenceService } from '@/lib/api';
 import type { Publication, PublicationReview } from '@/lib/types';
 import type { EligibleLecturerOption } from '@/lib/publication-verifiers';
+import { canAssignInternalReviewer, isPublicationAuthor } from '@/lib/publication-utils';
 import MotionCard from '@/components/motion/MotionCard';
 
 interface ReviewTaskRow {
@@ -68,6 +69,7 @@ export default function Page() {
         setPublications(pubList);
         setLecturers(lecRes.data || []);
 
+        const lecturerNames = new Map((lecRes.data || []).map((l) => [l.id, l.nama]));
         const pubById = new Map(pubList.map((p) => [p.id, p]));
         const fromApi: ReviewTaskRow[] = (revRes.data || []).map((r) => {
           const pub = r.publication || pubById.get(r.publication_id);
@@ -80,7 +82,7 @@ export default function Page() {
             penulisUtama: leadAuthor,
             target: pub?.nama_target || '-',
             reviewerId: r.reviewer_id,
-            reviewerNama: r.reviewer_nama || r.reviewer?.nama_lengkap || 'Reviewer Internal',
+            reviewerNama: r.reviewer_nama || r.reviewer?.nama_lengkap || lecturerNames.get(r.reviewer_id) || 'Reviewer Internal',
             tenggat: r.tenggat_review || r.ditugaskan_at || new Date().toISOString(),
             status: r.status === 'SELESAI' || r.status === 'SELESAI_REVIEW' ? 'SELESAI' : 'DITUGASKAN',
             rekomendasi: r.rekomendasi,
@@ -98,7 +100,7 @@ export default function Page() {
               penulisUtama: p.authors?.[0]?.nama_penulis || 'Dosen Pengusul',
               target: p.nama_target,
               reviewerId: r.reviewer_id,
-              reviewerNama: r.reviewer_nama || r.reviewer?.nama_lengkap || 'Reviewer Internal',
+              reviewerNama: r.reviewer_nama || r.reviewer?.nama_lengkap || lecturerNames.get(r.reviewer_id) || 'Reviewer Internal',
               tenggat: r.tenggat_review || r.ditugaskan_at || p.created_at,
               status: (r.status === 'SELESAI' || r.status === 'SELESAI_REVIEW' ? 'SELESAI' : 'DITUGASKAN') as 'DITUGASKAN' | 'SELESAI',
               rekomendasi: r.rekomendasi,
@@ -111,7 +113,7 @@ export default function Page() {
         setTasks(
           user.activeRole === 'KAPRODI'
             ? merged
-            : merged.filter((t) => !t.reviewerId || t.reviewerId === user.id || merged.length <= 3)
+            : merged.filter((t) => !t.reviewerId || t.reviewerId === user.id)
         );
       } catch {
         if (active) setTasks([]);
@@ -144,6 +146,9 @@ export default function Page() {
     }
   };
 
+  const assignable = publications.filter(
+    (p) => canAssignInternalReviewer(p.status) && (user.activeRole === 'KAPRODI' || isPublicationAuthor(p, user))
+  );
   const selectedPubObj = publications.find((p) => p.id === selectedPubId);
   const eligibleReviewers = lecturers.filter((lec) => {
     if (!selectedPubObj) return true;
@@ -346,7 +351,7 @@ export default function Page() {
               required
             >
               <option value="">Pilih manuskrip...</option>
-              {publications.map((p) => (
+              {assignable.map((p) => (
                 <option key={p.id} value={p.id}>
                   {p.judul} ({p.jenis})
                 </option>

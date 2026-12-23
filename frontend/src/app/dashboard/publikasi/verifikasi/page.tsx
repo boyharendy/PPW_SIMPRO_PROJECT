@@ -7,7 +7,9 @@ import PageHeader from '@/components/ui/PageHeader';
 import { DataTable, DataTableColumn } from '@/components/ui/DataTable';
 import { StatusBadge } from '@/components/ui/StatusBadge';
 import Modal from '@/components/ui/Modal';
-import { formatDateShort } from '@/lib/utils';
+import EvidenceLink from '@/components/publikasi/EvidenceLink';
+import { isPublicationSubmitted } from '@/lib/publication-utils';
+import { formatDateShort, getStatusLabel } from '@/lib/utils';
 import { useApp } from '@/lib/context';
 import { publicationService } from '@/lib/api';
 import type { Publication } from '@/lib/types';
@@ -34,21 +36,19 @@ export default function Page() {
     let active = true;
     async function fetchQueue() {
       try {
-        const queueRes = await publicationService.getVerificationQueue();
-        if (Array.isArray(queueRes.data) && queueRes.data.length > 0) {
-          if (active) {
-            setItems(queueRes.data);
-            setIsLoading(false);
-          }
-          return;
-        }
-        const allRes = await publicationService.getPublications();
-        const filtered = (allRes.data || []).filter(
-          (p) =>
+        // Antrean aktif lebih dulu, diikuti riwayat keputusan; draf belum menjadi tugas verifikator.
+        const [queueRes, allRes] = await Promise.all([
+          publicationService.getVerificationQueue(),
+          publicationService.getPublications(),
+        ]);
+        const queue = queueRes.data || [];
+        const history = (allRes.data || []).filter((p) => !queue.some((q) => q.id === p.id));
+        const filtered = [...queue, ...history].filter(
+          (p) => isPublicationSubmitted(p.status) && (
             p.tipe_pencatat === 'MAHASISWA' ||
             p.status_verifikasi === 'MENUNGGU' ||
             p.status_verifikasi === 'DITOLAK' ||
-            p.authors?.some((a) => a.tipe_penulis === 'MAHASISWA')
+            p.authors?.some((a) => a.tipe_penulis === 'MAHASISWA'))
         );
         if (active) setItems(filtered);
       } catch {
@@ -86,6 +86,18 @@ export default function Page() {
     } finally {
       setIsSubmitting(false);
     }
+  };
+
+  const openDetail = (pub: Publication) => {
+    setSelectedPub(pub);
+    setDecision('TERVERIFIKASI');
+    setCatatan('');
+    setErrorMsg(null);
+    // Daftar tidak memuat riwayat tahap; ambil detail agar bukti dapat diperiksa.
+    publicationService
+      .getPublicationById(pub.id)
+      .then((res) => setSelectedPub((prev) => (prev?.id === pub.id && res.data ? res.data : prev)))
+      .catch((err) => setErrorMsg(err instanceof Error ? err.message : 'Bukti publikasi gagal dimuat.'));
   };
 
   const getStudentAuthorLabel = (pub: Publication) => {
@@ -140,11 +152,9 @@ export default function Page() {
         return (
           <button
             type="button"
-            onClick={() => {
-              setSelectedPub(r);
-              setDecision('TERVERIFIKASI');
-              setCatatan(r.catatan_verifikasi || '');
-              setErrorMsg(null);
+            onClick={(e) => {
+              e.stopPropagation();
+              openDetail(r);
             }}
             className={canVerifyRow ? 'btn-primary text-xs px-3 py-1.5' : 'btn-secondary text-xs px-3 py-1.5'}
           >
@@ -179,12 +189,7 @@ export default function Page() {
           <DataTable
             columns={columns}
             data={items}
-            onRowClick={(r) => {
-              setSelectedPub(r);
-              setDecision('TERVERIFIKASI');
-              setCatatan(r.catatan_verifikasi || '');
-              setErrorMsg(null);
-            }}
+            onRowClick={openDetail}
             emptyMessage="Tidak ada pengajuan publikasi mahasiswa dalam antrean."
           />
         )}
@@ -197,7 +202,10 @@ export default function Page() {
               <div><strong>Judul Karya:</strong> {selectedPub.judul}</div>
               <div><strong>Pengusul:</strong> {getStudentAuthorLabel(selectedPub)}</div>
               <div><strong>Jurnal / Konferensi:</strong> {selectedPub.nama_target} ({selectedPub.tahun})</div>
-              <div><strong>Tahap Saat Ini:</strong> {selectedPub.status}</div>
+              <div><strong>Tahap Saat Ini:</strong> {getStatusLabel(selectedPub.status)}</div>
+              {(selectedPub.stage_logs || []).filter((t) => t.tautan_bukti).map((t) => (
+                <div key={t.id}><strong>Bukti {getStatusLabel(t.tahap)}:</strong> <EvidenceLink value={t.tautan_bukti} /></div>
+              ))}
               {(selectedPub.url || selectedPub.doi) && (
                 <div className="pt-1">
                   <a

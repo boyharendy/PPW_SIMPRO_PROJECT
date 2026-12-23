@@ -248,6 +248,7 @@ func SetupRouter(params RouterParams) *gin.Engine {
 				pubs.PUT("/:id/authors", allow(pubEditRoles...), params.serve(func(p *RouterParams) gin.HandlerFunc { return p.PublicationHandler.UpdateAuthors }))
 				pubs.PUT("/:id/verifier", allow(append([]model.Role{model.RoleKaprodi}, pubWriteRoles...)...), params.serve(func(p *RouterParams) gin.HandlerFunc { return p.PublicationHandler.AssignVerifier }))
 				pubs.POST("/:id/submit", allow(pubWriteRoles...), params.serve(func(p *RouterParams) gin.HandlerFunc { return p.PublicationHandler.SubmitPublication }))
+				pubs.POST("/:id/forward-kinerja", allow(model.RoleDosen, model.RoleKaprodi), params.serve(func(p *RouterParams) gin.HandlerFunc { return p.PublicationHandler.ForwardToKinerja }))
 				pubs.POST("/:id/stages", allow(pubWriteRoles...), params.serve(func(p *RouterParams) gin.HandlerFunc { return p.PublicationHandler.AddStageLog }))
 				pubs.POST("/stages/:stageId/verify", allow(model.RoleDosenVerifikator, model.RoleDosen), params.serve(func(p *RouterParams) gin.HandlerFunc { return p.PublicationHandler.VerifyStage }))
 				pubs.POST("/:id/verify", allow(model.RoleDosenVerifikator, model.RoleDosen), params.serve(func(p *RouterParams) gin.HandlerFunc { return p.PublicationHandler.VerifyPublication }))

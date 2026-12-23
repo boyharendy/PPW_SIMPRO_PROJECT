@@ -3,7 +3,7 @@
 import React, { useEffect, useState } from 'react';
 import Link from 'next/link';
 import { useParams, useRouter } from 'next/navigation';
-import { CheckCircle2, ClipboardCheck, Edit3, ExternalLink, Plus, ShieldCheck, Trash2, UserPlus } from 'lucide-react';
+import { CheckCircle2, Edit3, ExternalLink, Plus, ShieldCheck, Trash2, UserPlus } from 'lucide-react';
 import { useLecturers } from '@/lib/hooks/useLecturers';
 import PageHeader from '@/components/ui/PageHeader';
 import { StatusBadge } from '@/components/ui/StatusBadge';
@@ -11,14 +11,22 @@ import ConfirmDeleteModal from '@/components/ui/ConfirmDeleteModal';
 import { formatDateShort } from '@/lib/utils';
 import { useUser } from '@/lib/context';
 import { publicationService } from '@/lib/api/services/publication.service';
-import { canUserDeletePublication, canUserEditPublication } from '@/lib/publication-utils';
+import {
+  canAssignInternalReviewer,
+  canUserDeletePublication,
+  canUserEditPublication,
+  isPublicationAuthor,
+  isPublicationSubmitted,
+  nextPublicationStages,
+} from '@/lib/publication-utils';
+import { uploadEntityDocument } from '@/lib/rps-document';
 import type { Publication, PublicationReview } from '@/lib/types';
-import { AssignReviewerModal, CompleteReviewModal, UpdateStageModal, VerifyStudentPubModal } from './PublicationActionModals';
+import { AssignReviewerModal, CompleteReviewModal, UpdateStageModal, VerifyStudentPubModal, type StageUpdate } from './PublicationActionModals';
+import { AuthorListSection, InternalReviewSection, StageHistorySection } from './PublicationDetailSections';
 import MotionCard from '@/components/motion/MotionCard';
 import WordRevealHeading from '@/components/motion/WordRevealHeading';
 
 const DOSEN_WRITE_ROLES = ['DOSEN', 'DOSEN_VERIFIKATOR', 'DOSEN_WALI', 'DOSEN_PEMBINA'];
-const MHS_WRITE_ROLES = ['MAHASISWA', 'KETUA_KELAS', 'PENGURUS_HIMPUNAN', 'HIMPUNAN'];
 
 export default function Page() {
   const { id } = useParams<{ id: string }>();
@@ -30,16 +38,10 @@ export default function Page() {
   const [loadError, setLoadError] = useState(false);
   const [actionError, setActionError] = useState<string | null>(null);
   const [stageModal, setStageModal] = useState(false);
-  const [newTahap, setNewTahap] = useState<string>('DIAJUKAN');
-  const [tanggalTahap, setTanggalTahap] = useState<string>(() => new Date().toISOString().split('T')[0]);
-  const [jenisBukti, setJenisBukti] = useState<string>('BUKTI_SUBMIT');
-  const [newBukti, setNewBukti] = useState('');
-  const [newCatatan, setNewCatatan] = useState('');
-  const [kinerjaSyncedAt, setKinerjaSyncedAt] = useState<string | null>(null);
 
   const [assignRevModal, setAssignRevModal] = useState(false);
   const [selectedReviewerId, setSelectedReviewerId] = useState('');
-  const [tenggatReview, setTenggatReview] = useState('2025-11-30');
+  const [tenggatReview, setTenggatReview] = useState(() => new Date(Date.now() + 14 * 86400000).toLocaleDateString('en-CA'));
 
   const [completeRevModal, setCompleteRevModal] = useState<PublicationReview | null>(null);
   const [rekomendasi, setRekomendasi] = useState<'LAYAK_DIAJUKAN' | 'PERLU_PERBAIKAN'>('LAYAK_DIAJUKAN');
@@ -59,9 +61,6 @@ export default function Page() {
       .then((res) => {
         if (active && res.data) {
           setPub(res.data);
-          setKinerjaSyncedAt(
-            typeof window !== 'undefined' ? window.localStorage.getItem(`simpro_pub_kinerja_sync_${id}`) : null
-          );
         }
       })
       .catch(() => {
@@ -86,15 +85,23 @@ export default function Page() {
   const isKaprodi = currentRole === 'KAPRODI';
   const publisherType =
     pub.tipe_pencatat || (pub.authors?.[0]?.tipe_penulis === 'MAHASISWA' ? 'MAHASISWA' : 'DOSEN');
-  const isPublisher =
-    !isKaprodi &&
-    (publisherType === 'MAHASISWA'
-      ? MHS_WRITE_ROLES.includes(currentRole)
-      : DOSEN_WRITE_ROLES.includes(currentRole));
+  const isPublisher = !isKaprodi && isPublicationAuthor(pub, user);
+  const canAssignReviewer =
+    (isPublisher || isKaprodi) &&
+    (isKaprodi || currentRole === 'DOSEN') &&
+    canAssignInternalReviewer(pub.status);
+  const canUpdateStage =
+    isPublisher && pub.status_verifikasi !== 'TERVERIFIKASI' && nextPublicationStages(pub.status).length > 0;
+  const canForwardKinerja =
+    (isKaprodi || (isPublisher && DOSEN_WRITE_ROLES.includes(currentRole))) &&
+    ['DITERIMA', 'TERBIT'].includes(pub.status) &&
+    pub.status_verifikasi !== 'MENUNGGU' &&
+    pub.status_verifikasi !== 'DITOLAK';
   const canVerifyStudentPub =
     !isKaprodi &&
     (currentRole === 'DOSEN' || currentRole === 'DOSEN_VERIFIKATOR') &&
     pub.status_verifikasi === 'MENUNGGU' &&
+    isPublicationSubmitted(pub.status) &&
     pub.verifikator_id === user.id;
   const canReviewInternal = !isKaprodi && currentRole === 'DOSEN';
   const canEditPub = canUserEditPublication(pub, user, currentRole);
@@ -106,38 +113,34 @@ export default function Page() {
     (d) => !authorIds.has(d.id) && !authorNames.has(d.nama.toLowerCase())
   );
 
+  const lecturerName = (lecturerId?: string) => lecturers.find((d) => d.id === lecturerId)?.nama;
+  const pubWithNames: Publication = {
+    ...pub,
+    reviews: pub.reviews?.map((r) => ({ ...r, reviewer_nama: r.reviewer_nama || lecturerName(r.reviewer_id) })),
+  };
+
   const verifikatorDisplay =
     pub.verifikator_nama ||
+    lecturerName(pub.verifikator_id) ||
     pub.authors?.find((a) => a.tipe_penulis === 'DOSEN')?.nama_penulis ||
     (publisherType === 'MAHASISWA'
       ? 'Dosen Pembimbing / Penulis Pendamping'
       : 'Tidak Diperlukan (Publikasi Dosen)');
 
-  const handleUpdateStage = async (e: React.FormEvent) => {
-    e.preventDefault();
-    setActionError(null);
-    try {
-      await publicationService.updateStatus(pub.id, {
-        status: newTahap,
-        tanggal_tahap: tanggalTahap,
-        jenis_bukti: jenisBukti,
-        bukti: newBukti.trim() || undefined,
-        catatan: newCatatan.trim() || undefined,
-      });
-      setPub((await publicationService.getPublicationById(id)).data);
-      setNewBukti('');
-      setNewCatatan('');
-      setStageModal(false);
-    } catch (err) {
-      setActionError(err instanceof Error ? err.message : 'Gagal memperbarui tahapan publikasi.');
-    }
+  const handleUpdateStage = async ({ file, ...update }: StageUpdate) => {
+    const bukti = file ? await uploadEntityDocument('PUBLICATION', pub.id, file) : update.bukti;
+    await publicationService.updateStatus(pub.id, { ...update, bukti });
+    setPub((await publicationService.getPublicationById(id)).data);
+    setStageModal(false);
   };
 
-  const handleForwardKinerjaDosen = () => {
-    const nowLabel = new Date().toISOString().split('T')[0];
-    setKinerjaSyncedAt(nowLabel);
-    if (typeof window !== 'undefined') {
-      window.localStorage.setItem(`simpro_pub_kinerja_sync_${pub.id}`, nowLabel);
+  const handleForwardKinerjaDosen = async () => {
+    setActionError(null);
+    try {
+      await publicationService.forwardToKinerja(pub.id);
+      setPub((await publicationService.getPublicationById(id)).data);
+    } catch (err) {
+      setActionError(err instanceof Error ? err.message : 'Gagal meneruskan publikasi ke data kinerja dosen.');
     }
   };
 
@@ -158,6 +161,12 @@ export default function Page() {
     } catch (err) {
       setActionError(err instanceof Error ? err.message : 'Gagal menetapkan reviewer internal.');
     }
+  };
+
+  const handleStartReview = (rev: PublicationReview) => {
+    setCompleteRevModal(rev);
+    setRekomendasi('LAYAK_DIAJUKAN');
+    setCatatanReview('');
   };
 
   const handleCompleteReview = async (e: React.FormEvent) => {
@@ -242,33 +251,28 @@ export default function Page() {
                 <Trash2 size={14} /> Hapus
               </button>
             )}
-            {(isPublisher || isKaprodi) && (
+            {canAssignReviewer && (
               <button onClick={() => setAssignRevModal(true)} className="btn-secondary text-xs px-3 py-1.5 flex items-center gap-1.5">
                 <UserPlus size={14} /> Tetapkan Reviewer Internal
               </button>
             )}
-            {isPublisher && (
+            {canUpdateStage && (
               <button
-                onClick={() => {
-                  setNewTahap(pub.status === 'DRAF' ? 'DIAJUKAN' : pub.status);
-                  setStageModal(true);
-                }}
-                disabled={publisherType === 'MAHASISWA' && pub.status_verifikasi === 'TERVERIFIKASI'}
-                className="btn-primary text-xs px-3 py-1.5 flex items-center gap-1.5 disabled:opacity-50"
+                onClick={() => setStageModal(true)}
+                className="btn-primary text-xs px-3 py-1.5 flex items-center gap-1.5"
               >
                 <Plus size={14} /> Perbarui Status Publikasi
               </button>
             )}
-            {(isKaprodi || DOSEN_WRITE_ROLES.includes(currentRole)) &&
-              pub.authors?.some((a) => a.tipe_penulis === 'DOSEN') &&
-              (kinerjaSyncedAt ? (
+            {pub.authors?.some((a) => a.tipe_penulis === 'DOSEN') &&
+              (pub.is_forwarded_to_kinerja ? (
                 <span className="inline-flex items-center gap-1.5 text-xs font-semibold px-3 py-1.5 rounded-xl bg-emerald-50 text-emerald-700 border border-emerald-200">
-                  <CheckCircle2 size={13} /> Diteruskan ke Data Kinerja Dosen ({formatDateShort(kinerjaSyncedAt)})
+                  <CheckCircle2 size={13} /> Diteruskan ke Data Kinerja Dosen{pub.forwarded_to_kinerja_at ? ` (${formatDateShort(pub.forwarded_to_kinerja_at)})` : ''}
                 </span>
-              ) : (
+              ) : canForwardKinerja && (
                 <button
                   type="button"
-                  onClick={handleForwardKinerjaDosen}
+                  onClick={() => void handleForwardKinerjaDosen()}
                   className="btn-secondary text-xs px-3 py-1.5 flex items-center gap-1.5"
                 >
                   <ExternalLink size={13} /> Teruskan ke Kinerja Dosen
@@ -337,7 +341,7 @@ export default function Page() {
           <div className="pt-2 border-t border-slate-100 text-xs space-y-1">
             <span className="text-slate-400 block">Dosen Pembimbing / Pendamping:</span>
             <span className="font-medium text-slate-800 block">{verifikatorDisplay}</span>
-            {isKaprodi && publisherType === 'MAHASISWA' && (
+            {isKaprodi && publisherType === 'MAHASISWA' && pub.status_verifikasi !== 'TERVERIFIKASI' && (
               <div className="flex items-center gap-1.5 pt-1">
                 <select value={newVerifierId} onChange={(e) => setNewVerifierId(e.target.value)} className="select-field text-xs py-1">
                   <option value="">Ganti verifikator...</option>
@@ -361,123 +365,15 @@ export default function Page() {
         </MotionCard>
       </div>
 
-      {/* Review Internal Sebelum Diajukan */}
-      <MotionCard index={2} interactive={false} className="card space-y-3">
-        <div>
-          <WordRevealHeading as="h3" text="Review Internal Naskah" className="text-sm font-semibold text-slate-900" />
-          <p className="text-xs text-slate-500 mt-0.5">
-            Catatan telaah dari dosen reviewer internal (bukan penulis) sebelum naskah diajukan.
-          </p>
-        </div>
-        {!pub.reviews || pub.reviews.length === 0 ? (
-          <div className="text-xs text-slate-400 bg-slate-50 border border-slate-100 rounded-xl p-4">
-            Belum ada penugasan dosen reviewer internal pada publikasi ini.
-          </div>
-        ) : (
-          <div className="space-y-2.5">
-            {pub.reviews.map((rev) => (
-              <div
-                key={rev.id}
-                className="p-3.5 rounded-xl border border-slate-200 bg-slate-50/50 flex flex-col sm:flex-row sm:items-center justify-between gap-3"
-              >
-                <div className="space-y-1 text-xs">
-                  <div className="flex items-center gap-2 flex-wrap">
-                    <span className="font-semibold text-slate-800">
-                      {rev.reviewer_nama || rev.reviewer?.nama_lengkap || rev.reviewer_id}
-                    </span>
-                    <StatusBadge status={rev.status} size="sm" />
-                    {rev.rekomendasi && <StatusBadge status={rev.rekomendasi} size="sm" />}
-                  </div>
-                  {rev.tenggat_review && (
-                    <div className="text-[11px] text-slate-400">
-                      Tenggat Review: {formatDateShort(rev.tenggat_review)}
-                    </div>
-                  )}
-                  {(rev.catatan_review || rev.catatan) && (
-                    <p className="text-slate-600 bg-white p-2.5 rounded-lg border border-slate-100">
-                      {rev.catatan_review || rev.catatan}
-                    </p>
-                  )}
-                </div>
-                {canReviewInternal && rev.status === 'DITUGASKAN' && (
-                  <button
-                    onClick={() => {
-                      setCompleteRevModal(rev);
-                      setRekomendasi('LAYAK_DIAJUKAN');
-                      setCatatanReview('');
-                    }}
-                    className="btn-primary text-xs px-3 py-1.5 inline-flex items-center gap-1.5 shrink-0"
-                  >
-                    <ClipboardCheck size={13} /> Beri Catatan Review
-                  </button>
-                )}
-              </div>
-            ))}
-          </div>
-        )}
-      </MotionCard>
-
-      {/* Daftar Penulis */}
-      <MotionCard index={3} interactive={false} className="card">
-        <WordRevealHeading as="h3" text="Susunan Penulis Karya" className="text-sm font-semibold text-slate-900 mb-3" />
-        <div className="divide-y divide-slate-100">
-          {(pub.authors || []).map((p) => (
-            <div key={p.id || p.urutan} className="py-2.5 flex items-center justify-between text-xs">
-              <div className="flex items-center gap-3">
-                <span className="font-mono font-bold text-slate-400 w-4 text-center">{p.urutan}</span>
-                <div>
-                  <div className="font-semibold text-slate-800">{p.nama_penulis}</div>
-                  <div className="text-[11px] text-slate-400">Tipe: {p.tipe_penulis}</div>
-                </div>
-              </div>
-              <span className="px-2.5 py-0.5 rounded-full text-[10px] font-bold bg-slate-100 text-slate-700">
-                {p.peran.replace(/_/g, ' ')}
-              </span>
-            </div>
-          ))}
-        </div>
-      </MotionCard>
-
-      {/* Riwayat Tahapan */}
-      <MotionCard index={4} interactive={false} className="card">
-        <WordRevealHeading as="h3" text="Riwayat Tahapan Publikasi" className="text-sm font-semibold text-slate-900 mb-4" />
-        <div className="space-y-4 relative before:absolute before:left-3.5 before:top-2 before:bottom-2 before:w-0.5 before:bg-slate-100">
-          {(pub.stage_logs || []).map((t, i) => (
-            <div key={t.id || i} className="flex items-start gap-4 relative">
-              <div className="w-7 h-7 rounded-full bg-blue-50 border-2 border-blue-500 text-blue-600 flex items-center justify-center shrink-0 z-10">
-                <CheckCircle2 size={14} />
-              </div>
-              <div className="flex-1 p-3 rounded-xl border border-slate-100 bg-slate-50/50 flex flex-col sm:flex-row sm:items-center justify-between gap-2">
-                <div>
-                  <div className="flex items-center gap-2">
-                    <span className="font-bold text-slate-800 text-xs">{t.tahap.replace(/_/g, ' ')}</span>
-                    <span className="text-[11px] text-slate-400">• {formatDateShort(t.tanggal_tahap)}</span>
-                  </div>
-                  <div className="text-xs text-slate-500 mt-0.5">
-                    Bukti: {t.tautan_bukti || t.nama_berkas_bukti || '-'}
-                    {t.catatan ? ` — ${t.catatan}` : ''}
-                  </div>
-                </div>
-                <StatusBadge status={t.status_verifikasi} size="sm" />
-              </div>
-            </div>
-          ))}
-        </div>
-      </MotionCard>
+      <InternalReviewSection pub={pubWithNames} canReview={canReviewInternal} reviewerId={user.id} onStartReview={handleStartReview} />
+      <AuthorListSection pub={pub} />
+      <StageHistorySection pub={pub} />
 
       <UpdateStageModal
         open={stageModal}
         onClose={() => setStageModal(false)}
-        newTahap={newTahap}
-        setNewTahap={setNewTahap}
-        tanggalTahap={tanggalTahap}
-        setTanggalTahap={setTanggalTahap}
-        jenisBukti={jenisBukti}
-        setJenisBukti={setJenisBukti}
-        newBukti={newBukti}
-        setNewBukti={setNewBukti}
-        newCatatan={newCatatan}
-        setNewCatatan={setNewCatatan}
+        currentStatus={pub.status}
+        officialLink={pub.url || pub.doi}
         onSubmit={handleUpdateStage}
       />
       <AssignReviewerModal
@@ -488,6 +384,7 @@ export default function Page() {
         setSelectedReviewerId={setSelectedReviewerId}
         tenggatReview={tenggatReview}
         setTenggatReview={setTenggatReview}
+        error={actionError}
         onSubmit={handleAssignReviewer}
       />
       <CompleteReviewModal
@@ -497,6 +394,7 @@ export default function Page() {
         setRekomendasi={setRekomendasi}
         catatanReview={catatanReview}
         setCatatanReview={setCatatanReview}
+        error={actionError}
         onSubmit={handleCompleteReview}
       />
       <VerifyStudentPubModal
@@ -506,6 +404,7 @@ export default function Page() {
         setVerifyDecision={setVerifyDecision}
         verifyCatatan={verifyCatatan}
         setVerifyCatatan={setVerifyCatatan}
+        error={actionError}
         onSubmit={handleVerifySubmit}
       />
       <ConfirmDeleteModal

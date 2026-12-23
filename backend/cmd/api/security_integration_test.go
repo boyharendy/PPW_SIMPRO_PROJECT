@@ -219,6 +219,8 @@ func TestSecurityPostgres(t *testing.T) {
 	if _, err = r.pubs.FindByID(pub.ID); err == nil {
 		t.Fatal("unrelated publication visible")
 	}
+	actor(owner, "DOSEN")
+	check(publications.SubmitPublication(pub.ID, owner, "https://jurnal.example.test/submit/1"))
 	actor(other, "DOSEN")
 	check(publications.VerifyPublication(pub.ID, model.PubStatusTerverifikasi, other, "Diterima"))
 	exec("RESET ROLE")
@@ -239,7 +241,11 @@ func TestSecurityPostgres(t *testing.T) {
 	actor(head, "KAPRODI")
 	check(rps.AssignReviewer(sub.ID, other))
 	actor(other, "DOSEN")
-	check(rps.ReviewSubmission(sub.ID, other, "Sesuai", "DISETUJUI"))
+	var checklist []*model.RpsReviewItem
+	for _, k := range []string{model.RpsKomponenCplCpmk, model.RpsKomponenBahanKajian, model.RpsKomponenMetode, model.RpsKomponenPenilaian, model.RpsKomponenReferensi} {
+		checklist = append(checklist, &model.RpsReviewItem{Komponen: k, Hasil: "SESUAI"})
+	}
+	check(rps.ReviewSubmissionWithChecklist(sub.ID, other, "Sesuai", "DISETUJUI", checklist))
 	exec("RESET ROLE")
 	subject := uuid.NewString()
 	session := uuid.NewString()

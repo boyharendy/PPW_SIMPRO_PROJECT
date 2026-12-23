@@ -2,6 +2,7 @@ package usecase_test
 
 import (
 	"testing"
+	"time"
 
 	"simpro-backend/internal/model"
 	"simpro-backend/internal/repository"
@@ -78,7 +79,7 @@ func TestPublicationUsecase(t *testing.T) {
 		ID:            "rev-1",
 		ReviewerID:    "dosen-reviewer",
 		ReviewerNama:  "Dr. Reviewer Internal",
-		TenggatReview: "2025-11-30",
+		TenggatReview: time.Now().AddDate(0, 0, 7).Format("2006-01-02"),
 	}
 	err = uc.AssignReviewer(created.ID, "mhs-b", review)
 	if err != nil {
@@ -169,6 +170,9 @@ func TestPublicationUsecase(t *testing.T) {
 	if dosenPub.StatusVerifikasi != "TIDAK_PERLU" {
 		t.Errorf("expected TIDAK_PERLU for dosen publication, got %s", dosenPub.StatusVerifikasi)
 	}
+	if err := uc.SubmitPublication(dosenPub.ID, "dosen-1", "https://example.com/submit"); err != nil {
+		t.Fatalf("SubmitPublication failed: %v", err)
+	}
 	dosenUpdated, err := uc.UpdatePublicationStatus(dosenPub.ID, "dosen-1", model.PubStatusDalamReview, "Sedang direview penerbit", "")
 	if err != nil || dosenUpdated.Status != model.PubStatusDalamReview {
 		t.Fatalf("Dosen failed to update own publication status: %v", err)
@@ -192,7 +196,7 @@ func TestPublicationUsecase_PureLecturerNoVerifierRequired(t *testing.T) {
 	if err != nil {
 		t.Fatalf("CreatePublication for lecturer failed: %v", err)
 	}
-	if err := uc.SubmitPublication(createdDosenPub.ID); err != nil {
+	if err := uc.SubmitPublication(createdDosenPub.ID, "dosen-prof", "https://example.com/submit"); err != nil {
 		t.Fatalf("SubmitPublication for lecturer should succeed without verifier: %v", err)
 	}
 	foundDosenPub, _ := uc.GetPublicationByID(createdDosenPub.ID)
@@ -225,8 +229,10 @@ func TestPublicationUsecase_UpdateGuardsFinalAndVerifiedStatuses(t *testing.T) {
 		model.PubStatusDalamReview,
 		model.PubStatusRevisi,
 	} {
-		if _, err := uc.UpdatePublicationStatus(pub.ID, "dosen-1", st, "set status", ""); err != nil {
-			t.Fatalf("failed to set status %s: %v", st, err)
+		if st != model.PubStatusDraf {
+			if _, err := uc.UpdatePublicationStatus(pub.ID, "dosen-1", st, "set status", "bukti.pdf"); err != nil {
+				t.Fatalf("failed to set status %s: %v", st, err)
+			}
 		}
 		updated, err := uc.UpdatePublication(pub.ID, &model.Publication{
 			Judul:                "Judul Diperbarui " + string(st),
@@ -245,7 +251,10 @@ func TestPublicationUsecase_UpdateGuardsFinalAndVerifiedStatuses(t *testing.T) {
 	}
 
 	// Final status: TERBIT -> UpdatePublication & UpdateAuthors MUST fail
-	if _, err := uc.UpdatePublicationStatus(pub.ID, "dosen-1", model.PubStatusTerbit, "terbit", ""); err != nil {
+	if _, err := uc.UpdatePublicationStatus(pub.ID, "dosen-1", model.PubStatusDiterima, "LoA", "LoA.pdf"); err != nil {
+		t.Fatalf("failed to set DITERIMA: %v", err)
+	}
+	if _, err := uc.UpdatePublicationStatus(pub.ID, "dosen-1", model.PubStatusTerbit, "terbit", "10.1234/uji"); err != nil {
 		t.Fatalf("failed to set TERBIT: %v", err)
 	}
 	if _, err := uc.UpdatePublication(pub.ID, &model.Publication{Judul: "Tidak Boleh", Tipe: model.PubJurnal, TahunTerbit: 2026}); err == nil {
@@ -261,6 +270,9 @@ func TestPublicationUsecase_UpdateGuardsFinalAndVerifiedStatuses(t *testing.T) {
 	rejected, err := uc.CreatePublication("dosen-1", &model.Publication{Judul: "Akan Ditolak", Tipe: model.PubJurnal, TahunTerbit: 2025})
 	if err != nil {
 		t.Fatalf("CreatePublication 2 failed: %v", err)
+	}
+	if err := uc.SubmitPublication(rejected.ID, "dosen-1", "submit.pdf"); err != nil {
+		t.Fatalf("SubmitPublication failed: %v", err)
 	}
 	if _, err := uc.UpdatePublicationStatus(rejected.ID, "dosen-1", model.PubStatusDitolak, "ditolak", ""); err != nil {
 		t.Fatalf("failed to set DITOLAK: %v", err)
@@ -284,7 +296,7 @@ func TestPublicationUsecase_UpdateGuardsFinalAndVerifiedStatuses(t *testing.T) {
 	if err != nil {
 		t.Fatalf("CreatePublication mhs failed: %v", err)
 	}
-	if err := uc.SubmitPublication(mhsPub.ID); err != nil {
+	if err := uc.SubmitPublication(mhsPub.ID, "mhs-1", "https://example.com/submit"); err != nil {
 		t.Fatalf("SubmitPublication mhs failed: %v", err)
 	}
 	// While MENUNGGU_VERIFIKASI & not TERVERIFIKASI -> allowed

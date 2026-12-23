@@ -15,6 +15,7 @@ export default function RkaWorkingActivityCard({
   onAddPos,
   onUpdatePos,
   onDeletePos,
+  lecturers,
 }: {
   activity: RkaActivity;
   index: number;
@@ -23,7 +24,14 @@ export default function RkaWorkingActivityCard({
   onAddPos: () => void;
   onUpdatePos: (posId: string, patch: Partial<RkaBudgetItem>) => void;
   onDeletePos: (posId: string) => void;
+  lecturers: { id: string; nama_lengkap: string }[];
 }) {
+  const picId = activity.penanggung_jawab_id || '';
+  // Penanggung jawab tersimpan yang bukan dosen (mis. Admin Prodi) tetap menjadi pilihan.
+  const picOptions =
+    picId && !lecturers.some((l) => l.id === picId)
+      ? [...lecturers, { id: picId, nama_lengkap: activity.penanggung_jawab_nama || 'Penanggung jawab saat ini' }]
+      : lecturers;
   const subtotal = computeActivityTotal(activity);
 
   return (
@@ -71,6 +79,47 @@ export default function RkaWorkingActivityCard({
             <Trash2 size={14} />
           </button>
         </div>
+      </div>
+
+      <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+        <label className="text-[11px] font-semibold text-slate-500 space-y-1">
+          <span>Jadwal Mulai</span>
+          <input
+            type="date"
+            value={activity.jadwal_mulai || ''}
+            // Triwulan dihitung ulang dari tanggal yang baru.
+            onChange={(e) => onUpdateActivity({ jadwal_mulai: e.target.value, jadwal_triwulan: undefined })}
+            className="input-field py-1.5 px-2.5 text-xs"
+          />
+        </label>
+        <label className="text-[11px] font-semibold text-slate-500 space-y-1">
+          <span>Jadwal Selesai</span>
+          <input
+            type="date"
+            value={activity.jadwal_selesai || ''}
+            min={activity.jadwal_mulai || undefined}
+            onChange={(e) => onUpdateActivity({ jadwal_selesai: e.target.value, jadwal_triwulan: undefined })}
+            className="input-field py-1.5 px-2.5 text-xs"
+          />
+        </label>
+        <label className="text-[11px] font-semibold text-slate-500 space-y-1">
+          <span>Penanggung Jawab (PIC)</span>
+          <select
+            value={picId}
+            onChange={(e) =>
+              onUpdateActivity({
+                penanggung_jawab_id: e.target.value,
+                penanggung_jawab_nama: picOptions.find((l) => l.id === e.target.value)?.nama_lengkap,
+              })
+            }
+            className="select-field py-1.5 px-2.5 text-xs"
+          >
+            <option value="">Pilih penanggung jawab</option>
+            {picOptions.map((l) => (
+              <option key={l.id} value={l.id}>{l.nama_lengkap}</option>
+            ))}
+          </select>
+        </label>
       </div>
 
       <div className="overflow-x-auto">

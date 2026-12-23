@@ -5,7 +5,7 @@ import Link from 'next/link';
 import { AlertCircle, GitBranch, History } from 'lucide-react';
 import Modal from '@/components/ui/Modal';
 import type { RkaVersion } from '@/lib/types';
-import { formatRupiah, getStatusLabel } from '@/lib/utils';
+import { getStatusLabel } from '@/lib/utils';
 
 export function RkaNotFoundState({ tahun }: { tahun: string }) {
   return (
@@ -36,20 +36,23 @@ export function RkaVersionToolbar({
   onOpenHistory,
 }: RkaVersionToolbarProps) {
   return (
-    <div className="flex items-center justify-end flex-wrap gap-2">
-      <div className="flex items-center gap-2 flex-wrap w-full sm:w-auto justify-end">
+    <div className="w-full sm:w-auto">
+      <div className="flex items-center gap-2 flex-wrap w-full sm:w-auto">
         {/* Di HP pemilih versi selebar layar; teks opsi yang panjang terpotong, tidak meluber. */}
-        <label className="flex items-center gap-1.5 bg-white border border-slate-200 rounded-xl px-3 py-1.5 text-xs w-full sm:w-auto min-w-0">
+        <label
+          title="Setiap revisi RKA disimpan sebagai versi baru. Pilih versi untuk melihat isinya."
+          className="flex items-center gap-1.5 bg-white border border-slate-200 rounded-xl px-3 py-1.5 text-xs w-full sm:w-auto min-w-0"
+        >
           <GitBranch size={13} className="text-blue-600 shrink-0" />
           <span className="text-slate-500 font-medium shrink-0">Versi:</span>
           <select
             value={selectedVersionNumber ?? 1}
             onChange={(e) => onSelectVersion(Number(e.target.value))}
-            className="min-w-0 flex-1 sm:flex-none truncate bg-transparent font-bold text-slate-800 focus:outline-none cursor-pointer"
+            className="min-w-0 flex-1 sm:flex-none truncate bg-transparent text-xs font-semibold text-slate-800 focus:outline-none cursor-pointer"
           >
             {versions.map((v) => (
               <option key={v.id} value={v.nomor_versi}>
-                v{v.nomor_versi} — {getStatusLabel(v.status)} ({formatRupiah(v.total_anggaran)})
+                v{v.nomor_versi} — {getStatusLabel(v.status)}
               </option>
             ))}
           </select>

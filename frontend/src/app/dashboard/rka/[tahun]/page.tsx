@@ -274,94 +274,96 @@ export default function Page() {
 
   return (
     <div className="space-y-5">
-      <RkaVersionToolbar
-        versions={versions}
-        selectedVersionNumber={selectedVersion?.nomor_versi}
-        onSelectVersion={setSelectedVersionNum}
-        onOpenHistory={() => setHistoryModalOpen(true)}
-      />
-
       <PageHeader
         title={`${doc.judul}`}
         description={`Tahun Anggaran ${doc.tahun_anggaran} • Total pagu dihitung otomatis dari seluruh pos anggaran kegiatan.`}
         backHref="/dashboard/rka"
         backLabel="Kembali ke Daftar Dokumen RKA"
+        actionsBelow
         actions={
-          <div className="flex items-center gap-2 flex-wrap">
-            {canEditMetadata && (
-              <button
-                type="button"
-                onClick={() => setMetadataModalOpen(true)}
-                className="btn-secondary text-xs px-3 py-2 inline-flex items-center gap-1.5"
-              >
-                <Edit3 size={14} /> Edit Judul &amp; Metadata
-              </button>
-            )}
-            {canEditRka && isViewingEditableVersion && (
-              <>
+          <div className="flex items-center justify-between gap-2 flex-wrap w-full">
+            <div className="flex items-center gap-2 flex-wrap">
+              {canEditMetadata && (
                 <button
                   type="button"
-                  onClick={() => { setEditingActivity(null); setActivityModalOpen(true); }}
+                  onClick={() => setMetadataModalOpen(true)}
                   className="btn-secondary text-xs px-3 py-2 inline-flex items-center gap-1.5"
                 >
-                  <Plus size={14} /> Tambah Butir Kegiatan
+                  <Edit3 size={14} /> Edit Judul &amp; Metadata
                 </button>
-                {doc.status === 'AKTIF' && workingVersion && (
+              )}
+              {canEditRka && isViewingEditableVersion && (
+                <>
                   <button
                     type="button"
-                    onClick={handleCancelRevision}
-                    className="btn-secondary text-xs px-3 py-2 inline-flex items-center gap-1.5 text-rose-700 border-rose-200 hover:bg-rose-50"
+                    onClick={() => { setEditingActivity(null); setActivityModalOpen(true); }}
+                    className="btn-secondary text-xs px-3 py-2 inline-flex items-center gap-1.5"
                   >
-                    <XCircle size={14} /> Batalkan Revisi
+                    <Plus size={14} /> Tambah Butir Kegiatan
                   </button>
-                )}
-                {isKaprodi && (
-                  <button
-                    type="button"
-                    onClick={handleApproveRka}
-                    className="btn-primary text-xs px-4 py-2 inline-flex items-center gap-1.5"
-                  >
-                    <CheckCircle2 size={14} />
-                    {doc.status === 'DRAF' ? 'Sahkan RKA (Disetujui Kaprodi)' : `Sahkan Revisi v${workingVersion?.nomor_versi}`}
-                  </button>
-                )}
-              </>
-            )}
+                  {doc.status === 'AKTIF' && workingVersion && (
+                    <button
+                      type="button"
+                      onClick={handleCancelRevision}
+                      className="btn-secondary text-xs px-3 py-2 inline-flex items-center gap-1.5 text-rose-700 border-rose-200 hover:bg-rose-50"
+                    >
+                      <XCircle size={14} /> Batalkan Revisi
+                    </button>
+                  )}
+                  {isKaprodi && (
+                    <button
+                      type="button"
+                      onClick={handleApproveRka}
+                      className="btn-primary text-xs px-4 py-2 inline-flex items-center gap-1.5"
+                    >
+                      <CheckCircle2 size={14} />
+                      {doc.status === 'DRAF' ? 'Sahkan RKA (Disetujui Kaprodi)' : `Sahkan Revisi v${workingVersion?.nomor_versi}`}
+                    </button>
+                  )}
+                </>
+              )}
 
-            {canEditRka && isLockedActive && (
+              {canEditRka && isLockedActive && (
+                <button
+                  type="button"
+                  onClick={() => setRevisionModalOpen(true)}
+                  className="btn-primary text-xs px-4 py-2 inline-flex items-center gap-1.5"
+                >
+                  <FilePlus size={14} /> Buat Revisi RKA
+                </button>
+              )}
+
+              {isKaprodi && isLockedActive && (
+                <button
+                  type="button"
+                  onClick={() => void handleCloseRka()}
+                  className="btn-secondary text-xs px-3 py-2 text-rose-700 border-rose-200 hover:bg-rose-50"
+                >
+                  Tutup RKA
+                </button>
+              )}
+
               <button
                 type="button"
-                onClick={() => setRevisionModalOpen(true)}
-                className="btn-primary text-xs px-4 py-2 inline-flex items-center gap-1.5"
+                onClick={() => router.push(`/dashboard/rka/${doc.tahun_anggaran}/serapan`)}
+                className="btn-secondary text-xs px-3 py-2"
               >
-                <FilePlus size={14} /> Buat Revisi RKA
+                <BarChart3 size={14} aria-hidden="true" /> Pantau Serapan
               </button>
-            )}
-
-            {isKaprodi && isLockedActive && (
               <button
                 type="button"
-                onClick={() => void handleCloseRka()}
-                className="btn-secondary text-xs px-3 py-2 text-rose-700 border-rose-200 hover:bg-rose-50"
+                onClick={() => router.push(`/dashboard/rka/${doc.tahun_anggaran}/realisasi`)}
+                className="btn-secondary text-xs px-3 py-2"
               >
-                Tutup RKA
+                <Receipt size={14} aria-hidden="true" /> Catat Realisasi
               </button>
-            )}
-
-            <button
-              type="button"
-              onClick={() => router.push(`/dashboard/rka/${doc.tahun_anggaran}/serapan`)}
-              className="btn-secondary text-xs px-3 py-2"
-            >
-              <BarChart3 size={14} aria-hidden="true" /> Pantau Serapan
-            </button>
-            <button
-              type="button"
-              onClick={() => router.push(`/dashboard/rka/${doc.tahun_anggaran}/realisasi`)}
-              className="btn-secondary text-xs px-3 py-2"
-            >
-              <Receipt size={14} aria-hidden="true" /> Catat Realisasi
-            </button>
+            </div>
+            <RkaVersionToolbar
+              versions={versions}
+              selectedVersionNumber={selectedVersion?.nomor_versi}
+              onSelectVersion={setSelectedVersionNum}
+              onOpenHistory={() => setHistoryModalOpen(true)}
+            />
           </div>
         }
       />

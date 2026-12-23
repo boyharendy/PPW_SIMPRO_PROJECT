@@ -11,7 +11,8 @@ export interface CpmkRowItem {
   kode: string;
   deskripsi: string;
   target: number;
-  capaian: number;
+  /** Kosong berarti belum diisi dosen. */
+  capaian: number | '';
 }
 
 export function EvalCpmkSection({
@@ -51,7 +52,8 @@ export function EvalCpmkSection({
           </thead>
           <tbody className="divide-y divide-slate-100">
             {cpmkList.map((c, i) => {
-              const tercapai = c.capaian >= c.target;
+              const terisi = c.capaian !== '';
+              const tercapai = c.capaian !== '' && c.capaian >= c.target;
               return (
                 <tr key={c.id}>
                   <td data-label="Kode CPMK" className="dt-wide py-2 px-2">
@@ -97,19 +99,23 @@ export function EvalCpmkSection({
                       max={100}
                       disabled={isLocked}
                       value={c.capaian}
-                      onChange={(e) => onUpdate(i, { capaian: Number(e.target.value) })}
+                      onChange={(e) => onUpdate(i, { capaian: e.target.value === '' ? '' : Number(e.target.value) })}
+                      placeholder="0–100"
+                      required
                       className="input-field py-1 px-2 text-center font-mono text-xs w-18 mx-auto"
                     />
                   </td>
                   <td data-label="Status" className="py-2 px-2 text-center">
                     <span
                       className={`px-2 py-0.5 rounded-md text-xs font-semibold border ${
-                        tercapai
+                        !terisi
+                          ? 'bg-slate-50 text-slate-500 border-slate-200'
+                          : tercapai
                           ? 'bg-emerald-50 text-emerald-700 border-emerald-200'
                           : 'bg-rose-50 text-rose-700 border-rose-200'
                       }`}
                     >
-                      {tercapai ? 'Tercapai' : 'Belum'}
+                      {!terisi ? 'Belum diisi' : tercapai ? 'Tercapai' : 'Belum'}
                     </span>
                   </td>
                   {!isLocked && (
@@ -214,7 +220,7 @@ export function EvalGkmReviewCard({
     <MotionCard index={4} interactive={false} className="card space-y-3 border-blue-200 bg-blue-50/20">
       <div className="flex items-center gap-2">
         <ShieldCheck size={16} className="text-blue-600" />
-        <h3 className="text-base font-semibold text-slate-900">Catatan Peninjauan Gugus Kendali Mutu (GKM)</h3>
+        <h3 className="text-base font-semibold text-slate-900">Catatan Peninjauan</h3>
       </div>
       <textarea
         rows={3}
@@ -225,7 +231,7 @@ export function EvalGkmReviewCard({
       />
       <div className="flex justify-end">
         <button type="button" disabled={isSaving || !catatanGkm.trim()} onClick={onSave} className="btn-primary text-sm">
-          <CheckCircle2 size={15} /> Simpan Tinjauan GKM
+          <CheckCircle2 size={15} /> Simpan Tinjauan
         </button>
       </div>
     </MotionCard>

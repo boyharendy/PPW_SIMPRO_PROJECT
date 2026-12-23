@@ -133,8 +133,8 @@ export function getRoleShortcuts(currentRole: Role, isStudent: boolean, isPglK: 
       { title: 'Perjalanan Dinas', desc: 'Administrasi surat tugas & berkas bukti', href: '/dashboard/perjalanan-dinas', icon: Plane },
       { title: 'Rekap Perjalanan Dinas', desc: 'Estimasi, realisasi & ekspor laporan', href: '/dashboard/perjalanan-dinas/rekap', icon: FileCheck },
       { title: 'Dokumen RKA Prodi', desc: 'Daftar rencana kerja & anggaran', href: '/dashboard/rka', icon: Coins },
-      { title: 'Realisasi Anggaran', desc: 'Catat belanja & bukti pengeluaran', href: '/dashboard/rka/2025/realisasi', icon: TrendingUp },
-      { title: 'Monitoring Serapan', desc: 'Evaluasi serapan per kegiatan & triwulan', href: '/dashboard/rka/2025/serapan', icon: FileText },
+      { title: 'Realisasi Anggaran', desc: 'Catat belanja & bukti pengeluaran', href: `/dashboard/rka/${new Date().getFullYear()}/realisasi`, icon: TrendingUp },
+      { title: 'Monitoring Serapan', desc: 'Evaluasi serapan per kegiatan & triwulan', href: `/dashboard/rka/${new Date().getFullYear()}/serapan`, icon: FileText },
       { title: 'Tindak Lanjut Aduan', desc: 'Disposisi aduan unit administrasi', href: '/dashboard/kelola/aduan/tugas-saya', icon: MessageSquareHeart },
     ];
   }

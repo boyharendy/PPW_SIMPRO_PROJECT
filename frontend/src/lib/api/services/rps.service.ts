@@ -1,6 +1,7 @@
 import { ApiError, apiRequest } from '../client';
 import { API_ENDPOINTS } from '../endpoints';
 import { rpsDocumentKind } from '@/lib/rps-document';
+import { normalizePlan } from './evaluation.service';
 import { failedRead } from './service-helpers';
 import type { ApiResponse, RpsRecap } from '@/lib/types/api';
 import type {
@@ -25,6 +26,9 @@ export interface EnrichedRpsSubmission extends RpsSubmission {
   catatan_pengaju?: string;
   nomor_versi?: number;
   reviews?: RpsReview[];
+  /** Nama reviewer terakhir dan pejabat pengesah, dilengkapi dari referensi dosen. */
+  reviewer_nama?: string;
+  disahkan_oleh_nama?: string;
 }
 
 interface RawRpsReviewItem {
@@ -131,7 +135,7 @@ function normalizeReview(rev: RawRpsReview, fallbackVersionId: string): RpsRevie
         id: it.id || `item-${rev.id}-${idx + 1}`,
         review_id: it.review_id || it.rps_review_id || rev.id,
         komponen: (it.komponen || 'KESELARASAN_CPL_CPMK') as RpsReviewComponent,
-        hasil: (it.hasil === 'PERLU_PERBAIKAN' || it.hasil === 'TIDAK_SESUAI' ? it.hasil : 'SESUAI') as RpsItemResult,
+        hasil: (it.hasil === 'PERLU_PERBAIKAN' || it.hasil === 'TIDAK_SESUAI' || it.hasil === 'SESUAI' ? it.hasil : 'BELUM_DINILAI') as RpsItemResult,
         catatan: it.catatan,
       }))
     : [];
@@ -144,7 +148,7 @@ function normalizeReview(rev: RawRpsReview, fallbackVersionId: string): RpsRevie
     status,
     tenggat_review: rev.tenggat_review || new Date(Date.now() + 7 * 86400000).toISOString(),
     rekomendasi,
-    catatan_umum: rev.catatan_umum || rev.komentar || '',
+    catatan_umum: rev.catatan_umum || (rev.komentar === '-' ? '' : rev.komentar) || '',
     ditugaskan_at: rev.ditugaskan_at || rev.created_at || new Date().toISOString(),
     selesai_at: rev.selesai_at,
     reviewer: rev.reviewer || (rev.reviewer_name
@@ -285,8 +289,34 @@ function normalizeSubmission(raw: RawRpsSubmission): EnrichedRpsSubmission {
         : undefined),
     versions,
     reviews: mergedReviews,
-    improvement_plans: raw.improvement_plans,
+    improvement_plans: raw.improvement_plans?.map(normalizePlan),
   };
+}
+
+/** Review pada siklus terakhir; review sebelumnya adalah riwayat revisi. */
+export function latestRpsReview(sub: Pick<EnrichedRpsSubmission, 'reviews'>): RpsReview | undefined {
+  return sub.reviews?.[sub.reviews.length - 1];
+}
+
+/** Backend hanya mengirim ID dosen; lengkapi namanya dari referensi. */
+async function withLecturers(subs: EnrichedRpsSubmission[]): Promise<EnrichedRpsSubmission[]> {
+  let names: Map<string, string>;
+  try {
+    const res = await apiRequest<Array<{ id: string; nama?: string; nama_lengkap?: string }>>(API_ENDPOINTS.REF.LECTURERS);
+    names = new Map((res.data || []).map((l) => [l.id, l.nama_lengkap || l.nama || '']));
+  } catch {
+    return subs;
+  }
+  return subs.map((s) => {
+    const review = latestRpsReview(s);
+    const reviewerId = review?.reviewer_id || s.gkm_reviewer_id;
+    return {
+      ...s,
+      dosen_pengampu_nama: s.dosen_pengampu_nama || names.get(s.dosen_pengampu_id) || undefined,
+      reviewer_nama: review?.reviewer?.nama_lengkap || (reviewerId ? names.get(reviewerId) || 'Dosen Reviewer' : undefined),
+      disahkan_oleh_nama: s.disahkan_oleh ? names.get(s.disahkan_oleh) || 'Ketua Program Studi' : undefined,
+    };
+  });
 }
 
 /**
@@ -314,7 +344,7 @@ export const rpsService = {
     try {
       const res = await apiRequest<RawRpsSubmission[]>(API_ENDPOINTS.RPS.LIST, { params });
       if (Array.isArray(res.data)) {
-        return { ...res, data: await withCourses(res.data.map(normalizeSubmission)) };
+        return { ...res, data: await withLecturers(await withCourses(res.data.map(normalizeSubmission))) };
       }
     } catch (err) {
       // Backend tidak terjangkau: daftar kosong dengan success=false agar halaman bisa memberi tahu.
@@ -327,7 +357,7 @@ export const rpsService = {
     try {
       const res = await apiRequest<RawRpsSubmission>(API_ENDPOINTS.RPS.DETAIL(id));
       if (res.data) {
-        const [sub] = await withCourses([normalizeSubmission(res.data)]);
+        const [sub] = await withLecturers(await withCourses([normalizeSubmission(res.data)]));
         return { ...res, data: sub };
       }
     } catch (err) {
