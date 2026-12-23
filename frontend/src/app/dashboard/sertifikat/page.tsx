@@ -18,14 +18,9 @@ import {
   FileCheck,
   Check,
   RefreshCw,
-  Info,
   Search,
   ExternalLink,
-  Award,
-  Calendar,
-  Building,
-  Sparkles,
-  Download,
+  Trash2,
 } from 'lucide-react';
 import PageHeader from '@/components/ui/PageHeader';
 import { DataTable, DataTableColumn } from '@/components/ui/DataTable';
@@ -33,14 +28,17 @@ import { StatusBadge } from '@/components/ui/StatusBadge';
 import { StatCard } from '@/components/ui/StatCard';
 import { ExportMenu } from '@/components/ui/ExportMenu';
 import Modal from '@/components/ui/Modal';
+import { useUser } from '@/lib/context';
 import { formatDateShort } from '@/lib/utils';
 import { sertifikatService } from '@/lib/api';
 import { storageSync, STORAGE_KEYS } from '@/lib/storage-sync';
 import { mockStudentCertificates, mockCertificateBatchStats } from '@/lib/mock-data';
-import type { StudentCertificate, CertificateCategory, CertificateBatchStat } from '@/lib/types';
+import type { StudentCertificate, CertificateCategory } from '@/lib/types';
 
 export default function SertifikatPage() {
+  const { user } = useUser();
   const [certificates, setCertificates] = useState<StudentCertificate[]>([]);
+  const [isLoading, setIsLoading] = useState(true);
   const [activeTab, setActiveTab] = useState<'DAFTAR' | 'VERIFIKASI' | 'REKAP'>('DAFTAR');
   const [selectedCategory, setSelectedCategory] = useState<'ALL' | CertificateCategory>('ALL');
   const [selectedStatus, setSelectedStatus] = useState<string>('ALL');
@@ -48,13 +46,21 @@ export default function SertifikatPage() {
   const [detailModal, setDetailModal] = useState<StudentCertificate | null>(null);
   const [formModalOpen, setFormModalOpen] = useState(false);
   const [editingCertId, setEditingCertId] = useState<string | null>(null);
+  const [deleteTarget, setDeleteTarget] = useState<StudentCertificate | null>(null);
+  const [batchApproveModalOpen, setBatchApproveModalOpen] = useState(false);
 
   // Verifikasi modal & rejection state
   const [verifyModal, setVerifyModal] = useState<StudentCertificate | null>(null);
   const [verifyDecision, setVerifyDecision] = useState<'TERVERIFIKASI' | 'DITOLAK'>('TERVERIFIKASI');
   const [catatanPenolakan, setCatatanPenolakan] = useState('');
   const [catatanPerbaikan, setCatatanPerbaikan] = useState('');
-  const [verificationFeedback, setVerificationFeedback] = useState<string | null>(null);
+  const [verifyError, setVerifyError] = useState<string | null>(null);
+  const [toast, setToast] = useState<{ type: 'success' | 'error' | 'info'; message: string } | null>(null);
+
+  const showToast = (type: 'success' | 'error' | 'info', message: string) => {
+    setToast({ type, message });
+    setTimeout(() => setToast(null), 4500);
+  };
 
   // Form states
   const [mhsNama, setMhsNama] = useState('');
@@ -74,17 +80,27 @@ export default function SertifikatPage() {
   const [formError, setFormError] = useState<string | null>(null);
   const [rejectionNotice, setRejectionNotice] = useState<string | null>(null);
 
+  const verifierLabel = `${user?.name || 'Dr. Ahmad Fauzi, M.T.'} (Dosen Verifikator)`;
+
   const refreshData = () => {
     const data = storageSync.get<StudentCertificate[]>(
       STORAGE_KEYS.CERTIFICATES,
       mockStudentCertificates
     );
     setCertificates(data);
-    void sertifikatService.getCertificates().then((res) => {
-      if (res.data && Array.isArray(res.data) && res.data.length > 0) {
-        setCertificates(res.data);
-      }
-    });
+    void sertifikatService
+      .getCertificates()
+      .then((res) => {
+        if (res.data && Array.isArray(res.data) && res.data.length > 0) {
+          setCertificates(res.data);
+        }
+      })
+      .catch(() => {
+        // Fallback ke penyimpanan lokal saat API tidak tersedia
+      })
+      .finally(() => {
+        setIsLoading(false);
+      });
   };
 
   useEffect(() => {
@@ -179,6 +195,21 @@ export default function SertifikatPage() {
       return;
     }
 
+    if (!/^\d{5,15}$/.test(mhsNim.trim())) {
+      setFormError('Format NIM tidak valid. Gunakan 5 hingga 15 digit angka tanpa spasi.');
+      return;
+    }
+
+    if (nilaiNumerik.trim() !== '' && (Number.isNaN(Number(nilaiNumerik)) || Number(nilaiNumerik) < 0)) {
+      setFormError('Nilai numerik harus berupa angka bernilai positif atau nol.');
+      return;
+    }
+
+    if (!isSeumurHidup && tanggalTerbit && tanggalKedaluwarsa && tanggalKedaluwarsa < tanggalTerbit) {
+      setFormError('Tanggal kedaluwarsa tidak boleh lebih awal dari tanggal terbit sertifikat.');
+      return;
+    }
+
     if (targetStatus === 'MENUNGGU') {
       if (!jenisSertifikasi.trim() || !lembagaPenerbit.trim() || !nomorSertifikat.trim() || !skorLevel.trim() || !tanggalTerbit) {
         setFormError('Lengkapi seluruh data wajib: Jenis Sertifikasi, Lembaga, Nomor, Skor/Level, dan Tanggal Terbit.');
@@ -190,6 +221,7 @@ export default function SertifikatPage() {
       }
     }
 
+    const existing = editingCertId ? certificates.find((c) => c.id === editingCertId) : undefined;
     const payload: StudentCertificate = {
       id: editingCertId || `cert-${Date.now()}`,
       mahasiswa_nim: mhsNim.trim(),
@@ -200,19 +232,19 @@ export default function SertifikatPage() {
       lembaga_penerbit: lembagaPenerbit.trim() || '-',
       nomor_sertifikat: nomorSertifikat.trim() || '-',
       skor_level: skorLevel.trim() || '-',
-      nilai_numerik: nilaiNumerik ? parseFloat(nilaiNumerik) : undefined,
+      nilai_numerik: nilaiNumerik.trim() !== '' ? parseFloat(nilaiNumerik) : undefined,
       tanggal_terbit: tanggalTerbit || new Date().toISOString().split('T')[0],
       tanggal_kedaluwarsa: isSeumurHidup ? undefined : (tanggalKedaluwarsa || undefined),
       is_seumur_hidup: isSeumurHidup,
-      berkas_url: fileObj ? `/uploads/${fileObj.name}` : '/docs/sertifikat-sample.pdf',
-      berkas_nama: fileObj?.name || 'sertifikat-unggah.pdf',
-      berkas_ukuran: fileObj?.size || 1024000,
+      berkas_url: fileObj ? `/uploads/${fileObj.name}` : (existing?.berkas_url || '/docs/sertifikat-sample.pdf'),
+      berkas_nama: fileObj?.name || existing?.berkas_nama || 'sertifikat-unggah.pdf',
+      berkas_ukuran: fileObj?.size || existing?.berkas_ukuran || 1024000,
       status: targetStatus,
       alasan_penolakan: undefined,
       catatan_perbaikan: undefined,
       is_kedaluwarsa: false,
       is_segera_kedaluwarsa: false,
-      created_at: new Date().toISOString(),
+      created_at: existing?.created_at || new Date().toISOString(),
       updated_at: new Date().toISOString(),
     };
 
@@ -234,30 +266,47 @@ export default function SertifikatPage() {
 
     setCertificates(updated);
     if (!editingCertId) {
-      void sertifikatService.createCertificate(payload);
+      void sertifikatService.createCertificate(payload).catch(() => {});
     }
     setFormModalOpen(false);
     resetForm();
-    setVerificationFeedback(
+    showToast(
+      'success',
       targetStatus === 'MENUNGGU'
         ? `Sertifikat ${payload.jenis_sertifikasi} berhasil diajukan untuk verifikasi dosen.`
         : `Draf sertifikat ${payload.jenis_sertifikasi} berhasil disimpan.`
     );
-    setTimeout(() => setVerificationFeedback(null), 4000);
+  };
+
+  // Delete draft certificate with confirmation modal
+  const confirmDeleteCertificate = () => {
+    if (!deleteTarget) return;
+    const updated = storageSync.remove<StudentCertificate>(
+      STORAGE_KEYS.CERTIFICATES,
+      deleteTarget.id,
+      mockStudentCertificates
+    );
+    setCertificates(updated);
+    if (detailModal?.id === deleteTarget.id) {
+      setDetailModal(null);
+    }
+    showToast('info', `Draf sertifikat "${deleteTarget.jenis_sertifikasi}" milik ${deleteTarget.mahasiswa_nama} telah dihapus.`);
+    setDeleteTarget(null);
   };
 
   // Submit decision by Dosen Verifikator
   const submitVerification = () => {
     if (!verifyModal) return;
+    setVerifyError(null);
     if (verifyDecision === 'DITOLAK' && !catatanPenolakan.trim()) {
-      alert('Alasan penolakan wajib diisi agar mahasiswa mengetahui bagian yang perlu diperbaiki.');
+      setVerifyError('Alasan penolakan wajib diisi agar mahasiswa mengetahui bagian yang perlu diperbaiki.');
       return;
     }
 
     const isApprove = verifyDecision === 'TERVERIFIKASI';
     const patch: Partial<StudentCertificate> = {
       status: verifyDecision,
-      diverifikasi_oleh: 'Dr. Ahmad Fauzi, M.T. (Dosen Verifikator)',
+      diverifikasi_oleh: verifierLabel,
       diverifikasi_at: new Date().toISOString(),
       alasan_penolakan: isApprove ? undefined : catatanPenolakan.trim(),
       catatan_perbaikan: isApprove ? undefined : (catatanPerbaikan.trim() || undefined),
@@ -272,7 +321,17 @@ export default function SertifikatPage() {
     );
 
     setCertificates(updated);
-    setVerificationFeedback(
+    void sertifikatService
+      .verifyCertificate(verifyModal.id, {
+        status: verifyDecision,
+        alasan_penolakan: isApprove ? undefined : catatanPenolakan.trim(),
+        catatan_perbaikan: isApprove ? undefined : (catatanPerbaikan.trim() || undefined),
+        verifikator_nama: verifierLabel,
+      })
+      .catch(() => {});
+
+    showToast(
+      isApprove ? 'success' : 'error',
       `Sertifikat ${verifyModal.jenis_sertifikasi} (${verifyModal.mahasiswa_nama}) berhasil ${
         isApprove ? 'diverifikasi sah' : 'dikembalikan ke mahasiswa untuk perbaikan'
       }.`
@@ -280,14 +339,16 @@ export default function SertifikatPage() {
     setVerifyModal(null);
     setCatatanPenolakan('');
     setCatatanPerbaikan('');
-    setTimeout(() => setVerificationFeedback(null), 5000);
+    setVerifyError(null);
   };
 
-  // Batch approve all pending
-  const handleBatchApprove = () => {
+  // Batch approve all pending (confirmed via modal)
+  const confirmBatchApprove = () => {
     const pendings = certificates.filter((c) => c.status === 'MENUNGGU');
-    if (pendings.length === 0) return;
-    if (!confirm(`Setujui sekaligus seluruh ${pendings.length} berkas sertifikat yang sedang menunggu?`)) return;
+    if (pendings.length === 0) {
+      setBatchApproveModalOpen(false);
+      return;
+    }
 
     let updatedList = [...certificates];
     pendings.forEach((p) => {
@@ -296,17 +357,84 @@ export default function SertifikatPage() {
         p.id,
         {
           status: 'TERVERIFIKASI',
-          diverifikasi_oleh: 'Dr. Ahmad Fauzi, M.T. (Dosen Verifikator)',
+          diverifikasi_oleh: verifierLabel,
           diverifikasi_at: new Date().toISOString(),
           updated_at: new Date().toISOString(),
         },
         mockStudentCertificates
       );
+      void sertifikatService
+        .verifyCertificate(p.id, {
+          status: 'TERVERIFIKASI',
+          verifikator_nama: verifierLabel,
+        })
+        .catch(() => {});
     });
 
     setCertificates(updatedList);
-    setVerificationFeedback(`Berhasil menyetujui sekaligus ${pendings.length} sertifikat.`);
-    setTimeout(() => setVerificationFeedback(null), 5000);
+    setBatchApproveModalOpen(false);
+    showToast('success', `Berhasil menyetujui sekaligus ${pendings.length} sertifikat mahasiswa.`);
+  };
+
+  // Export handler (CSV for Excel / Print dialog for PDF)
+  const handleExport = (format: 'xlsx' | 'pdf', scope: 'daftar' | 'rekap' = 'daftar') => {
+    if (typeof window === 'undefined') return;
+    if (format === 'pdf') {
+      showToast('info', 'Membuka pratinjau cetak laporan untuk disimpan sebagai PDF.');
+      window.print();
+      return;
+    }
+
+    let csvRows: string[] = [];
+    let fileName = 'daftar-sertifikat-mahasiswa.csv';
+
+    if (scope === 'rekap') {
+      fileName = 'rekapitulasi-sertifikat-per-angkatan.csv';
+      csvRows = [
+        'Angkatan,Total Mahasiswa,Mahasiswa Tersertifikasi,Sertifikat Bahasa,Sertifikat Profesi,Total Terverifikasi,Persentase Capaian',
+        ...mockCertificateBatchStats.map(
+          (s) =>
+            `${s.angkatan},${s.total_mahasiswa},${s.mahasiswa_memiliki_sertifikat},${s.sertifikat_bahasa},${s.sertifikat_profesi},${s.total_sertifikat_terverifikasi},${s.persentase_kepemilikan}%`
+        ),
+      ];
+    } else {
+      const esc = (v: unknown) => `"${String(v ?? '').replace(/"/g, '""')}"`;
+      csvRows = [
+        'NIM,Nama Mahasiswa,Angkatan,Kategori,Jenis Sertifikasi,Lembaga Penerbit,Nomor Sertifikat,Skor/Level,Tanggal Terbit,Kedaluwarsa,Status',
+        ...filteredCertificates.map((c) =>
+          [
+            esc(c.mahasiswa_nim),
+            esc(c.mahasiswa_nama),
+            c.angkatan,
+            esc(c.kategori === 'BAHASA' ? 'Bahasa Asing' : 'Profesi & Kompetensi'),
+            esc(c.jenis_sertifikasi),
+            esc(c.lembaga_penerbit),
+            esc(c.nomor_sertifikat),
+            esc(c.skor_level),
+            esc(c.tanggal_terbit),
+            esc(c.is_seumur_hidup ? 'Seumur Hidup' : c.tanggal_kedaluwarsa || '-'),
+            esc(c.status),
+          ].join(',')
+        ),
+      ];
+    }
+
+    const blob = new Blob([`\uFEFF${csvRows.join('\n')}`], { type: 'text/csv;charset=utf-8;' });
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement('a');
+    link.href = url;
+    link.download = fileName;
+    document.body.appendChild(link);
+    link.click();
+    document.body.removeChild(link);
+    URL.revokeObjectURL(url);
+    showToast('success', `Laporan berhasil diunduh sebagai ${fileName}.`);
+  };
+
+  const resetFilters = () => {
+    setSelectedCategory('ALL');
+    setSelectedStatus('ALL');
+    setSearch('');
   };
 
   // Filtered certificates for Tab Daftar
@@ -431,10 +559,11 @@ export default function SertifikatPage() {
     {
       key: 'aksi',
       header: 'Aksi',
-      className: 'text-right min-w-[150px] whitespace-nowrap',
+      className: 'text-right min-w-[170px] whitespace-nowrap',
       render: (r) => (
         <div className="flex items-center justify-end gap-1.5">
           <button
+            type="button"
             onClick={() => setDetailModal(r)}
             className="h-7 px-2.5 text-xs font-semibold rounded-lg border border-slate-200 bg-white text-slate-700 hover:bg-slate-50 hover:text-slate-900 inline-flex items-center gap-1 transition-all shadow-2xs"
             title="Lihat Detail Sertifikat"
@@ -443,6 +572,7 @@ export default function SertifikatPage() {
           </button>
           {(r.status === 'DRAF' || r.status === 'DITOLAK') && (
             <button
+              type="button"
               onClick={() => openEditForm(r)}
               className="h-7 px-2.5 text-xs font-semibold rounded-lg border border-blue-200 bg-blue-50 text-blue-700 hover:bg-blue-100 inline-flex items-center gap-1 transition-all shadow-2xs"
               title={r.status === 'DITOLAK' ? 'Perbaiki Sertifikat' : 'Lanjutkan Edit'}
@@ -450,13 +580,25 @@ export default function SertifikatPage() {
               <Edit3 size={12} /> {r.status === 'DITOLAK' ? 'Perbaiki' : 'Edit'}
             </button>
           )}
+          {r.status === 'DRAF' && (
+            <button
+              type="button"
+              onClick={() => setDeleteTarget(r)}
+              className="h-7 px-2 text-xs font-semibold rounded-lg border border-rose-200 bg-rose-50 text-rose-700 hover:bg-rose-100 inline-flex items-center gap-1 transition-all shadow-2xs"
+              title="Hapus Draf Sertifikat"
+            >
+              <Trash2 size={12} />
+            </button>
+          )}
           {r.status === 'MENUNGGU' && (
             <button
+              type="button"
               onClick={() => {
                 setVerifyModal(r);
                 setVerifyDecision('TERVERIFIKASI');
                 setCatatanPenolakan('');
                 setCatatanPerbaikan('');
+                setVerifyError(null);
               }}
               className="h-7 px-2.5 text-xs font-semibold rounded-lg border border-emerald-200 bg-emerald-50 text-emerald-700 hover:bg-emerald-100 inline-flex items-center gap-1 transition-all shadow-2xs"
               title="Verifikasi Validitas"
@@ -473,38 +615,57 @@ export default function SertifikatPage() {
     <div className="space-y-6">
       {/* Page Header */}
       <PageHeader
-        title="Modul 6: Sertifikat Bahasa & Profesi"
+        title="Sertifikat Bahasa & Profesi"
         description="Pusat pencatatan, verifikasi dosen, dan rekapitulasi kelulusan berbasis sertifikasi kemampuan bahasa asing serta kompetensi profesi mahasiswa untuk akreditasi prodi dan SKPI."
         badge={
-          <span className="rounded-full bg-blue-50 px-3 py-1 text-xs font-semibold text-blue-700 border border-blue-200 inline-flex items-center gap-1">
-            <Sparkles size={12} />
-            Standar Akreditasi & SKPI
+          <span className="rounded-full bg-blue-50 px-3 py-1 text-xs font-semibold text-blue-700 border border-blue-200">
+            Standar Akreditasi &amp; SKPI
           </span>
         }
         actions={
           <div className="flex items-center gap-2 flex-wrap">
             <button
+              type="button"
               onClick={openNewForm}
               className="rounded-lg bg-blue-600 px-4 py-2 text-xs font-semibold text-white hover:bg-blue-700 transition-colors inline-flex items-center gap-1.5 shadow-xs"
             >
               <Plus className="h-4 w-4" />
               Unggah Sertifikat Baru
             </button>
-            <ExportMenu filename="daftar-sertifikat-mahasiswa" />
+            <ExportMenu
+              filename="daftar-sertifikat-mahasiswa"
+              onExport={(fmt) => handleExport(fmt, activeTab === 'REKAP' ? 'rekap' : 'daftar')}
+            />
           </div>
         }
       />
 
       {/* Feedback Toast */}
-      {verificationFeedback && (
-        <div className="p-3.5 rounded-xl bg-emerald-50 border border-emerald-200 text-emerald-900 text-xs sm:text-sm flex items-center justify-between shadow-xs">
+      {toast && (
+        <div
+          className={`p-3.5 rounded-xl border text-xs sm:text-sm flex items-center justify-between shadow-xs ${
+            toast.type === 'success'
+              ? 'bg-emerald-50 border-emerald-200 text-emerald-900'
+              : toast.type === 'error'
+              ? 'bg-rose-50 border-rose-200 text-rose-900'
+              : 'bg-blue-50 border-blue-200 text-blue-900'
+          }`}
+        >
           <div className="flex items-center gap-2">
-            <CheckCircle2 className="h-4 w-4 text-emerald-600 shrink-0" />
-            <span className="font-medium">{verificationFeedback}</span>
+            {toast.type === 'success' ? (
+              <CheckCircle2 className="h-4 w-4 text-emerald-600 shrink-0" />
+            ) : toast.type === 'error' ? (
+              <XCircle className="h-4 w-4 text-rose-600 shrink-0" />
+            ) : (
+              <AlertTriangle className="h-4 w-4 text-blue-600 shrink-0" />
+            )}
+            <span className="font-medium">{toast.message}</span>
           </div>
           <button
-            onClick={() => setVerificationFeedback(null)}
-            className="text-emerald-500 hover:text-emerald-800 font-bold ml-2 text-base leading-none"
+            type="button"
+            onClick={() => setToast(null)}
+            className="text-slate-500 hover:text-slate-800 font-bold ml-2 text-base leading-none"
+            aria-label="Tutup notifikasi"
           >
             ×
           </button>
@@ -696,11 +857,35 @@ export default function SertifikatPage() {
           </div>
 
           {/* Tabel Sertifikat */}
-          <DataTable
-            columns={daftarColumns}
-            data={filteredCertificates}
-            emptyMessage="Tidak ada data sertifikat mahasiswa untuk filter yang dipilih."
-          />
+          {isLoading ? (
+            <div className="py-16 text-center text-slate-500 text-xs space-y-2">
+              <div className="w-6 h-6 border-2 border-blue-600 border-t-transparent rounded-full animate-spin mx-auto" />
+              <p>Memuat data sertifikat mahasiswa...</p>
+            </div>
+          ) : filteredCertificates.length === 0 ? (
+            <div className="py-14 text-center rounded-xl border border-dashed border-slate-200 bg-slate-50/50 space-y-2">
+              <FileBadge className="h-8 w-8 text-slate-300 mx-auto" />
+              <p className="text-sm font-semibold text-slate-700">Data sertifikat tidak ditemukan</p>
+              <p className="text-xs text-slate-500">
+                Belum ada berkas yang sesuai dengan filter atau kata kunci pencarian saat ini.
+              </p>
+              {(selectedCategory !== 'ALL' || selectedStatus !== 'ALL' || search.trim() !== '') && (
+                <button
+                  type="button"
+                  onClick={resetFilters}
+                  className="mt-2 inline-flex items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-3 py-1.5 text-xs font-semibold text-blue-700 hover:bg-blue-50 transition-colors"
+                >
+                  <RefreshCw size={12} /> Reset Filter
+                </button>
+              )}
+            </div>
+          ) : (
+            <DataTable
+              columns={daftarColumns}
+              data={filteredCertificates}
+              emptyMessage="Tidak ada data sertifikat mahasiswa untuk filter yang dipilih."
+            />
+          )}
         </div>
       )}
 
@@ -719,7 +904,8 @@ export default function SertifikatPage() {
 
             {pendingCount > 0 && (
               <button
-                onClick={handleBatchApprove}
+                type="button"
+                onClick={() => setBatchApproveModalOpen(true)}
                 className="rounded-lg bg-emerald-600 px-3.5 py-1.5 text-xs font-semibold text-white hover:bg-emerald-700 transition-colors inline-flex items-center gap-1.5 shadow-xs shrink-0"
               >
                 <CheckCircle2 className="h-3.5 w-3.5" />
@@ -796,22 +982,26 @@ export default function SertifikatPage() {
                       <td className="px-4 py-3 text-right">
                         <div className="flex items-center justify-end gap-1.5">
                           <button
+                            type="button"
                             onClick={() => {
                               setVerifyModal(cert);
                               setVerifyDecision('TERVERIFIKASI');
                               setCatatanPenolakan('');
                               setCatatanPerbaikan('');
+                              setVerifyError(null);
                             }}
                             className="rounded-lg bg-emerald-600 px-3 py-1 text-xs font-semibold text-white hover:bg-emerald-700 transition-colors inline-flex items-center gap-1 shadow-2xs"
                           >
                             <Check size={12} /> Setujui
                           </button>
                           <button
+                            type="button"
                             onClick={() => {
                               setVerifyModal(cert);
                               setVerifyDecision('DITOLAK');
                               setCatatanPenolakan('');
                               setCatatanPerbaikan('');
+                              setVerifyError(null);
                             }}
                             className="rounded-lg border border-rose-200 bg-rose-50 px-2.5 py-1 text-xs font-semibold text-rose-700 hover:bg-rose-100 transition-colors inline-flex items-center gap-1"
                           >
@@ -911,7 +1101,10 @@ export default function SertifikatPage() {
                   Agregasi capaian skor rata-rata TOEFL, kelulusan sertifikasi profesi, dan status verifikasi.
                 </p>
               </div>
-              <ExportMenu filename="rekapitulasi-sertifikat-per-angkatan" />
+              <ExportMenu
+                filename="rekapitulasi-sertifikat-per-angkatan"
+                onExport={(fmt) => handleExport(fmt, 'rekap')}
+              />
             </div>
 
             <div className="overflow-x-auto rounded-xl border border-slate-200">
@@ -1035,15 +1228,23 @@ export default function SertifikatPage() {
               </div>
               <div className="flex justify-between">
                 <span className="text-slate-400">Berkas Dokumen:</span>
-                <a
-                  href={detailModal.berkas_url || '#'}
-                  target="_blank"
-                  rel="noreferrer"
+                <button
+                  type="button"
+                  onClick={() =>
+                    showToast(
+                      'info',
+                      `Berkas lampiran: ${detailModal.berkas_nama || 'sertifikat-lampiran.pdf'} (${
+                        detailModal.berkas_ukuran
+                          ? `${(detailModal.berkas_ukuran / 1024).toFixed(1)} KB`
+                          : 'tersedia pada arsip'
+                      }).`
+                    )
+                  }
                   className="inline-flex items-center gap-1 font-semibold text-blue-600 hover:underline cursor-pointer"
                 >
                   <FileText size={13} />
                   <span>{detailModal.berkas_nama || 'sertifikat-lampiran.pdf'}</span>
-                </a>
+                </button>
               </div>
               <div className="flex justify-between">
                 <span className="text-slate-400">Status Validasi:</span>
@@ -1068,13 +1269,22 @@ export default function SertifikatPage() {
                 </button>
               )}
               {detailModal.status === 'DRAF' && (
-                <button
-                  type="button"
-                  onClick={() => openEditForm(detailModal)}
-                  className="rounded-lg bg-blue-600 px-3.5 py-2 text-xs font-semibold text-white hover:bg-blue-700 transition-colors flex items-center gap-1.5 shadow-xs"
-                >
-                  <Edit3 size={13} /> Lanjutkan Draf
-                </button>
+                <>
+                  <button
+                    type="button"
+                    onClick={() => setDeleteTarget(detailModal)}
+                    className="rounded-lg border border-rose-200 bg-rose-50 px-3.5 py-2 text-xs font-semibold text-rose-700 hover:bg-rose-100 transition-colors flex items-center gap-1.5"
+                  >
+                    <Trash2 size={13} /> Hapus Draf
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => openEditForm(detailModal)}
+                    className="rounded-lg bg-blue-600 px-3.5 py-2 text-xs font-semibold text-white hover:bg-blue-700 transition-colors flex items-center gap-1.5 shadow-xs"
+                  >
+                    <Edit3 size={13} /> Lanjutkan Draf
+                  </button>
+                </>
               )}
               <button
                 type="button"
@@ -1113,12 +1323,22 @@ export default function SertifikatPage() {
               </div>
             </div>
 
+            {verifyError && (
+              <div className="p-2.5 rounded-lg bg-rose-50 border border-rose-200 text-rose-700 text-xs flex items-center gap-2">
+                <AlertTriangle size={14} className="shrink-0" />
+                <span>{verifyError}</span>
+              </div>
+            )}
+
             <div>
               <label className="text-xs font-semibold text-slate-700 block mb-1.5">Keputusan Verifikasi *</label>
               <div className="grid grid-cols-2 gap-3">
                 <button
                   type="button"
-                  onClick={() => setVerifyDecision('TERVERIFIKASI')}
+                  onClick={() => {
+                    setVerifyDecision('TERVERIFIKASI');
+                    setVerifyError(null);
+                  }}
                   className={`p-3 rounded-lg border text-xs font-semibold flex items-center justify-center gap-2 transition-all ${
                     verifyDecision === 'TERVERIFIKASI'
                       ? 'border-emerald-500 bg-emerald-50 text-emerald-800 ring-2 ring-emerald-200'
@@ -1130,7 +1350,10 @@ export default function SertifikatPage() {
                 </button>
                 <button
                   type="button"
-                  onClick={() => setVerifyDecision('DITOLAK')}
+                  onClick={() => {
+                    setVerifyDecision('DITOLAK');
+                    setVerifyError(null);
+                  }}
                   className={`p-3 rounded-lg border text-xs font-semibold flex items-center justify-center gap-2 transition-all ${
                     verifyDecision === 'DITOLAK'
                       ? 'border-rose-500 bg-rose-50 text-rose-800 ring-2 ring-rose-200'
@@ -1430,6 +1653,86 @@ export default function SertifikatPage() {
                 {editingCertId ? 'Simpan & Ajukan Ulang' : 'Ajukan untuk Verifikasi'}
               </button>
             </div>
+          </div>
+        </div>
+      </Modal>
+
+      {/* ========================================================================= */}
+      {/* MODAL: KONFIRMASI HAPUS DRAF SERTIFIKAT */}
+      {/* ========================================================================= */}
+      <Modal
+        open={Boolean(deleteTarget)}
+        onClose={() => setDeleteTarget(null)}
+        title="Konfirmasi Hapus Draf Sertifikat"
+        size="sm"
+      >
+        {deleteTarget && (
+          <div className="space-y-4">
+            <div className="p-3.5 rounded-xl bg-rose-50 border border-rose-200 text-rose-900 text-xs space-y-1">
+              <p className="font-bold flex items-center gap-1.5">
+                <AlertTriangle size={14} className="text-rose-600 shrink-0" />
+                Tindakan ini tidak dapat dibatalkan
+              </p>
+              <p className="text-rose-800">
+                Apakah Anda yakin ingin menghapus draf sertifikat{' '}
+                <strong>{deleteTarget.jenis_sertifikasi}</strong> atas nama{' '}
+                <strong>{deleteTarget.mahasiswa_nama}</strong> ({deleteTarget.mahasiswa_nim})?
+              </p>
+            </div>
+            <div className="flex justify-end gap-2 pt-2 border-t border-slate-100">
+              <button
+                type="button"
+                onClick={() => setDeleteTarget(null)}
+                className="rounded-lg border border-slate-200 bg-white px-4 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-50"
+              >
+                Batal
+              </button>
+              <button
+                type="button"
+                onClick={confirmDeleteCertificate}
+                className="rounded-lg bg-rose-600 px-4 py-2 text-xs font-semibold text-white hover:bg-rose-700 transition-colors inline-flex items-center gap-1.5 shadow-xs"
+              >
+                <Trash2 size={13} /> Hapus Draf
+              </button>
+            </div>
+          </div>
+        )}
+      </Modal>
+
+      {/* ========================================================================= */}
+      {/* MODAL: KONFIRMASI SETUJUI SEMUA ANTREAN */}
+      {/* ========================================================================= */}
+      <Modal
+        open={batchApproveModalOpen}
+        onClose={() => setBatchApproveModalOpen(false)}
+        title="Konfirmasi Verifikasi Massal"
+        size="sm"
+      >
+        <div className="space-y-4">
+          <div className="p-3.5 rounded-xl bg-emerald-50 border border-emerald-200 text-emerald-900 text-xs space-y-1">
+            <p className="font-bold flex items-center gap-1.5">
+              <CheckCircle2 size={14} className="text-emerald-600 shrink-0" />
+              Setujui seluruh berkas yang menunggu
+            </p>
+            <p className="text-emerald-800">
+              Anda akan menyetujui sekaligus <strong>{pendingCount} berkas sertifikat</strong> yang saat ini menunggu verifikasi oleh {verifierLabel}.
+            </p>
+          </div>
+          <div className="flex justify-end gap-2 pt-2 border-t border-slate-100">
+            <button
+              type="button"
+              onClick={() => setBatchApproveModalOpen(false)}
+              className="rounded-lg border border-slate-200 bg-white px-4 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-50"
+            >
+              Batal
+            </button>
+            <button
+              type="button"
+              onClick={confirmBatchApprove}
+              className="rounded-lg bg-emerald-600 px-4 py-2 text-xs font-semibold text-white hover:bg-emerald-700 transition-colors inline-flex items-center gap-1.5 shadow-xs"
+            >
+              <CheckCircle2 size={13} /> Ya, Setujui Semua
+            </button>
           </div>
         </div>
       </Modal>

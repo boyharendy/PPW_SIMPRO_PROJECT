@@ -23,12 +23,14 @@ import { DataTable, DataTableColumn } from '@/components/ui/DataTable';
 import { StatCard } from '@/components/ui/StatCard';
 import { ExportMenu } from '@/components/ui/ExportMenu';
 import { formatDateShort } from '@/lib/utils';
+import { sertifikatService } from '@/lib/api';
 import { storageSync, STORAGE_KEYS } from '@/lib/storage-sync';
 import { mockStudentCertificates, mockCertificateBatchStats } from '@/lib/mock-data';
 import type { StudentCertificate, CertificateBatchStat } from '@/lib/types';
 
 export default function RekapSertifikatPage() {
   const [certificates, setCertificates] = useState<StudentCertificate[]>([]);
+  const [isLoading, setIsLoading] = useState(true);
   const [activeSection, setActiveSection] = useState<'MASA_BERLAKU' | 'ANGKATAN' | 'SKOR_BAHASA'>('MASA_BERLAKU');
   const [filterMasa, setFilterMasa] = useState<'ALL' | 'AKTIF' | 'SEGERA' | 'KEDALUWARSA'>('ALL');
   const [toastMessage, setToastMessage] = useState<string | null>(null);
@@ -39,6 +41,19 @@ export default function RekapSertifikatPage() {
       mockStudentCertificates
     );
     setCertificates(data);
+    void sertifikatService
+      .getCertificates()
+      .then((res) => {
+        if (res.data && Array.isArray(res.data) && res.data.length > 0) {
+          setCertificates(res.data);
+        }
+      })
+      .catch(() => {
+        // Fallback ke penyimpanan lokal
+      })
+      .finally(() => {
+        setIsLoading(false);
+      });
   };
 
   useEffect(() => {
@@ -93,6 +108,68 @@ export default function RekapSertifikatPage() {
     setTimeout(() => {
       setToastMessage(null);
     }, 5000);
+  };
+
+  const handleExportRekap = (format: 'xlsx' | 'pdf') => {
+    if (typeof window === 'undefined') return;
+    if (format === 'pdf') {
+      setToastMessage('Membuka pratinjau cetak laporan rekapitulasi untuk disimpan sebagai PDF.');
+      setTimeout(() => setToastMessage(null), 4000);
+      window.print();
+      return;
+    }
+
+    const esc = (v: unknown) => `"${String(v ?? '').replace(/"/g, '""')}"`;
+    let csvRows: string[] = [];
+    let fileName = 'rekapitulasi-sertifikat-mahasiswa.csv';
+
+    if (activeSection === 'ANGKATAN') {
+      fileName = 'rekapitulasi-sertifikat-per-angkatan.csv';
+      csvRows = [
+        'Angkatan,Total Mahasiswa,Mahasiswa Tersertifikasi,Sertifikat Bahasa,Sertifikat Profesi,Total Terverifikasi,Persentase Capaian',
+        ...mockCertificateBatchStats.map(
+          (s) =>
+            `${s.angkatan},${s.total_mahasiswa},${s.mahasiswa_memiliki_sertifikat},${s.sertifikat_bahasa},${s.sertifikat_profesi},${s.total_sertifikat_terverifikasi},${s.persentase_kepemilikan}%`
+        ),
+      ];
+    } else {
+      csvRows = [
+        'NIM,Nama Mahasiswa,Angkatan,Kategori,Jenis Sertifikasi,Lembaga Penerbit,Nomor Sertifikat,Skor/Level,Kedaluwarsa,Status Masa Berlaku',
+        ...filteredMasaList.map((c) => {
+          const masa = c.is_seumur_hidup
+            ? 'Seumur Hidup'
+            : c.is_kedaluwarsa
+            ? 'Kedaluwarsa'
+            : c.is_segera_kedaluwarsa
+            ? 'Segera Kedaluwarsa'
+            : 'Masih Aktif';
+          return [
+            esc(c.mahasiswa_nim),
+            esc(c.mahasiswa_nama),
+            c.angkatan,
+            esc(c.kategori === 'BAHASA' ? 'Bahasa Asing' : 'Profesi & Kompetensi'),
+            esc(c.jenis_sertifikasi),
+            esc(c.lembaga_penerbit),
+            esc(c.nomor_sertifikat),
+            esc(c.skor_level),
+            esc(c.is_seumur_hidup ? 'Seumur Hidup' : c.tanggal_kedaluwarsa || '-'),
+            esc(masa),
+          ].join(',');
+        }),
+      ];
+    }
+
+    const blob = new Blob([`\uFEFF${csvRows.join('\n')}`], { type: 'text/csv;charset=utf-8;' });
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement('a');
+    link.href = url;
+    link.download = fileName;
+    document.body.appendChild(link);
+    link.click();
+    document.body.removeChild(link);
+    URL.revokeObjectURL(url);
+    setToastMessage(`Laporan berhasil diunduh sebagai ${fileName}.`);
+    setTimeout(() => setToastMessage(null), 4500);
   };
 
   // Sebaran Skor Bahasa (TOEFL & IELTS)
@@ -245,7 +322,7 @@ export default function RekapSertifikatPage() {
       <PageHeader
         title="Rekapitulasi Sertifikat & Masa Berlaku"
         description="Analisis statistik kepemilikan sertifikat terverifikasi per angkatan, sebaran skor kemampuan bahasa, serta pemantauan masa aktif dokumen kelulusan."
-        actions={<ExportMenu filename="rekapitulasi-sertifikat-mahasiswa" />}
+        actions={<ExportMenu filename="rekapitulasi-sertifikat-mahasiswa" onExport={handleExportRekap} />}
       />
 
       {toastMessage && (
@@ -360,11 +437,18 @@ export default function RekapSertifikatPage() {
             </span>
           </div>
 
-          <DataTable
-            columns={columnsMasaBerlaku}
-            data={filteredMasaList}
-            emptyMessage="Tidak ada data sertifikat terverifikasi untuk status masa berlaku yang dipilih."
-          />
+          {isLoading ? (
+            <div className="py-16 text-center text-slate-500 text-xs space-y-2">
+              <div className="w-6 h-6 border-2 border-blue-600 border-t-transparent rounded-full animate-spin mx-auto" />
+              <p>Memuat data rekapitulasi sertifikat...</p>
+            </div>
+          ) : (
+            <DataTable
+              columns={columnsMasaBerlaku}
+              data={filteredMasaList}
+              emptyMessage="Tidak ada data sertifikat terverifikasi untuk status masa berlaku yang dipilih."
+            />
+          )}
         </div>
       )}
 

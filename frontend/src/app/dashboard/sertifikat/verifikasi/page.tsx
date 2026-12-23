@@ -15,12 +15,15 @@ import {
   AlertCircle,
   Check,
   AlertTriangle,
+  Search,
+  RefreshCw,
 } from 'lucide-react';
 import PageHeader from '@/components/ui/PageHeader';
 import { DataTable, DataTableColumn } from '@/components/ui/DataTable';
 import { StatusBadge } from '@/components/ui/StatusBadge';
 import { StatCard } from '@/components/ui/StatCard';
 import Modal from '@/components/ui/Modal';
+import { useUser } from '@/lib/context';
 import { formatDateShort } from '@/lib/utils';
 import { sertifikatService } from '@/lib/api';
 import { storageSync, STORAGE_KEYS } from '@/lib/storage-sync';
@@ -28,14 +31,19 @@ import { mockStudentCertificates } from '@/lib/mock-data';
 import type { StudentCertificate, CertificateCategory } from '@/lib/types';
 
 export default function VerifikasiSertifikatPage() {
+  const { user } = useUser();
   const [certificates, setCertificates] = useState<StudentCertificate[]>([]);
+  const [isLoading, setIsLoading] = useState(true);
   const [activeTab, setActiveTab] = useState<'MENUNGGU' | 'TERVERIFIKASI' | 'DITOLAK' | 'SEMUA'>('MENUNGGU');
   const [selectedCategory, setSelectedCategory] = useState<'ALL' | CertificateCategory>('ALL');
+  const [search, setSearch] = useState('');
   const [verifyModal, setVerifyModal] = useState<StudentCertificate | null>(null);
   const [catatan, setCatatan] = useState('');
   const [catatanPerbaikan, setCatatanPerbaikan] = useState('');
   const [actionError, setActionError] = useState<string | null>(null);
-  const [feedbackToast, setFeedbackToast] = useState<{ type: 'success' | 'danger'; message: string } | null>(null);
+  const [feedbackToast, setFeedbackToast] = useState<{ type: 'success' | 'danger' | 'info'; message: string } | null>(null);
+
+  const verifierLabel = `${user?.name || 'Dr. Ahmad Fauzi, M.T.'} (Dosen Verifikator)`;
 
   const refreshData = () => {
     const data = storageSync.get<StudentCertificate[]>(
@@ -43,11 +51,19 @@ export default function VerifikasiSertifikatPage() {
       mockStudentCertificates
     );
     setCertificates(data);
-    void sertifikatService.getCertificates().then((res) => {
-      if (res.data && Array.isArray(res.data) && res.data.length > 0) {
-        setCertificates(res.data);
-      }
-    });
+    void sertifikatService
+      .getCertificates()
+      .then((res) => {
+        if (res.data && Array.isArray(res.data) && res.data.length > 0) {
+          setCertificates(res.data);
+        }
+      })
+      .catch(() => {
+        // Fallback ke penyimpanan lokal
+      })
+      .finally(() => {
+        setIsLoading(false);
+      });
   };
 
   useEffect(() => {
@@ -73,7 +89,7 @@ export default function VerifikasiSertifikatPage() {
     const isApprove = decision === 'TERVERIFIKASI';
     const patch: Partial<StudentCertificate> = {
       status: decision,
-      diverifikasi_oleh: 'Dr. Ahmad Fauzi, M.T. (Dosen Verifikator)',
+      diverifikasi_oleh: verifierLabel,
       diverifikasi_at: new Date().toISOString(),
       alasan_penolakan: isApprove ? undefined : catatan.trim(),
       catatan_perbaikan: isApprove ? undefined : (catatanPerbaikan.trim() || undefined),
@@ -87,12 +103,14 @@ export default function VerifikasiSertifikatPage() {
       mockStudentCertificates
     );
     setCertificates(updated);
-    void sertifikatService.verifyCertificate(verifyModal.id, {
-      status: decision,
-      alasan_penolakan: isApprove ? undefined : catatan.trim(),
-      catatan_perbaikan: isApprove ? undefined : (catatanPerbaikan.trim() || undefined),
-      verifikator_nama: 'Dr. Ahmad Fauzi, M.T. (Dosen Verifikator)',
-    });
+    void sertifikatService
+      .verifyCertificate(verifyModal.id, {
+        status: decision,
+        alasan_penolakan: isApprove ? undefined : catatan.trim(),
+        catatan_perbaikan: isApprove ? undefined : (catatanPerbaikan.trim() || undefined),
+        verifikator_nama: verifierLabel,
+      })
+      .catch(() => {});
     setFeedbackToast({
       type: isApprove ? 'success' : 'danger',
       message: `Sertifikat ${verifyModal.jenis_sertifikasi} milik ${verifyModal.mahasiswa_nama} berhasil ${isApprove ? 'disetujui dan diverifikasi' : 'ditolak dengan catatan perbaikan'}.`,
@@ -107,15 +125,22 @@ export default function VerifikasiSertifikatPage() {
   };
 
   const filtered = useMemo(() => {
+    const q = search.trim().toLowerCase();
     return certificates.filter((c) => {
       const matchCategory = selectedCategory === 'ALL' || c.kategori === selectedCategory;
       let matchStatus = true;
       if (activeTab === 'MENUNGGU') matchStatus = c.status === 'MENUNGGU';
       else if (activeTab === 'TERVERIFIKASI') matchStatus = c.status === 'TERVERIFIKASI';
       else if (activeTab === 'DITOLAK') matchStatus = c.status === 'DITOLAK';
-      return matchCategory && matchStatus;
+      const matchSearch =
+        !q ||
+        c.mahasiswa_nama.toLowerCase().includes(q) ||
+        c.mahasiswa_nim.toLowerCase().includes(q) ||
+        c.jenis_sertifikasi.toLowerCase().includes(q) ||
+        c.nomor_sertifikat.toLowerCase().includes(q);
+      return matchCategory && matchStatus && matchSearch;
     });
-  }, [certificates, activeTab, selectedCategory]);
+  }, [certificates, activeTab, selectedCategory, search]);
 
   const pendingCount = certificates.filter((c) => c.status === 'MENUNGGU').length;
   const verifiedCount = certificates.filter((c) => c.status === 'TERVERIFIKASI').length;
@@ -238,12 +263,16 @@ export default function VerifikasiSertifikatPage() {
           className={`p-3.5 rounded-xl border text-xs sm:text-sm flex items-center justify-between shadow-2xs ${
             feedbackToast.type === 'success'
               ? 'bg-emerald-50 border-emerald-200 text-emerald-800'
+              : feedbackToast.type === 'info'
+              ? 'bg-blue-50 border-blue-200 text-blue-800'
               : 'bg-rose-50 border-rose-200 text-rose-800'
           }`}
         >
           <div className="flex items-center gap-2">
             {feedbackToast.type === 'success' ? (
               <CheckCircle2 size={16} className="text-emerald-600 shrink-0" />
+            ) : feedbackToast.type === 'info' ? (
+              <AlertCircle size={16} className="text-blue-600 shrink-0" />
             ) : (
               <XCircle size={16} className="text-rose-600 shrink-0" />
             )}
@@ -347,16 +376,55 @@ export default function VerifikasiSertifikatPage() {
             </div>
           </div>
 
-          <span className="text-xs text-slate-500 font-medium">
-            Menampilkan {filtered.length} pengajuan sertifikat
-          </span>
+          <div className="flex items-center gap-2.5 flex-wrap">
+            <div className="relative w-full sm:w-56">
+              <Search className="absolute left-2.5 top-2 h-3.5 w-3.5 text-slate-400" />
+              <input
+                type="text"
+                value={search}
+                onChange={(e) => setSearch(e.target.value)}
+                placeholder="Cari mahasiswa atau nomor..."
+                className="w-full rounded-lg border border-slate-300 pl-8 pr-3 py-1.5 text-xs text-slate-800 placeholder-slate-400 focus:outline-none focus:border-blue-500"
+              />
+            </div>
+            <span className="text-xs text-slate-500 font-medium whitespace-nowrap">
+              Menampilkan {filtered.length} pengajuan sertifikat
+            </span>
+          </div>
         </div>
 
-        <DataTable
-          columns={columns}
-          data={filtered}
-          emptyMessage="Tidak ada antrean sertifikat untuk filter status yang dipilih."
-        />
+        {isLoading ? (
+          <div className="py-16 text-center text-slate-500 text-xs space-y-2">
+            <div className="w-6 h-6 border-2 border-blue-600 border-t-transparent rounded-full animate-spin mx-auto" />
+            <p>Memuat antrean verifikasi...</p>
+          </div>
+        ) : filtered.length === 0 ? (
+          <div className="py-14 text-center rounded-xl border border-dashed border-slate-200 bg-slate-50/50 space-y-2">
+            <FileCheck className="h-8 w-8 text-slate-300 mx-auto" />
+            <p className="text-sm font-semibold text-slate-700">Tidak ada pengajuan sertifikat</p>
+            <p className="text-xs text-slate-500">
+              Tidak ada berkas yang sesuai dengan filter atau kata kunci pencarian saat ini.
+            </p>
+            {(selectedCategory !== 'ALL' || search.trim() !== '') && (
+              <button
+                type="button"
+                onClick={() => {
+                  setSelectedCategory('ALL');
+                  setSearch('');
+                }}
+                className="mt-2 inline-flex items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-3 py-1.5 text-xs font-semibold text-blue-700 hover:bg-blue-50 transition-colors"
+              >
+                <RefreshCw size={12} /> Reset Filter
+              </button>
+            )}
+          </div>
+        ) : (
+          <DataTable
+            columns={columns}
+            data={filtered}
+            emptyMessage="Tidak ada antrean sertifikat untuk filter status yang dipilih."
+          />
+        )}
       </div>
 
       {/* Modal Telaah & Verifikasi Sertifikat */}
@@ -413,10 +481,24 @@ export default function VerifikasiSertifikatPage() {
               </div>
               <div className="flex justify-between items-center pt-1 border-t border-slate-200">
                 <span className="text-slate-400">Dokumen Scan:</span>
-                <span className="inline-flex items-center gap-1.5 text-blue-600 font-semibold hover:underline cursor-pointer">
+                <button
+                  type="button"
+                  onClick={() => {
+                    setFeedbackToast({
+                      type: 'info',
+                      message: `Berkas lampiran: ${verifyModal.berkas_nama || 'sertifikat-lampiran.pdf'} (${
+                        verifyModal.berkas_ukuran
+                          ? `${(verifyModal.berkas_ukuran / 1024).toFixed(1)} KB`
+                          : 'tersedia pada arsip'
+                      }).`,
+                    });
+                    setTimeout(() => setFeedbackToast(null), 4000);
+                  }}
+                  className="inline-flex items-center gap-1.5 text-blue-600 font-semibold hover:underline cursor-pointer"
+                >
                   <FileText size={14} />
-                  <span>{verifyModal.berkas_nama || 'Unduh Berkas Sertifikat'}</span>
-                </span>
+                  <span>{verifyModal.berkas_nama || 'Lihat Metadata Berkas'}</span>
+                </button>
               </div>
               <div className="flex justify-between pt-1 border-t border-slate-200">
                 <span className="text-slate-400">Status Saat Ini:</span>
