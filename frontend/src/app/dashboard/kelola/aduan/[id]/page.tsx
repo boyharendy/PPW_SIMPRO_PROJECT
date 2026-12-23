@@ -12,16 +12,9 @@ import { referenceService } from '@/lib/api';
 import { useApp } from '@/lib/context';
 import { formatDateShort } from '@/lib/utils';
 import type { EligibleLecturerOption } from '@/lib/publication-verifiers';
+import { errorText } from '@/components/ui/LoadErrorNotice';
 import MotionCard from '@/components/motion/MotionCard';
 import WordRevealHeading from '@/components/motion/WordRevealHeading';
-
-const EXTRA_STAFF: EligibleLecturerOption[] = [
-  {
-    id: 'a0000000-0000-0000-0000-000000000003',
-    nama: 'Budi Santoso, S.Kom. (Admin Prodi)',
-    nama_lengkap: 'Budi Santoso, S.Kom.',
-  },
-];
 
 export default function Page() {
   const { id } = useParams<{ id: string }>();
@@ -45,11 +38,12 @@ export default function Page() {
       .getLecturers()
       .then((res) => {
         if (!active) return;
-        const list = res.data || [];
-        setStaffOptions([...list, ...EXTRA_STAFF.filter((s) => !list.some((l) => l.id === s.id))]);
+        setStaffOptions(res.data || []);
       })
-      .catch(() => {
-        if (active) setStaffOptions(EXTRA_STAFF);
+      .catch((err) => {
+        if (!active) return;
+        setStaffOptions([]);
+        setFeedback(errorText(err, 'Daftar penanggung jawab disposisi gagal dimuat.'));
       });
     return () => {
       active = false;

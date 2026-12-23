@@ -7,6 +7,9 @@ import { CheckCircle2, UserPlus, Send, Check, FileCheck, ShieldCheck, Upload, Pl
 import PageHeader from '@/components/ui/PageHeader';
 import { StatusBadge } from '@/components/ui/StatusBadge';
 import Modal from '@/components/ui/Modal';
+import LoadErrorNotice, { errorText } from '@/components/ui/LoadErrorNotice';
+import RpsDocumentLink from '@/components/rps/RpsDocumentLink';
+import { uploadRpsDocument } from '@/lib/rps-document';
 import { AddLecturerModal } from '@/components/srms/QuickReferenceModals';
 import { formatDateShort } from '@/lib/utils';
 import { canUserEditRps, isRpsEditable } from '@/lib/rps-utils';
@@ -33,14 +36,18 @@ export default function Page() {
   const [assignOpen, setAssignOpen] = useState(false);
   const [addLecturerOpen, setAddLecturerOpen] = useState(false);
   const [versionModalOpen, setVersionModalOpen] = useState(false);
-  const [newVersionFile, setNewVersionFile] = useState('');
+  const [newVersionFile, setNewVersionFile] = useState<File | null>(null);
+  const [newVersionNote, setNewVersionNote] = useState('');
+  const [versionError, setVersionError] = useState<string | null>(null);
   const [ratifyOpen, setRatifyOpen] = useState(false);
   const [selectedReviewerId, setSelectedReviewerId] = useState('');
   const [catatanPengesahan, setCatatanPengesahan] = useState('Dokumen RPS telah memenuhi 5 komponen mutu dan disahkan untuk perkuliahan.');
   const [isBusy, setIsBusy] = useState(false);
-  const [notice, setNotice] = useState<string | null>(null);
+  const [notice, setNoticeState] = useState<{ text: string; tone: 'ok' | 'error' } | null>(null);
+  const setNotice = (text: string | null, tone: 'ok' | 'error' = 'ok') => setNoticeState(text ? { text, tone } : null);
 
   const [refreshTick, setRefreshTick] = useState(0);
+  const [loadError, setLoadError] = useState<string | null>(null);
   const loadDetail = useCallback(async () => {
     setRefreshTick((t) => t + 1);
   }, []);
@@ -51,11 +58,14 @@ export default function Page() {
     Promise.all([rpsService.getSubmissionById(id), referenceService.getLecturers()])
       .then(([subRes, lecRes]) => {
         if (!active) return;
+        setLoadError(null);
         if (subRes.data) setRps(subRes.data);
         if (lecRes.data) setLecturers(lecRes.data);
       })
-      .catch(() => {
-        if (active) setRps(null);
+      .catch((err) => {
+        if (!active) return;
+        setRps(null);
+        setLoadError(errorText(err, 'Detail RPS gagal dimuat.'));
       });
     return () => {
       active = false;
@@ -65,8 +75,8 @@ export default function Page() {
   if (!rps) {
     return (
       <div className="space-y-6">
-        <PageHeader title="Memuat Detail RPS" description="Mengambil informasi dokumen RPS mata kuliah..." />
-        <div className="card py-12 text-center text-sm text-slate-500">Memuat detail RPS...</div>
+        <PageHeader title={loadError ? 'Detail RPS' : 'Memuat Detail RPS'} description="Mengambil informasi dokumen RPS mata kuliah..." backHref="/dashboard/rps" backLabel="Kembali ke Daftar RPS" />
+        {loadError ? <LoadErrorNotice message={loadError} onRetry={() => void loadDetail()} /> : <div className="card py-12 text-center text-sm text-slate-500">Memuat detail RPS...</div>}
       </div>
     );
   }
@@ -107,7 +117,7 @@ export default function Page() {
       await loadDetail();
       setNotice('Dokumen RPS berhasil diajukan ke GKM untuk proses penelaahan.');
     } catch (err) {
-      setNotice(err instanceof Error ? err.message : 'Gagal mengajukan dokumen RPS.');
+      setNotice(errorText(err, 'Gagal mengajukan dokumen RPS.'), 'error');
     } finally {
       setIsBusy(false);
     }
@@ -115,16 +125,26 @@ export default function Page() {
 
   const handleUploadNewVersion = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!newVersionFile.trim()) return;
+    if (!newVersionFile) {
+      setVersionError('Pilih berkas RPS (PDF/DOCX) yang akan diunggah.');
+      return;
+    }
     setIsBusy(true);
+    setVersionError(null);
     try {
-      await rpsService.updateSubmission(rps.id, { nama_berkas: newVersionFile.trim() });
+      const doc = await uploadRpsDocument(rps.id, newVersionFile);
+      await rpsService.updateSubmission(rps.id, {
+        dokumen_url: doc,
+        catatan_pengaju: newVersionNote.trim() || undefined,
+      });
       setVersionModalOpen(false);
-      setNewVersionFile('');
+      setNewVersionFile(null);
+      setNewVersionNote('');
       await loadDetail();
       setNotice('Versi terbaru dokumen RPS berhasil diunggah.');
     } catch (err) {
-      setNotice(err instanceof Error ? err.message : 'Gagal mengunggah versi baru RPS.');
+      // Tampilkan di dalam modal agar pengguna bisa langsung mencoba lagi.
+      setVersionError(errorText(err, 'Gagal mengunggah versi baru RPS.'));
     } finally {
       setIsBusy(false);
     }
@@ -140,7 +160,7 @@ export default function Page() {
       await loadDetail();
       setNotice('Dosen reviewer berhasil ditugaskan untuk menelaah dokumen RPS ini.');
     } catch (err) {
-      setNotice(err instanceof Error ? err.message : 'Gagal menetapkan reviewer RPS.');
+      setNotice(errorText(err, 'Gagal menetapkan reviewer RPS.'), 'error');
     } finally {
       setIsBusy(false);
     }
@@ -155,7 +175,7 @@ export default function Page() {
       await loadDetail();
       setNotice('Dokumen RPS telah resmi disahkan oleh Ketua Program Studi.');
     } catch (err) {
-      setNotice(err instanceof Error ? err.message : 'Gagal mengesahkan dokumen RPS.');
+      setNotice(errorText(err, 'Gagal mengesahkan dokumen RPS.'), 'error');
     } finally {
       setIsBusy(false);
     }
@@ -180,7 +200,8 @@ export default function Page() {
               <button
                 type="button"
                 onClick={() => {
-                  setNewVersionFile(`RPS_${rps.course?.kode_mk || 'MK'}_v${(rps.versi_terbaru || 1) + 1}.pdf`);
+                  setNewVersionFile(null);
+                  setVersionError(null);
                   setVersionModalOpen(true);
                 }}
                 className="btn-secondary text-sm"
@@ -213,8 +234,11 @@ export default function Page() {
       />
 
       {notice && (
-        <div className="p-3 rounded-xl bg-emerald-50 border border-emerald-200 text-xs font-medium text-emerald-800">
-          {notice}
+        <div
+          role={notice.tone === 'error' ? 'alert' : 'status'}
+          className={`p-3 rounded-xl border text-xs font-medium ${notice.tone === 'error' ? 'bg-rose-50 border-rose-200 text-rose-800' : 'bg-emerald-50 border-emerald-200 text-emerald-800'}`}
+        >
+          {notice.text}
         </div>
       )}
 
@@ -248,7 +272,7 @@ export default function Page() {
           {rps.catatan_pengaju && (
             <div className="p-3 rounded-xl border border-slate-200 bg-slate-50/70 text-xs text-slate-700">
               <span className="font-semibold text-slate-800 block mb-1">Ringkasan Pembaruan Versi RPS</span>
-              <p className="leading-relaxed">{rps.catatan_pengaju}</p>
+              <p className="leading-relaxed whitespace-pre-line">{rps.catatan_pengaju}</p>
             </div>
           )}
         </MotionCard>
@@ -262,7 +286,10 @@ export default function Page() {
                   <div className="font-semibold text-slate-900">Versi {ver.nomor_versi}.0</div>
                   <div className="text-slate-500 truncate max-w-[160px]">{ver.file_name}</div>
                 </div>
-                <span className="text-slate-500">{formatDateShort(ver.created_at)}</span>
+                <div className="flex flex-col items-end gap-1">
+                  <span className="text-slate-500">{formatDateShort(ver.created_at)}</span>
+                  <RpsDocumentLink url={ver.file_path} label="Buka" />
+                </div>
               </div>
             ))}
           </div>
@@ -325,27 +352,32 @@ export default function Page() {
       <Modal open={versionModalOpen} onClose={() => setVersionModalOpen(false)} title="Perbarui Versi Berkas RPS" size="md">
         <form onSubmit={(e) => void handleUploadNewVersion(e)} className="space-y-4">
           <div>
-            <label className="label">Pilih Berkas PDF / DOCX Baru</label>
+            <label className="label" htmlFor="rps-new-version">Pilih Berkas PDF / DOCX Baru</label>
             <input
+              id="rps-new-version"
               type="file"
-              accept=".pdf,.doc,.docx"
+              accept=".pdf,.docx"
               className="input-field text-xs"
-              onChange={(e) => {
-                const file = e.target.files?.[0];
-                if (file) setNewVersionFile(file.name);
-              }}
+              required
+              onChange={(e) => setNewVersionFile(e.target.files?.[0] || null)}
             />
           </div>
           <div>
-            <label className="label">Nama Berkas Versi Baru</label>
+            <label className="label" htmlFor="rps-new-version-note">Catatan Perubahan Versi (opsional)</label>
             <input
+              id="rps-new-version-note"
               type="text"
-              value={newVersionFile}
-              onChange={(e) => setNewVersionFile(e.target.value)}
-              className="input-field font-mono text-sm"
-              required
+              value={newVersionNote}
+              onChange={(e) => setNewVersionNote(e.target.value)}
+              placeholder="Contoh: Perbaikan bobot penilaian sesuai masukan reviewer"
+              className="input-field text-sm"
             />
           </div>
+          {versionError && (
+            <p role="alert" className="text-xs font-medium text-rose-700">
+              {versionError}
+            </p>
+          )}
           <div className="flex justify-end gap-2 pt-2 border-t border-slate-200">
             <button type="button" onClick={() => setVersionModalOpen(false)} className="btn-secondary text-sm">Batal</button>
             <button type="submit" disabled={isBusy} className="btn-primary text-sm">Unggah Versi Baru</button>

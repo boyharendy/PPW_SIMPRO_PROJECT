@@ -201,8 +201,8 @@ func (h *ReferenceHandler) Lecturers(c *gin.Context) {
 }
 
 func (h *ReferenceHandler) CreateLecturer(c *gin.Context) {
+	// ID selalu dibuat server agar klien tidak bisa menimpa atau meniru akun yang sudah ada.
 	var req struct {
-		ID          string `json:"id"`
 		NamaLengkap string `json:"nama_lengkap"`
 		Nama        string `json:"nama"`
 	}
@@ -215,7 +215,6 @@ func (h *ReferenceHandler) CreateLecturer(c *gin.Context) {
 		nama = req.Nama
 	}
 	created, err := h.repo.CreateLecturer(&model.Lecturer{
-		ID:   req.ID,
 		Nama: nama,
 	})
 	if err != nil {

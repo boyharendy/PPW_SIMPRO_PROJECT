@@ -1,4 +1,3 @@
-import { mockProfiles } from '@/lib/mock-data';
 import type {
   BusinessTrip,
   RkaActivity,
@@ -68,11 +67,17 @@ export function computeDocumentTotalPagu(activities: Partial<RkaActivity>[] = []
 /**
  * Resolusi nama Penanggung Jawab (PIC) kegiatan dari ID profil atau nama kustom.
  */
-export function resolveActivityPicName(activity: Partial<RkaActivity>): string {
+export function resolveActivityPicName(
+  activity: Partial<RkaActivity>,
+  people?: ReadonlyArray<{ id: string; nama_lengkap?: string; nama?: string }>
+): string {
   if (activity.penanggung_jawab?.nama_lengkap) return activity.penanggung_jawab.nama_lengkap;
   if (activity.penanggung_jawab_nama?.trim()) return activity.penanggung_jawab_nama.trim();
-  const profile = mockProfiles.find((p) => p.id === activity.penanggung_jawab_id);
-  return profile?.nama_lengkap || activity.penanggung_jawab_id || '-';
+  const id = activity.penanggung_jawab_id?.trim();
+  if (!id) return '-';
+  const person = people?.find((p) => p.id === id);
+  // Jangan menampilkan ID mentah: bila nama belum diketahui, tampilkan label umum.
+  return person?.nama_lengkap || person?.nama || 'Pengguna prodi';
 }
 
 /**

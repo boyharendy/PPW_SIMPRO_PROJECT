@@ -22,6 +22,7 @@ import {
 } from '@/lib/utils';
 import MotionCard from '@/components/motion/MotionCard';
 import WordRevealHeading from '@/components/motion/WordRevealHeading';
+import { useLecturers } from '@/lib/hooks/useLecturers';
 
 interface RkaActivityListProps {
   activities: RkaActivity[];
@@ -44,6 +45,7 @@ export default function RkaActivityList({
   onEditActivity,
   onDeleteActivity,
 }: RkaActivityListProps) {
+  const lecturers = useLecturers();
   return (
     <MotionCard index={0} interactive={false} className="bg-white rounded-2xl border border-slate-200 shadow-sm p-5 space-y-4">
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
@@ -124,7 +126,7 @@ export default function RkaActivityList({
                           <strong>Jadwal:</strong> {formatActivityQuarters(act)}
                         </span>
                         <span>
-                          <strong>PIC:</strong> {resolveActivityPicName(act)}
+                          <strong>PIC:</strong> {resolveActivityPicName(act, lecturers)}
                         </span>
                       </div>
                     </div>

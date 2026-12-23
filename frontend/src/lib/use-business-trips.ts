@@ -6,6 +6,7 @@ import { rkaService } from '@/lib/api/services/rka.service';
 import { tripService } from '@/lib/api/services/trip.service';
 import { useUser } from '@/lib/context';
 import { resolveTripUserName } from '@/lib/trip-utils';
+import { errorText } from '@/components/ui/LoadErrorNotice';
 import type { BusinessTrip, RkaDocument } from '@/lib/types';
 
 function enrichTripNames(trips: BusinessTrip[], userNameMap: Record<string, string>): BusinessTrip[] {
@@ -91,6 +92,11 @@ async function loadTripsAndBudgets(tripId: string | null | undefined, currentRol
     trips: enrichTripNames(rawTrips, userNameMap),
     rkaDocs: budgets.status === 'fulfilled' ? budgets.value : [],
     userNameMap,
+    // Hanya kegagalan memuat perjalanan yang dilaporkan; data pendukung boleh kosong.
+    error:
+      tripResult.status === 'rejected'
+        ? errorText(tripResult.reason, tripId ? 'Data perjalanan dinas gagal dimuat.' : 'Daftar perjalanan dinas gagal dimuat.')
+        : null,
   };
 }
 
@@ -100,12 +106,14 @@ export function useBusinessTrips(tripId?: string | null) {
   const [rkaDocs, setRkaDocs] = useState<RkaDocument[]>([]);
   const [userNameMap, setUserNameMap] = useState<Record<string, string>>({});
   const [isLoading, setLoading] = useState(true);
+  const [loadError, setLoadError] = useState<string | null>(null);
 
   const reload = useCallback(async () => {
     const data = await loadTripsAndBudgets(tripId, currentRole);
     setTrips(data.trips);
     setRkaDocs(data.rkaDocs);
     setUserNameMap(data.userNameMap);
+    setLoadError(data.error);
     setLoading(false);
   }, [tripId, currentRole]);
 
@@ -116,6 +124,7 @@ export function useBusinessTrips(tripId?: string | null) {
       setTrips(data.trips);
       setRkaDocs(data.rkaDocs);
       setUserNameMap(data.userNameMap);
+      setLoadError(data.error);
       setLoading(false);
     });
     return () => {
@@ -123,5 +132,5 @@ export function useBusinessTrips(tripId?: string | null) {
     };
   }, [tripId, currentRole]);
 
-  return { trips, setTrips, rkaDocs, userNameMap, isLoading, reload };
+  return { trips, setTrips, rkaDocs, userNameMap, isLoading, loadError, reload };
 }

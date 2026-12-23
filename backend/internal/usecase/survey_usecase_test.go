@@ -112,3 +112,46 @@ func TestSurveyUsecase(t *testing.T) {
 	}
 	_ = recap
 }
+
+func TestSurveyInvitationLifecycleRules(t *testing.T) {
+	repo := repository.NewMemorySurveyRepository()
+	uc := usecase.NewSurveyUsecase(repo)
+	survey, err := uc.CreateSurvey(&model.PartnerSurvey{Judul: "Survei PSI", Program: model.ProgramPSI})
+	if err != nil {
+		t.Fatalf("CreateSurvey failed: %v", err)
+	}
+	inv, err := uc.CreateInvitation(&model.PartnerInvitation{SurveyID: survey.ID, PartnerID: "p1", EmailTujuan: "mitra@contoh.id"})
+	if err != nil {
+		t.Fatalf("CreateInvitation failed: %v", err)
+	}
+
+	if err := uc.RemindInvitation(inv.ID); err == nil {
+		t.Fatal("pengingat sebelum undangan dikirim harus ditolak")
+	}
+	if err := uc.SendInvitation(inv.ID); err != nil {
+		t.Fatalf("SendInvitation failed: %v", err)
+	}
+	if err := uc.RemindInvitation(inv.ID); err != nil {
+		t.Fatalf("RemindInvitation failed: %v", err)
+	}
+
+	if err := uc.CheckInvitationScope(inv.ID, model.RoleKoordKP); err != usecase.ErrInvitationOutOfScope {
+		t.Fatalf("koordinator KP tidak boleh mengubah undangan PSI, got %v", err)
+	}
+	for _, role := range []model.Role{model.RoleKoordPSI, model.RoleKoordKP_PSI_PDLK, model.RoleKaprodi} {
+		if err := uc.CheckInvitationScope(inv.ID, role); err != nil {
+			t.Fatalf("%s seharusnya boleh, got %v", role, err)
+		}
+	}
+
+	if err := uc.CancelInvitation(inv.ID); err != nil {
+		t.Fatalf("CancelInvitation failed: %v", err)
+	}
+	for name, action := range map[string]func(string) error{
+		"kirim": uc.SendInvitation, "ingatkan": uc.RemindInvitation, "kirim ulang": uc.ResendInvitation, "batalkan": uc.CancelInvitation,
+	} {
+		if err := action(inv.ID); err == nil {
+			t.Errorf("%s pada undangan yang dibatalkan harus ditolak", name)
+		}
+	}
+}

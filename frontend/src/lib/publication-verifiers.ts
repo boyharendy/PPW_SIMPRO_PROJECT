@@ -29,18 +29,14 @@ export const DUMMY_VERIFIER_LECTURERS: VerifierOption[] = [
   },
 ];
 
-export const FALLBACK_ELIGIBLE_LECTURERS: EligibleLecturerOption[] = DUMMY_VERIFIER_LECTURERS;
 
 export function resolveEligibleVerifiers(
   lecturers: VerifierOption[],
   currentUserId: string,
   authors: Array<{ nama: string; tipe: string; peran: string }>
 ): VerifierOption[] {
-  const backendCandidates = lecturers.filter((d) => Boolean(d.id) && d.id !== currentUserId);
-  const candidates =
-    backendCandidates.length > 0
-      ? backendCandidates
-      : DUMMY_VERIFIER_LECTURERS.filter((d) => d.id !== currentUserId);
+  // Hanya dosen dari data referensi: ID dosen contoh tidak ada di data nyata.
+  const candidates = lecturers.filter((d) => Boolean(d.id) && d.id !== currentUserId);
 
   const supervisorNames = new Set(
     authors

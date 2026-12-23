@@ -4,6 +4,7 @@ import React, { useState, useEffect } from 'react';
 import { useParams, useRouter } from 'next/navigation';
 import { Plus, CheckCircle2, Edit2, Trash2, Copy, Save, Archive } from 'lucide-react';
 import PageHeader from '@/components/ui/PageHeader';
+import { errorText } from '@/components/ui/LoadErrorNotice';
 import { DataTable, DataTableColumn } from '@/components/ui/DataTable';
 import Modal from '@/components/ui/Modal';
 import { useApp } from '@/lib/context';
@@ -34,7 +35,8 @@ export default function Page() {
   const [aspekDeskripsi, setAspekDeskripsi] = useState('');
   const [aspekBobot, setAspekBobot] = useState<number>(25);
   const [isSaving, setIsSaving] = useState(false);
-  const [notice, setNotice] = useState<string | null>(null);
+  const [notice, setNoticeState] = useState<{ text: string; tone: 'ok' | 'error' } | null>(null);
+  const setNotice = (text: string | null, tone: 'ok' | 'error' = 'ok') => setNoticeState(text ? { text, tone } : null);
 
   useEffect(() => {
     if (!id) return;
@@ -63,8 +65,9 @@ export default function Page() {
   const totalBobot = aspeks.reduce((sum, a) => sum + (a.is_active !== false ? a.bobot : 0), 0);
   const hasValidActiveAspect = aspeks.some((a) => a.is_active !== false && a.bobot > 0);
 
-  const saveFullTemplate = async (nextAspeks: PartnerSurveyAspect[], msg?: string) => {
-    if (!template || !isEditable) return;
+  // Mengembalikan false bila penyimpanan gagal, agar aksi lanjutan tidak dijalankan.
+  const saveFullTemplate = async (nextAspeks: PartnerSurveyAspect[], msg?: string): Promise<boolean> => {
+    if (!template || !isEditable) return false;
     setIsSaving(true);
     try {
       const res = await surveyService.updateSurvey(template.id, {
@@ -77,8 +80,10 @@ export default function Page() {
       setAspeks(nextAspeks);
       if (res.data) setTemplate({ ...res.data, aspek: nextAspeks });
       if (msg) setNotice(msg);
+      return true;
     } catch (err) {
-      setNotice(err instanceof Error ? err.message : 'Gagal menyimpan perubahan instrumen.');
+      setNotice(errorText(err, 'Gagal menyimpan perubahan instrumen.'), 'error');
+      return false;
     } finally {
       setIsSaving(false);
     }
@@ -88,12 +93,12 @@ export default function Page() {
     if (!template || !isEditable || !hasValidActiveAspect) return;
     setIsSaving(true);
     try {
-      await saveFullTemplate(aspeks);
-      await surveyService.activateTemplate(template.id).catch(() => undefined);
+      if (!(await saveFullTemplate(aspeks))) return;
+      await surveyService.activateTemplate(template.id);
       setTemplate((prev) => (prev ? { ...prev, status: 'AKTIF' } : prev));
       setNotice('Template instrumen berhasil diaktifkan dan dikunci untuk menjaga konsistensi data.');
     } catch (err) {
-      setNotice(err instanceof Error ? err.message : 'Gagal mengaktifkan instrumen.');
+      setNotice(errorText(err, 'Gagal mengaktifkan instrumen.'), 'error');
     } finally {
       setIsSaving(false);
     }
@@ -103,11 +108,11 @@ export default function Page() {
     if (!template || !isKoordinator) return;
     setIsSaving(true);
     try {
-      await surveyService.archiveTemplate(template.id).catch(() => undefined);
+      await surveyService.archiveTemplate(template.id);
       setTemplate((prev) => (prev ? { ...prev, status: 'ARSIP' } : prev));
       setNotice('Template instrumen telah diarsipkan.');
     } catch (err) {
-      setNotice(err instanceof Error ? err.message : 'Gagal mengarsipkan instrumen.');
+      setNotice(errorText(err, 'Gagal mengarsipkan instrumen.'), 'error');
     } finally {
       setIsSaving(false);
     }
@@ -130,7 +135,7 @@ export default function Page() {
       });
       if (dupRes.data?.id) router.push(`/dashboard/kepuasan-mitra/instrumen/${dupRes.data.id}`);
     } catch (err) {
-      setNotice(err instanceof Error ? err.message : 'Gagal menduplikasi instrumen.');
+      setNotice(errorText(err, 'Gagal menduplikasi instrumen.'), 'error');
     } finally {
       setIsSaving(false);
     }
@@ -278,7 +283,18 @@ export default function Page() {
         }
       />
 
-      {notice && <div className="p-3 rounded-xl bg-emerald-50 border border-emerald-200 text-xs font-medium text-emerald-800">{notice}</div>}
+      {notice && (
+        <div
+          role={notice.tone === 'error' ? 'alert' : 'status'}
+          className={
+            notice.tone === 'error'
+              ? 'p-3 rounded-xl bg-rose-50 border border-rose-200 text-xs font-medium text-rose-800'
+              : 'p-3 rounded-xl bg-emerald-50 border border-emerald-200 text-xs font-medium text-emerald-800'
+          }
+        >
+          {notice.text}
+        </div>
+      )}
 
       <MotionCard index={0} interactive={false} className="card space-y-4">
         <WordRevealHeading as="h2" text="Identitas & Skala Instrumen" className="text-base font-semibold text-slate-900" />

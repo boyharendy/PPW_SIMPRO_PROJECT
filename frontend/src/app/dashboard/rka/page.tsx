@@ -4,6 +4,7 @@ import { useCallback, useEffect, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { Plus, FileText, Eye, AlertCircle, CheckCircle2, Receipt, BarChart3 } from 'lucide-react';
 import PageHeader from '@/components/ui/PageHeader';
+import LoadErrorNotice, { ensureOk, errorText } from '@/components/ui/LoadErrorNotice';
 import { DataTable, DataTableColumn } from '@/components/ui/DataTable';
 import { StatusBadge } from '@/components/ui/StatusBadge';
 import Modal from '@/components/ui/Modal';
@@ -27,13 +28,16 @@ export default function Page() {
   const [judulBaru, setJudulBaru] = useState('');
   const [formError, setFormError] = useState<string | null>(null);
   const [isSubmitting, setIsSubmitting] = useState(false);
+  const [loadError, setLoadError] = useState<string | null>(null);
 
   const loadData = useCallback(async () => {
     try {
-      const res = await rkaService.getRkaList();
+      const res = ensureOk(await rkaService.getRkaList());
       if (res.data) setDocs(res.data);
-    } catch {
+      setLoadError(null);
+    } catch (err) {
       setDocs([]);
+      setLoadError(errorText(err, 'Daftar dokumen RKA gagal dimuat.'));
     } finally {
       setIsLoading(false);
     }
@@ -232,6 +236,8 @@ export default function Page() {
         }
       />
 
+      {loadError && <LoadErrorNotice message={loadError} onRetry={() => void loadData()} />}
+
       <MotionCard index={0} interactive={false} className="card">
         {isLoading ? (
           <div className="p-8 text-center text-sm text-slate-400">Memuat daftar dokumen RKA…</div>
@@ -240,7 +246,7 @@ export default function Page() {
             columns={columns}
             data={docs}
             onRowClick={(row) => router.push(`/dashboard/rka/${row.tahun_anggaran}`)}
-            emptyMessage="Belum ada dokumen RKA"
+            emptyMessage={loadError ? 'Data belum dapat ditampilkan.' : 'Belum ada dokumen RKA'}
           />
         )}
       </MotionCard>

@@ -95,6 +95,9 @@ func (u *rpsUsecase) SubmitForReview(id string) error {
 	if existing.Status != model.RpsStatusDraft && existing.Status != model.RpsStatusRevisi && existing.Status != model.RpsStatusPerluRevisi {
 		return errors.New("hanya pengajuan berstatus DRAFT atau REVISI yang dapat diajukan")
 	}
+	if existing.DokumenURL == "" && len(existing.Versions) == 0 {
+		return errors.New("unggah dokumen RPS terlebih dahulu sebelum diajukan untuk direview")
+	}
 	return u.repo.UpdateStatus(id, model.RpsStatusDiajukan)
 }
 
@@ -149,7 +152,27 @@ func (u *rpsUsecase) CompleteReview(reviewID string, rekomendasi, komentar strin
 	return u.repo.CompleteReview(reviewID, rekomendasi, komentar)
 }
 
+// ErrInvalidPlanStatus: status penerapan rencana perbaikan di luar nilai yang dikenal.
+var ErrInvalidPlanStatus = errors.New("status penerapan rencana perbaikan harus BELUM_DITERAPKAN, SEBAGIAN_DITERAPKAN, atau SUDAH_DITERAPKAN")
+
 func (u *rpsUsecase) UpdateImprovementPlans(submissionID string, plans []*model.CourseImprovementPlan) error {
+	if _, err := u.repo.FindByID(submissionID); err != nil {
+		return err
+	}
+	for _, p := range plans {
+		if p == nil || p.ID == "" {
+			return errors.New("id rencana perbaikan wajib diisi")
+		}
+		// Klien lama mengirim status_penerapan saja; samakan ke kolom status.
+		if p.Status == "" {
+			p.Status = p.StatusPenerapan
+		}
+		switch p.Status {
+		case "BELUM_DITERAPKAN", "SEBAGIAN_DITERAPKAN", "SUDAH_DITERAPKAN":
+		default:
+			return ErrInvalidPlanStatus
+		}
+	}
 	return u.repo.UpdateImprovementPlans(submissionID, plans)
 }
 

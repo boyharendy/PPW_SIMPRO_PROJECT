@@ -5,6 +5,7 @@ import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { Plus, Eye, FileCheck, BarChart3, Search } from 'lucide-react';
 import PageHeader from '@/components/ui/PageHeader';
+import LoadErrorNotice, { errorText, loadOk } from '@/components/ui/LoadErrorNotice';
 import { DataTable, DataTableColumn } from '@/components/ui/DataTable';
 import { StatusBadge } from '@/components/ui/StatusBadge';
 import { useApp } from '@/lib/context';
@@ -40,25 +41,29 @@ export default function Page() {
   const [dosenScope, setDosenScope] = useState<'ALL' | 'MINE'>('ALL');
   const [searchQuery, setSearchQuery] = useState<string>('');
   const [isLoading, setIsLoading] = useState(true);
+  const [loadError, setLoadError] = useState<string | null>(null);
+  const [reloadKey, setReloadKey] = useState(0);
 
   useEffect(() => {
     let active = true;
-    Promise.all([rpsService.getSubmissions(), referenceService.getCourses()])
+    Promise.all([loadOk(rpsService.getSubmissions()), referenceService.getCourses()])
       .then(([subRes, courseRes]) => {
         if (!active) return;
         setSubmissions(subRes.data || []);
         setCourses(courseRes.data || []);
+        setLoadError(null);
         setIsLoading(false);
       })
-      .catch(() => {
+      .catch((err) => {
         if (!active) return;
         setSubmissions([]);
+        setLoadError(errorText(err, 'Daftar pengajuan RPS gagal dimuat.'));
         setIsLoading(false);
       });
     return () => {
       active = false;
     };
-  }, [user.activeRole]);
+  }, [user.activeRole, reloadKey]);
 
   const courseMap = useMemo(() => new Map(courses.map((c) => [c.id, c])), [courses]);
 
@@ -186,6 +191,8 @@ export default function Page() {
         }
       />
 
+      {loadError && <LoadErrorNotice message={loadError} onRetry={() => setReloadKey((k) => k + 1)} />}
+
       <MotionCard index={0} interactive={false} className="card space-y-4">
         <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-3">
           <MorphingTabBar
@@ -231,7 +238,7 @@ export default function Page() {
               columns={columns}
               data={filtered}
               onRowClick={(row) => router.push(`/dashboard/rps/${row.id}`)}
-              emptyMessage="Belum ada dokumen RPS untuk filter ini."
+              emptyMessage={loadError ? 'Data belum dapat ditampilkan.' : 'Belum ada dokumen RPS untuk filter ini.'}
             />
           )}
         </MorphingTabContent>

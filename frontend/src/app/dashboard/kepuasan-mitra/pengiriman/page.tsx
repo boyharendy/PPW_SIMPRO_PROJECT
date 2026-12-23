@@ -7,6 +7,7 @@ import PageHeader from '@/components/ui/PageHeader';
 import { DataTable, DataTableColumn } from '@/components/ui/DataTable';
 import { StatusBadge } from '@/components/ui/StatusBadge';
 import Modal from '@/components/ui/Modal';
+import LoadErrorNotice, { errorText, loadOk } from '@/components/ui/LoadErrorNotice';
 import { copyToClipboard } from '@/lib/utils';
 import { useApp } from '@/lib/context';
 import { surveyService } from '@/lib/api';
@@ -43,31 +44,39 @@ function PengirimanMitraContent() {
   const [manualModalInv, setManualModalInv] = useState<EnrichedInv | null>(null);
   const [createModalOpen, setCreateModalOpen] = useState(false);
   const [copied, setCopied] = useState(false);
-  const [notice, setNotice] = useState<string | null>(null);
+  const [notice, setNoticeState] = useState<{ text: string; tone: 'ok' | 'error' } | null>(null);
+  const [loadError, setLoadError] = useState<string | null>(null);
+  const [busyInvId, setBusyInvId] = useState<string | null>(null);
+  const setNotice = useCallback((text: string | null, tone: 'ok' | 'error' = 'ok') => {
+    setNoticeState(text ? { text, tone } : null);
+  }, []);
   const [searchQuery, setSearchQuery] = useState('');
 
   const reloadAll = useCallback(async () => {
     try {
-      const [srvRes, invRes] = await Promise.all([surveyService.getSurveys(), surveyService.getInvitations()]);
+      const [srvRes, invRes] = await Promise.all([loadOk(surveyService.getSurveys()), loadOk(surveyService.getInvitations())]);
       if (Array.isArray(srvRes.data)) setTemplates(srvRes.data);
       if (Array.isArray(invRes.data)) setInvitations(invRes.data);
-    } catch {
-      // Abaikan kegagalan muat ulang saat peran berubah
+      setLoadError(null);
+    } catch (err) {
+      setLoadError(errorText(err, 'Daftar undangan gagal dimuat ulang.'));
     }
   }, []);
 
   useEffect(() => {
     let active = true;
-    Promise.all([surveyService.getSurveys(), surveyService.getInvitations()])
+    Promise.all([loadOk(surveyService.getSurveys()), loadOk(surveyService.getInvitations())])
       .then(([srvRes, invRes]) => {
         if (!active) return;
         if (Array.isArray(srvRes.data)) setTemplates(srvRes.data);
         if (Array.isArray(invRes.data)) setInvitations(invRes.data);
+        setLoadError(null);
       })
-      .catch(() => {
+      .catch((err) => {
         if (!active) return;
         setTemplates([]);
         setInvitations([]);
+        setLoadError(errorText(err, 'Daftar undangan gagal dimuat.'));
       });
     return () => {
       active = false;
@@ -93,22 +102,40 @@ function PengirimanMitraContent() {
     return typeof window !== 'undefined' ? `${window.location.origin}/mitra/isi/${token}` : `/mitra/isi/${token}`;
   };
 
+  // Jalankan satu aksi undangan; pesan sukses hanya tampil bila server menerimanya.
+  const runInvitationAction = async (inv: EnrichedInv, action: () => Promise<unknown>, failure: string) => {
+    setBusyInvId(inv.id);
+    setNotice(null);
+    try {
+      await action();
+      return true;
+    } catch (err) {
+      setNotice(errorText(err, failure), 'error');
+      return false;
+    } finally {
+      await reloadAll();
+      setBusyInvId(null);
+    }
+  };
+
   const handleSendOrResend = async (inv: EnrichedInv) => {
     if (!isKoordinator) return;
-    if (inv.status === 'TERKIRIM') {
-      await surveyService.resendInvitation(inv.id).catch(() => undefined);
-    } else {
-      await surveyService.sendInvitation(inv.id).catch(() => undefined);
-    }
-    await reloadAll();
-    setLinkModalInv({ ...inv, status: 'TERKIRIM' });
+    // Tautan yang sudah terkirim atau kedaluwarsa dikirim ulang (masa berlaku diperpanjang).
+    const resend = inv.status === 'TERKIRIM' || inv.status === 'KEDALUWARSA';
+    const ok = await runInvitationAction(
+      inv,
+      () => (resend ? surveyService.resendInvitation(inv.id) : surveyService.sendInvitation(inv.id)),
+      'Tautan undangan gagal dikirim.'
+    );
+    if (ok) setLinkModalInv({ ...inv, status: 'TERKIRIM' });
   };
 
   const handleRemind = async (inv: EnrichedInv) => {
     if (!isKoordinator) return;
-    await surveyService.remindInvitation(inv.id).catch(() => undefined);
-    await reloadAll();
-    setNotice(`Pengingat evaluasi berhasil dikirim ke ${inv.nama_mitra || inv.placement?.partner?.nama_mitra || 'mitra'}.`);
+    const ok = await runInvitationAction(inv, () => surveyService.remindInvitation(inv.id), 'Pengingat gagal dicatat.');
+    if (ok) {
+      setNotice(`Pengingat evaluasi untuk ${inv.nama_mitra || inv.placement?.partner?.nama_mitra || 'mitra'} telah dicatat.`);
+    }
   };
 
   const handleCancel = async (inv: EnrichedInv) => {
@@ -117,9 +144,8 @@ function PengirimanMitraContent() {
     if (typeof window !== 'undefined' && !window.confirm(`Batalkan undangan kuesioner untuk ${mitraName}?`)) {
       return;
     }
-    await surveyService.cancelInvitation(inv.id).catch(() => undefined);
-    await reloadAll();
-    setNotice('Undangan survei mitra telah dibatalkan.');
+    const ok = await runInvitationAction(inv, () => surveyService.cancelInvitation(inv.id), 'Undangan gagal dibatalkan.');
+    if (ok) setNotice('Undangan survei mitra telah dibatalkan.');
   };
 
   const handleCopyLink = (inv: EnrichedInv) => {
@@ -159,7 +185,7 @@ function PengirimanMitraContent() {
       await reloadAll();
       setNotice('Undangan survei mitra baru berhasil dibuat dan siap dikirimkan.');
     } catch (err) {
-      setNotice(err instanceof Error ? err.message : 'Gagal membuat undangan survei mitra.');
+      setNotice(errorText(err, 'Gagal membuat undangan survei mitra.'), 'error');
     }
   };
 
@@ -193,7 +219,7 @@ function PengirimanMitraContent() {
         })),
       });
     } catch (err) {
-      setNotice(err instanceof Error ? `Input manual gagal disimpan: ${err.message}` : 'Input manual gagal disimpan.');
+      setNotice(err instanceof Error ? `Input manual gagal disimpan: ${err.message}` : 'Input manual gagal disimpan.', 'error');
       return;
     }
     setManualModalInv(null);
@@ -266,10 +292,12 @@ function PengirimanMitraContent() {
         if (r.status === 'DIBATALKAN') {
           return <span className="text-xs text-slate-400">Dibatalkan</span>;
         }
+        const busy = busyInvId === r.id;
         return (
           <div className="flex items-center justify-end gap-1.5 flex-wrap">
-            <button type="button" onClick={() => void handleSendOrResend(r)} className="btn-primary text-xs px-3 py-1.5">
-              <Send size={13} aria-hidden="true" /> {r.status === 'TERKIRIM' ? 'Lihat Tautan' : 'Kirim Tautan'}
+            <button type="button" disabled={busy} onClick={() => void handleSendOrResend(r)} className="btn-primary text-xs px-3 py-1.5 disabled:opacity-60">
+              <Send size={13} aria-hidden="true" />{' '}
+              {r.status === 'TERKIRIM' ? 'Lihat Tautan' : r.status === 'KEDALUWARSA' ? 'Kirim Ulang Tautan' : 'Kirim Tautan'}
             </button>
             <button type="button" onClick={() => setManualModalInv(r)} className="btn-secondary text-xs px-2.5 py-1.5">
               <Edit3 size={13} aria-hidden="true" /> Input Manual
@@ -277,6 +305,7 @@ function PengirimanMitraContent() {
             {r.status === 'TERKIRIM' && (
               <button
                 type="button"
+                disabled={busy}
                 onClick={() => void handleRemind(r)}
                 title="Kirim Pengingat"
                 aria-label="Kirim Pengingat"
@@ -296,6 +325,7 @@ function PengirimanMitraContent() {
             </button>
             <button
               type="button"
+              disabled={busy}
               onClick={() => void handleCancel(r)}
               title="Batalkan Undangan"
               aria-label="Batalkan Undangan"
@@ -326,11 +356,16 @@ function PengirimanMitraContent() {
       />
 
       {notice && (
-        <div className="p-3 rounded-xl bg-emerald-50 border border-emerald-200 text-xs font-medium text-emerald-800 flex items-center justify-between">
-          <span>{notice}</span>
+        <div
+          role={notice.tone === 'error' ? 'alert' : 'status'}
+          className={`p-3 rounded-xl border text-xs font-medium flex items-center justify-between gap-3 ${notice.tone === 'error' ? 'bg-rose-50 border-rose-200 text-rose-800' : 'bg-emerald-50 border-emerald-200 text-emerald-800'}`}
+        >
+          <span>{notice.text}</span>
           <button type="button" onClick={() => setNotice(null)} className="font-semibold hover:underline">Tutup</button>
         </div>
       )}
+
+      {loadError && <LoadErrorNotice message={loadError} onRetry={() => void reloadAll()} />}
 
       <MotionCard index={0} interactive={false} className="card space-y-4">
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
@@ -354,7 +389,7 @@ function PengirimanMitraContent() {
         </div>
 
         <MorphingTabContent activeKey={filterProgram} orderedKeys={PROGRAM_KEYS}>
-          <DataTable columns={columns} data={filtered} emptyMessage="Belum ada undangan penempatan mitra untuk filter ini." />
+          <DataTable columns={columns} data={filtered} emptyMessage={loadError ? 'Data belum dapat ditampilkan.' : 'Belum ada undangan penempatan mitra untuk filter ini.'} />
         </MorphingTabContent>
       </MotionCard>
 

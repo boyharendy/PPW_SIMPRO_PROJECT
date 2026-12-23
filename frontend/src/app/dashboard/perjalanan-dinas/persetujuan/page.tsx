@@ -7,6 +7,7 @@ import {
   Eye,
 } from 'lucide-react';
 import PageHeader from '@/components/ui/PageHeader';
+import LoadErrorNotice from '@/components/ui/LoadErrorNotice';
 import { DataTable, DataTableColumn } from '@/components/ui/DataTable';
 import { StatusBadge } from '@/components/ui/StatusBadge';
 import TripApprovalModal, { type TripDecision } from '@/components/perjalanan-dinas/TripApprovalModal';
@@ -21,7 +22,7 @@ import { formatDateShort, formatRupiah, getStatusLabel } from '@/lib/utils';
 import MotionCard from '@/components/motion/MotionCard';
 
 export default function PersetujuanPerjalananDinasPage() {
-  const { trips, rkaDocs, userNameMap, reload } = useBusinessTrips();
+  const { trips, rkaDocs, userNameMap, loadError, reload } = useBusinessTrips();
   const [selectedTrip, setSelectedTrip] = useState<BusinessTrip | null>(null);
   const [successToast, setSuccessToast] = useState<string | null>(null);
 
@@ -162,6 +163,8 @@ export default function PersetujuanPerjalananDinasPage() {
         backLabel="Kembali ke Daftar Perjalanan Dinas"
       />
 
+      {loadError && <LoadErrorNotice message={loadError} onRetry={() => void reload()} />}
+
       {successToast && (
         <div className="rounded-xl border border-emerald-200 bg-emerald-50 p-3.5 text-xs text-emerald-800 flex items-center justify-between shadow-xs">
           <div className="flex items-center gap-2">
@@ -182,7 +185,7 @@ export default function PersetujuanPerjalananDinasPage() {
           columns={columns}
           data={approvalRows}
           onRowClick={(row) => setSelectedTrip(row)}
-          emptyMessage="Tidak ada usulan perjalanan dinas yang perlu ditinjau."
+          emptyMessage={loadError ? 'Data belum dapat ditampilkan.' : 'Tidak ada usulan perjalanan dinas yang perlu ditinjau.'}
         />
       </MotionCard>
 

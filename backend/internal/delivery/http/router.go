@@ -1,14 +1,15 @@
 package http
 
 import (
+	"time"
+
+	"github.com/gin-gonic/gin"
+	"github.com/jackc/pgx/v5/pgxpool"
 	"simpro-backend/internal/config"
 	"simpro-backend/internal/database"
 	"simpro-backend/internal/delivery/http/handler"
 	"simpro-backend/internal/delivery/http/middleware"
 	"simpro-backend/internal/model"
-
-	"github.com/gin-gonic/gin"
-	"github.com/jackc/pgx/v5/pgxpool"
 )
 
 type RouterParams struct {
@@ -43,6 +44,11 @@ func SetupRouter(params RouterParams) *gin.Engine {
 	}
 
 	r := gin.New()
+	// Bawaan gin mempercayai X-Forwarded-For dari siapa pun, sehingga pembatas permintaan
+	// form publik bisa diakali dengan header palsu. Hanya proxy yang terdaftar yang dipercaya.
+	if err := r.SetTrustedProxies(params.Config.TrustedProxies); err != nil {
+		panic(err)
+	}
 	r.Use(middleware.PrivateRecovery())
 
 	// Apply CORS (supports LAN/smartphone private IPs automatically in local dev/test mode)
@@ -58,9 +64,11 @@ func SetupRouter(params RouterParams) *gin.Engine {
 		api.GET("/health", params.HealthHandler.Health)
 
 		// Public Routes (No Auth Required)
+		// Satu pembatas dipakai bersama kedua prefiks agar alias tidak menggandakan kuota.
+		publicLimit := middleware.RateLimit(30, 10*time.Minute)
 		if params.ComplaintHandler != nil {
 			for _, prefix := range []string{"/public/aduan", "/public/complaints"} {
-				g := api.Group(prefix, middleware.Anonymous())
+				g := api.Group(prefix, publicLimit, middleware.Anonymous())
 				g.POST("", params.serve(func(p *RouterParams) gin.HandlerFunc { return p.ComplaintHandler.CreatePublicComplaint }))
 				g.POST("/track", params.serve(func(p *RouterParams) gin.HandlerFunc { return p.ComplaintHandler.GetPublicComplaint }))
 				g.POST("/track/messages", params.serve(func(p *RouterParams) gin.HandlerFunc { return p.ComplaintHandler.AddPublicMessage }))
@@ -79,7 +87,7 @@ func SetupRouter(params RouterParams) *gin.Engine {
 		}
 
 		if params.SurveyHandler != nil {
-			pubSurveys := api.Group("/public/surveys")
+			pubSurveys := api.Group("/public/surveys", middleware.RateLimit(30, 10*time.Minute))
 			{
 				pubSurveys.GET("/:token", params.serve(func(p *RouterParams) gin.HandlerFunc { return p.SurveyHandler.GetPublicSurvey }))
 				pubSurveys.POST("/:token/submit", params.serve(func(p *RouterParams) gin.HandlerFunc { return p.SurveyHandler.SubmitPublicResponse }))
@@ -122,18 +130,29 @@ func SetupRouter(params RouterParams) *gin.Engine {
 		if params.ReferenceHandler != nil {
 			ref := api.Group("/ref")
 			ref.Use(middleware.AuthMiddleware(params.AuthHandler.Authenticate))
+			// Data induk hanya boleh ditambah staf prodi; mahasiswa, himpunan, dan mitra cukup membaca.
+			refStaffRoles := []model.Role{
+				model.RoleKaprodi, model.RoleGKM, model.RoleAdminProdi,
+				model.RoleDosen, model.RoleDosenVerifikator, model.RoleDosenWali, model.RoleDosenPembina,
+			}
+			refLecturerRoles := append(append([]model.Role{}, refStaffRoles...),
+				model.RolePengelolaAduan, model.RoleKoordKP_PSI_PDLK, model.RoleKoordKP, model.RoleKoordPSI, model.RoleKoordPDLK)
+			refPartnerRoles := []model.Role{
+				model.RoleKaprodi, model.RoleAdminProdi,
+				model.RoleKoordKP_PSI_PDLK, model.RoleKoordKP, model.RoleKoordPSI, model.RoleKoordPDLK,
+			}
 			{
 				ref.GET("/academic-periods", params.serve(func(p *RouterParams) gin.HandlerFunc { return p.ReferenceHandler.GetAcademicPeriods }))
-				ref.POST("/academic-periods", params.serve(func(p *RouterParams) gin.HandlerFunc { return p.ReferenceHandler.CreateAcademicPeriod }))
+				ref.POST("/academic-periods", allow(refStaffRoles...), params.serve(func(p *RouterParams) gin.HandlerFunc { return p.ReferenceHandler.CreateAcademicPeriod }))
 				ref.GET("/lecturers", params.serve(func(p *RouterParams) gin.HandlerFunc { return p.ReferenceHandler.Lecturers }))
-				ref.POST("/lecturers", params.serve(func(p *RouterParams) gin.HandlerFunc { return p.ReferenceHandler.CreateLecturer }))
+				ref.POST("/lecturers", allow(refLecturerRoles...), params.serve(func(p *RouterParams) gin.HandlerFunc { return p.ReferenceHandler.CreateLecturer }))
 				ref.GET("/courses", params.serve(func(p *RouterParams) gin.HandlerFunc { return p.ReferenceHandler.GetCourses }))
-				ref.POST("/courses", params.serve(func(p *RouterParams) gin.HandlerFunc { return p.ReferenceHandler.CreateCourse }))
+				ref.POST("/courses", allow(refStaffRoles...), params.serve(func(p *RouterParams) gin.HandlerFunc { return p.ReferenceHandler.CreateCourse }))
 				ref.GET("/course-classes", params.serve(func(p *RouterParams) gin.HandlerFunc { return p.ReferenceHandler.GetCourseClasses }))
-				ref.POST("/course-classes", params.serve(func(p *RouterParams) gin.HandlerFunc { return p.ReferenceHandler.CreateCourseClass }))
+				ref.POST("/course-classes", allow(refStaffRoles...), params.serve(func(p *RouterParams) gin.HandlerFunc { return p.ReferenceHandler.CreateCourseClass }))
 				ref.DELETE("/course-classes/:id", allow(model.RoleDosen, model.RoleDosenVerifikator, model.RoleAdminProdi, model.RoleKaprodi, model.RoleGKM), params.serve(func(p *RouterParams) gin.HandlerFunc { return p.ReferenceHandler.DeleteCourseClass }))
 				ref.GET("/partners", params.serve(func(p *RouterParams) gin.HandlerFunc { return p.ReferenceHandler.GetPartners }))
-				ref.POST("/partners", params.serve(func(p *RouterParams) gin.HandlerFunc { return p.ReferenceHandler.CreatePartner }))
+				ref.POST("/partners", allow(refPartnerRoles...), params.serve(func(p *RouterParams) gin.HandlerFunc { return p.ReferenceHandler.CreatePartner }))
 			}
 		}
 

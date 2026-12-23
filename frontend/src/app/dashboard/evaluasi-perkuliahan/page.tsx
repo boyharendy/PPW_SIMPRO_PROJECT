@@ -6,6 +6,7 @@ import { useRouter } from 'next/navigation';
 import { Eye, Edit3, BarChart3, Plus, Search, Trash2, CheckCircle2 } from 'lucide-react';
 import PageHeader from '@/components/ui/PageHeader';
 import ConfirmDeleteModal from '@/components/ui/ConfirmDeleteModal';
+import LoadErrorNotice, { errorText, loadOk } from '@/components/ui/LoadErrorNotice';
 import { AddCourseClassModal } from '@/components/srms/QuickReferenceModals';
 import { DataTable, DataTableColumn } from '@/components/ui/DataTable';
 import { StatusBadge } from '@/components/ui/StatusBadge';
@@ -59,11 +60,13 @@ export default function Page() {
   const [addClassOpen, setAddClassOpen] = useState(false);
   const [classToDelete, setClassToDelete] = useState<KelasEvalRow | null>(null);
   const [successNotice, setSuccessNotice] = useState<string | null>(null);
+  const [loadError, setLoadError] = useState<string | null>(null);
+  const [reloadKey, setReloadKey] = useState(0);
 
   useEffect(() => {
     let active = true;
     Promise.all([
-      evaluationService.getEvaluations(),
+      loadOk(evaluationService.getEvaluations()),
       referenceService.getCourseClasses(),
       referenceService.getCourses(),
       referenceService.getAcademicPeriods(),
@@ -75,16 +78,18 @@ export default function Page() {
       setCourses(courseRes.data || []);
       setPeriods(periodRes.data || []);
       setLecturers(lecRes.data || []);
+      setLoadError(null);
       setIsLoading(false);
-    }).catch(() => {
+    }).catch((err) => {
       if (!active) return;
       setEvaluations([]);
+      setLoadError(errorText(err, 'Data evaluasi perkuliahan gagal dimuat.'));
       setIsLoading(false);
     });
     return () => {
       active = false;
     };
-  }, [user.activeRole]);
+  }, [user.activeRole, reloadKey]);
 
   const rows: KelasEvalRow[] = useMemo(() => {
     const courseMap = new Map(courses.map((c) => [c.id, c]));
@@ -249,6 +254,8 @@ export default function Page() {
         }
       />
 
+      {loadError && <LoadErrorNotice message={loadError} onRetry={() => setReloadKey((k) => k + 1)} />}
+
       {successNotice && (
         <div className="rounded-xl border border-emerald-200 bg-emerald-50 p-3.5 text-xs text-emerald-800 flex items-center justify-between gap-2">
           <div className="flex items-center gap-2">
@@ -293,7 +300,7 @@ export default function Page() {
               columns={columns}
               data={filtered}
               onRowClick={(row) => router.push(`/dashboard/evaluasi-perkuliahan/${row.id}`)}
-              emptyMessage="Tidak ada kelas perkuliahan untuk filter ini."
+              emptyMessage={loadError ? 'Data belum dapat ditampilkan.' : 'Tidak ada kelas perkuliahan untuk filter ini.'}
             />
           )}
         </MorphingTabContent>

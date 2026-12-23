@@ -4,6 +4,7 @@ import React, { useState, useEffect } from 'react';
 import { useParams, useRouter } from 'next/navigation';
 import { CheckCircle2, Send, AlertCircle } from 'lucide-react';
 import PageHeader from '@/components/ui/PageHeader';
+import RpsDocumentLink from '@/components/rps/RpsDocumentLink';
 import { useApp } from '@/lib/context';
 import { rpsService, type EnrichedRpsSubmission } from '@/lib/api';
 import MotionCard from '@/components/motion/MotionCard';
@@ -175,7 +176,20 @@ export default function Page() {
                 Pengampu: {rps.dosen_pengampu_nama || rps.dosen_pengampu?.nama_lengkap || 'Dosen'} • Versi {rps.versi_terbaru}.0
               </div>
             )}
+            {rps?.catatan_pengaju && (
+              <p className="text-xs text-slate-600 mt-2 leading-relaxed whitespace-pre-line">
+                <span className="font-semibold text-slate-700">Ringkasan pembaruan: </span>
+                {rps.catatan_pengaju}
+              </p>
+            )}
           </div>
+          {rps && (
+            <RpsDocumentLink
+              url={rps.dokumen_url || rps.versions?.[rps.versions.length - 1]?.file_path}
+              label="Buka Dokumen RPS"
+              className="btn-secondary text-sm disabled:opacity-60"
+            />
+          )}
         </MotionCard>
 
         <MotionCard index={1} interactive={false} className="card space-y-4">

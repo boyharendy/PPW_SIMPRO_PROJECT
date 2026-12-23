@@ -28,6 +28,8 @@ type SurveyRepository interface {
 	DuplicateTemplate(id string, createdBy string) (*model.PartnerSurvey, error)
 	ArchiveTemplate(id string) error
 	UpdateInvitationStatus(id string, status string) error
+	FindInvitationByID(id string) (*model.PartnerInvitation, error)
+	ExtendInvitation(id string, until time.Time) error
 	FindPlacements(program, academicPeriodID string) ([]*model.StudentPlacement, error)
 	VoidResponse(id string, voidedBy, alasan string) error
 	GetRecap(surveyID string) (*model.SurveyRecap, error)
@@ -359,12 +361,31 @@ func (r *supabaseSurveyRepository) UpdateInvitationStatus(id string, status stri
 	payload := map[string]interface{}{
 		"status": status,
 	}
-	if status == "TERKIRIM" {
-		payload["terkirim_at"] = time.Now().Format(time.RFC3339)
-	}
 	return r.client.Update("partner_invitations", map[string]string{
 		"id": fmt.Sprintf("eq.%s", id),
 	}, payload, nil)
+}
+
+func (r *supabaseSurveyRepository) FindInvitationByID(id string) (*model.PartnerInvitation, error) {
+	var invs []*model.PartnerInvitation
+	err := r.client.Select("partner_invitations", map[string]string{
+		"id":    fmt.Sprintf("eq.%s", id),
+		"limit": "1",
+	}, &invs)
+	if err != nil {
+		return nil, fmt.Errorf("gagal mengambil undangan survei: %w", err)
+	}
+	if len(invs) == 0 {
+		return nil, errors.New("undangan survei tidak ditemukan")
+	}
+	return invs[0], nil
+}
+
+func (r *supabaseSurveyRepository) ExtendInvitation(id string, until time.Time) error {
+	at := until.Format(time.RFC3339)
+	return r.client.Update("partner_invitations", map[string]string{
+		"id": fmt.Sprintf("eq.%s", id),
+	}, map[string]interface{}{"expired_at": at, "kedaluwarsa_at": at}, nil)
 }
 
 func (r *supabaseSurveyRepository) FindPlacements(program, academicPeriodID string) ([]*model.StudentPlacement, error) {
@@ -817,6 +838,30 @@ func (r *memorySurveyRepository) UpdateInvitationStatus(id string, status string
 			if status == "DIISI" {
 				inv.IsCompleted = true
 			}
+			return nil
+		}
+	}
+	return errors.New("undangan survei tidak ditemukan")
+}
+
+func (r *memorySurveyRepository) FindInvitationByID(id string) (*model.PartnerInvitation, error) {
+	r.mu.RLock()
+	defer r.mu.RUnlock()
+	for _, inv := range r.invitations {
+		if inv.ID == id {
+			copied := *inv
+			return &copied, nil
+		}
+	}
+	return nil, errors.New("undangan survei tidak ditemukan")
+}
+
+func (r *memorySurveyRepository) ExtendInvitation(id string, until time.Time) error {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	for _, inv := range r.invitations {
+		if inv.ID == id {
+			inv.ExpiredAt = &until
 			return nil
 		}
 	}
