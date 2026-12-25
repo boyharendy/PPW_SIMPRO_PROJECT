@@ -43,7 +43,7 @@ export const pelanggaranService = {
       dasar_keputusan: data.dasar_keputusan || '',
       total_jam_sanksi: data.total_jam_sanksi || 10,
       jam_sanksi_terpenuhi: 0,
-      status_sanksi: 'BELUM_DIMULAI',
+      status_sanksi: 'DALAM_PROSES',
       dosen_pencatat_id: data.dosen_pencatat_id || 'u-kaprodi',
       dosen_pencatat_nama: data.dosen_pencatat_nama || 'Dr. Ahmad Fauzi, M.T.',
       dosen_wali_id: data.dosen_wali_id || 'u-dosen1',
@@ -119,6 +119,26 @@ export const pelanggaranService = {
       },
       mockSanctionActivityLogs
     );
+
+    const targetLog = updated.find((s) => s.id === id);
+    if (targetLog) {
+      const totalVerified = updated
+        .filter((s) => s.violation_id === targetLog.violation_id && s.status === 'TERVERIFIKASI')
+        .reduce((sum, s) => sum + s.durasi_jam, 0);
+      const violations = storageSync.get<StudentViolation[]>(STORAGE_KEYS.VIOLATIONS, mockStudentViolations);
+      const nextViolations = violations.map((v) => {
+        if (v.id !== targetLog.violation_id) return v;
+        const nextStatus: StudentViolation['status_sanksi'] =
+          totalVerified >= v.total_jam_sanksi && v.total_jam_sanksi > 0 ? 'SELESAI' : 'DALAM_PROSES';
+        return {
+          ...v,
+          jam_sanksi_terpenuhi: totalVerified,
+          status_sanksi: nextStatus,
+        };
+      });
+      storageSync.set(STORAGE_KEYS.VIOLATIONS, nextViolations);
+    }
+
     try {
       return await apiRequest<SanctionActivityLog>(API_ENDPOINTS.PELANGGARAN.SANCTION_VERIFY(id), {
         method: 'POST',
@@ -126,7 +146,7 @@ export const pelanggaranService = {
       });
     } catch (err) {
       if (err instanceof ApiError && err.status === 403) throw err;
-      const found = updated.find((s) => s.id === id) || updated[0];
+      const found = targetLog || updated[0];
       return { success: true, message: 'Verifikasi sanksi diperbarui', data: found };
     }
   },

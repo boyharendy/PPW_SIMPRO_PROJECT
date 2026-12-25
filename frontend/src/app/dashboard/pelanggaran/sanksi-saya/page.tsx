@@ -2,13 +2,16 @@
 
 import React, { useState, useEffect } from 'react';
 import Link from 'next/link';
+import { useRouter } from 'next/navigation';
 import PageHeader from '@/components/ui/PageHeader';
 import DataTable from '@/components/ui/DataTable';
 import StatusBadge from '@/components/ui/StatusBadge';
 import Modal from '@/components/ui/Modal';
+import SanctionDetailModal from '@/components/pelanggaran/SanctionDetailModal';
+import { useUser } from '@/lib/context';
 import { pelanggaranService } from '@/lib/api';
 import { mockStudentViolations, mockSanctionActivityLogs } from '@/lib/mock-data';
-import type { SanctionActivityLog } from '@/lib/types';
+import type { SanctionActivityLog, StudentViolation } from '@/lib/types';
 import { formatDate } from '@/lib/utils';
 import {
   ArrowLeft,
@@ -17,23 +20,52 @@ import {
   Upload,
   FileText,
   MapPin,
+  Lock,
+  Eye,
 } from 'lucide-react';
 
 export default function SanksiSayaPage() {
+  const router = useRouter();
+  const { currentRole } = useUser();
   const [logs, setLogs] = useState<SanctionActivityLog[]>(mockSanctionActivityLogs);
+  const [violations, setViolations] = useState<StudentViolation[]>(mockStudentViolations);
   const [showModal, setShowModal] = useState(false);
+  const [detailLog, setDetailLog] = useState<SanctionActivityLog | null>(null);
+
+  const isVerifier =
+    currentRole === 'DOSEN_VERIFIKATOR' ||
+    currentRole === 'DOSEN_WALI' ||
+    currentRole === 'KAPRODI';
 
   useEffect(() => {
+    if (isVerifier) {
+      router.replace('/dashboard/pelanggaran/verifikasi');
+      return;
+    }
+    if (currentRole !== 'MAHASISWA') return;
+
+    pelanggaranService
+      .getViolations()
+      .then((res) => {
+        if (res.data && Array.isArray(res.data) && res.data.length > 0) setViolations(res.data);
+      })
+      .catch(() => {});
+
     pelanggaranService
       .getSanctionLogs()
       .then((res) => {
         if (res.data && Array.isArray(res.data) && res.data.length > 0) setLogs(res.data);
       })
       .catch(() => {});
-  }, []);
+  }, [currentRole, isVerifier, router]);
 
-  // Active student case
-  const activeViolation = mockStudentViolations[0]; // Budi Darmawan
+  // Kasus aktif mahasiswa bersangkutan
+  const activeViolation =
+    violations.find((v) => v.mahasiswa_nim === '220101088') ||
+    violations[0] ||
+    mockStudentViolations[0];
+
+  const myLogs = logs.filter((l) => l.violation_id === activeViolation.id || l.mahasiswa_nim === activeViolation.mahasiswa_nim);
 
   // Form states
   const [tanggal, setTanggal] = useState('2024-11-03');
@@ -41,16 +73,32 @@ export default function SanksiSayaPage() {
   const [lokasi, setLokasi] = useState('');
   const [uraian, setUraian] = useState('');
   const [fileName, setFileName] = useState<string | null>(null);
+  const [fileDataUrl, setFileDataUrl] = useState<string | null>(null);
 
-  const totalVerified = logs
+  const totalVerified = myLogs
     .filter((l) => l.status === 'TERVERIFIKASI')
     .reduce((acc, l) => acc + l.durasi_jam, 0);
 
-  const totalPending = logs
+  const totalPending = myLogs
     .filter((l) => l.status === 'MENUNGGU')
     .reduce((acc, l) => acc + l.durasi_jam, 0);
 
   const remaining = Math.max(0, activeViolation.total_jam_sanksi - totalVerified);
+
+  const handleFileSelect = (file: File) => {
+    setFileName(file.name);
+    if (file.size <= 1_500_000) {
+      const reader = new FileReader();
+      reader.onload = () => {
+        if (typeof reader.result === 'string') {
+          setFileDataUrl(reader.result);
+        }
+      };
+      reader.readAsDataURL(file);
+    } else {
+      setFileDataUrl(null);
+    }
+  };
 
   const handleSaveActivity = () => {
     if (!lokasi || !uraian) return;
@@ -65,7 +113,7 @@ export default function SanksiSayaPage() {
       durasi_jam: durasi,
       lokasi,
       uraian_kegiatan: uraian,
-      bukti_url: fileName ? `/uploads/${fileName}` : '/docs/bukti-sanksi-default.pdf',
+      bukti_url: fileDataUrl || (fileName ? `/uploads/${fileName}` : '/docs/bukti-sanksi-default.pdf'),
       status: 'MENUNGGU',
       created_at: new Date().toISOString(),
     };
@@ -76,7 +124,42 @@ export default function SanksiSayaPage() {
     setLokasi('');
     setUraian('');
     setFileName(null);
+    setFileDataUrl(null);
   };
+
+  if (isVerifier) {
+    return (
+      <div className="p-8 rounded-xl border border-blue-200 bg-blue-50/70 text-center max-w-xl mx-auto my-12 space-y-4">
+        <h3 className="text-base font-bold text-slate-900">Dialihkan ke Verifikasi Sanksi Sosial</h3>
+        <p className="text-xs text-slate-600">
+          Halaman pencatatan sanksi khusus untuk Mahasiswa. Sebagai Verifikator, kelola dan ubah status laporan sanksi di halaman verifikasi.
+        </p>
+        <Link
+          href="/dashboard/pelanggaran/verifikasi"
+          className="inline-flex items-center gap-2 rounded-lg bg-blue-600 px-4 py-2 text-xs font-semibold text-white hover:bg-blue-700"
+        >
+          Buka Halaman Verifikasi Sanksi
+        </Link>
+      </div>
+    );
+  }
+
+  if (currentRole !== 'MAHASISWA') {
+    return (
+      <div className="p-8 rounded-xl border border-rose-200 bg-rose-50 text-center max-w-xl mx-auto my-12 space-y-4">
+        <Lock className="h-10 w-10 text-rose-500 mx-auto" />
+        <h3 className="text-lg font-bold text-rose-900">Akses Terbatas</h3>
+        <p className="text-xs text-rose-700">Halaman pelaksanaan sanksi sosial hanya tersedia untuk mahasiswa terkait.</p>
+        <Link
+          href="/dashboard"
+          className="inline-flex items-center gap-2 rounded-lg border border-rose-200 bg-white px-4 py-2 text-xs font-semibold text-rose-700 hover:bg-rose-100/50"
+        >
+          <ArrowLeft className="h-4 w-4" />
+          <span>Kembali ke Dashboard</span>
+        </Link>
+      </div>
+    );
+  }
 
   const columns = [
     {
@@ -124,10 +207,13 @@ export default function SanksiSayaPage() {
       header: 'Bukti Pelaksanaan',
       render: (row: SanctionActivityLog) => (
         row.bukti_url ? (
-          <span className="text-[11px] text-blue-600 hover:underline flex items-center gap-1 font-medium cursor-pointer">
+          <button
+            onClick={() => setDetailLog(row)}
+            className="text-[11px] text-blue-600 hover:underline inline-flex items-center gap-1 font-semibold"
+          >
             <FileText className="h-3.5 w-3.5" />
             <span>Lihat Lampiran</span>
-          </span>
+          </button>
         ) : (
           <span className="text-xs text-slate-400">-</span>
         )
@@ -137,6 +223,19 @@ export default function SanksiSayaPage() {
       key: 'status',
       header: 'Status',
       render: (row: SanctionActivityLog) => <StatusBadge status={row.status} size="sm" />,
+    },
+    {
+      key: 'aksi',
+      header: 'Detail',
+      render: (row: SanctionActivityLog) => (
+        <button
+          onClick={() => setDetailLog(row)}
+          className="p-1.5 rounded-lg border border-slate-200 text-slate-600 hover:bg-slate-50 text-xs font-semibold inline-flex items-center gap-1"
+        >
+          <Eye className="h-3.5 w-3.5" />
+          <span>Detail</span>
+        </button>
+      ),
     },
   ];
 
@@ -151,7 +250,7 @@ export default function SanksiSayaPage() {
 
       <PageHeader
         title="Pelaksanaan Sanksi Sosial Saya"
-        description="Catat pelaksanaan kegiatan kerja sosial yang telah diselesaikan beserta tanggal, durasi jam, lokasi, uraian aktivitas, dan bukti pengawas."
+        description="Catat pelaksanaan kegiatan kerja sosial beserta durasi jam dan bukti pengawas."
         actions={
           remaining <= 0 ? (
             <div className="inline-flex items-center gap-1.5 rounded-lg bg-emerald-50 border border-emerald-300 px-3.5 py-2 text-xs font-bold text-emerald-800 shadow-xs">
@@ -239,7 +338,7 @@ export default function SanksiSayaPage() {
       <div className="rounded-xl border border-slate-200 bg-white p-6 shadow-xs space-y-4">
         <h3 className="text-sm font-bold text-slate-900">Riwayat Pelaksanaan Jam Sanksi Sosial</h3>
         <DataTable
-          data={logs}
+          data={myLogs}
           columns={columns}
           emptyMessage="Belum ada riwayat pelaksanaan sanksi yang dicatat."
         />
@@ -253,7 +352,7 @@ export default function SanksiSayaPage() {
       >
         <div className="space-y-4 text-xs sm:text-sm">
           <p className="text-slate-600 text-xs">
-            Isikan aktivitas kegiatan kerja sosial yang telah Anda laksanakan di lingkungan kampus beserta bukti tanda tangan pengawas lapangan atau foto dokumentasi.
+            Isikan aktivitas kerja sosial yang telah diselesaikan beserta dokumen bukti pelaksanaannya.
           </p>
 
           <div className="grid grid-cols-2 gap-3">
@@ -310,7 +409,7 @@ export default function SanksiSayaPage() {
                 id="file-sanksi"
                 onChange={(e) => {
                   if (e.target.files && e.target.files[0]) {
-                    setFileName(e.target.files[0].name);
+                    handleFileSelect(e.target.files[0]);
                   }
                 }}
               />
@@ -333,11 +432,16 @@ export default function SanksiSayaPage() {
               onClick={handleSaveActivity}
               className="px-4 py-2 rounded-lg bg-blue-600 text-white text-xs font-semibold hover:bg-blue-700"
             >
-              Simpan & Kirim ke Dosen Verifikator
+              Simpan &amp; Kirim ke Dosen Verifikator
             </button>
           </div>
         </div>
       </Modal>
+
+      <SanctionDetailModal
+        log={detailLog}
+        onClose={() => setDetailLog(null)}
+      />
     </div>
   );
 }

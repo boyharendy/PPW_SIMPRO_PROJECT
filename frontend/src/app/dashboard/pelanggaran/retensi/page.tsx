@@ -4,10 +4,11 @@ import React, { useState, useEffect } from 'react';
 import Link from 'next/link';
 import PageHeader from '@/components/ui/PageHeader';
 import DataTable from '@/components/ui/DataTable';
-import StatCard from '@/components/ui/StatCard';
+import Modal from '@/components/ui/Modal';
+import { useUser } from '@/lib/context';
 import { pelanggaranService } from '@/lib/api';
-import { mockViolationRetentionLogs } from '@/lib/mock-data';
-import type { ViolationRetentionLog } from '@/lib/types';
+import { mockViolationRetentionLogs, mockStudentViolations } from '@/lib/mock-data';
+import type { ViolationRetentionLog, StudentViolation } from '@/lib/types';
 import {
   ArrowLeft,
   ShieldCheck,
@@ -16,42 +17,97 @@ import {
   ShieldAlert,
   CalendarClock,
   FileKey2,
+  Lock,
+  Trash2,
 } from 'lucide-react';
 
 export default function RetensiPelanggaranPage() {
+  const { currentRole, user } = useUser();
   const [logs, setLogs] = useState<ViolationRetentionLog[]>(mockViolationRetentionLogs);
+  const [violations, setViolations] = useState<StudentViolation[]>(mockStudentViolations);
   const [isProcessing, setIsProcessing] = useState(false);
+  const [showPurgeModal, setShowPurgeModal] = useState(false);
+  const [purgeNim, setPurgeNim] = useState(mockStudentViolations[0]?.mahasiswa_nim || '');
+  const [purgeStatus, setPurgeStatus] = useState<'LULUS' | 'MENGUNDURKAN_DIRI' | 'KELUAR'>('LULUS');
   const [toastMsg, setToastMsg] = useState<string | null>(null);
 
+  const isAllowed = currentRole === 'KAPRODI';
+
   useEffect(() => {
+    if (!isAllowed) return;
     pelanggaranService
       .getRetentionLogs()
       .then((res) => {
         if (res.data && Array.isArray(res.data) && res.data.length > 0) setLogs(res.data);
       })
       .catch(() => {});
-  }, []);
+    pelanggaranService
+      .getViolations()
+      .then((res) => {
+        if (res.data && Array.isArray(res.data) && res.data.length > 0) setViolations(res.data);
+      })
+      .catch(() => {});
+  }, [isAllowed]);
 
   const handleRunRetentionSync = () => {
     setIsProcessing(true);
     setTimeout(() => {
       setIsProcessing(false);
-      setToastMsg('Sinkronisasi status SIAKAD berhasil diperiksa. Seluruh data mahasiswa aktif tetap aman; tidak ada data alumni baru yang perlu dipurgasi.');
-      setTimeout(() => setToastMsg(null), 6000);
-    }, 1200);
+      setToastMsg('Sinkronisasi status SIAKAD selesai. Seluruh data mahasiswa aktif dan cuti tetap dipertahankan.');
+      setTimeout(() => setToastMsg(null), 5000);
+    }, 800);
   };
+
+  const handlePurgeSubmit = async () => {
+    if (!purgeNim.trim()) return;
+    try {
+      const res = await pelanggaranService.purgeInactiveStudent({
+        mahasiswa_nim: purgeNim.trim(),
+        alasan_status: purgeStatus,
+        operator: `${user?.nama_lengkap || 'Dr. Ahmad Fauzi, M.T.'} (Kaprodi)`,
+      });
+      if (res.data) {
+        setLogs([res.data, ...logs]);
+      }
+      setViolations((prev) => prev.filter((v) => v.mahasiswa_nim !== purgeNim.trim()));
+      setShowPurgeModal(false);
+      setToastMsg(`Data pelanggaran NIM ${purgeNim.trim()} (${purgeStatus}) dihapus permanen dan tercatat di log anonim.`);
+      setTimeout(() => setToastMsg(null), 5000);
+    } catch {
+      setToastMsg('Gagal menjalankan penghapusan data retensi.');
+    }
+  };
+
+  if (!isAllowed) {
+    return (
+      <div className="p-8 rounded-xl border border-rose-200 bg-rose-50 text-center max-w-xl mx-auto my-12 space-y-4">
+        <Lock className="h-10 w-10 text-rose-500 mx-auto" />
+        <h3 className="text-lg font-bold text-rose-900">Akses Terbatas</h3>
+        <p className="text-xs sm:text-sm text-rose-700">
+          Log Retensi &amp; Penghapusan Data Pelanggaran hanya dapat diakses oleh Ketua Program Studi (Kaprodi).
+        </p>
+        <Link
+          href="/dashboard"
+          className="inline-flex items-center gap-2 rounded-lg border border-rose-200 bg-white px-4 py-2 text-xs font-semibold text-rose-700 hover:bg-rose-100/50"
+        >
+          <ArrowLeft className="h-4 w-4" />
+          <span>Kembali ke Dashboard</span>
+        </Link>
+      </div>
+    );
+  }
 
   const columns = [
     {
       key: 'tanggal',
-      header: 'Waktu Eksekusi Hapus',
+      header: 'Waktu Hapus',
       render: (row: ViolationRetentionLog) => (
         <span className="font-mono text-xs font-bold text-slate-800">{row.tanggal_hapus}</span>
       ),
     },
     {
       key: 'alasan',
-      header: 'Status SIAKAD Pemicu',
+      header: 'Status SIAKAD',
       render: (row: ViolationRetentionLog) => (
         <span className="text-[11px] font-bold bg-purple-50 text-purple-700 border border-purple-200 px-2 py-0.5 rounded">
           {row.alasan_status}
@@ -60,7 +116,7 @@ export default function RetensiPelanggaranPage() {
     },
     {
       key: 'hash',
-      header: 'Identitas Anonim Mahasiswa (Hash SHA-256)',
+      header: 'Identitas Anonim (SHA-256)',
       render: (row: ViolationRetentionLog) => (
         <span className="font-mono text-xs text-slate-600 bg-slate-100 px-2 py-0.5 rounded border border-slate-200">
           {row.mahasiswa_hash}
@@ -69,14 +125,14 @@ export default function RetensiPelanggaranPage() {
     },
     {
       key: 'operator',
-      header: 'Otorisator Sistem',
+      header: 'Otorisator',
       render: (row: ViolationRetentionLog) => (
         <span className="text-xs text-slate-700 font-semibold">{row.operator}</span>
       ),
     },
     {
       key: 'audit',
-      header: 'Catatan Audit Siklus Hidup Data',
+      header: 'Catatan Audit',
       render: (row: ViolationRetentionLog) => (
         <p className="text-xs text-slate-600 max-w-md">{row.catatan_audit}</p>
       ),
@@ -93,17 +149,26 @@ export default function RetensiPelanggaranPage() {
       </div>
 
       <PageHeader
-        title="Log Retensi & Penghapusan Data Pelanggaran"
-        description="Data pelanggaran beserta lampirannya dihapus secara permanen saat mahasiswa berstatus lulus, mengundurkan diri, atau dikeluarkan berdasarkan SIAKAD (cuti akademik tetap dipertahankan). Riwayat penghapusan dicatat tanpa menyimpan isi data kasus sesuai UU PDP No. 27 Tahun 2022."
+        title="Log Retensi Data Pelanggaran"
+        description="Penghapusan permanen data pelanggaran mahasiswa yang lulus, mengundurkan diri, atau dikeluarkan sesuai UU PDP No. 27 Tahun 2022."
         actions={
-          <button
-            onClick={handleRunRetentionSync}
-            disabled={isProcessing}
-            className="inline-flex items-center gap-1.5 rounded-lg bg-slate-900 px-4 py-2 text-xs font-semibold text-white hover:bg-slate-800 shadow-xs transition-colors disabled:opacity-60"
-          >
-            <RefreshCw className={`h-4 w-4 ${isProcessing ? 'animate-spin' : ''}`} />
-            <span>{isProcessing ? 'Memeriksa SIAKAD...' : 'Jalankan Pemeriksaan Retensi'}</span>
-          </button>
+          <div className="flex items-center gap-2 flex-wrap">
+            <button
+              onClick={handleRunRetentionSync}
+              disabled={isProcessing}
+              className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-3.5 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-50 shadow-xs transition-colors disabled:opacity-60"
+            >
+              <RefreshCw className={`h-4 w-4 ${isProcessing ? 'animate-spin' : ''}`} />
+              <span>{isProcessing ? 'Memeriksa SIAKAD...' : 'Sinkronisasi SIAKAD'}</span>
+            </button>
+            <button
+              onClick={() => setShowPurgeModal(true)}
+              className="inline-flex items-center gap-1.5 rounded-lg bg-rose-600 px-3.5 py-2 text-xs font-semibold text-white hover:bg-rose-700 shadow-xs transition-colors"
+            >
+              <Trash2 className="h-4 w-4" />
+              <span>Hapus Data Non-Aktif</span>
+            </button>
+          </div>
         }
       />
 
@@ -117,71 +182,97 @@ export default function RetensiPelanggaranPage() {
         </div>
       )}
 
-      {/* Stat Cards */}
-      <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
-        <StatCard
-          title="Total Eksekusi Retensi"
-          value={logs.length.toString()}
-          description="Catatan penghapusan permanen"
-          color="slate"
-          icon="ShieldCheck"
-        />
-        <StatCard
-          title="Integrasi Status SIAKAD"
-          value="Tersinkron"
-          description="Lulus, mundur, atau dikeluarkan"
-          color="blue"
-          icon="Calendar"
-        />
-        <StatCard
-          title="Kepatuhan Privasi"
-          value="UU PDP 27/2022"
-          description="Log teranonimasi (Hash SHA-256)"
-          color="emerald"
-          icon="FileCheck"
-        />
-      </div>
-
-      {/* Compliance Information Card */}
-      <div className="rounded-xl border border-slate-200 bg-white p-6 shadow-xs space-y-4">
-        <h3 className="text-sm font-bold text-slate-900 flex items-center gap-2">
-          <ShieldCheck className="h-5 w-5 text-slate-700" />
-          Kebijakan Retensi &amp; Kepatuhan UU Perlindungan Data Pribadi (UU No. 27 Tahun 2022)
-        </h3>
-        <div className="grid grid-cols-1 md:grid-cols-3 gap-4 text-xs text-slate-600">
-          <div className="p-4 rounded-xl bg-slate-50 border border-slate-200 space-y-1.5">
-            <span className="font-bold text-slate-800 flex items-center gap-1.5">
-              <ShieldAlert className="h-4 w-4 text-rose-600" />
-              1. Hak untuk Dilupakan
-            </span>
-            <p className="leading-relaxed">Data catatan pelanggaran masa studi tidak disimpan permanen setelah mahasiswa lulus atau mengakhiri studi.</p>
-          </div>
-          <div className="p-4 rounded-xl bg-slate-50 border border-slate-200 space-y-1.5">
-            <span className="font-bold text-slate-800 flex items-center gap-1.5">
-              <CalendarClock className="h-4 w-4 text-blue-600" />
-              2. Pengecualian Cuti Akademik
-            </span>
-            <p className="leading-relaxed">Mahasiswa yang berstatus cuti akademik tetap dihitung sebagai mahasiswa aktif, sehingga catatan sanksinya tidak dihapus.</p>
-          </div>
-          <div className="p-4 rounded-xl bg-slate-50 border border-slate-200 space-y-1.5">
-            <span className="font-bold text-slate-800 flex items-center gap-1.5">
-              <FileKey2 className="h-4 w-4 text-emerald-600" />
-              3. Sanitasi Log Audit
-            </span>
-            <p className="leading-relaxed">Log audit hanya mencatat hash verifikasi dan status pemicu tanpa menyimpan salinan isi kasus pelanggaran yang dihapus.</p>
-          </div>
+      {/* Compact Policy Summary Strip */}
+      <div className="grid grid-cols-1 md:grid-cols-3 gap-3 text-xs">
+        <div className="rounded-xl border border-slate-200 bg-white p-3.5 flex items-center gap-2.5 shadow-xs">
+          <ShieldAlert className="h-4 w-4 text-rose-600 shrink-0" />
+          <span><strong>Lulus / Keluar:</strong> Data &amp; lampiran dihapus permanen</span>
+        </div>
+        <div className="rounded-xl border border-slate-200 bg-white p-3.5 flex items-center gap-2.5 shadow-xs">
+          <CalendarClock className="h-4 w-4 text-blue-600 shrink-0" />
+          <span><strong>Cuti Akademik:</strong> Tetap aktif &amp; tidak dihapus</span>
+        </div>
+        <div className="rounded-xl border border-slate-200 bg-white p-3.5 flex items-center gap-2.5 shadow-xs">
+          <FileKey2 className="h-4 w-4 text-emerald-600 shrink-0" />
+          <span><strong>Log Audit:</strong> Tanpa isi data (Hash SHA-256)</span>
         </div>
       </div>
 
       {/* Table of Retention Logs */}
       <div className="rounded-xl border border-slate-200 bg-white p-6 shadow-xs space-y-4">
-        <h3 className="text-sm font-bold text-slate-900">Riwayat Audit Penghapusan Data Permanen</h3>
+        <div className="flex items-center justify-between">
+          <h3 className="text-sm font-bold text-slate-900 flex items-center gap-2">
+            <ShieldCheck className="h-4 w-4 text-slate-700" />
+            <span>Riwayat Penghapusan Data Permanen</span>
+          </h3>
+          <span className="text-xs font-semibold text-slate-500">{logs.length} Catatan</span>
+        </div>
         <DataTable
           data={logs}
           columns={columns}
           emptyMessage="Belum ada riwayat penghapusan retensi data."
         />
       </div>
+
+      {/* Modal Eksekusi Penghapusan Mahasiswa Non-Aktif */}
+      <Modal
+        isOpen={showPurgeModal}
+        onClose={() => setShowPurgeModal(false)}
+        title="Hapus Permanen Data Mahasiswa Non-Aktif"
+      >
+        <div className="space-y-4 text-xs sm:text-sm">
+          <p className="text-xs text-slate-600">
+            Hapus permanen seluruh catatan pelanggaran dan lampiran mahasiswa yang sudah tidak aktif di SIAKAD. Log audit hanya menyimpan hash anonim tanpa isi kasus.
+          </p>
+
+          <div>
+            <label className="block text-xs font-bold text-slate-700 mb-1">NIM Mahasiswa *</label>
+            <input
+              type="text"
+              value={purgeNim}
+              onChange={(e) => setPurgeNim(e.target.value)}
+              list="violation-nims"
+              placeholder="Contoh: 220101088"
+              className="w-full rounded-lg border border-slate-300 p-2 text-xs"
+            />
+            <datalist id="violation-nims">
+              {violations.map((v) => (
+                <option key={v.id} value={v.mahasiswa_nim}>
+                  {v.mahasiswa_nama} ({v.mahasiswa_nim})
+                </option>
+              ))}
+            </datalist>
+          </div>
+
+          <div>
+            <label className="block text-xs font-bold text-slate-700 mb-1">Status SIAKAD Pemicu *</label>
+            <select
+              value={purgeStatus}
+              onChange={(e) => setPurgeStatus(e.target.value as typeof purgeStatus)}
+              className="w-full rounded-lg border border-slate-300 p-2 text-xs"
+            >
+              <option value="LULUS">Lulus</option>
+              <option value="MENGUNDURKAN_DIRI">Mengundurkan Diri</option>
+              <option value="KELUAR">Dikeluarkan</option>
+            </select>
+          </div>
+
+          <div className="flex justify-end gap-2 pt-3 border-t border-slate-100">
+            <button
+              onClick={() => setShowPurgeModal(false)}
+              className="px-3 py-2 rounded-lg border border-slate-300 text-slate-700 text-xs font-semibold hover:bg-slate-50"
+            >
+              Batal
+            </button>
+            <button
+              onClick={handlePurgeSubmit}
+              className="px-4 py-2 rounded-lg bg-rose-600 text-white text-xs font-semibold hover:bg-rose-700"
+            >
+              Hapus Permanen &amp; Catat Log
+            </button>
+          </div>
+        </div>
+      </Modal>
     </div>
   );
 }

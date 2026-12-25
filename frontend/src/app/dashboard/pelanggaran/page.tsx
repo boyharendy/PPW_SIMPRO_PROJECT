@@ -9,11 +9,11 @@ import StatCard from '@/components/ui/StatCard';
 import Modal from '@/components/ui/Modal';
 import { useUser } from '@/lib/context';
 import { pelanggaranService } from '@/lib/api';
-import { mockStudentViolations } from '@/lib/mock-data';
-import type { StudentViolation, ViolationType, ViolationLevel } from '@/lib/types';
+import { mockStudentViolations, mockSanctionActivityLogs } from '@/lib/mock-data';
+import type { StudentViolation, ViolationType, ViolationLevel, SanctionActivityLog } from '@/lib/types';
 import { formatDate } from '@/lib/utils';
+import SanctionDetailModal from '@/components/pelanggaran/SanctionDetailModal';
 import {
-  ShieldAlert,
   Clock,
   CheckCircle2,
   Plus,
@@ -22,19 +22,22 @@ import {
   ShieldCheck,
   Search,
   ArrowLeft,
+  FileText,
 } from 'lucide-react';
 
 export default function PelanggaranListPage() {
-  const { currentRole } = useUser();
+  const { currentRole, user } = useUser();
   const [violations, setViolations] = useState<StudentViolation[]>(mockStudentViolations);
+  const [sanctionLogs, setSanctionLogs] = useState<SanctionActivityLog[]>(mockSanctionActivityLogs);
   const [showAddModal, setShowAddModal] = useState(false);
   const [selectedViolation, setSelectedViolation] = useState<StudentViolation | null>(null);
+  const [previewSanctionLog, setPreviewSanctionLog] = useState<SanctionActivityLog | null>(null);
   const [searchQuery, setSearchQuery] = useState('');
   const [statusFilter, setStatusFilter] = useState<'ALL' | 'BELUM_DIMULAI' | 'DALAM_PROSES' | 'SELESAI'>('ALL');
 
   // Mahasiswa hanya dapat melihat data pelanggaran miliknya sendiri
   const roleScopedViolations = currentRole === 'MAHASISWA'
-    ? violations.filter((v) => v.mahasiswa_nim === '220101001') // Akun mahasiswa aktif (Budi Darmawan)
+    ? violations.filter((v) => v.mahasiswa_nim === '220101088') // Akun mahasiswa terkait (Budi Darmawan)
     : violations;
 
   const visibleViolations = roleScopedViolations.filter((v) => {
@@ -70,6 +73,11 @@ export default function PelanggaranListPage() {
     currentRole === 'DOSEN_VERIFIKATOR' ||
     currentRole === 'DOSEN_PENCATAT_PELANGGARAN';
 
+  const isVerifier =
+    currentRole === 'KAPRODI' ||
+    currentRole === 'DOSEN_VERIFIKATOR' ||
+    currentRole === 'DOSEN_WALI';
+
   useEffect(() => {
     if (!isAuthorizedLecturer && currentRole !== 'MAHASISWA') return;
     pelanggaranService
@@ -82,7 +90,69 @@ export default function PelanggaranListPage() {
       .catch(() => {
         // Guardrail 403 atau mode offline ditangani state halaman
       });
+    pelanggaranService
+      .getSanctionLogs()
+      .then((res) => {
+        if (res.data && Array.isArray(res.data) && res.data.length > 0) {
+          setSanctionLogs(res.data);
+        }
+      })
+      .catch(() => {});
   }, [isAuthorizedLecturer, currentRole]);
+
+  const handleQuickSanctionDecision = (log: SanctionActivityLog, decision: 'TERVERIFIKASI' | 'DITOLAK') => {
+    const note =
+      decision === 'TERVERIFIKASI'
+        ? 'Kegiatan sanksi sosial telah diverifikasi sah.'
+        : 'Bukti atau uraian pelaksanaan sanksi belum memenuhi ketentuan.';
+    const verifierName = user?.nama_lengkap || 'Dosen Verifikator';
+
+    const nextLogs = sanctionLogs.map((item) =>
+      item.id === log.id
+        ? {
+            ...item,
+            status: decision,
+            catatan_verifikator: note,
+            diverifikasi_oleh: verifierName,
+            diverifikasi_at: new Date().toISOString(),
+          }
+        : item
+    );
+    setSanctionLogs(nextLogs);
+
+    const totalVerified = nextLogs
+      .filter((item) => item.violation_id === log.violation_id && item.status === 'TERVERIFIKASI')
+      .reduce((sum, item) => sum + item.durasi_jam, 0);
+
+    setViolations((prev) =>
+      prev.map((v) => {
+        if (v.id !== log.violation_id) return v;
+        const nextStatus: StudentViolation['status_sanksi'] =
+          totalVerified >= v.total_jam_sanksi && v.total_jam_sanksi > 0 ? 'SELESAI' : 'DALAM_PROSES';
+        const updatedViolation = { ...v, jam_sanksi_terpenuhi: totalVerified, status_sanksi: nextStatus };
+        if (selectedViolation?.id === v.id) {
+          setSelectedViolation(updatedViolation);
+        }
+        return updatedViolation;
+      })
+    );
+
+    if (previewSanctionLog?.id === log.id) {
+      setPreviewSanctionLog({
+        ...log,
+        status: decision,
+        catatan_verifikator: note,
+        diverifikasi_oleh: verifierName,
+        diverifikasi_at: new Date().toISOString(),
+      });
+    }
+
+    void pelanggaranService.verifySanctionLog(log.id, {
+      status: decision,
+      catatan_verifikator: note,
+      verifikator_nama: verifierName,
+    });
+  };
 
   const handleAddViolation = () => {
     if (!nim || !nama || !judul || !dasarKeputusan) return;
@@ -102,9 +172,9 @@ export default function PelanggaranListPage() {
       dasar_keputusan: dasarKeputusan,
       total_jam_sanksi: totalJam,
       jam_sanksi_terpenuhi: 0,
-      status_sanksi: 'BELUM_DIMULAI',
-      dosen_pencatat_id: 'u-dosen',
-      dosen_pencatat_nama: 'Dosen Pencatat Kasus',
+      status_sanksi: 'DALAM_PROSES',
+      dosen_pencatat_id: user?.id || 'u-dosen',
+      dosen_pencatat_nama: user?.nama_lengkap || 'Dosen Pencatat Kasus',
       dosen_wali_id: 'u-wali',
       dosen_wali_nama: 'Dr. Ahmad Fauzi, M.T.',
       dosen_verifikator_id: 'u-verifikator',
@@ -561,6 +631,53 @@ export default function PelanggaranListPage() {
                 <p>Dosen Wali: {selectedViolation.dosen_wali_nama}</p>
                 <p>Dosen Verifikator Sanksi: {selectedViolation.dosen_verifikator_nama}</p>
               </div>
+
+              {/* Riwayat Pelaksanaan Sanksi Terkait */}
+              <div className="space-y-2 pt-1">
+                <div className="flex items-center justify-between">
+                  <span className="font-bold text-slate-800">Riwayat Pelaksanaan Sanksi</span>
+                  {isVerifier && (
+                    <Link
+                      href="/dashboard/pelanggaran/verifikasi"
+                      className="text-[11px] font-semibold text-blue-600 hover:underline"
+                    >
+                      Buka Halaman Verifikasi →
+                    </Link>
+                  )}
+                </div>
+                {sanctionLogs.filter((l) => l.violation_id === selectedViolation.id).length === 0 ? (
+                  <p className="text-[11px] text-slate-400 italic bg-slate-50 p-2.5 rounded-lg border border-slate-200">
+                    Belum ada laporan pelaksanaan sanksi yang diunggah mahasiswa.
+                  </p>
+                ) : (
+                  <div className="space-y-2 max-h-56 overflow-y-auto pr-1">
+                    {sanctionLogs
+                      .filter((l) => l.violation_id === selectedViolation.id)
+                      .map((log) => (
+                        <div
+                          key={log.id}
+                          className="p-2.5 rounded-lg border border-slate-200 bg-white flex items-center justify-between gap-2"
+                        >
+                          <div className="min-w-0 space-y-0.5">
+                            <div className="flex items-center gap-2 flex-wrap">
+                              <span className="font-semibold text-slate-800">{formatDate(log.tanggal)}</span>
+                              <span className="text-blue-700 font-bold">{log.durasi_jam} Jam</span>
+                              <StatusBadge status={log.status} size="sm" />
+                            </div>
+                            <p className="text-[11px] text-slate-500 truncate">{log.lokasi} • {log.uraian_kegiatan}</p>
+                          </div>
+                          <button
+                            onClick={() => setPreviewSanctionLog(log)}
+                            className="shrink-0 inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg border border-blue-200 bg-blue-50 text-blue-700 hover:bg-blue-100 text-[11px] font-semibold"
+                          >
+                            <FileText className="h-3.5 w-3.5" />
+                            <span>Detail &amp; Bukti</span>
+                          </button>
+                        </div>
+                      ))}
+                  </div>
+                )}
+              </div>
             </div>
 
             <div className="flex justify-end pt-3 border-t border-slate-100">
@@ -574,6 +691,15 @@ export default function PelanggaranListPage() {
           </div>
         </Modal>
       )}
+
+      {/* MODAL: Detail & Lampiran Pelaksanaan Sanksi */}
+      <SanctionDetailModal
+        log={previewSanctionLog}
+        onClose={() => setPreviewSanctionLog(null)}
+        canVerify={isVerifier}
+        onApprove={(log) => handleQuickSanctionDecision(log, 'TERVERIFIKASI')}
+        onReject={(log) => handleQuickSanctionDecision(log, 'DITOLAK')}
+      />
     </div>
   );
 }

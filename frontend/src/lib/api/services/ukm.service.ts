@@ -117,6 +117,7 @@ export const ukmService = {
     id: string,
     payload: { status: 'TERVERIFIKASI' | 'DITOLAK'; catatan?: string; diverifikasi_oleh?: string }
   ): Promise<ApiResponse<UkmMembership>> => {
+    const previous = storageSync.get<UkmMembership[]>(STORAGE_KEYS.UKM_MEMBERSHIPS, mockUkmMemberships).find((m) => m.id === id);
     const updated = storageSync.update(
       STORAGE_KEYS.UKM_MEMBERSHIPS,
       id,
@@ -128,6 +129,24 @@ export const ukmService = {
       },
       mockUkmMemberships
     );
+
+    // Sinkronkan jumlah anggota aktif di direktori lokal saat status berubah ke/dari TERVERIFIKASI
+    const target = updated.find((m) => m.id === id);
+    if (target && previous && previous.status !== payload.status) {
+      const delta = payload.status === 'TERVERIFIKASI' ? 1 : previous.status === 'TERVERIFIKASI' ? -1 : 0;
+      if (delta !== 0) {
+        const dirs = storageSync.get<UkmDirectory[]>(STORAGE_KEYS.UKM_DIRECTORIES, mockUkmDirectories);
+        storageSync.set(
+          STORAGE_KEYS.UKM_DIRECTORIES,
+          dirs.map((d) =>
+            d.id === target.ukm_id
+              ? { ...d, jumlah_anggota_aktif: Math.max(0, d.jumlah_anggota_aktif + delta) }
+              : d
+          )
+        );
+      }
+    }
+
     try {
       return await apiRequest<UkmMembership>(API_ENDPOINTS.UKM.MEMBERSHIP_VERIFY(id), {
         method: 'POST',
@@ -135,7 +154,7 @@ export const ukmService = {
       });
     } catch (err) {
       if (err instanceof ApiError && err.status === 403) throw err;
-      const found = updated.find((m) => m.id === id) || updated[0];
+      const found = target || updated[0];
       return { success: true, message: 'Verifikasi keanggotaan UKM disimpan', data: found };
     }
   },

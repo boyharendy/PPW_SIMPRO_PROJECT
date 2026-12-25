@@ -12,7 +12,6 @@ import { ukmService } from '@/lib/api';
 import { mockUkmDirectories } from '@/lib/mock-data';
 import type { UkmDirectory, UkmCategory } from '@/lib/types';
 import {
-  Compass,
   Users,
   Plus,
   Mail,
@@ -151,6 +150,12 @@ export default function UkmListPage() {
     setShowAddModal(false);
   };
 
+  const canAddDirectory = currentRole === 'ADMIN_PRODI' || currentRole === 'KAPRODI';
+  const canManageUkm =
+    canAddDirectory ||
+    currentRole === 'DOSEN_PEMBINA' ||
+    currentRole === 'DOSEN_PEMBINA_UKM';
+
   const columns = [
     {
       key: 'nama',
@@ -214,7 +219,7 @@ export default function UkmListPage() {
             <Eye className="h-3.5 w-3.5" />
             <span>Profil</span>
           </button>
-          {(currentRole === 'ADMIN_PRODI' || currentRole === 'DOSEN_PEMBINA' || currentRole === 'KAPRODI') && (
+          {canManageUkm && (
             <button
               onClick={() => handleOpenEdit(row)}
               className="p-1.5 rounded-lg border border-amber-200 bg-amber-50 text-amber-800 hover:bg-amber-100 text-xs font-semibold flex items-center gap-1"
@@ -231,18 +236,13 @@ export default function UkmListPage() {
 
   const activeCount = ukms.filter((u) => u.status_aktif === 'AKTIF').length;
   const activePercent = ukms.length > 0 ? Math.round((activeCount / ukms.length) * 100) : 0;
+  const totalCategories = new Set(ukms.map((u) => u.kategori)).size;
 
   return (
     <div className="space-y-6">
       <PageHeader
-        title="Unit Kegiatan Mahasiswa (UKM)"
-        description="Direktori resmi UKM program studi, pendaftaran dan verifikasi keanggotaan mahasiswa, serta rekapitulasi partisipasi per angkatan."
-        badge={
-          <span className="rounded-full bg-blue-50 px-3 py-1 text-xs font-semibold text-blue-700 border border-blue-200 inline-flex items-center gap-1.5">
-            <Compass size={12} />
-            Direktori Resmi Prodi
-          </span>
-        }
+        title="Direktori UKM"
+        description="Daftar resmi Unit Kegiatan Mahasiswa beserta pembina, pengurus, dan status keaktifannya."
         actions={
           <div className="flex items-center gap-2 flex-wrap">
             <Link
@@ -252,14 +252,16 @@ export default function UkmListPage() {
               <Users className="h-4 w-4 text-blue-600" />
               <span>Keanggotaan UKM</span>
             </Link>
-            <Link
-              href="/dashboard/ukm/rekap"
-              className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-3.5 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-50 shadow-xs transition-colors"
-            >
-              <PieChart className="h-4 w-4 text-emerald-600" />
-              <span>Rekap Partisipasi</span>
-            </Link>
-            {(currentRole === 'ADMIN_PRODI' || currentRole === 'DOSEN_PEMBINA' || currentRole === 'KAPRODI') && (
+            {canManageUkm && (
+              <Link
+                href="/dashboard/ukm/rekap"
+                className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-3.5 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-50 shadow-xs transition-colors"
+              >
+                <PieChart className="h-4 w-4 text-emerald-600" />
+                <span>Rekap Partisipasi</span>
+              </Link>
+            )}
+            {canAddDirectory && (
               <button
                 onClick={handleOpenAdd}
                 className="inline-flex items-center gap-1.5 rounded-lg bg-blue-600 px-4 py-2 text-xs font-semibold text-white hover:bg-blue-700 shadow-xs transition-colors"
@@ -289,9 +291,9 @@ export default function UkmListPage() {
           icon="Users"
         />
         <StatCard
-          title="Kategori Penalaran"
-          value={ukms.filter((u) => u.kategori === 'PENALARAN').length.toString()}
-          description="Fokus riset & kompetisi"
+          title="Kategori UKM"
+          value={totalCategories.toString()}
+          description="Bidang minat dan bakat"
           color="amber"
           icon="Trophy"
         />

@@ -1,32 +1,52 @@
 'use client';
 
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import Link from 'next/link';
 import PageHeader from '@/components/ui/PageHeader';
 import DataTable from '@/components/ui/DataTable';
 import StatusBadge from '@/components/ui/StatusBadge';
 import StatCard from '@/components/ui/StatCard';
+import { useUser } from '@/lib/context';
+import { ukmService } from '@/lib/api';
 import {
   mockUkmParticipationStats,
   mockUkmDirectories,
 } from '@/lib/mock-data';
-import type { UkmDirectory } from '@/lib/types';
+import type { UkmDirectory, UkmParticipationStats } from '@/lib/types';
 import {
   ArrowLeft,
   FileDown,
   PieChart,
   CheckCircle2,
   FileText,
-  Calendar,
   Search,
+  Lock,
 } from 'lucide-react';
 
 export default function RekapUkmPage() {
+  const { currentRole } = useUser();
   const [exportMessage, setExportMessage] = useState<string | null>(null);
   const [academicYear, setAcademicYear] = useState('2024/2025 - Ganjil');
   const [searchQuery, setSearchQuery] = useState('');
-  const stats = mockUkmParticipationStats;
-  const ukms = mockUkmDirectories;
+  const [stats, setStats] = useState<UkmParticipationStats[]>(mockUkmParticipationStats);
+  const [ukms, setUkms] = useState<UkmDirectory[]>(mockUkmDirectories);
+
+  const isAllowed =
+    currentRole === 'ADMIN_PRODI' ||
+    currentRole === 'DOSEN_PEMBINA' ||
+    currentRole === 'DOSEN_PEMBINA_UKM' ||
+    currentRole === 'KAPRODI';
+
+  useEffect(() => {
+    if (!isAllowed) return;
+    ukmService.getDirectories().then((res) => {
+      if (res.data && Array.isArray(res.data) && res.data.length > 0) setUkms(res.data);
+    });
+    ukmService.getRecap().then((res) => {
+      if (res.data && Array.isArray(res.data) && res.data.length > 0) setStats(res.data);
+    });
+  }, [isAllowed]);
+
   const filteredUkms = ukms.filter((u) => {
     const q = searchQuery.trim().toLowerCase();
     return (
@@ -40,17 +60,58 @@ export default function RekapUkmPage() {
 
   const totalMhsAll = stats.reduce((acc, s) => acc + s.total_mahasiswa_angkatan, 0);
   const totalAktifAll = stats.reduce((acc, s) => acc + s.mahasiswa_aktif_ukm, 0);
-  const aggregatePercent = Math.round((totalAktifAll / totalMhsAll) * 100);
+  const aggregatePercent = totalMhsAll > 0 ? Math.round((totalAktifAll / totalMhsAll) * 100) : 0;
 
   const handleExportExcel = () => {
-    setExportMessage('Rekapitulasi Partisipasi Mahasiswa pada UKM berhasil diekspor ke format Excel (.xlsx)!');
+    const header = ['Kode UKM', 'Nama UKM', 'Kategori', 'Dosen Pembina', 'Ketua', 'Anggota Terverifikasi', 'Status'];
+    const rows = ukms.map((u) => [
+      u.kode_ukm,
+      `"${u.nama_ukm.replace(/"/g, '""')}"`,
+      u.kategori,
+      `"${u.dosen_pembina_nama.replace(/"/g, '""')}"`,
+      `"${u.ketua_nama.replace(/"/g, '""')}"`,
+      String(u.jumlah_anggota_aktif),
+      u.status_aktif,
+    ]);
+    const csvContent = [header.join(','), ...rows.map((r) => r.join(','))].join('\n');
+    const blob = new Blob([csvContent], { type: 'text/csv;charset=utf-8;' });
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement('a');
+    link.href = url;
+    link.download = `rekap-partisipasi-ukm-${academicYear.replace(/[^a-zA-Z0-9]/g, '-')}.csv`;
+    link.click();
+    URL.revokeObjectURL(url);
+
+    setExportMessage(`Rekap partisipasi UKM (${academicYear}) berhasil diunduh ke format Excel/CSV.`);
     setTimeout(() => setExportMessage(null), 5000);
   };
 
   const handleExportPdf = () => {
-    setExportMessage('Laporan Rekapitulasi Partisipasi Mahasiswa pada UKM berhasil diekspor ke format PDF (.pdf)!');
+    if (typeof window !== 'undefined') {
+      window.print();
+    }
+    setExportMessage(`Tampilan cetak PDF rekap partisipasi UKM (${academicYear}) disiapkan.`);
     setTimeout(() => setExportMessage(null), 5000);
   };
+
+  if (!isAllowed) {
+    return (
+      <div className="p-8 rounded-xl border border-rose-200 bg-rose-50 text-center max-w-xl mx-auto my-12 space-y-4">
+        <Lock className="h-10 w-10 text-rose-500 mx-auto" />
+        <h3 className="text-lg font-bold text-rose-900">Akses Terbatas</h3>
+        <p className="text-xs sm:text-sm text-rose-700">
+          Rekap partisipasi UKM tersedia untuk Kaprodi, Dosen Pembina UKM, dan Admin Prodi.
+        </p>
+        <Link
+          href="/dashboard/ukm"
+          className="inline-flex items-center gap-2 rounded-lg border border-rose-200 bg-white px-4 py-2 text-xs font-semibold text-rose-700 hover:bg-rose-100/50"
+        >
+          <ArrowLeft className="h-4 w-4" />
+          <span>Kembali ke Direktori UKM</span>
+        </Link>
+      </div>
+    );
+  }
 
   const columns = [
     {
@@ -109,13 +170,23 @@ export default function RekapUkmPage() {
 
       <PageHeader
         title="Rekap Partisipasi Mahasiswa di UKM"
-        description="Rekapitulasi anggota terverifikasi per UKM serta rasio dan persentase keterlibatan mahasiswa program studi yang aktif di UKM per angkatan dan tahun akademik."
+        description="Rekapitulasi anggota terverifikasi per UKM serta persentase keterlibatan mahasiswa aktif per angkatan."
         actions={
           <div className="flex items-center gap-2 flex-wrap">
+            <select
+              value={academicYear}
+              onChange={(e) => setAcademicYear(e.target.value)}
+              className="rounded-lg border border-slate-200 bg-white px-3 py-2 text-xs font-semibold text-slate-700 shadow-xs"
+              aria-label="Tahun Akademik"
+            >
+              <option value="2024/2025 - Ganjil">2024/2025 - Ganjil</option>
+              <option value="2023/2024 - Genap">2023/2024 - Genap</option>
+              <option value="2023/2024 - Ganjil">2023/2024 - Ganjil</option>
+            </select>
             <button
               onClick={handleExportExcel}
               className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-3.5 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-50 shadow-xs transition-colors"
-              title="Ekspor laporan ke format Microsoft Excel"
+              title="Ekspor laporan ke format Excel/CSV"
             >
               <FileDown className="h-4 w-4 text-emerald-600" />
               <span>Ekspor Excel</span>
@@ -123,7 +194,7 @@ export default function RekapUkmPage() {
             <button
               onClick={handleExportPdf}
               className="inline-flex items-center gap-1.5 rounded-lg bg-rose-600 px-3.5 py-2 text-xs font-semibold text-white hover:bg-rose-700 shadow-xs transition-colors"
-              title="Ekspor laporan cetak PDF"
+              title="Cetak / Ekspor laporan PDF"
             >
               <FileText className="h-4 w-4" />
               <span>Ekspor PDF</span>
@@ -142,26 +213,6 @@ export default function RekapUkmPage() {
         </div>
       )}
 
-      {/* Filter Tahun Akademik */}
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 p-4 bg-white rounded-xl border border-slate-200 shadow-xs text-xs">
-        <div className="flex items-center gap-2">
-          <Calendar className="h-4 w-4 text-blue-600" />
-          <span className="font-bold text-slate-700">Tahun Akademik:</span>
-          <select
-            value={academicYear}
-            onChange={(e) => setAcademicYear(e.target.value)}
-            className="rounded-lg border border-slate-300 bg-white px-2.5 py-1 text-xs font-semibold"
-          >
-            <option value="2024/2025 - Ganjil">2024/2025 - Ganjil (Aktif)</option>
-            <option value="2023/2024 - Genap">2023/2024 - Genap</option>
-            <option value="2023/2024 - Ganjil">2023/2024 - Ganjil</option>
-          </select>
-        </div>
-        <span className="text-slate-500 font-medium">
-          Data Induk Mahasiswa Tersinkronisasi dengan SIAKAD
-        </span>
-      </div>
-
       {/* Stat Cards */}
       <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
         <StatCard
@@ -179,16 +230,16 @@ export default function RekapUkmPage() {
           icon="CheckCircle2"
         />
         <StatCard
-          title="Tingkat Partisipasi Agregat"
+          title="Partisipasi Agregat"
           value={`${aggregatePercent}%`}
-          description="Rasio mahasiswa berkegiatan"
+          description="Rasio mahasiswa aktif UKM"
           color="amber"
           icon="PieChart"
         />
         <StatCard
           title="Total Organisasi UKM"
           value={ukms.length.toString()}
-          description="Unit aktif di lingkungan prodi"
+          description="Unit terdaftar di prodi"
           color="slate"
           icon="Compass"
         />
@@ -196,15 +247,10 @@ export default function RekapUkmPage() {
 
       {/* Cohort Breakdown */}
       <div className="rounded-xl border border-slate-200 bg-white p-6 shadow-xs space-y-4">
-        <div className="border-b border-slate-100 pb-3">
-          <h3 className="text-base font-bold text-slate-900 flex items-center gap-2">
-            <PieChart className="h-5 w-5 text-blue-600" />
-            Persentase Partisipasi Mahasiswa Aktif di UKM per Angkatan
-          </h3>
-          <p className="text-xs text-slate-500 mt-1">
-            Data keterlibatan kemahasiswaan untuk pemenuhan kriteria akreditasi program studi.
-          </p>
-        </div>
+        <h3 className="text-sm font-bold text-slate-900 flex items-center gap-2">
+          <PieChart className="h-4 w-4 text-blue-600" />
+          <span>Partisipasi Mahasiswa Aktif UKM per Angkatan</span>
+        </h3>
 
         <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-4">
           {stats.map((item) => (
@@ -220,7 +266,7 @@ export default function RekapUkmPage() {
                 />
               </div>
               <p className="text-xs text-slate-600">
-                <strong>{item.mahasiswa_aktif_ukm}</strong> dari {item.total_mahasiswa_angkatan} mahasiswa aktif di UKM
+                <strong>{item.mahasiswa_aktif_ukm}</strong> dari {item.total_mahasiswa_angkatan} mahasiswa aktif
               </p>
             </div>
           ))}
@@ -230,7 +276,7 @@ export default function RekapUkmPage() {
       {/* Table of UKMs with verified count */}
       <div className="rounded-xl border border-slate-200 bg-white p-6 shadow-xs space-y-4">
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-          <h3 className="text-sm font-bold text-slate-900">Distribusi Keanggotaan Terverifikasi per UKM</h3>
+          <h3 className="text-sm font-bold text-slate-900">Distribusi Anggota Terverifikasi per UKM</h3>
           <div className="relative w-full sm:w-64">
             <Search className="h-3.5 w-3.5 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
             <input

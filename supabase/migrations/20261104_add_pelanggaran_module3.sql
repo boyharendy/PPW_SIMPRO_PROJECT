@@ -25,7 +25,7 @@ CREATE TABLE IF NOT EXISTS student_violations (
     dasar_keputusan VARCHAR(150) NOT NULL,
     total_jam_sanksi INT NOT NULL DEFAULT 0 CHECK (total_jam_sanksi >= 0),
     jam_sanksi_terpenuhi INT NOT NULL DEFAULT 0 CHECK (jam_sanksi_terpenuhi >= 0),
-    status_sanksi VARCHAR(30) NOT NULL DEFAULT 'BELUM_DIMULAI' 
+    status_sanksi VARCHAR(30) NOT NULL DEFAULT 'DALAM_PROSES' 
         CHECK (status_sanksi IN ('BELUM_DIMULAI', 'DALAM_PROSES', 'SELESAI')),
     dosen_pencatat_id UUID REFERENCES profiles(id) ON DELETE SET NULL,
     dosen_pencatat_nama VARCHAR(255),
