@@ -205,6 +205,7 @@ export const API_ENDPOINTS = {
     REVIEW: (id: string) => `/rps/${id}/review`,
     REVIEW_ITEMS: (reviewId: string) => `/rps/reviews/${reviewId}/items`,
     COMPLETE_REVIEW: (reviewId: string) => `/rps/reviews/${reviewId}/complete`,
+    CANCEL_REVIEW: (reviewId: string) => `/rps/reviews/${reviewId}/cancel`,
     IMPROVEMENT_PLANS: (id: string) => `/rps/submissions/${id}/improvement-plans`,
     RATIFY: (id: string) => `/rps/${id}/ratify`,
   },

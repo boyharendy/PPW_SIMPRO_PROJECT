@@ -209,6 +209,23 @@ func (h *RpsHandler) CompleteReview(c *gin.Context) {
 	response.Success(c, http.StatusOK, "Penilaian review RPS berhasil diselesaikan", nil)
 }
 
+// POST /rps/reviews/:reviewId/cancel
+func (h *RpsHandler) CancelReviewer(c *gin.Context) {
+	status, err := h.usecase.CancelReviewer(c.Param("reviewId"), c.GetString(middleware.CtxUserID))
+	if err != nil {
+		response.BadRequest(c, err.Error(), nil)
+		return
+	}
+	message := "Penugasan reviewer dibatalkan. RPS masih menunggu reviewer lain."
+	switch status {
+	case model.RpsStatusDisetujuiGKM:
+		message = "Penugasan reviewer dibatalkan. RPS disetujui karena reviewer lainnya sudah menyetujui."
+	case model.RpsStatusDiajukan:
+		message = "Penugasan reviewer dibatalkan. RPS kembali menunggu penugasan reviewer."
+	}
+	response.Success(c, http.StatusOK, message, gin.H{"status": status})
+}
+
 // PUT /rps/submissions/:id/improvement-plans
 func (h *RpsHandler) UpdateImprovementPlans(c *gin.Context) {
 	if !h.permit(c, "plans") {

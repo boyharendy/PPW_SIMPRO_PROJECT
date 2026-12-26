@@ -72,6 +72,16 @@ func TestRpsUsecase(t *testing.T) {
 		t.Fatalf("ReviewSubmissionWithChecklist failed: %v", err)
 	}
 	found, _ = uc.GetSubmissionByID(created.ID)
+	if found.Status != model.RpsStatusDireview {
+		t.Errorf("RPS harus menunggu reviewer kedua, got %s", found.Status)
+	}
+	if err = uc.RatifySubmission(created.ID); err == nil {
+		t.Errorf("RPS tidak boleh disahkan sebelum semua reviewer selesai")
+	}
+	if err = uc.ReviewSubmissionWithChecklist(created.ID, "dosen-peer-2", "Setuju", "DISETUJUI", ratedChecklist("SESUAI")); err != nil {
+		t.Fatalf("review reviewer kedua: %v", err)
+	}
+	found, _ = uc.GetSubmissionByID(created.ID)
 	if found.Status != model.RpsStatusDisetujuiGKM {
 		t.Errorf("expected DISETUJUI_GKM, got %s", found.Status)
 	}
@@ -274,4 +284,92 @@ func TestRpsResubmissionNeedsRevisedFile(t *testing.T) {
 	if err := uc.SubmitForReview(sub.ID); err != nil {
 		t.Fatalf("versi baru seharusnya dapat diajukan: %v", err)
 	}
+}
+
+func TestRpsRevisionEndsReviewRound(t *testing.T) {
+	uc := usecase.NewRpsUsecase(repository.NewMemoryRpsRepository())
+	sub, err := uc.CreateSubmission("penyusun", &model.RpsSubmission{CourseID: "c1", AcademicPeriodID: "p1", DokumenURL: "https://rps.example.test/1"})
+	mustPass(t, "buat", err)
+	statusIs := func(want model.RpsStatus) {
+		t.Helper()
+		if got, _ := uc.GetSubmissionByID(sub.ID); got.Status != want {
+			t.Fatalf("status = %s, seharusnya %s", got.Status, want)
+		}
+	}
+	mustPass(t, "ajukan", uc.SubmitForReview(sub.ID))
+	mustPass(t, "tugaskan tiga reviewer", uc.AssignReviewers(sub.ID, []string{"rev-a", "rev-b", "rev-c"}))
+	mustPass(t, "A setuju", uc.ReviewSubmissionWithChecklist(sub.ID, "rev-a", "ok", "DISETUJUI", ratedChecklist("SESUAI")))
+	mustFail(t, "A menilai dua kali", uc.ReviewSubmissionWithChecklist(sub.ID, "rev-a", "ok", "DISETUJUI", ratedChecklist("SESUAI")))
+	mustPass(t, "B minta revisi", uc.ReviewSubmissionWithChecklist(sub.ID, "rev-b", "perbaiki", "PERLU_REVISI", ratedChecklist("PERLU_PERBAIKAN")))
+	statusIs(model.RpsStatusPerluRevisi)
+	mustFail(t, "C menilai putaran yang sudah berakhir", uc.ReviewSubmissionWithChecklist(sub.ID, "rev-c", "ok", "DISETUJUI", ratedChecklist("SESUAI")))
+	got, _ := uc.GetSubmissionByID(sub.ID)
+	if got.AwaitsReviewFrom("rev-c") {
+		t.Error("penugasan C seharusnya dibatalkan")
+	}
+
+	// Putaran berikutnya hanya menunggu reviewer yang baru ditugaskan.
+	_, err = uc.UpdateSubmission(sub.ID, &model.RpsSubmission{DokumenURL: "https://rps.example.test/2"})
+	mustPass(t, "versi baru", err)
+	mustPass(t, "ajukan ulang", uc.SubmitForReview(sub.ID))
+	mustPass(t, "tugaskan B", uc.AssignReviewers(sub.ID, []string{"rev-b"}))
+	mustPass(t, "B setuju", uc.ReviewSubmissionWithChecklist(sub.ID, "rev-b", "ok", "DISETUJUI", ratedChecklist("SESUAI")))
+	statusIs(model.RpsStatusDisetujuiGKM)
+}
+
+func TestRpsCancelReviewer(t *testing.T) {
+	uc := usecase.NewRpsUsecase(repository.NewMemoryRpsRepository())
+	sub, err := uc.CreateSubmission("penyusun", &model.RpsSubmission{CourseID: "c1", AcademicPeriodID: "p1", DokumenURL: "https://rps.example.test/1"})
+	mustPass(t, "buat", err)
+	assignment := func(reviewer string) string {
+		t.Helper()
+		got, _ := uc.GetSubmissionByID(sub.ID)
+		for _, r := range got.Reviews {
+			if r.ReviewerID == reviewer && r.Status == model.RpsReviewDitugaskan {
+				return r.ID
+			}
+		}
+		t.Fatalf("penugasan aktif %s tidak ada", reviewer)
+		return ""
+	}
+	cancel := func(reviewID string, want model.RpsStatus) {
+		t.Helper()
+		status, err := uc.CancelReviewer(reviewID, "kaprodi")
+		got, _ := uc.GetSubmissionByID(sub.ID)
+		if err != nil || status != want || got.Status != want {
+			t.Fatalf("status = %s/%s, seharusnya %s (err %v)", status, got.Status, want, err)
+		}
+	}
+	approve := func(reviewer string) error {
+		return uc.ReviewSubmissionWithChecklist(sub.ID, reviewer, "ok", "DISETUJUI", ratedChecklist("SESUAI"))
+	}
+
+	// Satu-satunya reviewer dibatalkan: RPS kembali menunggu penugasan.
+	mustPass(t, "ajukan", uc.SubmitForReview(sub.ID))
+	mustPass(t, "tugaskan A", uc.AssignReviewers(sub.ID, []string{"rev-a"}))
+	a := assignment("rev-a")
+	_, err = uc.CancelReviewer(a, "penyusun")
+	mustFail(t, "penyusun membatalkan reviewer sendiri", err)
+	cancel(a, model.RpsStatusDiajukan)
+	mustFail(t, "reviewer yang dibatalkan menilai", approve("rev-a"))
+
+	// Putaran yang berakhir dengan revisi: persetujuan lama tidak berlaku untuk versi baru.
+	mustPass(t, "tugaskan A dan B", uc.AssignReviewers(sub.ID, []string{"rev-a", "rev-b"}))
+	mustPass(t, "A setuju", approve("rev-a"))
+	mustPass(t, "B minta revisi", uc.ReviewSubmissionWithChecklist(sub.ID, "rev-b", "perbaiki", "PERLU_REVISI", ratedChecklist("PERLU_PERBAIKAN")))
+	time.Sleep(20 * time.Millisecond) // jam Windows kasar; putaran dibedakan dari waktu versinya
+	_, err = uc.UpdateSubmission(sub.ID, &model.RpsSubmission{DokumenURL: "https://rps.example.test/2"})
+	mustPass(t, "versi baru", err)
+	mustPass(t, "ajukan ulang", uc.SubmitForReview(sub.ID))
+	mustPass(t, "tugaskan C", uc.AssignReviewers(sub.ID, []string{"rev-c"}))
+	cancel(assignment("rev-c"), model.RpsStatusDiajukan)
+
+	// Pembatalan terakhir meloloskan RPS hanya bila reviewer lain sudah menyetujui versi ini.
+	mustPass(t, "tugaskan tiga", uc.AssignReviewers(sub.ID, []string{"rev-a", "rev-b", "rev-c"}))
+	cancel(assignment("rev-c"), model.RpsStatusDireview)
+	b := assignment("rev-b")
+	mustPass(t, "A setuju lagi", approve("rev-a"))
+	cancel(b, model.RpsStatusDisetujuiGKM)
+	_, err = uc.CancelReviewer(b, "kaprodi")
+	mustFail(t, "membatalkan dua kali", err)
 }

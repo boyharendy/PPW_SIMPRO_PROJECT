@@ -456,6 +456,7 @@ export interface RpsReview {
   ditugaskan_at: string;
   selesai_at?: string;
   reviewer?: Profile;
+  reviewer_nama?: string;
   items: RpsReviewItem[];
 }
 

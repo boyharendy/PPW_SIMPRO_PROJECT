@@ -384,7 +384,7 @@ func (u *notificationUsecase) myRps(l *notifList) {
 			continue
 		}
 		detail, err := u.src.Rps.FindByID(s.ID)
-		if err != nil || !detail.Reviewer(l.userID) || detail.Author(l.userID) {
+		if err != nil || !detail.AwaitsReviewFrom(l.userID) || detail.Author(l.userID) {
 			continue
 		}
 		l.add("rps-review", s.ID, lastChange(s.UpdatedAt, s.CreatedAt), notifAction, "Anda ditugaskan mereview RPS",

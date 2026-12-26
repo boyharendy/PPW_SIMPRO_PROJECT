@@ -27,6 +27,8 @@ type RpsUsecase interface {
 	AssignReviewers(id string, reviewerIDs []string, tenggat ...string) error
 	UpdateReviewItems(reviewID string, items []*model.RpsReviewItem) error
 	CompleteReview(reviewID string, rekomendasi, komentar string) error
+	// CancelReviewer membatalkan penugasan reviewer dan mengembalikan status RPS sesudahnya.
+	CancelReviewer(reviewID, actorID string) (model.RpsStatus, error)
 	UpdateImprovementPlans(submissionID string, plans []*model.CourseImprovementPlan) error
 }
 
@@ -428,6 +430,44 @@ func (u *rpsUsecase) CompleteReview(reviewID string, rekomendasi, komentar strin
 		return err
 	}
 	return u.repo.CompleteReview(reviewID, rekomendasi, komentar)
+}
+
+func (u *rpsUsecase) CancelReviewer(reviewID, actorID string) (model.RpsStatus, error) {
+	review, err := u.repo.FindReview(reviewID)
+	if err != nil {
+		return "", err
+	}
+	sub, err := u.repo.FindByID(review.RpsSubmissionID)
+	if err != nil {
+		return "", err
+	}
+	if sub.Author(actorID) {
+		return "", errors.New("penyusun tidak dapat membatalkan reviewer RPS sendiri")
+	}
+	if err := underReview(sub); err != nil {
+		return "", err
+	}
+	if err := u.repo.CancelReview(reviewID); err != nil {
+		return "", err
+	}
+	// Baca ulang: reviewer lain bisa saja baru menyelesaikan penilaiannya.
+	if sub, err = u.repo.FindByID(sub.ID); err != nil {
+		return "", err
+	}
+	if !slices.ContainsFunc(sub.Reviews, func(r *model.RpsReview) bool { return r.ID == reviewID }) {
+		return "", errors.New("penugasan dibatalkan, tetapi status RPS belum dapat diperbarui; muat ulang halaman")
+	}
+	if slices.ContainsFunc(sub.Reviews, func(r *model.RpsReview) bool { return r.Status == model.RpsReviewDitugaskan }) {
+		return sub.Status, nil
+	}
+	next := model.RpsStatusDiajukan
+	if sub.ApprovedThisRound() {
+		next = model.RpsStatusDisetujuiGKM
+	}
+	if err := u.repo.EndReview(sub.ID, next); err != nil {
+		return "", err
+	}
+	return next, nil
 }
 
 // ErrInvalidPlanStatus: status penerapan rencana perbaikan di luar nilai yang dikenal.

@@ -1,6 +1,7 @@
 import { ApiError, apiRequest } from '../client';
 import { API_ENDPOINTS } from '../endpoints';
 import { rpsDocumentKind } from '@/lib/rps-document';
+import { currentRpsReviews } from '@/lib/rps-utils';
 import { normalizePlan } from './evaluation.service';
 import { failedRead } from './service-helpers';
 import type { ApiResponse, RpsRecap } from '@/lib/types/api';
@@ -302,18 +303,6 @@ export function rpsPeriodLabel(sub: Pick<EnrichedRpsSubmission, 'tahun_akademik'
   return semester ? `${year} ${semester === 'GENAP' ? 'Genap' : 'Ganjil'}` : year;
 }
 
-/** Review pada siklus terakhir; review sebelumnya adalah riwayat revisi. */
-export function latestRpsReview(sub: Pick<EnrichedRpsSubmission, 'reviews'>): RpsReview | undefined {
-  return sub.reviews?.[sub.reviews.length - 1];
-}
-
-/** Review pada putaran terakhir: sejak revisi terakhir diminta. */
-export function currentRpsReviews(sub: Pick<EnrichedRpsSubmission, 'reviews'>): RpsReview[] {
-  const all = sub.reviews || [];
-  const lastRevision = all.slice(0, -1).findLastIndex((r) => r.rekomendasi === 'PERLU_REVISI');
-  return all.slice(lastRevision + 1);
-}
-
 /** Backend hanya mengirim ID dosen; lengkapi namanya dari referensi. */
 async function withLecturers(subs: EnrichedRpsSubmission[]): Promise<EnrichedRpsSubmission[]> {
   let names: Map<string, string>;
@@ -324,14 +313,14 @@ async function withLecturers(subs: EnrichedRpsSubmission[]): Promise<EnrichedRps
     return subs;
   }
   return subs.map((s) => {
-    const review = latestRpsReview(s);
-    const reviewerId = review?.reviewer_id || s.gkm_reviewer_id;
+    const reviewerName = (r: RpsReview) => r.reviewer?.nama_lengkap || names.get(r.reviewer_id) || 'Dosen Reviewer';
     return {
       ...s,
+      reviews: s.reviews?.map((r) => ({ ...r, reviewer_nama: reviewerName(r) })),
       dosen_pengampu_nama: s.dosen_pengampu_nama || names.get(s.dosen_pengampu_id) || undefined,
       reviewer_nama:
-        currentRpsReviews(s).map((r) => r.reviewer?.nama_lengkap || names.get(r.reviewer_id) || 'Dosen Reviewer').join(', ') ||
-        (reviewerId ? names.get(reviewerId) || 'Dosen Reviewer' : undefined),
+        currentRpsReviews(s).map(reviewerName).join(', ') ||
+        (s.gkm_reviewer_id && !s.reviews?.length ? names.get(s.gkm_reviewer_id) || 'Dosen Reviewer' : undefined),
       disahkan_oleh_nama: s.disahkan_oleh ? names.get(s.disahkan_oleh) || 'Ketua Program Studi' : undefined,
     };
   });
@@ -482,6 +471,10 @@ export const rpsService = {
       method: 'POST',
       body: data,
     });
+  },
+
+  cancelReviewer: async (reviewId: string): Promise<ApiResponse<{ status: string }>> => {
+    return apiRequest<{ status: string }>(API_ENDPOINTS.RPS.CANCEL_REVIEW(reviewId), { method: 'POST' });
   },
 
   updateImprovementPlans: async (

@@ -7,15 +7,16 @@ import { CheckCircle2, UserPlus, Send, FileCheck, ShieldCheck, Upload, Plus, Edi
 import PageHeader from '@/components/ui/PageHeader';
 import { StatusBadge } from '@/components/ui/StatusBadge';
 import Modal from '@/components/ui/Modal';
+import ConfirmButton from '@/components/ui/ConfirmButton';
 import LoadErrorNotice, { errorText } from '@/components/ui/LoadErrorNotice';
 import { RpsImprovementPlansCard, RpsReviewResultCard } from '@/components/rps/RpsReviewCards';
 import RpsDocumentLink from '@/components/rps/RpsDocumentLink';
 import { uploadRpsDocument } from '@/lib/rps-document';
 import { AddLecturerModal } from '@/components/srms/QuickReferenceModals';
 import { formatDateShort } from '@/lib/utils';
-import { canUserEditRps, isRpsAuthor, isRpsEditable } from '@/lib/rps-utils';
+import { awaitsRpsReviewFrom, canUserEditRps, currentRpsReviews, isRpsAuthor, isRpsEditable } from '@/lib/rps-utils';
 import { useApp } from '@/lib/context';
-import { rpsPeriodLabel, rpsService, referenceService, latestRpsReview, type EnrichedRpsSubmission } from '@/lib/api';
+import { rpsPeriodLabel, rpsService, referenceService, type EnrichedRpsSubmission } from '@/lib/api';
 import type { EligibleLecturerOption } from '@/lib/publication-verifiers';
 import MotionCard from '@/components/motion/MotionCard';
 import WordRevealHeading from '@/components/motion/WordRevealHeading';
@@ -92,19 +93,16 @@ export default function Page() {
   const canOpenReviewForm =
     (user.activeRole === 'GKM' || teaches) &&
     rps.dosen_pengampu_id !== user.id &&
-    rps.status === 'DIREVIEW' &&
-    Boolean(rps.reviews?.some((r) => r.reviewer_id === user.id && r.status === 'DITUGASKAN'));
+    awaitsRpsReviewFrom(rps, user.id);
 
+  // Penyusun tidak boleh menyingkirkan reviewer RPS-nya sendiri.
+  const canCancelReviewer = canAssignReviewer && rps.status === 'DIREVIEW' && !isAuthor;
   const activeReviews = (rps.reviews || []).filter((r) => r.status === 'DITUGASKAN');
   const eligibleReviewers = lecturers.filter((l) => l.id !== rps.dosen_pengampu_id && !activeReviews.some((r) => r.reviewer_id === l.id));
   const toggleReviewer = (lecturerId: string) =>
     setSelectedReviewerIds((prev) => (prev.includes(lecturerId) ? prev.filter((x) => x !== lecturerId) : [...prev, lecturerId]));
-  const latestReview = latestRpsReview(rps);
-  const isReviewCompleted =
-    latestReview?.status === 'SELESAI' ||
-    rps.status === 'DISETUJUI' ||
-    rps.status === 'PERLU_REVISI' ||
-    rps.status === 'DISAHKAN';
+  const currentReviews = currentRpsReviews(rps);
+  const isReviewCompleted = rps.status !== 'DIREVIEW' && currentReviews.length > 0;
   const canViewReviewDetails = isReviewCompleted || user.activeRole !== 'DOSEN' || rps.dosen_pengampu_id !== user.id;
   const handleSubmitForReview = async () => {
     setIsBusy(true);
@@ -161,6 +159,12 @@ export default function Page() {
     } finally {
       setIsBusy(false);
     }
+  };
+
+  const handleCancelReviewer = async (reviewId: string) => {
+    const res = await rpsService.cancelReviewer(reviewId);
+    await loadDetail();
+    setNotice(res.message);
   };
 
   const handleRatify = async (e: React.FormEvent) => {
@@ -258,8 +262,30 @@ export default function Page() {
               <span className="font-medium text-slate-800">
                 {rps.reviewer_nama || 'Belum Ditugaskan'}
               </span>
-              {activeReviews[0]?.tenggat_review && (
-                <span className="text-xs text-slate-500 block">Tenggat {formatDateShort(activeReviews[0].tenggat_review)}</span>
+              {canCancelReviewer && activeReviews.length > 0 ? (
+                <ul className="mt-1.5 space-y-1.5">
+                  {activeReviews.map((r) => (
+                    <li key={r.id} className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1 text-xs text-slate-500">
+                      <span>
+                        {activeReviews.length > 1 || currentReviews.length > 1 ? `${r.reviewer_nama}: belum selesai` : 'Belum selesai'}
+                        {r.tenggat_review && `, tenggat ${formatDateShort(r.tenggat_review)}`}
+                      </span>
+                      <ConfirmButton
+                        title="Batalkan Penugasan Reviewer"
+                        description={`${r.reviewer_nama || 'Reviewer ini'} tidak lagi dapat menilai RPS ini. Bila semua reviewer lain sudah menyetujui, RPS langsung disetujui. Bila tidak ada reviewer lain, RPS kembali menunggu penugasan.`}
+                        confirmLabel="Ya, Batalkan Penugasan"
+                        onConfirm={() => handleCancelReviewer(r.id)}
+                        className="font-semibold text-rose-600 hover:text-rose-700"
+                      >
+                        Batalkan Penugasan
+                      </ConfirmButton>
+                    </li>
+                  ))}
+                </ul>
+              ) : (
+                activeReviews[0]?.tenggat_review && (
+                  <span className="text-xs text-slate-500 block">Tenggat {formatDateShort(activeReviews[0].tenggat_review)}</span>
+                )
               )}
             </div>
             <div>
@@ -299,7 +325,7 @@ export default function Page() {
         </MotionCard>
       </div>
 
-      <RpsReviewResultCard review={latestReview} visible={canViewReviewDetails} />
+      <RpsReviewResultCard reviews={currentReviews} visible={canViewReviewDetails} />
       <RpsImprovementPlansCard plans={rps.improvement_plans} />
 
       <Modal open={versionModalOpen} onClose={() => setVersionModalOpen(false)} title="Perbarui Versi Berkas RPS" size="md">
@@ -364,7 +390,7 @@ export default function Page() {
           <div>
             <label className="label" htmlFor="rps-tenggat">Tenggat Telaah</label>
             <input id="rps-tenggat" type="date" min={toDateInput(0)} value={tenggatReview} onChange={(e) => setTenggatReview(e.target.value)} className="input-field" required />
-            <p className="text-xs text-slate-500 mt-1">Bawaan 7 hari. RPS disetujui bila semua reviewer menyetujui.</p>
+            <p className="text-xs text-slate-500 mt-1">Bawaan 7 hari. RPS disetujui setelah semua reviewer menyetujui; satu permintaan revisi langsung mengembalikannya ke dosen.</p>
           </div>
           <div className="flex justify-end gap-2 pt-2 border-t border-slate-200">
             <button type="button" onClick={() => setAssignOpen(false)} className="btn-secondary text-sm">Batal</button>

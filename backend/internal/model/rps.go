@@ -41,6 +41,13 @@ type RpsReviewItem struct {
 	Sesuai      bool    `json:"sesuai,omitempty"`
 }
 
+// Status penugasan review RPS.
+const (
+	RpsReviewDitugaskan = "DITUGASKAN"
+	RpsReviewSelesai    = "SELESAI_REVIEW"
+	RpsReviewDibatalkan = "DIBATALKAN"
+)
+
 type RpsReview struct {
 	ID              string           `json:"id"`
 	RpsSubmissionID string           `json:"rps_submission_id"`

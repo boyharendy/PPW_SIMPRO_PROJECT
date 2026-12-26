@@ -366,6 +366,7 @@ func SetupRouter(params RouterParams) *gin.Engine {
 				rps.POST("/:id/review", allow(model.RoleDosen, model.RoleGKM), params.serve(func(p *RouterParams) gin.HandlerFunc { return p.RpsHandler.ReviewSubmission }))
 				rps.PUT("/reviews/:reviewId/items", allow(model.RoleDosen, model.RoleGKM), params.serve(func(p *RouterParams) gin.HandlerFunc { return p.RpsHandler.UpdateReviewItems }))
 				rps.POST("/reviews/:reviewId/complete", allow(model.RoleDosen, model.RoleGKM), params.serve(func(p *RouterParams) gin.HandlerFunc { return p.RpsHandler.CompleteReview }))
+				rps.POST("/reviews/:reviewId/cancel", allow(model.RoleGKM, model.RoleKaprodi), params.serve(func(p *RouterParams) gin.HandlerFunc { return p.RpsHandler.CancelReviewer }))
 				rps.PUT("/submissions/:id/improvement-plans", allow(model.RoleDosen, model.RoleKaprodi, model.RoleAdminProdi), params.serve(func(p *RouterParams) gin.HandlerFunc { return p.RpsHandler.UpdateImprovementPlans }))
 				rps.POST("/:id/ratify", allow(model.RoleKaprodi), params.serve(func(p *RouterParams) gin.HandlerFunc { return p.RpsHandler.RatifySubmission }))
 			}

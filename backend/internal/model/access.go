@@ -3,6 +3,7 @@ package model
 import (
 	"slices"
 	"strings"
+	"time"
 )
 
 func (p *Publication) Author(id string) bool {
@@ -196,6 +197,34 @@ func (s *RpsSubmission) Reviewer(id string) bool {
 		}
 	}
 	return false
+}
+
+// AwaitsReviewFrom: reviewer ini ditugaskan dan belum menyelesaikan penilaiannya.
+func (s *RpsSubmission) AwaitsReviewFrom(id string) bool {
+	return slices.ContainsFunc(s.Reviews, func(r *RpsReview) bool {
+		return r != nil && r.ReviewerID == id && r.Status == RpsReviewDitugaskan
+	})
+}
+
+// ApprovedThisRound: versi dokumen terakhir sudah disetujui reviewer dan tidak pernah diminta revisi.
+func (s *RpsSubmission) ApprovedThisRound() bool {
+	var latest time.Time
+	for _, v := range s.Versions {
+		if v != nil && v.CreatedAt.After(latest) {
+			latest = v.CreatedAt
+		}
+	}
+	approved := false
+	for _, r := range s.Reviews {
+		if r == nil || r.Status != RpsReviewSelesai || r.CreatedAt.Before(latest) {
+			continue
+		}
+		if r.Rekomendasi == "PERLU_REVISI" {
+			return false
+		}
+		approved = true
+	}
+	return approved
 }
 func (c *Complaint) Assigned(id string) bool {
 	for _, d := range c.Dispositions {

@@ -31,46 +31,76 @@ function HasilBadge({ hasil }: { hasil?: string }) {
   );
 }
 
-/** Hasil telaah lima komponen RPS; komponen yang belum dinilai ditampilkan apa adanya. */
-export function RpsReviewResultCard({ review, visible }: { review?: RpsReview; visible: boolean }) {
+/** Hasil telaah satu reviewer; komponen yang belum dinilai ditampilkan apa adanya. */
+function ReviewerResult({ review, showName }: { review?: RpsReview; showName: boolean }) {
   const items = new Map<string, RpsReviewItem>((review?.items || []).map((item) => [item.komponen, item]));
+  return (
+    <div className="space-y-3">
+      {showName && review && (
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <h4 className="text-sm font-semibold text-slate-900">{review.reviewer_nama || 'Dosen Reviewer'}</h4>
+          {review.rekomendasi ? (
+            <StatusBadge status={review.rekomendasi} size="sm" />
+          ) : (
+            <span className="text-xs text-slate-500">Belum selesai menilai</span>
+          )}
+        </div>
+      )}
+      <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+        {Object.entries(KOMPONEN_LABELS).map(([komponen, label]) => {
+          const item = items.get(komponen);
+          return (
+            <div key={komponen} className="p-3.5 rounded-xl border border-slate-200 bg-slate-50/40 space-y-1">
+              <div className="flex items-center justify-between gap-2 text-sm">
+                <span className="font-medium text-slate-900">{label}</span>
+                <HasilBadge hasil={item?.hasil} />
+              </div>
+              {item?.catatan && <p className="text-xs text-slate-600">{item.catatan}</p>}
+            </div>
+          );
+        })}
+      </div>
+      {review?.catatan_umum && (
+        <div className="p-3.5 rounded-xl border border-slate-200 bg-white text-sm">
+          <span className="text-xs font-semibold text-slate-700 block mb-1">Catatan Evaluasi Reviewer</span>
+          <p className="text-slate-600 leading-relaxed">&ldquo;{review.catatan_umum}&rdquo;</p>
+        </div>
+      )}
+    </div>
+  );
+}
+
+/** Hasil telaah lima komponen RPS dari semua reviewer pada putaran terakhir. */
+export function RpsReviewResultCard({ reviews, visible }: { reviews: RpsReview[]; visible: boolean }) {
+  const finished = reviews.filter((r) => r.rekomendasi).length;
+  const several = reviews.length > 1;
+  const only = several ? undefined : reviews[0];
   return (
     <MotionCard index={2} interactive={false} className="card space-y-4">
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
         <div>
           <WordRevealHeading as="h3" text="Hasil Telaah 5 Komponen Mutu RPS" className="text-base font-semibold text-slate-900" />
-          {!review?.rekomendasi && <p className="text-xs text-slate-500 mt-0.5">Menunggu penilaian reviewer.</p>}
+          {several ? (
+            <p className="text-xs text-slate-500 mt-0.5">{finished} dari {reviews.length} reviewer selesai menilai.</p>
+          ) : (
+            finished === 0 && <p className="text-xs text-slate-500 mt-0.5">Menunggu penilaian reviewer.</p>
+          )}
         </div>
-        {review?.rekomendasi && <StatusBadge status={review.rekomendasi} size="sm" />}
+        {only?.rekomendasi && <StatusBadge status={only.rekomendasi} size="sm" />}
       </div>
 
       {!visible ? (
         <div className="p-4 rounded-xl border border-slate-200 bg-slate-50 text-xs text-slate-600">
           Hasil telaah reviewer belum dapat ditampilkan kepada dosen pengampu sebelum proses review diselesaikan.
         </div>
+      ) : several ? (
+        <div className="space-y-6">
+          {reviews.map((review) => (
+            <ReviewerResult key={review.id} review={review} showName />
+          ))}
+        </div>
       ) : (
-        <>
-          <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
-            {Object.entries(KOMPONEN_LABELS).map(([komponen, label]) => {
-              const item = items.get(komponen);
-              return (
-                <div key={komponen} className="p-3.5 rounded-xl border border-slate-200 bg-slate-50/40 space-y-1">
-                  <div className="flex items-center justify-between gap-2 text-sm">
-                    <span className="font-medium text-slate-900">{label}</span>
-                    <HasilBadge hasil={item?.hasil} />
-                  </div>
-                  {item?.catatan && <p className="text-xs text-slate-600">{item.catatan}</p>}
-                </div>
-              );
-            })}
-          </div>
-          {review?.catatan_umum && (
-            <div className="p-3.5 rounded-xl border border-slate-200 bg-white text-sm">
-              <span className="text-xs font-semibold text-slate-700 block mb-1">Catatan Evaluasi Reviewer</span>
-              <p className="text-slate-600 leading-relaxed">&ldquo;{review.catatan_umum}&rdquo;</p>
-            </div>
-          )}
-        </>
+        <ReviewerResult review={only} showName={false} />
       )}
     </MotionCard>
   );

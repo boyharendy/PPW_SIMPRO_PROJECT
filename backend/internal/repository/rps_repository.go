@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"github.com/google/uuid"
+	"github.com/jackc/pgx/v5"
 	"simpro-backend/internal/database"
 	"simpro-backend/internal/model"
 )
@@ -29,12 +30,18 @@ type RpsRepository interface {
 	AssignReviewers(id string, reviewerIDs []string, tenggat string) error
 	UpdateReviewItems(reviewID string, items []*model.RpsReviewItem) error
 	CompleteReview(reviewID string, rekomendasi, komentar string) error
+	// CancelReview membatalkan penugasan yang belum diselesaikan reviewer.
+	CancelReview(reviewID string) error
+	// EndReview memindahkan status RPS hanya bila masih direview.
+	EndReview(id string, status model.RpsStatus) error
 	UpdateImprovementPlans(submissionID string, plans []*model.CourseImprovementPlan) error
 }
 
 // ============================================================
 // Supabase Implementation
 // ============================================================
+
+var errReviewNotPending = errors.New("reviewer ini sudah selesai menilai atau penugasannya sudah dibatalkan")
 
 // rpsItemUnrated menandai komponen checklist yang belum dinilai reviewer.
 const rpsItemUnrated = "BELUM_DINILAI"
@@ -347,10 +354,17 @@ func (r *supabaseRpsRepository) AssignReviewers(id string, reviewerIDs []string,
 		return err
 	}
 
-	for _, revID := range reviewerIDs {
-		if revID == sub.DosenPenyusunID {
-			return errors.New("guard SPMI: dosen penyusun/pengampu tidak boleh ditugaskan sebagai reviewer")
+	if slices.Contains(reviewerIDs, sub.DosenPenyusunID) {
+		return errors.New("guard SPMI: dosen penyusun/pengampu tidak boleh ditugaskan sebagai reviewer")
+	}
+	if sub.Status == model.RpsStatusDiajukan {
+		// Putaran baru: penugasan lama yang belum selesai tidak boleh menahan persetujuan.
+		if err := r.cancelPendingReviews(sub.Reviews); err != nil {
+			return err
 		}
+	}
+
+	for _, revID := range reviewerIDs {
 		revPayload := map[string]interface{}{
 			"rps_submission_id": id,
 			"reviewer_id":       revID,
@@ -471,7 +485,7 @@ func (r *supabaseRpsRepository) CompleteReview(reviewID string, rekomendasi, kom
 	err = r.client.Update("rps_reviews", map[string]string{
 		"id": fmt.Sprintf("eq.%s", reviewID),
 	}, map[string]interface{}{
-		"status":      "SELESAI_REVIEW",
+		"status":      model.RpsReviewSelesai,
 		"rekomendasi": rekomendasi,
 		"komentar":    komentar,
 	}, nil)
@@ -479,11 +493,55 @@ func (r *supabaseRpsRepository) CompleteReview(reviewID string, rekomendasi, kom
 		return err
 	}
 
-	newStatus := model.RpsStatusDisetujuiGKM
-	if rekomendasi == "PERLU_REVISI" {
-		newStatus = model.RpsStatusPerluRevisi
+	var reviews []*model.RpsReview
+	if err := r.client.Select("rps_reviews", map[string]string{
+		"rps_submission_id": fmt.Sprintf("eq.%s", rev.RpsSubmissionID),
+	}, &reviews); err != nil {
+		return fmt.Errorf("gagal memeriksa review lain: %w", err)
 	}
-	return r.UpdateStatus(rev.RpsSubmissionID, newStatus)
+	if rekomendasi == "PERLU_REVISI" {
+		if err := r.UpdateStatus(rev.RpsSubmissionID, model.RpsStatusPerluRevisi); err != nil {
+			return err
+		}
+		return r.cancelPendingReviews(reviews)
+	}
+	if len(pendingRpsReviews(reviews)) > 0 {
+		return nil
+	}
+	return r.EndReview(rev.RpsSubmissionID, model.RpsStatusDisetujuiGKM)
+}
+
+// EndReview tidak menimpa status yang sudah diubah reviewer lain pada saat bersamaan.
+func (r *supabaseRpsRepository) EndReview(id string, status model.RpsStatus) error {
+	err := r.client.Update("rps_submissions", map[string]string{
+		"id":     fmt.Sprintf("eq.%s", id),
+		"status": fmt.Sprintf("in.(%s,%s)", model.RpsStatusDireview, model.RpsStatusSedangDireview),
+	}, map[string]interface{}{"status": string(status)}, nil)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return nil
+	}
+	return err
+}
+
+func (r *supabaseRpsRepository) CancelReview(reviewID string) error {
+	err := r.client.Update("rps_reviews", map[string]string{
+		"id":     fmt.Sprintf("eq.%s", reviewID),
+		"status": "eq." + model.RpsReviewDitugaskan,
+	}, map[string]interface{}{"status": model.RpsReviewDibatalkan}, nil)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return errReviewNotPending
+	}
+	return err
+}
+
+func (r *supabaseRpsRepository) cancelPendingReviews(reviews []*model.RpsReview) error {
+	for _, rev := range pendingRpsReviews(reviews) {
+		if err := r.client.Update("rps_reviews", map[string]string{"id": "eq." + rev.ID},
+			map[string]interface{}{"status": model.RpsReviewDibatalkan}, nil); err != nil {
+			return fmt.Errorf("gagal membatalkan penugasan review: %w", err)
+		}
+	}
+	return nil
 }
 
 func (r *supabaseRpsRepository) UpdateImprovementPlans(submissionID string, plans []*model.CourseImprovementPlan) error {
@@ -716,10 +774,15 @@ func (r *memoryRpsRepository) AssignReviewers(id string, reviewerIDs []string, t
 		return errors.New("pengajuan RPS tidak ditemukan")
 	}
 
-	for _, revID := range reviewerIDs {
-		if revID == s.DosenPenyusunID {
-			return errors.New("guard SPMI: dosen penyusun/pengampu tidak boleh ditugaskan sebagai reviewer")
+	if slices.Contains(reviewerIDs, s.DosenPenyusunID) {
+		return errors.New("guard SPMI: dosen penyusun/pengampu tidak boleh ditugaskan sebagai reviewer")
+	}
+	if s.Status == model.RpsStatusDiajukan {
+		for _, rev := range pendingRpsReviews(r.reviews[id]) {
+			rev.Status = model.RpsReviewDibatalkan
 		}
+	}
+	for _, revID := range reviewerIDs {
 		rev := &model.RpsReview{
 			ID:              uuid.New().String(),
 			RpsSubmissionID: id,
@@ -790,24 +853,54 @@ func (r *memoryRpsRepository) CompleteReview(reviewID string, rekomendasi, komen
 	for subID, revList := range r.reviews {
 		for _, rev := range revList {
 			if rev.ID == reviewID {
-				rev.Status = "SELESAI_REVIEW"
+				rev.Status = model.RpsReviewSelesai
 				rev.Rekomendasi = rekomendasi
 				rev.Komentar = komentar
 
 				s, ok := r.subs[subID]
-				if ok {
-					if rekomendasi == "DISETUJUI" || rekomendasi == "DISETUJUI_GKM" {
-						s.Status = model.RpsStatusDisetujuiGKM
-					} else {
-						s.Status = model.RpsStatusPerluRevisi
-					}
-					s.UpdatedAt = time.Now()
+				if !ok {
+					return nil
 				}
+				pending := pendingRpsReviews(revList)
+				if rekomendasi == "PERLU_REVISI" {
+					s.Status = model.RpsStatusPerluRevisi
+					for _, other := range pending {
+						other.Status = model.RpsReviewDibatalkan
+					}
+				} else if len(pending) == 0 {
+					s.Status = model.RpsStatusDisetujuiGKM
+				}
+				s.UpdatedAt = time.Now()
 				return nil
 			}
 		}
 	}
 	return errors.New("review tidak ditemukan")
+}
+
+func (r *memoryRpsRepository) CancelReview(reviewID string) error {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	for _, revList := range r.reviews {
+		for _, rev := range revList {
+			if rev.ID == reviewID && rev.Status == model.RpsReviewDitugaskan {
+				rev.Status = model.RpsReviewDibatalkan
+				return nil
+			}
+		}
+	}
+	return errReviewNotPending
+}
+
+func (r *memoryRpsRepository) EndReview(id string, status model.RpsStatus) error {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	s, ok := r.subs[id]
+	if ok && (s.Status == model.RpsStatusDireview || s.Status == model.RpsStatusSedangDireview) {
+		s.Status = status
+		s.UpdatedAt = time.Now()
+	}
+	return nil
 }
 
 func (r *memoryRpsRepository) UpdateImprovementPlans(submissionID string, plans []*model.CourseImprovementPlan) error {
@@ -830,6 +923,18 @@ func (r *memoryRpsRepository) GetRecap() (*model.RpsRecap, error) {
 // ============================================================
 // Helper Functions
 // ============================================================
+
+// pendingRpsReviews mengembalikan penugasan yang belum diselesaikan reviewer. RPS baru disetujui
+// setelah daftar ini kosong; satu permintaan revisi langsung mengakhiri putaran review.
+func pendingRpsReviews(reviews []*model.RpsReview) []*model.RpsReview {
+	var pending []*model.RpsReview
+	for _, rev := range reviews {
+		if rev.Status == model.RpsReviewDitugaskan {
+			pending = append(pending, rev)
+		}
+	}
+	return pending
+}
 
 func computeRpsRecap(subs []*model.RpsSubmission) *model.RpsRecap {
 	recap := &model.RpsRecap{

@@ -7,6 +7,7 @@ import { Eye, FileCheck } from 'lucide-react';
 import PageHeader from '@/components/ui/PageHeader';
 import { DataTable, DataTableColumn } from '@/components/ui/DataTable';
 import { StatusBadge } from '@/components/ui/StatusBadge';
+import { awaitsRpsReviewFrom } from '@/lib/rps-utils';
 import { formatDateShort } from '@/lib/utils';
 import { useApp } from '@/lib/context';
 import { rpsService, type EnrichedRpsSubmission } from '@/lib/api';
@@ -25,11 +26,9 @@ export default function Page() {
       const all = res.data || [];
       const filtered = all.filter((s) => {
         if (s.dosen_pengampu_id === user.id) return false;
-        return (
-          s.gkm_reviewer_id === user.id ||
-          s.reviewer_ids?.includes(user.id) ||
-          s.reviews?.some((r) => r.reviewer_id === user.id)
-        );
+        const mine = s.reviews?.filter((r) => r.reviewer_id === user.id) || [];
+        if (mine.length > 0) return mine.some((r) => r.status !== 'DIBATALKAN');
+        return s.gkm_reviewer_id === user.id || Boolean(s.reviewer_ids?.includes(user.id));
       });
       setTasks(filtered);
       setIsLoading(false);
@@ -44,8 +43,7 @@ export default function Page() {
   }, [user.activeRole, user.id]);
 
   // Formulir telaah hanya untuk reviewer yang ditugaskan dan selama RPS masih direview.
-  const canReview = (r: EnrichedRpsSubmission) =>
-    r.status === 'DIREVIEW' && (r.gkm_reviewer_id === user.id || Boolean(r.reviewer_ids?.includes(user.id)));
+  const canReview = (r: EnrichedRpsSubmission) => awaitsRpsReviewFrom(r, user.id);
 
   const columns: DataTableColumn<EnrichedRpsSubmission>[] = [
     {

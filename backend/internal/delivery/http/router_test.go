@@ -336,6 +336,7 @@ func TestRouter_RBAC_StudentRestricted(t *testing.T) {
 	}{
 		{http.MethodGet, "/api/v1/dashboard/stats"},
 		{http.MethodPost, "/api/v1/rps/sub-1/ratify"},
+		{http.MethodPost, "/api/v1/rps/reviews/review-1/cancel"},
 		{http.MethodPost, "/api/v1/trips/trip-1/approve"},
 		{http.MethodPost, "/api/v1/admin/user-roles"},
 		{http.MethodGet, "/api/v1/admin/audit-logs"},
