@@ -130,14 +130,18 @@ func TestStudentOverviewOnlyCountsOwnData(t *testing.T) {
 func TestAssignedVerifierGetsTask(t *testing.T) {
 	r, src := overviewRouter(t)
 	verifier, stranger := "a0000000-0000-0000-0000-000000000004", "a0000000-0000-0000-0000-000000000009"
-	mine, err := src.Beasiswa.CreateWorkLog(&model.WorkLog{MahasiswaNIM: ownNIM, MahasiswaNama: "Rian", JumlahJam: 3, Status: "MENUNGGU", TanggalKegiatan: "2026-12-01", DosenVerifikatorID: &verifier})
-	if err != nil {
-		t.Fatal(err)
+	workLogFor := func(assigned string) *model.WorkLog {
+		recipient, err := src.Beasiswa.CreateRecipient(&model.ScholarshipRecipient{MahasiswaNIM: ownNIM, MahasiswaNama: "Rian", KewajibanJam: 40, Status: "AKTIF", DosenVerifikatorID: &assigned})
+		if err != nil {
+			t.Fatal(err)
+		}
+		log, err := src.Beasiswa.CreateWorkLog(&model.WorkLog{PenerimaID: recipient.ID, MahasiswaNIM: ownNIM, MahasiswaNama: "Rian", JumlahJam: 3, Status: "MENUNGGU", TanggalKegiatan: "2026-12-01"})
+		if err != nil {
+			t.Fatal(err)
+		}
+		return log
 	}
-	theirs, err := src.Beasiswa.CreateWorkLog(&model.WorkLog{MahasiswaNIM: ownNIM, MahasiswaNama: "Rian", JumlahJam: 3, Status: "MENUNGGU", TanggalKegiatan: "2026-12-01", DosenVerifikatorID: &stranger})
-	if err != nil {
-		t.Fatal(err)
-	}
+	mine, theirs := workLogFor(verifier), workLogFor(stranger)
 	ids := map[string]bool{}
 	for _, task := range getOverview(t, r, affairsURL, tokenAs(t, r, "DOSEN_VERIFIKATOR"), http.StatusOK).Tugas {
 		ids[task.ID] = true

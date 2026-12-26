@@ -163,7 +163,11 @@ func (u *studentAffairsDashboard) classReports(v StudentAffairsViewer, p *affair
 	}
 	total, waiting, done := 0, 0, 0
 	for _, r := range reports {
-		if v.Role == model.RoleKetuaKelas && r.KetuaKelasNIM != v.NIM || v.Role == model.RoleDosenWali && !assignedTo(r.DosenWaliID, v.UserID) {
+		if v.Role == model.RoleKetuaKelas && r.KetuaKelasNIM != v.NIM || v.Role == model.RoleDosenWali && !CanDosenWaliHandle(r, v.UserID) {
+			continue
+		}
+		// Draf tetap milik Ketua Kelas sampai dikirim, sama seperti di halaman Laporan Perwalian.
+		if v.Role == model.RoleDosenWali && (r.Status == "BELUM" || r.Status == "DRAF") {
 			continue
 		}
 		total++
@@ -178,6 +182,10 @@ func (u *studentAffairsDashboard) classReports(v StudentAffairsViewer, p *affair
 			done++
 			if v.Role == model.RoleKetuaKelas {
 				p.result("class-verified", r.ID, r.DiverifikasiAt, u.now(), notifInfo, "Laporan perwalian terverifikasi", noteOr(r.CatatanVerifikasiDosen, class), link)
+			}
+		case "REVISI":
+			if v.Role == model.RoleKetuaKelas {
+				p.add("class-revise", r.ID, at, notifAction, "Laporan perwalian perlu direvisi", noteOr(r.CatatanVerifikasiDosen, class), link)
 			}
 		default:
 			if v.Role == model.RoleKetuaKelas {
@@ -220,9 +228,19 @@ func (u *studentAffairsDashboard) workLogs(v StudentAffairsViewer, p *affairsPar
 		p.fail(m)
 		return
 	}
+	recipients, err := u.src.Beasiswa.FindAllRecipients("")
+	if err != nil {
+		p.fail(m)
+		return
+	}
+	// Verifikator ditetapkan pada penerima beasiswanya, bukan pada tiap catatan jam.
+	mine := map[string]bool{}
+	for _, r := range recipients {
+		mine[r.ID] = verifierCanHandle(r, v.UserID)
+	}
 	total, waiting := 0, 0
 	for _, l := range logs {
-		if !assignedTo(l.DosenVerifikatorID, v.UserID) {
+		if !mine[l.PenerimaID] {
 			continue
 		}
 		total++
@@ -377,7 +395,8 @@ func (u *studentAffairsDashboard) mentoredUkm(v StudentAffairsViewer, p *affairs
 	}
 	mine := map[string]bool{}
 	for _, d := range dirs {
-		if assignedTo(d.DosenPembinaID, v.UserID) {
+		// UKM tanpa pembina tidak bisa diverifikasi siapa pun kecuali Kaprodi, jadi tidak ditampilkan sebagai tugas.
+		if ensurePembinaOf(d, v.UserID) == nil {
 			mine[d.ID] = true
 		}
 	}
