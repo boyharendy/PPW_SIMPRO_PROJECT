@@ -8,6 +8,7 @@ import StatusBadge from '@/components/ui/StatusBadge';
 import StatCard from '@/components/ui/StatCard';
 import Modal from '@/components/ui/Modal';
 import InlineAlert from '@/components/ui/InlineAlert';
+import EvidenceAttachment from '@/components/ui/EvidenceAttachment';
 import { useApp, useUser } from '@/lib/context';
 import { beasiswaService } from '@/lib/api/services/beasiswa.service';
 import { getErrorMessage } from '@/lib/api/demo-mode';
@@ -473,25 +474,8 @@ export default function VerifikasiJamKaryaPage() {
 
             {/* Bukti Lampiran File */}
             <div>
-              <span className="font-bold text-slate-700 block mb-1">Bukti Sah yang Dilampirkan:</span>
-              <div className="p-3 bg-white border border-slate-200 rounded-lg flex items-center justify-between">
-                <div className="flex items-center gap-2">
-                  <FileText className="h-5 w-5 text-blue-600" />
-                  <div>
-                    <p className="font-semibold text-slate-800 text-xs">
-                      {selectedLog.bukti_nama_berkas || selectedLog.bukti_url?.split('/').pop() || 'dokumen-bukti.pdf'}
-                    </p>
-                    <p className="text-[10px] text-slate-500">Berkas Lampiran Mahasiswa</p>
-                  </div>
-                </div>
-                <button
-                  type="button"
-                  onClick={() => alert(`Membuka berkas: ${selectedLog.bukti_url}`)}
-                  className="px-2.5 py-1 bg-blue-50 text-blue-700 border border-blue-200 rounded text-xs font-semibold hover:bg-blue-100"
-                >
-                  Buka Berkas
-                </button>
-              </div>
+              <span className="font-bold text-slate-700 block mb-1">Bukti yang Dilampirkan:</span>
+              <EvidenceAttachment url={selectedLog.bukti_url} fileName={selectedLog.bukti_nama_berkas} />
             </div>
 
             {/* Verification Form (If status is MENUNGGU) */}

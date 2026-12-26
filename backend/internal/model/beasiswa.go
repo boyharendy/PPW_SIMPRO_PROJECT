@@ -34,6 +34,7 @@ type WorkLog struct {
 	DeskripsiKegiatan    string     `json:"deskripsi_kegiatan"`
 	JumlahJam            int        `json:"jumlah_jam"`
 	BuktiNamaBerkas      *string    `json:"bukti_nama_berkas,omitempty"`
+	BuktiURL             *string    `json:"bukti_url,omitempty"`
 	Status               string     `json:"status"` // MENUNGGU | TERVERIFIKASI | DITOLAK
 	DosenVerifikatorID   *string    `json:"dosen_verifikator_id,omitempty"`
 	DosenVerifikatorNama *string    `json:"dosen_verifikator_nama,omitempty"`

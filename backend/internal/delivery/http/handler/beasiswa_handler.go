@@ -22,7 +22,11 @@ func (h *BeasiswaHandler) GetRecipients(c *gin.Context) {
 	if !ok {
 		return
 	}
-	list, err := h.usecase.GetRecipients(c.Query("status"))
+	verifID, _, ok := scopedUserID(c, model.RoleDosenVerifikator)
+	if !ok {
+		return
+	}
+	list, err := h.usecase.GetRecipients(c.Query("status"), verifID)
 	if err != nil {
 		response.InternalServerError(c, "Gagal mengambil daftar penerima beasiswa: "+err.Error())
 		return
@@ -83,7 +87,11 @@ func (h *BeasiswaHandler) GetWorkLogs(c *gin.Context) {
 	if scoped {
 		filterNIM = nim
 	}
-	list, err := h.usecase.GetWorkLogs(c.Query("penerima_id"), filterNIM, c.Query("status"))
+	verifID, _, ok := scopedUserID(c, model.RoleDosenVerifikator)
+	if !ok {
+		return
+	}
+	list, err := h.usecase.GetWorkLogs(c.Query("penerima_id"), filterNIM, c.Query("status"), verifID)
 	if err != nil {
 		response.InternalServerError(c, "Gagal mengambil log jam karya: "+err.Error())
 		return
@@ -136,7 +144,12 @@ func (h *BeasiswaHandler) VerifyWorkLog(c *gin.Context) {
 		response.BadRequest(c, "Format verifikasi jam karya tidak valid", err.Error())
 		return
 	}
-	updated, err := h.usecase.VerifyWorkLog(id, &req)
+	req.VerifikatorNama = actorName(c, req.VerifikatorNama)
+	verifID, _, ok := scopedUserID(c, model.RoleDosenVerifikator)
+	if !ok {
+		return
+	}
+	updated, err := h.usecase.VerifyWorkLog(id, &req, verifID)
 	if err != nil {
 		writeUsecaseError(c, err)
 		return
@@ -145,7 +158,11 @@ func (h *BeasiswaHandler) VerifyWorkLog(c *gin.Context) {
 }
 
 func (h *BeasiswaHandler) GetRecap(c *gin.Context) {
-	recap, err := h.usecase.GetRecap()
+	verifID, _, ok := scopedUserID(c, model.RoleDosenVerifikator)
+	if !ok {
+		return
+	}
+	recap, err := h.usecase.GetRecap(verifID)
 	if err != nil {
 		response.InternalServerError(c, "Gagal mengambil rekap beasiswa: "+err.Error())
 		return

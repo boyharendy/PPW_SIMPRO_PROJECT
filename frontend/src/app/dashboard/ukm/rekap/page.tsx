@@ -26,7 +26,8 @@ export default function RekapUkmPage() {
   const { isAuthenticated } = useApp();
   const [pageError, setPageError] = useState<string | null>(null);
   const [exportMessage, setExportMessage] = useState<string | null>(null);
-  const [academicYear, setAcademicYear] = useState('2024/2025 - Ganjil');
+  // Rekap partisipasi dihitung dari seluruh keanggotaan terverifikasi (belum per periode).
+  const academicYear = 'Seluruh Periode';
   const [searchQuery, setSearchQuery] = useState('');
   const [stats, setStats] = useState<UkmParticipationStats[]>([]);
   const [ukms, setUkms] = useState<UkmDirectory[]>([]);
@@ -183,16 +184,6 @@ export default function RekapUkmPage() {
         description="Rekapitulasi anggota terverifikasi per UKM serta persentase keterlibatan mahasiswa aktif per angkatan."
         actions={
           <div className="flex items-center gap-2 flex-wrap">
-            <select
-              value={academicYear}
-              onChange={(e) => setAcademicYear(e.target.value)}
-              className="rounded-lg border border-slate-200 bg-white px-3 py-2 text-xs font-semibold text-slate-700 shadow-xs"
-              aria-label="Tahun Akademik"
-            >
-              <option value="2024/2025 - Ganjil">2024/2025 - Ganjil</option>
-              <option value="2023/2024 - Genap">2023/2024 - Genap</option>
-              <option value="2023/2024 - Ganjil">2023/2024 - Ganjil</option>
-            </select>
             <button
               onClick={handleExportExcel}
               className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-3.5 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-50 shadow-xs transition-colors"
@@ -224,7 +215,7 @@ export default function RekapUkmPage() {
       )}
 
       {/* Stat Cards */}
-      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+      <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4">
         <StatCard
           title="Total Mahasiswa Prodi"
           value={totalMhsAll.toString()}

@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useMemo } from 'react';
 import Link from 'next/link';
 import PageHeader from '@/components/ui/PageHeader';
 import DataTable from '@/components/ui/DataTable';
@@ -8,8 +8,9 @@ import StatusBadge from '@/components/ui/StatusBadge';
 import StatCard from '@/components/ui/StatCard';
 import Modal from '@/components/ui/Modal';
 import { useApp, useUser } from '@/lib/context';
-import { ukmService } from '@/lib/api';
+import { ukmService, userService } from '@/lib/api';
 import { getErrorMessage } from '@/lib/api/demo-mode';
+import { DEMO_STUDENT } from '@/lib/demo-identity';
 import InlineAlert from '@/components/ui/InlineAlert';
 import type { UkmDirectory, UkmCategory } from '@/lib/types';
 import {
@@ -27,7 +28,7 @@ import {
 } from 'lucide-react';
 
 export default function UkmListPage() {
-  const { currentRole } = useUser();
+  const { currentRole, user } = useUser();
   const { isAuthenticated } = useApp();
   const [ukms, setUkms] = useState<UkmDirectory[]>([]);
   const [pageError, setPageError] = useState<string | null>(null);
@@ -41,7 +42,10 @@ export default function UkmListPage() {
   const [nama, setNama] = useState('');
   const [kode, setKode] = useState('');
   const [kategori, setKategori] = useState<UkmCategory>('PENALARAN');
-  const [pembina, setPembina] = useState('Dr. Ahmad Fauzi, M.T.');
+  const [pembina, setPembina] = useState('');
+  const [pembinaId, setPembinaId] = useState('');
+  const [formError, setFormError] = useState<string | null>(null);
+  const [accountPembina, setAccountPembina] = useState<{ id: string; nama: string }[]>([]);
   const [ketuaNim, setKetuaNim] = useState('');
   const [ketuaNama, setKetuaNama] = useState('');
   const [email, setEmail] = useState('');
@@ -68,6 +72,38 @@ export default function UkmListPage() {
     };
   }, [isAuthenticated]);
 
+  // Admin/Kaprodi memilih dosen pembina dari akun yang memiliki peran Dosen Pembina,
+  // sehingga dosen tersebut benar-benar bisa memverifikasi anggota UKM-nya.
+  useEffect(() => {
+    if (!isAuthenticated || (currentRole !== 'ADMIN_PRODI' && currentRole !== 'KAPRODI')) return;
+    let active = true;
+    userService
+      .getUsers({ limit: 200 })
+      .then((res) => {
+        if (!active) return;
+        setAccountPembina(
+          (res.data || [])
+            .filter((u) => u.is_active !== false && (u.roles || []).some((r) => r === 'DOSEN_PEMBINA' || r === 'DOSEN_PEMBINA_UKM'))
+            .map((u) => ({ id: u.id, nama: u.nama_lengkap })),
+        );
+      })
+      .catch(() => {
+        // Daftar akun gagal dimuat: pilihan tetap memakai pembina yang sudah tercatat.
+      });
+    return () => {
+      active = false;
+    };
+  }, [isAuthenticated, currentRole]);
+
+  const pembinaOptions = useMemo(() => {
+    const byId = new Map<string, string>();
+    if (isAuthenticated) accountPembina.forEach((p) => byId.set(p.id, p.nama));
+    ukms.forEach((u) => {
+      if (u.dosen_pembina_id && !byId.has(u.dosen_pembina_id)) byId.set(u.dosen_pembina_id, u.dosen_pembina_nama);
+    });
+    return Array.from(byId, ([id, namaDosen]) => ({ id, nama: namaDosen })).sort((a, b) => a.nama.localeCompare(b.nama));
+  }, [accountPembina, isAuthenticated, ukms]);
+
   const filteredUkms = ukms.filter((u) => {
     const matchesCategory = selectedCategory === 'ALL' || u.kategori === selectedCategory;
     const q = searchQuery.trim().toLowerCase();
@@ -85,7 +121,9 @@ export default function UkmListPage() {
     setNama('');
     setKode('');
     setKategori('PENALARAN');
-    setPembina('Dr. Ahmad Fauzi, M.T.');
+    setPembina('');
+    setPembinaId('');
+    setFormError(null);
     setKetuaNim('');
     setKetuaNama('');
     setEmail('');
@@ -103,6 +141,8 @@ export default function UkmListPage() {
     setKode(ukm.kode_ukm);
     setKategori(ukm.kategori);
     setPembina(ukm.dosen_pembina_nama);
+    setPembinaId(ukm.dosen_pembina_id || '');
+    setFormError(null);
     setKetuaNim(ukm.ketua_nim);
     setKetuaNama(ukm.ketua_nama);
     setEmail(ukm.kontak_email);
@@ -115,7 +155,15 @@ export default function UkmListPage() {
   };
 
   const handleSaveUkm = async () => {
-    if (!nama || !ketuaNama) return;
+    if (!nama.trim() || !ketuaNama.trim()) {
+      setFormError('Nama UKM dan nama ketua pengurus wajib diisi.');
+      return;
+    }
+    if (canAddDirectory && !pembinaId) {
+      setFormError('Pilih dosen pembina UKM agar dosen tersebut dapat memverifikasi pendaftaran anggota.');
+      return;
+    }
+    setFormError(null);
 
     if (editingUkm) {
       // Ubah data direktori UKM
@@ -124,6 +172,7 @@ export default function UkmListPage() {
         kode_ukm: kode || editingUkm.kode_ukm,
         kategori,
         dosen_pembina_nama: pembina,
+        ...(canAddDirectory && pembinaId ? { dosen_pembina_id: pembinaId } : {}),
         ketua_nim: ketuaNim,
         ketua_nama: ketuaNama,
         kontak_email: email,
@@ -137,7 +186,7 @@ export default function UkmListPage() {
         const { data: updated } = await ukmService.updateDirectory(editingUkm.id, patch);
         setUkms((prev) => prev.map((u) => (u.id === editingUkm.id ? { ...u, ...updated } : u)));
       } catch (err) {
-        alert(`Gagal memperbarui direktori UKM: ${getErrorMessage(err)}`);
+        setFormError(`Gagal memperbarui direktori UKM: ${getErrorMessage(err)}`);
         return;
       }
     } else {
@@ -146,22 +195,22 @@ export default function UkmListPage() {
         kode_ukm: kode || `UKM-${kategori.substring(0, 3)}-${Date.now().toString().slice(-2)}`,
         nama_ukm: nama,
         kategori,
-        dosen_pembina_id: 'u-kaprodi',
+        dosen_pembina_id: pembinaId,
         dosen_pembina_nama: pembina,
-        ketua_nim: ketuaNim || (isAuthenticated ? '' : '220101001'),
+        ketua_nim: ketuaNim || (isAuthenticated ? '' : DEMO_STUDENT.nim),
         ketua_nama: ketuaNama,
-        kontak_email: email || `${nama.toLowerCase().replace(/\s+/g, '')}@univ.ac.id`,
-        kontak_telepon: telepon || '081234567890',
-        kontak_instagram: instagram || `@${nama.toLowerCase().replace(/\s+/g, '')}`,
+        kontak_email: email.trim(),
+        kontak_telepon: telepon.trim(),
+        kontak_instagram: instagram.trim(),
         deskripsi: deskripsi || 'Unit kegiatan mahasiswa aktif binaan program studi.',
-        jadwal_rutin: jadwal || 'Setiap akhir pekan di kampus',
+        jadwal_rutin: jadwal.trim(),
         status_aktif: statusAktif,
       };
       try {
         const { data: saved } = await ukmService.createDirectory(newUkm);
         setUkms((prev) => [saved, ...prev.filter((u) => u.id !== saved.id)]);
       } catch (err) {
-        alert(`Gagal menambah direktori UKM: ${getErrorMessage(err)}`);
+        setFormError(`Gagal menambah direktori UKM: ${getErrorMessage(err)}`);
         return;
       }
     }
@@ -174,6 +223,9 @@ export default function UkmListPage() {
     canAddDirectory ||
     currentRole === 'DOSEN_PEMBINA' ||
     currentRole === 'DOSEN_PEMBINA_UKM';
+  // Dosen Pembina hanya boleh mengubah data UKM yang ia bina.
+  const canEditUkm = (row: UkmDirectory) =>
+    canAddDirectory || (canManageUkm && Boolean(row.dosen_pembina_id) && row.dosen_pembina_id === user?.id);
 
   const columns = [
     {
@@ -238,7 +290,7 @@ export default function UkmListPage() {
             <Eye className="h-3.5 w-3.5" />
             <span>Profil</span>
           </button>
-          {canManageUkm && (
+          {canEditUkm(row) && (
             <button
               onClick={() => handleOpenEdit(row)}
               className="p-1.5 rounded-lg border border-amber-200 bg-amber-50 text-amber-800 hover:bg-amber-100 text-xs font-semibold flex items-center gap-1"
@@ -296,7 +348,7 @@ export default function UkmListPage() {
       />
 
       {/* Stat Cards */}
-      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+      <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4">
         <StatCard
           title="Total UKM Terdaftar"
           value={ukms.length.toString()}
@@ -375,6 +427,7 @@ export default function UkmListPage() {
         title={editingUkm ? 'Ubah Data Direktori UKM' : 'Registrasi Direktori UKM Baru'}
       >
         <div className="space-y-4 text-xs sm:text-sm">
+          <InlineAlert message={formError} onDismiss={() => setFormError(null)} />
           <p className="text-slate-600 text-xs">
             Admin Prodi atau Dosen Pembina menginput atau memperbarui data direktori UKM, pembina, ketua, kontak, dan status keaktifan resmi di program studi.
           </p>
@@ -419,12 +472,27 @@ export default function UkmListPage() {
             </div>
             <div>
               <label className="block text-xs font-bold text-slate-700 mb-1">Dosen Pembina UKM *</label>
-              <input
-                type="text"
-                value={pembina}
-                onChange={(e) => setPembina(e.target.value)}
-                className="w-full rounded-lg border border-slate-300 p-2 text-xs"
-              />
+              <select
+                value={pembinaId}
+                disabled={!canAddDirectory}
+                onChange={(e) => {
+                  const chosen = pembinaOptions.find((p) => p.id === e.target.value);
+                  setPembinaId(e.target.value);
+                  setPembina(chosen?.nama || '');
+                }}
+                className="w-full rounded-lg border border-slate-300 p-2 text-xs bg-white disabled:bg-slate-50 disabled:text-slate-500"
+              >
+                <option value="">— Pilih dosen pembina —</option>
+                {pembinaOptions.map((p) => (
+                  <option key={p.id} value={p.id}>{p.nama}</option>
+                ))}
+              </select>
+              {!pembinaId && pembina && (
+                <p className="mt-1 text-[10px] text-amber-700">Tercatat: {pembina} (belum terhubung ke akun dosen).</p>
+              )}
+              {canAddDirectory && pembinaOptions.length === 0 && (
+                <p className="mt-1 text-[10px] text-slate-500">Belum ada akun berperan Dosen Pembina. Tetapkan perannya lewat Pengaturan Peran.</p>
+              )}
             </div>
             <div>
               <label className="block text-xs font-bold text-slate-700 mb-1">Status Keaktifan *</label>
@@ -570,17 +638,17 @@ export default function UkmListPage() {
                 <Calendar className="h-4 w-4 text-blue-700" />
                 Jadwal Latihan / Pertemuan Rutin:
               </span>
-              <p className="text-blue-800">{selectedUkm.jadwal_rutin}</p>
+              <p className="text-blue-800">{selectedUkm.jadwal_rutin || 'Jadwal belum diisi'}</p>
             </div>
 
             <div className="border-t border-slate-100 pt-3 flex flex-wrap items-center gap-4 text-xs text-slate-600">
               <span className="flex items-center gap-1">
                 <Mail className="h-3.5 w-3.5 text-slate-400" />
-                {selectedUkm.kontak_email}
+                {selectedUkm.kontak_email || 'Email belum diisi'}
               </span>
               <span className="flex items-center gap-1">
                 <Phone className="h-3.5 w-3.5 text-slate-400" />
-                {selectedUkm.kontak_telepon}
+                {selectedUkm.kontak_telepon || 'Telepon belum diisi'}
               </span>
               {selectedUkm.kontak_instagram && (
                 <span className="flex items-center gap-1">

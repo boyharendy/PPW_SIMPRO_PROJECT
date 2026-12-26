@@ -50,6 +50,7 @@ func setupModul16Router(t *testing.T) (http.Handler, string) {
 			"u-test":      ownerNIM,
 			"u-other":     otherNIM,
 			"u-pelanggar": violatorNIM,
+			"u-ketua-pw2": "230201012", // ketua kelas pemilik pw-2 (TERKIRIM)
 		}),
 	})
 
@@ -268,13 +269,41 @@ func TestModul3_PelanggaranGuardrailsAndUUPDP(t *testing.T) {
 func TestModul4_UkmFlow(t *testing.T) {
 	r, secret := setupModul16Router(t)
 	adminToken := makeRoleToken(t, secret, model.RoleAdminProdi)
-	pembinaToken := makeRoleToken(t, secret, model.RoleDosenPembina)
+	pembinaToken := makeUserToken(t, secret, repository.MemoryUkmPembinaID, model.RoleDosenPembina)
+	otherPembina := makeUserToken(t, secret, "u-dosen-lain", model.RoleDosenPembina)
 
 	if w := doJSONReq(r, http.MethodGet, "/api/v1/ukm/directories", adminToken, nil); w.Code != http.StatusOK {
 		t.Fatalf("GET /ukm/directories expected 200, got %d", w.Code)
 	}
+	// Pembina lain tidak melihat & tidak boleh memutus pengajuan UKM yang bukan binaannya.
+	for token, want := range map[string]int{otherPembina: 0, pembinaToken: 1} {
+		w := doJSONReq(r, http.MethodGet, "/api/v1/ukm/memberships", token, nil)
+		if w.Code != http.StatusOK {
+			t.Fatalf("GET /ukm/memberships expected 200, got %d", w.Code)
+		}
+		var items []map[string]interface{}
+		decodeData(t, w, &items)
+		if len(items) != want {
+			t.Fatalf("pembina memberships expected %d, got %d", want, len(items))
+		}
+	}
+	if w := doJSONReq(r, http.MethodPost, "/api/v1/ukm/memberships/mem-1/verify", otherPembina, map[string]string{"status": "TERVERIFIKASI"}); w.Code != http.StatusForbidden {
+		t.Fatalf("other pembina verify expected 403, got %d: %s", w.Code, w.Body.String())
+	}
+	if w := doJSONReq(r, http.MethodPut, "/api/v1/ukm/directories/ukm-1", otherPembina, map[string]string{"nama_ukm": "Diambil alih"}); w.Code != http.StatusForbidden {
+		t.Fatalf("other pembina update directory expected 403, got %d", w.Code)
+	}
+	if w := doJSONReq(r, http.MethodPost, "/api/v1/ukm/memberships/mem-1/verify", pembinaToken, map[string]string{"status": "DITOLAK"}); w.Code != http.StatusBadRequest {
+		t.Fatalf("reject without catatan expected 400, got %d", w.Code)
+	}
 	if w := doJSONReq(r, http.MethodPost, "/api/v1/ukm/memberships/mem-1/verify", pembinaToken, map[string]string{"status": "TERVERIFIKASI", "diverifikasi_oleh": "Dr. Hendra"}); w.Code != http.StatusOK {
 		t.Fatalf("Verify UKM membership expected 200, got %d: %s", w.Code, w.Body.String())
+	}
+	if w := doJSONReq(r, http.MethodPost, "/api/v1/ukm/memberships/mem-1/verify", pembinaToken, map[string]string{"status": "DITOLAK", "catatan": "ubah keputusan"}); w.Code != http.StatusConflict {
+		t.Fatalf("re-verify expected 409, got %d", w.Code)
+	}
+	if w := doJSONReq(r, http.MethodPost, "/api/v1/ukm/memberships/tidak-ada/verify", pembinaToken, map[string]string{"status": "TERVERIFIKASI"}); w.Code != http.StatusNotFound {
+		t.Fatalf("verify missing membership expected 404, got %d", w.Code)
 	}
 	if w := doJSONReq(r, http.MethodGet, "/api/v1/ukm/recap", adminToken, nil); w.Code != http.StatusOK {
 		t.Fatalf("GET /ukm/recap expected 200, got %d", w.Code)
@@ -571,6 +600,11 @@ func TestModul6_CertificateEditDeleteAndVerifierRoles(t *testing.T) {
 		t.Fatalf("other student deleting draft expected 403, got %d", w.Code)
 	}
 	draftBody["status"] = "MENUNGGU"
+	if w := doJSONReq(r, http.MethodPut, "/api/v1/sertifikat/"+draft.ID, owner, draftBody); w.Code != http.StatusBadRequest {
+		t.Fatalf("submitting certificate without file expected 400, got %d: %s", w.Code, w.Body.String())
+	}
+	draftBody["berkas_url"] = "data:application/pdf;base64,JVBERi0xLjQK"
+	draftBody["berkas_nama"] = "ielts.pdf"
 	if w := doJSONReq(r, http.MethodPut, "/api/v1/sertifikat/"+draft.ID, owner, draftBody); w.Code != http.StatusOK {
 		t.Fatalf("submit draft certificate expected 200, got %d: %s", w.Code, w.Body.String())
 	}
@@ -653,5 +687,100 @@ func TestModul5_HimpunanRevisionRoundTrip(t *testing.T) {
 
 	if w := doJSONReq(r, http.MethodPut, "/api/v1/himpunan/lpjs/tidak-ada/revise", pengurusToken, map[string]interface{}{}); w.Code != http.StatusNotFound {
 		t.Fatalf("revise missing lpj expected 404, got %d", w.Code)
+	}
+}
+
+// Pemisahan tugas & kepemilikan per aktor (perbaikan review alur).
+func TestModul1_6_RoleSeparationAndRevision(t *testing.T) {
+	r, secret := setupModul16Router(t)
+	kaprodi := makeRoleToken(t, secret, model.RoleKaprodi)
+	verifikator := makeRoleToken(t, secret, model.RoleDosenVerifikator)
+	ketua := makeUserToken(t, secret, "u-ketua-pw2", model.RoleKetuaKelas)
+	waliA := makeUserToken(t, secret, "u-wali-a", model.RoleDosenWali)
+	waliB := makeUserToken(t, secret, "u-wali-b", model.RoleDosenWali)
+
+	// Kaprodi hanya mengesahkan; tidak mengajukan proker/proposal/LPJ sendiri.
+	for _, path := range []string{"/api/v1/himpunan/prokers", "/api/v1/himpunan/proposals", "/api/v1/himpunan/lpjs"} {
+		if w := doJSONReq(r, http.MethodPost, path, kaprodi, map[string]interface{}{}); w.Code != http.StatusForbidden {
+			t.Fatalf("KAPRODI POST %s expected 403, got %d", path, w.Code)
+		}
+	}
+	// Verifikator & Kaprodi tidak boleh mengubah isi sertifikat mahasiswa.
+	for _, token := range []string{kaprodi, verifikator} {
+		if w := doJSONReq(r, http.MethodPut, "/api/v1/sertifikat/cert-1", token, map[string]interface{}{"jenis_sertifikasi": "X"}); w.Code != http.StatusForbidden {
+			t.Fatalf("non-mahasiswa PUT sertifikat expected 403, got %d", w.Code)
+		}
+	}
+
+	// Ketua Kelas tidak boleh mengubah laporan yang sedang ditinjau.
+	body := map[string]interface{}{"kelas": "SI-2023-B", "angkatan": 2023, "kondisi_umum": "Diperbarui", "status": "TERKIRIM"}
+	if w := doJSONReq(r, http.MethodPut, "/api/v1/perwalian/kelas/pw-2", ketua, body); w.Code != http.StatusConflict {
+		t.Fatalf("edit TERKIRIM report expected 409, got %d: %s", w.Code, w.Body.String())
+	}
+	// Revisi wajib disertai catatan.
+	if w := doJSONReq(r, http.MethodPatch, "/api/v1/perwalian/kelas/pw-2/verify", waliA, map[string]string{"keputusan": "REVISI"}); w.Code != http.StatusBadRequest {
+		t.Fatalf("REVISI without catatan expected 400, got %d", w.Code)
+	}
+	// Dosen Wali A mengembalikan laporan -> laporan tercatat atas nama A.
+	if w := doJSONReq(r, http.MethodPatch, "/api/v1/perwalian/kelas/pw-2/verify", waliA, map[string]string{"keputusan": "REVISI", "catatan": "Lengkapi data kehadiran"}); w.Code != http.StatusOK {
+		t.Fatalf("REVISI expected 200, got %d: %s", w.Code, w.Body.String())
+	}
+	// Ketua Kelas memperbaiki dan mengirim ulang.
+	if w := doJSONReq(r, http.MethodPut, "/api/v1/perwalian/kelas/pw-2", ketua, body); w.Code != http.StatusOK {
+		t.Fatalf("resubmit after REVISI expected 200, got %d: %s", w.Code, w.Body.String())
+	}
+	// Dosen Wali B tidak melihat dan tidak boleh memutus laporan milik A.
+	w := doJSONReq(r, http.MethodGet, "/api/v1/perwalian/kelas", waliB, nil)
+	var items []map[string]interface{}
+	decodeData(t, w, &items)
+	for _, it := range items {
+		if it["id"] == "pw-2" {
+			t.Fatalf("dosen wali B must not see pw-2 handled by A")
+		}
+		if it["status"] == "DRAF" || it["status"] == "BELUM" {
+			t.Fatalf("dosen wali must not see draft reports")
+		}
+	}
+	if w := doJSONReq(r, http.MethodPatch, "/api/v1/perwalian/kelas/pw-2/verify", waliB, map[string]string{"catatan": "ok"}); w.Code != http.StatusForbidden {
+		t.Fatalf("other dosen wali verify expected 403, got %d", w.Code)
+	}
+	if w := doJSONReq(r, http.MethodPatch, "/api/v1/perwalian/kelas/pw-2/verify", waliA, map[string]string{"catatan": "Sudah lengkap"}); w.Code != http.StatusOK {
+		t.Fatalf("verify by owner expected 200, got %d: %s", w.Code, w.Body.String())
+	}
+}
+
+func TestModul1_6_AdvisorSessionsScopedToDosenWali(t *testing.T) {
+	r, secret := setupModul16Router(t)
+	// ID berbentuk UUID agar tersimpan sebagai pemilik sesi (seperti akun Supabase).
+	waliA := makeUserToken(t, secret, "11111111-1111-4111-8111-111111111111", model.RoleDosenWali)
+	waliB := makeUserToken(t, secret, "22222222-2222-4222-8222-222222222222", model.RoleDosenWali)
+	kaprodi := makeRoleToken(t, secret, model.RoleKaprodi)
+
+	body := map[string]interface{}{"kelas": "IF-2023-C", "topik_bahasan": "Rencana studi semester depan", "status": "SELESAI"}
+	if w := doJSONReq(r, http.MethodPost, "/api/v1/perwalian/sesi", waliA, body); w.Code != http.StatusCreated {
+		t.Fatalf("create session expected 201, got %d: %s", w.Code, w.Body.String())
+	}
+	hasClass := func(token string) bool {
+		w := doJSONReq(r, http.MethodGet, "/api/v1/perwalian/sesi", token, nil)
+		if w.Code != http.StatusOK {
+			t.Fatalf("list sessions expected 200, got %d", w.Code)
+		}
+		var items []map[string]interface{}
+		decodeData(t, w, &items)
+		for _, it := range items {
+			if it["kelas"] == "IF-2023-C" {
+				return true
+			}
+		}
+		return false
+	}
+	if !hasClass(waliA) {
+		t.Fatalf("owner dosen wali must see own session")
+	}
+	if hasClass(waliB) {
+		t.Fatalf("other dosen wali must not see session notes of A")
+	}
+	if !hasClass(kaprodi) {
+		t.Fatalf("kaprodi must see all sessions for the recap")
 	}
 }

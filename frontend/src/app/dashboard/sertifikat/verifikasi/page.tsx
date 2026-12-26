@@ -11,7 +11,6 @@ import {
   FileCheck,
   Eye,
   FileBadge,
-  FileText,
   AlertCircle,
   Check,
   AlertTriangle,
@@ -24,6 +23,7 @@ import { StatusBadge } from '@/components/ui/StatusBadge';
 import { StatCard } from '@/components/ui/StatCard';
 import Modal from '@/components/ui/Modal';
 import InlineAlert from '@/components/ui/InlineAlert';
+import EvidenceAttachment from '@/components/ui/EvidenceAttachment';
 import { useApp, useUser } from '@/lib/context';
 import { formatDateShort } from '@/lib/utils';
 import { sertifikatService } from '@/lib/api';
@@ -495,26 +495,13 @@ export default function VerifikasiSertifikatPage() {
                     : '-'}
                 </span>
               </div>
-              <div className="flex justify-between items-center pt-1 border-t border-slate-200">
+              <div className="space-y-1.5 pt-1 border-t border-slate-200">
                 <span className="text-slate-400">Dokumen Scan:</span>
-                <button
-                  type="button"
-                  onClick={() => {
-                    setFeedbackToast({
-                      type: 'info',
-                      message: `Berkas lampiran: ${verifyModal.berkas_nama || 'sertifikat-lampiran.pdf'} (${
-                        verifyModal.berkas_ukuran
-                          ? `${(verifyModal.berkas_ukuran / 1024).toFixed(1)} KB`
-                          : 'tersedia pada arsip'
-                      }).`,
-                    });
-                    setTimeout(() => setFeedbackToast(null), 4000);
-                  }}
-                  className="inline-flex items-center gap-1.5 text-blue-600 font-semibold hover:underline cursor-pointer"
-                >
-                  <FileText size={14} />
-                  <span>{verifyModal.berkas_nama || 'Lihat Metadata Berkas'}</span>
-                </button>
+                <EvidenceAttachment
+                  url={verifyModal.berkas_url}
+                  fileName={verifyModal.berkas_nama}
+                  caption="Scan sertifikat dari mahasiswa"
+                />
               </div>
               <div className="flex justify-between pt-1 border-t border-slate-200">
                 <span className="text-slate-400">Status Saat Ini:</span>

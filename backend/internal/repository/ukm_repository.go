@@ -90,6 +90,20 @@ func (r *supabaseUkmRepository) UpdateDirectory(id string, dir *model.UkmDirecto
 		"jadwal_rutin":       dir.JadwalRutin,
 		"status_aktif":       dir.StatusAktif,
 	}
+	// Kontak & dosen pembina hanya ditulis bila dikirim, agar pembaruan
+	// sebagian tidak mengosongkan data yang sudah ada.
+	if dir.KontakEmail != nil {
+		payload["kontak_email"] = *dir.KontakEmail
+	}
+	if dir.KontakTelepon != nil {
+		payload["kontak_telepon"] = *dir.KontakTelepon
+	}
+	if dir.KontakInstagram != nil {
+		payload["kontak_instagram"] = *dir.KontakInstagram
+	}
+	if dir.DosenPembinaID != nil {
+		payload["dosen_pembina_id"] = *dir.DosenPembinaID
+	}
 	var updated []*model.UkmDirectory
 	if err := r.client.Update("ukm_directories", map[string]string{"id": fmt.Sprintf("eq.%s", id)}, payload, &updated); err != nil {
 		return nil, fmt.Errorf("gagal memperbarui UKM: %w", err)
@@ -181,8 +195,13 @@ type memoryUkmRepository struct {
 	stats       []*model.UkmParticipationStat
 }
 
+// MemoryUkmPembinaID adalah id dosen pembina contoh untuk UKM "ukm-1" di
+// repositori memori (dipakai tes dan mode tanpa Supabase).
+const MemoryUkmPembinaID = "u-dosen1"
+
 func NewMemoryUkmRepository() UkmRepository {
 	now := time.Now()
+	pembinaID := MemoryUkmPembinaID
 	return &memoryUkmRepository{
 		directories: []*model.UkmDirectory{
 			{
@@ -190,6 +209,7 @@ func NewMemoryUkmRepository() UkmRepository {
 				KodeUkm:            "UKM-PEN-01",
 				NamaUkm:            "Cyber Security & Forensic Community (CSFC)",
 				Kategori:           "PENALARAN",
+				DosenPembinaID:     &pembinaID,
 				DosenPembinaNama:   "Dr. Eng. Hendra Wijaya, M.Sc.",
 				KetuaNIM:           "220101030",
 				KetuaNama:          "Reza Pratama",
@@ -268,6 +288,30 @@ func (r *memoryUkmRepository) UpdateDirectory(id string, dir *model.UkmDirectory
 			}
 			if dir.DosenPembinaNama != "" {
 				existing.DosenPembinaNama = dir.DosenPembinaNama
+			}
+			if dir.DosenPembinaID != nil {
+				existing.DosenPembinaID = dir.DosenPembinaID
+			}
+			if dir.KetuaNIM != "" {
+				existing.KetuaNIM = dir.KetuaNIM
+			}
+			if dir.KetuaNama != "" {
+				existing.KetuaNama = dir.KetuaNama
+			}
+			if dir.KontakEmail != nil {
+				existing.KontakEmail = dir.KontakEmail
+			}
+			if dir.KontakTelepon != nil {
+				existing.KontakTelepon = dir.KontakTelepon
+			}
+			if dir.KontakInstagram != nil {
+				existing.KontakInstagram = dir.KontakInstagram
+			}
+			if dir.Deskripsi != nil {
+				existing.Deskripsi = dir.Deskripsi
+			}
+			if dir.JadwalRutin != nil {
+				existing.JadwalRutin = dir.JadwalRutin
 			}
 			existing.UpdatedAt = time.Now()
 			return existing, nil

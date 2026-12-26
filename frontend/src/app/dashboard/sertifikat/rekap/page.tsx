@@ -375,7 +375,7 @@ export default function RekapSertifikatPage() {
       )}
 
       {/* 4 StatCards yang seragam, jelas, dan selaras */}
-      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+      <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4">
         <StatCard
           title="Sertifikat Terverifikasi"
           value={`${verifiedCerts.length} Berkas`}

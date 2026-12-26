@@ -16,6 +16,7 @@ type PerwalianRepository interface {
 	FindAllClassReports(kelas, status string) ([]*model.ClassPerwalianReport, error)
 	CreateClassReport(report *model.ClassPerwalianReport) (*model.ClassPerwalianReport, error)
 	VerifyClassReport(id, catatan string) (*model.ClassPerwalianReport, error)
+	DecideClassReport(id, status, catatan string, dosenWaliID *string, dosenWaliNama string) (*model.ClassPerwalianReport, error)
 	FindClassReportByID(id string) (*model.ClassPerwalianReport, error)
 	UpdateClassReport(id string, report *model.ClassPerwalianReport) (*model.ClassPerwalianReport, error)
 	FindAllAdvisorSessions(kelas, status string) ([]*model.AdvisorSessionNote, error)
@@ -115,8 +116,8 @@ func (r *supabasePerwalianRepository) FindClassReportByID(id string) (*model.Cla
 	return list[0], nil
 }
 
-// UpdateClassReport memperbarui isi laporan. Filter status=neq.TERVERIFIKASI
-// menjaga laporan yang sudah diverifikasi agar tidak bisa diubah.
+// UpdateClassReport memperbarui isi laporan. Filter status hanya mengizinkan
+// laporan yang belum dikirim atau dikembalikan untuk revisi.
 func (r *supabasePerwalianRepository) UpdateClassReport(id string, report *model.ClassPerwalianReport) (*model.ClassPerwalianReport, error) {
 	if report.MahasiswaPerhatian == nil {
 		report.MahasiswaPerhatian = []model.PerwalianAttentionStudent{}
@@ -133,7 +134,7 @@ func (r *supabasePerwalianRepository) UpdateClassReport(id string, report *model
 	}
 	match := map[string]string{
 		"id":     fmt.Sprintf("eq.%s", id),
-		"status": "neq.TERVERIFIKASI",
+		"status": "in.(BELUM,DRAF,REVISI)",
 	}
 	var updated []*model.ClassPerwalianReport
 	if err := r.client.Update("laporan_perwalian_kelas", match, payload, &updated); err != nil {

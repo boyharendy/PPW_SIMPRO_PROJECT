@@ -1,4 +1,5 @@
 import { apiRequest } from '../client';
+import { currentAcademicYear } from '@/lib/academic-period';
 import { API_ENDPOINTS } from '../endpoints';
 import { isDemoMode, localResponse } from '../demo-mode';
 import { storageSync, STORAGE_KEYS } from '@/lib/storage-sync';
@@ -8,7 +9,7 @@ import {
   mockHimpunanLpjs,
   mockHimpunanDeviationReports,
 } from '@/lib/mock-data';
-import { formatDateShort, formatRupiah } from '@/lib/utils';
+import { formatDateShort, formatRupiah, getStatusLabel } from '@/lib/utils';
 import type { ApiResponse } from '@/lib/types/api';
 import type {
   HimpunanProker,
@@ -63,7 +64,7 @@ function normalizeProker(item: Partial<HimpunanProker>, fallbackList: HimpunanPr
     nama_kegiatan: item.nama_kegiatan || match?.nama_kegiatan || '',
     tujuan: item.tujuan || match?.tujuan || '',
     indikator_keberhasilan: item.indikator_keberhasilan || match?.indikator_keberhasilan || '',
-    periode_kepengurusan: item.periode_kepengurusan || match?.periode_kepengurusan || '2024/2025',
+    periode_kepengurusan: item.periode_kepengurusan || match?.periode_kepengurusan || currentAcademicYear(),
     tanggal_rencana_mulai: item.tanggal_rencana_mulai || match?.tanggal_rencana_mulai || '',
     tanggal_rencana_selesai: item.tanggal_rencana_selesai || match?.tanggal_rencana_selesai || '',
     total_anggaran_rencana: item.total_anggaran_rencana ?? match?.total_anggaran_rencana ?? 0,
@@ -99,7 +100,7 @@ function normalizeProposal(
         ? item.sumber_dana
         : match?.sumber_dana || proker?.sumber_dana
     ),
-    berkas_proposal_url: item.berkas_proposal_url || match?.berkas_proposal_url || '/docs/proposal-kegiatan.pdf',
+    berkas_proposal_url: item.berkas_proposal_url || match?.berkas_proposal_url || '',
     status: migrateLegacyStatus(item.status || match?.status),
     catatan_kaprodi: item.catatan_kaprodi ?? match?.catatan_kaprodi,
     catatan_pembina: item.catatan_pembina ?? match?.catatan_pembina,
@@ -140,7 +141,7 @@ function normalizeLpj(
         ? item.sumber_dana
         : match?.sumber_dana || proker?.sumber_dana
     ),
-    berkas_lpj_url: item.berkas_lpj_url || match?.berkas_lpj_url || '/docs/lpj-kegiatan-final.pdf',
+    berkas_lpj_url: item.berkas_lpj_url || match?.berkas_lpj_url || '',
     bukti_kuitansi_count: item.bukti_kuitansi_count ?? match?.bukti_kuitansi_count ?? 0,
     tanggal_pengumpulan: item.tanggal_pengumpulan || match?.tanggal_pengumpulan || new Date().toISOString().split('T')[0],
     tenggat_pengumpulan: item.tenggat_pengumpulan || match?.tenggat_pengumpulan || new Date().toISOString().split('T')[0],
@@ -155,6 +156,9 @@ function normalizeLpj(
     created_at: item.created_at || match?.created_at || new Date().toISOString(),
   };
 }
+
+// Pengajuan yang masih berjalan atau sudah sah menghalangi pengajuan baru.
+const isActiveSubmission = (status: string) => ['DIAJUKAN', 'PERLU_REVISI', 'DISETUJUI'].includes(status);
 
 function getLocalProkers(): HimpunanProker[] {
   const raw = storageSync.get<HimpunanProker[]>(STORAGE_KEYS.HIMPUNAN_PROKERS, mockHimpunanProkers);
@@ -243,7 +247,7 @@ export const himpunanService = {
       nama_kegiatan: data.nama_kegiatan || '',
       tujuan: data.tujuan || '',
       indikator_keberhasilan: data.indikator_keberhasilan || '',
-      periode_kepengurusan: data.periode_kepengurusan || '2024/2025',
+      periode_kepengurusan: data.periode_kepengurusan || currentAcademicYear(),
       tanggal_rencana_mulai: data.tanggal_rencana_mulai || new Date().toISOString().split('T')[0],
       tanggal_rencana_selesai: data.tanggal_rencana_selesai || new Date().toISOString().split('T')[0],
       total_anggaran_rencana: data.total_anggaran_rencana || 0,
@@ -296,7 +300,7 @@ export const himpunanService = {
       total_anggaran_proposal: data.total_anggaran_proposal || 0,
       anggaran_per_pos: normalizeBudgetLines(data.anggaran_per_pos || linkedProker?.anggaran_per_pos),
       sumber_dana: normalizeFundingSources(data.sumber_dana || linkedProker?.sumber_dana),
-      berkas_proposal_url: data.berkas_proposal_url || '/docs/proposal.pdf',
+      berkas_proposal_url: data.berkas_proposal_url || '',
       status: 'DIAJUKAN',
       nomor_revisi: data.nomor_revisi ?? 0,
       audit_trail: data.audit_trail && data.audit_trail.length > 0
@@ -324,6 +328,14 @@ export const himpunanService = {
       return { ...res, data: normalizeProposal(res.data ?? newProposal, [], [newProposal]) };
     }
 
+    // Sama dengan backend: satu proposal aktif per proker, dan proker selesai tidak bisa diajukan lagi.
+    if (linkedProker?.status === 'SELESAI') throw new Error('Program kerja ini sudah selesai.');
+    const activeProposal = getLocalProposals().find(
+      (p) => p.proker_id === newProposal.proker_id && isActiveSubmission(p.status)
+    );
+    if (activeProposal) {
+      throw new Error(`Proker ini sudah memiliki proposal ${activeProposal.nomor_surat} (${getStatusLabel(activeProposal.status)}).`);
+    }
     storageSync.prepend(STORAGE_KEYS.HIMPUNAN_PROPOSALS, newProposal, mockHimpunanProposals);
     syncProkerAfterProposalChange(
       newProposal.proker_id,
@@ -505,7 +517,7 @@ export const himpunanService = {
       total_dana_diterima: data.total_dana_diterima || 0,
       anggaran_per_pos: normalizeBudgetLines(data.anggaran_per_pos || linkedProker?.anggaran_per_pos),
       sumber_dana: normalizeFundingSources(data.sumber_dana || linkedProker?.sumber_dana),
-      berkas_lpj_url: data.berkas_lpj_url || '/docs/lpj.pdf',
+      berkas_lpj_url: data.berkas_lpj_url || '',
       bukti_kuitansi_count: data.bukti_kuitansi_count || 0,
       tanggal_pengumpulan: data.tanggal_pengumpulan || nowIso.split('T')[0],
       tenggat_pengumpulan: data.tenggat_pengumpulan || nowIso.split('T')[0],
@@ -537,6 +549,14 @@ export const himpunanService = {
       return { ...res, data: normalizeLpj(res.data ?? newLpj, [], [newLpj]) };
     }
 
+    // Sama dengan backend: LPJ hanya untuk proposal yang disetujui dan belum punya LPJ aktif.
+    const sourceProposal = getLocalProposals().find((p) => p.id === newLpj.proposal_id);
+    if (!sourceProposal || sourceProposal.status !== 'DISETUJUI') {
+      throw new Error('LPJ hanya dapat diajukan untuk proposal yang sudah disetujui Kaprodi.');
+    }
+    if (getLocalLpjs().some((l) => l.proposal_id === newLpj.proposal_id && isActiveSubmission(l.status))) {
+      throw new Error('Proposal ini sudah memiliki LPJ yang sedang diproses atau sudah disahkan.');
+    }
     storageSync.prepend(STORAGE_KEYS.HIMPUNAN_LPJS, newLpj, mockHimpunanLpjs);
     syncProkerAfterLpjChange(
       newLpj.proker_id,

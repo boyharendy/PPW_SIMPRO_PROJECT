@@ -20,9 +20,11 @@ import {
   FileSpreadsheet,
 } from 'lucide-react';
 import { useApp, useUser } from '@/lib/context';
+import { ROLE_LABELS } from '@/components/layout/Header';
 import { himpunanService } from '@/lib/api';
 import { getErrorMessage } from '@/lib/api/demo-mode';
 import InlineAlert from '@/components/ui/InlineAlert';
+import EvidenceAttachment from '@/components/ui/EvidenceAttachment';
 import { PageHeader } from '@/components/ui/PageHeader';
 import { StatusBadge } from '@/components/ui/StatusBadge';
 import { DataTable, DataTableColumn } from '@/components/ui/DataTable';
@@ -293,7 +295,7 @@ export default function HimpunanVerifikasiPage() {
         description="Alur verifikasi dan pengesahan langsung oleh Ketua Program Studi (Kaprodi). Status mencakup Diajukan, Disetujui (Sah), Perlu Revisi, dan Ditolak dengan riwayat audit transparan."
         badge={
           <span className="rounded-full bg-slate-100 px-3 py-1 text-xs font-semibold text-slate-700 border border-slate-200">
-            Peran Aktif: {currentRole.replace('_', ' ')}
+            Peran Aktif: {ROLE_LABELS[currentRole] || currentRole}
           </span>
         }
       />
@@ -420,6 +422,15 @@ export default function HimpunanVerifikasiPage() {
                 <span className="text-slate-400 block text-[10px] font-semibold uppercase">Tahap Review</span>
                 <StatusBadge status={selectedProposalForReview.status} size="sm" />
               </div>
+            </div>
+
+            <div className="space-y-1.5">
+              <h5 className="font-bold text-slate-900">Berkas Naskah Proposal:</h5>
+              <EvidenceAttachment
+                url={selectedProposalForReview.berkas_proposal_url}
+                fileName="Naskah proposal"
+                caption="Diunggah Pengurus Himpunan"
+              />
             </div>
 
             {/* Structured Table */}
@@ -590,6 +601,15 @@ export default function HimpunanVerifikasiPage() {
               <p className="text-slate-600 leading-relaxed bg-slate-50 p-2.5 rounded border border-slate-100">
                 {selectedLpjForReview.capaian_indikator}
               </p>
+            </div>
+
+            <div className="space-y-1.5">
+              <span className="font-bold text-slate-900 block">Berkas Bundel LPJ &amp; Dokumentasi:</span>
+              <EvidenceAttachment
+                url={selectedLpjForReview.berkas_lpj_url}
+                fileName="Bundel LPJ"
+                caption="Diunggah Pengurus Himpunan"
+              />
             </div>
 
             {/* Hasil Analisis Kesesuaian Terintegrasi (UC-09 «include» UC-07 & BPMN) */}

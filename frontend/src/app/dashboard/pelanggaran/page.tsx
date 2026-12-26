@@ -10,6 +10,8 @@ import Modal from '@/components/ui/Modal';
 import { useApp, useUser } from '@/lib/context';
 import { pelanggaranService } from '@/lib/api';
 import { getErrorMessage } from '@/lib/api/demo-mode';
+import { todayISO } from '@/lib/period-scope';
+import { DEMO_STUDENT } from '@/lib/demo-identity';
 import InlineAlert from '@/components/ui/InlineAlert';
 import type { StudentViolation, ViolationType, ViolationLevel, SanctionActivityLog } from '@/lib/types';
 import { formatDate } from '@/lib/utils';
@@ -41,7 +43,7 @@ export default function PelanggaranListPage() {
   // Mahasiswa hanya dapat melihat data pelanggaran miliknya sendiri. Saat login,
   // backend sudah membatasi data ke NIM akun; NIM contoh hanya untuk mode demo.
   const roleScopedViolations = currentRole === 'MAHASISWA' && !isAuthenticated
-    ? violations.filter((v) => v.mahasiswa_nim === '220101088') // Akun demo mahasiswa (Budi Darmawan)
+    ? violations.filter((v) => v.mahasiswa_nim === DEMO_STUDENT.nim) // Akun demo mahasiswa
     : violations;
 
   const visibleViolations = roleScopedViolations.filter((v) => {
@@ -60,14 +62,20 @@ export default function PelanggaranListPage() {
   const [nim, setNim] = useState('');
   const [nama, setNama] = useState('');
   const [angkatan, setAngkatan] = useState('2023');
-  const [tanggal, setTanggal] = useState('2024-11-03');
+  // Nilai awal tanggal hanya tampil di modal (tidak dirender di server).
+  const [tanggal, setTanggal] = useState(todayISO);
   const [jenis, setJenis] = useState<ViolationType>('AKADEMIK');
   const [tingkat, setTingkat] = useState<ViolationLevel>('SEDANG');
   const [judul, setJudul] = useState('');
   const [uraian, setUraian] = useState('');
   const [dasarKeputusan, setDasarKeputusan] = useState('');
   const [jamSanksi, setJamSanksi] = useState('15');
-  const [dosenVerifikator, setDosenVerifikator] = useState('Dr. Ahmad Fauzi, M.T. (Dosen Wali)');
+  const [dosenVerifikator, setDosenVerifikator] = useState('');
+  const [addError, setAddError] = useState<string | null>(null);
+  // Saran nama verifikator diambil dari kasus yang sudah tercatat (bukan daftar tetap).
+  const verifikatorOptions = Array.from(
+    new Set(violations.map((v) => v.dosen_verifikator_nama).filter((n): n is string => Boolean(n && n.trim()))),
+  );
 
   // Pembatasan akses: hanya mahasiswa terkait dan dosen yang berwenang menangani kasus
   const isAuthorizedLecturer =
@@ -139,7 +147,14 @@ export default function PelanggaranListPage() {
   };
 
   const handleAddViolation = async () => {
-    if (!nim || !nama || !judul || !dasarKeputusan) return;
+    if (!nim.trim() || !nama.trim() || !judul.trim() || !dasarKeputusan.trim()) {
+      setAddError('Lengkapi NIM, nama mahasiswa, judul kasus, dan nomor berita acara.');
+      return;
+    }
+    if (!dosenVerifikator.trim()) {
+      setAddError('Isi nama dosen verifikator yang bertanggung jawab atas sanksi ini.');
+      return;
+    }
     const totalJam = parseInt(jamSanksi) || 10;
 
     // id, dosen pencatat, dan relasi dosen ditetapkan server saat login.
@@ -158,17 +173,17 @@ export default function PelanggaranListPage() {
       jam_sanksi_terpenuhi: 0,
       status_sanksi: 'DALAM_PROSES',
       dosen_pencatat_nama: user?.nama_lengkap || 'Dosen Pencatat Kasus',
-      dosen_wali_nama: 'Dr. Ahmad Fauzi, M.T.',
-      dosen_verifikator_nama: dosenVerifikator.replace(/\s*\(.*\)/, ''),
+      dosen_verifikator_nama: dosenVerifikator.trim(),
     };
 
     try {
       const { data: saved } = await pelanggaranService.createViolation(newViolation);
       setViolations((prev) => [saved, ...prev.filter((v) => v.id !== saved.id)]);
     } catch (err) {
-      alert(`Gagal mencatat pelanggaran: ${getErrorMessage(err)}`);
+      setAddError(`Gagal mencatat pelanggaran: ${getErrorMessage(err)}`);
       return;
     }
+    setAddError(null);
     setShowAddModal(false);
     setNim('');
     setNama('');
@@ -295,7 +310,7 @@ export default function PelanggaranListPage() {
         badge={
           <span className="rounded-full bg-amber-50 px-3 py-1 text-xs font-semibold text-amber-800 border border-amber-200 inline-flex items-center gap-1.5">
             <Lock size={12} />
-            Data Rahasia &amp; Terenkripsi
+            Data Rahasia &middot; Akses Terbatas
           </span>
         }
         actions={
@@ -328,7 +343,7 @@ export default function PelanggaranListPage() {
                   </Link>
                 )}
                 <button
-                  onClick={() => setShowAddModal(true)}
+                  onClick={() => { setAddError(null); setShowAddModal(true); }}
                   className="inline-flex items-center gap-1.5 rounded-lg bg-rose-600 px-4 py-2 text-xs font-semibold text-white hover:bg-rose-700 shadow-xs transition-colors"
                 >
                   <Plus className="h-4 w-4" />
@@ -341,11 +356,11 @@ export default function PelanggaranListPage() {
       />
 
       {/* Stat Cards */}
-      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+      <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4">
         <StatCard
           title="Total Kasus"
           value={roleScopedViolations.length.toString()}
-          description={currentRole === 'MAHASISWA' ? 'Catatan atas nama saya' : 'Semester Ganjil 2024/2025'}
+          description={currentRole === 'MAHASISWA' ? 'Catatan atas nama saya' : 'Seluruh kasus tercatat'}
           color="rose"
           icon="ShieldAlert"
         />
@@ -425,6 +440,7 @@ export default function PelanggaranListPage() {
         title="Catat Pelanggaran Mahasiswa"
       >
         <div className="space-y-4 text-xs sm:text-sm">
+          <InlineAlert message={addError} onDismiss={() => setAddError(null)} />
           <p className="text-slate-600 text-xs">
             Catat pelanggaran tata tertib mahasiswa beserta kategori, tingkat pelanggaran, nomor berita acara keputusan, dan beban jam sanksi sosial.
           </p>
@@ -511,16 +527,20 @@ export default function PelanggaranListPage() {
 
           <div>
             <label className="block text-xs font-bold text-slate-700 mb-1">Dosen Verifikator Sanksi *</label>
-            <select
+            <input
+              type="text"
+              list="verifikator-sanksi-options"
               value={dosenVerifikator}
               onChange={(e) => setDosenVerifikator(e.target.value)}
+              placeholder="Nama dosen verifikator / dosen wali mahasiswa"
               className="w-full rounded-lg border border-slate-300 p-2 text-xs"
-            >
-              <option value="Dr. Ahmad Fauzi, M.T. (Dosen Wali)">Dr. Ahmad Fauzi, M.T. (Dosen Wali Mahasiswa)</option>
-              <option value="Dr. Hendra Wijaya, M.Kom.">Dr. Hendra Wijaya, M.Kom. (Dosen Verifikator)</option>
-              <option value="Prof. Dr. Ir. Siti Nurhaliza, M.Sc.">Prof. Dr. Ir. Siti Nurhaliza, M.Sc. (Kaprodi)</option>
-            </select>
-            <p className="text-[11px] text-slate-500 mt-1">Secara default diarahkan ke Dosen Wali mahasiswa dan notifikasi verifikasi akan dikirimkan otomatis.</p>
+            />
+            <datalist id="verifikator-sanksi-options">
+              {verifikatorOptions.map((n) => (
+                <option key={n} value={n} />
+              ))}
+            </datalist>
+            <p className="text-[11px] text-slate-500 mt-1">Nama ini dicatat sebagai penanggung jawab. Pelaksanaan sanksi dapat diverifikasi oleh Dosen Verifikator, Dosen Wali, atau Kaprodi dari menu Verifikasi Sanksi Sosial.</p>
           </div>
 
           <div>
@@ -615,7 +635,7 @@ export default function PelanggaranListPage() {
 
               <div className="p-2.5 bg-slate-50 border border-slate-200 rounded-lg text-slate-500 text-[11px] space-y-0.5">
                 <p>Dosen Pencatat: {selectedViolation.dosen_pencatat_nama}</p>
-                <p>Dosen Wali: {selectedViolation.dosen_wali_nama}</p>
+                <p>Dosen Wali: {selectedViolation.dosen_wali_nama || 'Belum ditetapkan'}</p>
                 <p>Dosen Verifikator Sanksi: {selectedViolation.dosen_verifikator_nama}</p>
               </div>
 

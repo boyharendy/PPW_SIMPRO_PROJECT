@@ -29,6 +29,7 @@ export interface RecipientInput {
   periode: string;
   kewajiban_jam: number;
   dosen_verifikator_nama: string;
+  dosen_verifikator_id?: string;
 }
 
 export interface WorkLogInput {
@@ -37,6 +38,8 @@ export interface WorkLogInput {
   deskripsi_kegiatan: string;
   jumlah_jam: number;
   bukti_nama_berkas?: string;
+  /** Berkas bukti (data URL) agar Dosen Verifikator dapat membukanya. */
+  bukti_url?: string;
 }
 
 export interface VerifyWorkLogInput {
@@ -77,6 +80,19 @@ export const beasiswaService = {
   createRecipient: async (data: RecipientInput): Promise<ApiResponse<ScholarshipRecipient>> => {
     const body = { ...data, kewajiban_jam: toWholeHours(data.kewajiban_jam) };
     if (isDemoMode()) {
+      // Aturan yang sama dengan server (beasiswa_access_usecase.go).
+      if (!(body.kewajiban_jam > 0)) throw new Error('Kewajiban jam karya harus lebih dari 0.');
+      const sameText = (a?: string, b?: string) => (a || '').trim().toLowerCase() === (b || '').trim().toLowerCase();
+      const duplicate = localRecipients().find(
+        (r) =>
+          r.status !== 'DICABUT' &&
+          sameText(r.mahasiswa_nim, data.mahasiswa_nim) &&
+          sameText(r.jenis_beasiswa, data.jenis_beasiswa) &&
+          sameText(r.periode, data.periode)
+      );
+      if (duplicate) {
+        throw new Error(`Mahasiswa ${data.mahasiswa_nim} sudah terdaftar sebagai penerima ${data.jenis_beasiswa} periode ${data.periode}.`);
+      }
       const rec: ScholarshipRecipient = {
         ...body,
         id: `bea-${Date.now()}`,
@@ -84,7 +100,7 @@ export const beasiswaService = {
         jam_terverifikasi: 0,
         jam_menunggu: 0,
         status: 'AKTIF',
-        dosen_verifikator_id: '',
+        dosen_verifikator_id: data.dosen_verifikator_id || '',
         is_berisiko: false,
         created_at: new Date().toISOString(),
       };
@@ -96,6 +112,16 @@ export const beasiswaService = {
 
   updateRecipientStatus: async (id: string, status: ScholarshipStatus): Promise<ApiResponse<ScholarshipRecipient>> => {
     if (isDemoMode()) {
+      const current = localRecipients().find((r) => r.id === id);
+      if (!current) throw new Error('Penerima beasiswa tidak ditemukan.');
+      if (current.status !== status) {
+        if (current.status === 'SELESAI') throw new Error('Beasiswa yang sudah SELESAI tidak dapat diubah statusnya.');
+        if (status === 'SELESAI' && !(current.kewajiban_jam > 0 && current.jam_terverifikasi >= current.kewajiban_jam)) {
+          throw new Error(
+            `Status SELESAI hanya untuk penerima yang kewajiban jamnya terpenuhi (${current.jam_terverifikasi} dari ${current.kewajiban_jam} jam terverifikasi).`
+          );
+        }
+      }
       const list = storageSync.update<ScholarshipRecipient>(
         STORAGE_KEYS.BEASISWA_RECIPIENTS,
         id,
