@@ -15,6 +15,16 @@ const (
 	PubHKI                          PublicationType = "HKI"
 )
 
+// Valid memastikan jenis publikasi termasuk yang dikenal database.
+func (t PublicationType) Valid() bool {
+	switch t {
+	case PubJurnal, PubProsiding, PubJurnalInternasional, PubJurnalNasionalTerakreditasi,
+		PubProsidingInternasional, PubProsidingNasional, PubBuku, PubHKI:
+		return true
+	}
+	return false
+}
+
 type PublicationStatus string
 
 const (
@@ -124,6 +134,7 @@ type PublicationRecap struct {
 	Terverifikasi        int            `json:"terverifikasi"`
 	JumlahLibatMahasiswa int            `json:"jumlah_libat_mahasiswa"`
 	DiteruskanKeKinerja  int            `json:"diteruskan_ke_kinerja"`
+	MenungguVerifikasi   int            `json:"menunggu_verifikasi"`
 	PerTipe              map[string]int `json:"per_tipe"`
 	PerStatus            map[string]int `json:"per_status"`
 	PerPeringkat         map[string]int `json:"per_peringkat"`

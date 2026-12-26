@@ -53,3 +53,30 @@ func TestTrustedProxiesMustBeValid(t *testing.T) {
 		t.Fatalf("unexpected split: %v", got)
 	}
 }
+
+func TestLocalSupabaseStaysOnThisMachine(t *testing.T) {
+	base := Config{ServerEnv: "development", LocalStore: "supabase", SupabaseURL: "https://campus.example.test", SupabaseAnonKey: "public", SupabaseServiceKey: "private", PermitSecret: strings.Repeat("p", 32), TicketPepper: strings.Repeat("t", 32)}
+	c := base
+	if err := c.Validate(); err != nil || !c.LocalSupabase() || c.ServerHost != "127.0.0.1" || c.JWTSecret == "" {
+		t.Fatalf("mode demo lokal: %v %q", err, c.ServerHost)
+	}
+	c = base
+	c.ServerHost = "0.0.0.0"
+	if c.Validate() == nil {
+		t.Fatal("alamat jaringan diterima tanpa login")
+	}
+	c = base
+	c.SupabaseServiceKey = ""
+	if c.Validate() == nil {
+		t.Fatal("kunci Supabase kosong diterima")
+	}
+	c = base
+	c.ServerEnv = "production"
+	if err := c.Validate(); err != nil || c.LocalSupabase() {
+		t.Fatal("produksi tidak boleh memakai mode tanpa login")
+	}
+	c = Config{ServerEnv: "development", LocalStore: "lain"}
+	if c.Validate() == nil {
+		t.Fatal("penyimpanan tidak dikenal diterima")
+	}
+}

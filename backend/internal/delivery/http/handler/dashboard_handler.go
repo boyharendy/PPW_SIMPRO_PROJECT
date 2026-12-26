@@ -2,12 +2,14 @@ package handler
 
 import (
 	"net/http"
+	"slices"
 	"time"
 
 	"github.com/gin-gonic/gin"
 	"simpro-backend/internal/delivery/http/middleware"
 	"simpro-backend/internal/model"
 	"simpro-backend/internal/repository"
+	"simpro-backend/internal/usecase"
 	"simpro-backend/pkg/response"
 )
 
@@ -19,6 +21,7 @@ type DashboardHandler struct {
 	rpsRepo       repository.RpsRepository
 	evalRepo      repository.EvaluationRepository
 	complaintRepo repository.ComplaintRepository
+	notifications usecase.NotificationUsecase
 }
 
 func NewDashboardHandler(
@@ -30,7 +33,7 @@ func NewDashboardHandler(
 	evalRepo repository.EvaluationRepository,
 	complaintRepo repository.ComplaintRepository,
 ) *DashboardHandler {
-	return &DashboardHandler{
+	h := &DashboardHandler{
 		surveyRepo:    surveyRepo,
 		pubRepo:       pubRepo,
 		tripRepo:      tripRepo,
@@ -39,90 +42,85 @@ func NewDashboardHandler(
 		evalRepo:      evalRepo,
 		complaintRepo: complaintRepo,
 	}
+	return h.WithReferences(nil, nil)
 }
 
+// WithReferences melengkapi notifikasi dengan nama mata kuliah dan tenggat dari pengaturan sistem.
+func (h *DashboardHandler) WithReferences(refs repository.ReferenceRepository, settings repository.SettingReader) *DashboardHandler {
+	h.notifications = usecase.NewNotificationUsecase(usecase.NotificationSources{
+		Surveys: h.surveyRepo, Publications: h.pubRepo, Trips: h.tripRepo, Rka: h.rkaRepo,
+		Rps: h.rpsRepo, Evaluations: h.evalRepo, Complaints: h.complaintRepo,
+		References: refs, Settings: settings,
+	})
+	return h
+}
+
+// GetDashboardStats hanya mengisi angka tingkat prodi yang menjadi wewenang peran aktif;
+// bagian lain dibiarkan nol supaya, misalnya, pagu RKA tidak terkirim ke Dosen Verifikator.
 func (h *DashboardHandler) GetDashboardStats(c *gin.Context) {
 	stats := &model.DashboardStats{}
+	role := middleware.ActiveRole(c)
+	is := func(allowed ...model.Role) bool { return slices.Contains(allowed, role) }
 
-	// 1. Publikasi
-	if pubRecap, err := h.pubRepo.GetRecap(); err == nil {
-		stats.TotalPublikasiTahunIni = pubRecap.TotalPublikasi
-		stats.PublikasiMenungguVerifikasi = pubRecap.PerStatus[string(model.PubStatusMenungguVerifikasi)]
-	}
-
-	// 2. Perjalanan Dinas
-	if tripRecap, err := h.tripRepo.GetRecap(); err == nil {
-		stats.PerjalananDinasAktif = tripRecap.StatusDistribusi[string(model.TripStatusDiajukan)] + tripRecap.StatusDistribusi[string(model.TripStatusDisetujuiKaprodi)]
-	}
-
-	// 3. RKA
-	currentYear := time.Now().Format("2006")
-	if serapan, err := h.rkaRepo.GetSerapan(currentYear); err == nil {
-		stats.TotalAnggaranRka = serapan.PaguTotal
-		stats.PersentaseSerapanRka = serapan.PersentaseSerapan
-	} else if rkaList, err := h.rkaRepo.FindAll(); err == nil && len(rkaList) > 0 {
-		stats.TotalAnggaranRka = rkaList[0].PaguTotal
-		stats.PersentaseSerapanRka = rkaList[0].PersentaseSerapan
-	}
-
-	// 4. RPS
-	if rpsRecap, err := h.rpsRepo.GetRecap(); err == nil {
-		stats.RpsDisahkanCount = rpsRecap.TotalDisetujui
-		stats.RpsMenungguReviewCount = rpsRecap.StatusDistribusi[string(model.RpsStatusDiajukan)]
-	}
-
-	// 5. Evaluasi
-	if evalRecap, err := h.evalRepo.GetRecap(); err == nil {
-		stats.EvaluasiTerkumpulPersen = evalRecap.PersentaseSubmitted
-	}
-
-	// 6. Aduan
-	if complaintRecap, err := h.complaintRepo.GetRecap(); err == nil {
-		stats.AduanTerbukaCount = complaintRecap.TotalAduan - complaintRecap.TotalSelesai
-	}
-
-	// 7. Kepuasan Mitra defaults / aggregates
-	surveys, err := h.surveyRepo.FindSurveys()
-	if err == nil && len(surveys) > 0 {
-		if sRecap, err := h.surveyRepo.GetRecap(surveys[0].ID); err == nil {
-			stats.KepuasanMitraAvg = sRecap.SkorRataRata
-			stats.TotalRespondenMitra = sRecap.TotalResponden
+	if is(model.RoleKaprodi) {
+		if pubRecap, err := h.pubRepo.GetRecap(); err == nil {
+			stats.TotalPublikasiTahunIni = pubRecap.TotalPublikasi
+			stats.PublikasiMenungguVerifikasi = pubRecap.MenungguVerifikasi
 		}
 	}
+
+	if is(model.RoleKaprodi, model.RoleAdminProdi) {
+		if tripRecap, err := h.tripRepo.GetRecap(); err == nil {
+			stats.PerjalananDinasAktif = tripRecap.StatusDistribusi[string(model.TripStatusDiajukan)] + tripRecap.StatusDistribusi[string(model.TripStatusDisetujuiKaprodi)]
+		}
+		// RKA tahun berjalan; bila belum ada, pakai RKA terbaru yang tersimpan.
+		currentYear := time.Now().Format("2006")
+		if serapan, err := h.rkaRepo.GetSerapan(currentYear); err == nil {
+			stats.TahunAnggaranRka = currentYear
+			stats.TotalAnggaranRka = serapan.PaguTotal
+			stats.PersentaseSerapanRka = serapan.PersentaseSerapan
+		} else if rkaList, err := h.rkaRepo.FindAll(); err == nil && len(rkaList) > 0 {
+			stats.TahunAnggaranRka = string(rkaList[0].TahunAnggaran)
+			stats.TotalAnggaranRka = rkaList[0].PaguTotal
+			stats.PersentaseSerapanRka = rkaList[0].PersentaseSerapan
+		}
+	}
+
+	if is(model.RoleKaprodi, model.RoleGKM) {
+		if rpsRecap, err := h.rpsRepo.GetRecap(); err == nil {
+			stats.RpsDisahkanCount = rpsRecap.TotalDisetujui
+			stats.RpsMenungguReviewCount = rpsRecap.StatusDistribusi[string(model.RpsStatusDiajukan)]
+		}
+		if evalRecap, err := h.evalRepo.GetRecap(); err == nil {
+			stats.EvaluasiTerkumpulPersen = evalRecap.PersentaseSubmitted
+		}
+	}
+
+	if is(model.RoleKaprodi, model.RolePengelolaAduan, model.RolePetugasKekerasan) {
+		if complaintRecap, err := h.complaintRepo.GetRecap(); err == nil {
+			stats.TotalAduanCount = complaintRecap.TotalAduan
+			stats.AduanTerbukaCount = complaintRecap.TotalAduan - complaintRecap.TotalSelesai
+		}
+	}
+
+	// Gabungan seluruh instrumen pada program yang boleh dilihat peran ini.
 	// Tanpa angka contoh: 0 responden berarti belum ada data kepuasan mitra.
+	if is(model.RoleKaprodi, model.RoleKoordKP_PSI_PDLK, model.RoleKoordKP, model.RoleKoordPSI, model.RoleKoordPDLK) {
+		if score, err := usecase.NewSurveyUsecase(h.surveyRepo).GetSatisfaction(role); err == nil {
+			stats.KepuasanMitraAvg = score.Skor
+			stats.TotalRespondenMitra = score.Responden
+		}
+	}
 
 	response.Success(c, http.StatusOK, "Statistik agregat dashboard SIMPRO", stats)
 }
 
 func (h *DashboardHandler) GetNotifications(c *gin.Context) {
-	userID := c.GetString(middleware.CtxUserID)
-
-	notifications := []*model.Notification{
-		{
-			ID:          "notif-1",
-			UserID:      userID,
-			Judul:       "Verifikasi Publikasi",
-			Pesan:       "Publikasi baru diajukan dan membutuhkan review",
-			Tipe:        "TINDAKAN",
-			LinkTerkait: "/dashboard/publikasi/verifikasi",
-			IsRead:      false,
-			CreatedAt:   time.Now().Add(-2 * time.Hour),
-		},
-		{
-			ID:          "notif-2",
-			UserID:      userID,
-			Judul:       "Persetujuan Perjalanan Dinas",
-			Pesan:       "Surat tugas baru diajukan dan menunggu persetujuan Kaprodi",
-			Tipe:        "INFO",
-			LinkTerkait: "/dashboard/perjalanan-dinas/persetujuan",
-			IsRead:      false,
-			CreatedAt:   time.Now().Add(-5 * time.Hour),
-		},
-	}
-
-	response.Success(c, http.StatusOK, "Daftar notifikasi pengguna", notifications)
-}
-
-func (h *DashboardHandler) MarkNotificationRead(c *gin.Context) {
-	response.Success(c, http.StatusOK, "Notifikasi telah ditandai sudah dibaca", nil)
+	role := middleware.ActiveRole(c)
+	response.Success(c, http.StatusOK, "Daftar notifikasi pengguna", h.notifications.List(usecase.NotificationViewer{
+		UserID: c.GetString(middleware.CtxUserID),
+		Role:   role,
+		// Sama dengan aturan daftar aduan: isi aduan sensitif hanya untuk petugas kekerasan.
+		ViolenceHandler: role == model.RolePetugasKekerasan || role == model.RolePengelolaAduan && c.GetBool("is_violence_handler"),
+	}))
 }

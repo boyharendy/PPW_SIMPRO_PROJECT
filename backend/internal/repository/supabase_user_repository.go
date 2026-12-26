@@ -12,20 +12,30 @@ import (
 )
 
 type dbProfile struct {
-	ID          string    `json:"id"`
-	NomorInduk  string    `json:"nomor_induk"`
-	NamaLengkap string    `json:"nama_lengkap"`
-	Email       string    `json:"email"`
-	Tipe        string    `json:"tipe_pengguna"`
-	IsActive    bool      `json:"is_active"`
-	CreatedAt   time.Time `json:"created_at"`
-	UpdatedAt   time.Time `json:"updated_at"`
+	ID             string    `json:"id"`
+	NomorInduk     string    `json:"nomor_induk"`
+	NamaLengkap    string    `json:"nama_lengkap"`
+	Email          string    `json:"email"`
+	Tipe           string    `json:"tipe_pengguna"`
+	StatusAkademik string    `json:"status_akademik"`
+	IsActive       bool      `json:"is_active"`
+	CreatedAt      time.Time `json:"created_at"`
+	UpdatedAt      time.Time `json:"updated_at"`
+}
+
+// academicStatus hanya berlaku untuk mahasiswa; peran lain tidak punya status akademik.
+func (p dbProfile) academicStatus() string {
+	if p.Tipe != "MAHASISWA" {
+		return ""
+	}
+	return p.StatusAkademik
 }
 
 type dbUserRole struct {
-	ID     string `json:"id"`
-	UserID string `json:"user_id"`
-	Role   string `json:"role"`
+	ID                  string `json:"id"`
+	UserID              string `json:"user_id"`
+	Role                string `json:"role"`
+	PenangananKekerasan bool   `json:"penanganan_kekerasan"`
 }
 
 type supabaseUserRepository struct {
@@ -72,21 +82,23 @@ func (r *supabaseUserRepository) FindAll(search string, page, limit int) ([]*mod
 
 	users := make([]*model.User, len(profiles))
 	for i, p := range profiles {
-		roles, _ := r.fetchRolesForUser(p.ID)
+		roles, violenceHandler, _ := r.fetchRolesForUser(p.ID)
 		activeRole := model.RoleMahasiswa
 		if len(roles) > 0 {
 			activeRole = roles[0]
 		}
 
 		users[i] = &model.User{
-			ID:          p.ID,
-			NamaLengkap: p.NamaLengkap,
-			Email:       p.Email,
-			Roles:       roles,
-			ActiveRole:  activeRole,
-			IsActive:    p.IsActive,
-			CreatedAt:   p.CreatedAt,
-			UpdatedAt:   p.UpdatedAt,
+			ID:                  p.ID,
+			NamaLengkap:         p.NamaLengkap,
+			Email:               p.Email,
+			Roles:               roles,
+			ActiveRole:          activeRole,
+			PenangananKekerasan: violenceHandler,
+			AcademicStatus:      p.academicStatus(),
+			IsActive:            p.IsActive,
+			CreatedAt:           p.CreatedAt,
+			UpdatedAt:           p.UpdatedAt,
 		}
 	}
 
@@ -109,21 +121,23 @@ func (r *supabaseUserRepository) FindByID(id string) (*model.User, error) {
 	}
 
 	p := profiles[0]
-	roles, _ := r.fetchRolesForUser(p.ID)
+	roles, violenceHandler, _ := r.fetchRolesForUser(p.ID)
 	activeRole := model.RoleMahasiswa
 	if len(roles) > 0 {
 		activeRole = roles[0]
 	}
 
 	return &model.User{
-		ID:          p.ID,
-		NamaLengkap: p.NamaLengkap,
-		Email:       p.Email,
-		Roles:       roles,
-		ActiveRole:  activeRole,
-		IsActive:    p.IsActive,
-		CreatedAt:   p.CreatedAt,
-		UpdatedAt:   p.UpdatedAt,
+		ID:                  p.ID,
+		NamaLengkap:         p.NamaLengkap,
+		Email:               p.Email,
+		Roles:               roles,
+		ActiveRole:          activeRole,
+		PenangananKekerasan: violenceHandler,
+		AcademicStatus:      p.academicStatus(),
+		IsActive:            p.IsActive,
+		CreatedAt:           p.CreatedAt,
+		UpdatedAt:           p.UpdatedAt,
 	}, nil
 }
 
@@ -143,21 +157,23 @@ func (r *supabaseUserRepository) FindByEmail(email string) (*model.User, error) 
 	}
 
 	p := profiles[0]
-	roles, _ := r.fetchRolesForUser(p.ID)
+	roles, violenceHandler, _ := r.fetchRolesForUser(p.ID)
 	activeRole := model.RoleMahasiswa
 	if len(roles) > 0 {
 		activeRole = roles[0]
 	}
 
 	return &model.User{
-		ID:          p.ID,
-		NamaLengkap: p.NamaLengkap,
-		Email:       p.Email,
-		Roles:       roles,
-		ActiveRole:  activeRole,
-		IsActive:    p.IsActive,
-		CreatedAt:   p.CreatedAt,
-		UpdatedAt:   p.UpdatedAt,
+		ID:                  p.ID,
+		NamaLengkap:         p.NamaLengkap,
+		Email:               p.Email,
+		Roles:               roles,
+		ActiveRole:          activeRole,
+		PenangananKekerasan: violenceHandler,
+		AcademicStatus:      p.academicStatus(),
+		IsActive:            p.IsActive,
+		CreatedAt:           p.CreatedAt,
+		UpdatedAt:           p.UpdatedAt,
 	}, nil
 }
 
@@ -223,19 +239,21 @@ func (r *supabaseUserRepository) Delete(id string) error {
 	})
 }
 
-func (r *supabaseUserRepository) fetchRolesForUser(userID string) ([]model.Role, error) {
+func (r *supabaseUserRepository) fetchRolesForUser(userID string) ([]model.Role, bool, error) {
 	var dbRoles []dbUserRole
 	err := r.client.Select("user_roles", map[string]string{
 		"user_id": fmt.Sprintf("eq.%s", userID),
 	}, &dbRoles)
 
 	if err != nil {
-		return nil, err
+		return nil, false, err
 	}
 
+	violenceHandler := false
 	roles := make([]model.Role, 0, len(dbRoles))
 	for _, r := range dbRoles {
 		roles = append(roles, model.Role(r.Role))
+		violenceHandler = violenceHandler || r.PenangananKekerasan
 	}
-	return roles, nil
+	return roles, violenceHandler, nil
 }

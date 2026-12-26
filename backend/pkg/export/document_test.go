@@ -52,7 +52,7 @@ func TestRenderXLSXValid(t *testing.T) {
 			t.Errorf("bagian %s tidak ada", name)
 		}
 	}
-	if !strings.Contains(sheet, "LAPORAN REKAPITULASI LAYANAN ADUAN") || !strings.Contains(sheet, "FASILITAS") {
+	if !strings.Contains(sheet, "LAPORAN REKAPITULASI LAYANAN ADUAN") || !strings.Contains(sheet, "Fasilitas") {
 		t.Errorf("isi lembar kerja tidak memuat data laporan")
 	}
 	if !strings.Contains(sheet, "<v>2</v>") {
@@ -89,7 +89,7 @@ func TestRenderPDFValid(t *testing.T) {
 			t.Errorf("offset objek %d salah", i+1)
 		}
 	}
-	if !strings.Contains(pdf, "FASILITAS") {
+	if !strings.Contains(pdf, "Fasilitas") {
 		t.Errorf("isi laporan tidak ada di PDF")
 	}
 }

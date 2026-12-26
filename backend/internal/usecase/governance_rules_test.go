@@ -99,6 +99,18 @@ func TestStudentPublicationVerification(t *testing.T) {
 	mustPass(t, "ajukan ulang", uc.SubmitPublication(pub.ID, rian, "submit-2.pdf"))
 	mustPass(t, "verifikasi", uc.VerifyPublication(pub.ID, model.PubStatusTerverifikasi, hendra, ""))
 	mustFail(t, "verifikasi dua kali", uc.VerifyPublication(pub.ID, model.PubStatusTerverifikasi, hendra, ""))
+
+	// Setelah terverifikasi, tahapannya tetap dapat dilanjutkan sampai terbit tanpa verifikasi ulang.
+	if got, _ = uc.GetPublicationByID(pub.ID); got.IsForwardedToKinerja {
+		t.Error("karya yang baru diajukan belum boleh menjadi data kinerja dosen")
+	}
+	for _, st := range []model.PublicationStageLog{{Tahap: model.PubStatusDalamReview}, {Tahap: model.PubStatusDiterima, TautanBukti: "loa.pdf"}, {Tahap: model.PubStatusTerbit, TautanBukti: "10.1234/skripsi"}} {
+		mustPass(t, "tahap "+string(st.Tahap), uc.AddStageLog(pub.ID, rian, &st))
+	}
+	if got, _ = uc.GetPublicationByID(pub.ID); got.Status != model.PubStatusTerbit || got.StatusVerifikasi != "TERVERIFIKASI" {
+		t.Errorf("dapat %s/%s", got.Status, got.StatusVerifikasi)
+	}
+	mustPass(t, "teruskan ke kinerja", uc.ForwardToKinerja(pub.ID))
 }
 
 func TestComplaintHandlingFollowsOrder(t *testing.T) {
@@ -167,7 +179,7 @@ func TestEvaluationOwnershipAndPlanForwarding(t *testing.T) {
 	mustPass(t, "kirim evaluasi", uc.SubmitEvaluation("class-si201-a"))
 
 	rps := usecase.NewCheckedRpsUsecase(repository.NewMemoryRpsRepository(), evals, refs)
-	sub, err := rps.CreateSubmission(hendra, &model.RpsSubmission{CourseID: "course-si201", AcademicPeriodID: "period-2024-genap", DokumenURL: "https://drive.example.test/rps"})
+	sub, err := rps.CreateSubmission(hendra, &model.RpsSubmission{CourseID: "course-si201", AcademicPeriodID: runningPeriod(t, refs), DokumenURL: "https://drive.example.test/rps"})
 	mustPass(t, "ajukan RPS", err)
 	got, err := rps.GetSubmissionByID(sub.ID)
 	mustPass(t, "baca RPS", err)

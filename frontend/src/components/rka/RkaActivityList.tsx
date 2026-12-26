@@ -8,6 +8,7 @@ import {
   Plus,
   Trash2,
 } from 'lucide-react';
+import ConfirmButton from '@/components/ui/ConfirmButton';
 import { StatusBadge } from '@/components/ui/StatusBadge';
 import {
   computeActivityTotal,
@@ -22,7 +23,7 @@ import {
 } from '@/lib/utils';
 import MotionCard from '@/components/motion/MotionCard';
 import WordRevealHeading from '@/components/motion/WordRevealHeading';
-import { useLecturers } from '@/lib/hooks/useLecturers';
+import { useStaff } from '@/lib/hooks/useStaff';
 
 interface RkaActivityListProps {
   activities: RkaActivity[];
@@ -45,7 +46,7 @@ export default function RkaActivityList({
   onEditActivity,
   onDeleteActivity,
 }: RkaActivityListProps) {
-  const lecturers = useLecturers();
+  const staff = useStaff();
   return (
     <MotionCard index={0} interactive={false} className="bg-white rounded-2xl border border-slate-200 shadow-sm p-5 space-y-4">
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
@@ -120,13 +121,13 @@ export default function RkaActivityList({
                       </div>
                       <div className="text-xs text-slate-500 flex flex-wrap gap-x-4 gap-y-1">
                         <span>
-                          <strong>Indikator:</strong> {act.indikator_kinerja} ({act.target_indikator})
+                          <strong>Indikator:</strong> {act.indikator_kinerja}{act.target_indikator ? ` (${act.target_indikator})` : ''}
                         </span>
                         <span>
                           <strong>Jadwal:</strong> {formatActivityQuarters(act)}
                         </span>
                         <span>
-                          <strong>PIC:</strong> {resolveActivityPicName(act, lecturers)}
+                          <strong>PIC:</strong> {resolveActivityPicName(act, staff)}
                         </span>
                       </div>
                     </div>
@@ -164,14 +165,16 @@ export default function RkaActivityList({
                         >
                           <Edit3 size={14} />
                         </button>
-                        <button
-                          type="button"
-                          onClick={() => onDeleteActivity(act)}
-                          className="p-1.5 rounded-lg border border-slate-200 bg-white text-slate-600 hover:text-rose-600 hover:border-rose-200"
+                        <ConfirmButton
                           title="Hapus Kegiatan"
+                          description={`Kegiatan "${act.nama_kegiatan}" beserta seluruh pos anggarannya dihapus dari draf ini.`}
+                          confirmLabel="Hapus"
+                          onConfirm={() => onDeleteActivity(act)}
+                          className="p-1.5 rounded-lg border border-slate-200 bg-white text-slate-600 hover:text-rose-600 hover:border-rose-200"
+                          label="Hapus Kegiatan"
                         >
                           <Trash2 size={14} />
-                        </button>
+                        </ConfirmButton>
                       </div>
                     )}
                   </div>

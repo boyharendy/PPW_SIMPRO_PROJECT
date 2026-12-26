@@ -24,6 +24,7 @@ type SurveyUsecase interface {
 	SubmitPublicResponse(sub *model.PartnerResponseSubmission) error
 	SubmitManualResponse(userID string, sub *model.PartnerResponseSubmission) error
 	GetRecap(surveyID string) (*model.SurveyRecap, error)
+	GetSatisfaction(role model.Role) (model.SatisfactionScore, error)
 
 	ActivateTemplate(id string) error
 	DuplicateTemplate(id string, createdBy string) (*model.PartnerSurvey, error)
@@ -43,11 +44,42 @@ type SurveyUsecase interface {
 }
 
 type surveyUsecase struct {
-	repo repository.SurveyRepository
+	repo     repository.SurveyRepository
+	settings repository.SettingReader
 }
 
-func NewSurveyUsecase(repo repository.SurveyRepository) SurveyUsecase {
-	return &surveyUsecase{repo: repo}
+// NewSurveyUsecase menerima pengaturan sistem untuk masa berlaku tautan; tanpa itu dipakai nilai bawaan.
+func NewSurveyUsecase(repo repository.SurveyRepository, settings ...repository.SettingReader) SurveyUsecase {
+	u := &surveyUsecase{repo: repo}
+	if len(settings) > 0 {
+		u.settings = settings[0]
+	}
+	return u
+}
+
+// invitationDeadline adalah batas berlaku tautan yang dibuat atau dikirim ulang sekarang.
+func (u *surveyUsecase) invitationDeadline() time.Time {
+	return time.Now().AddDate(0, 0, repository.SettingDays(u.settings, model.SettingSurveyExpiryDays))
+}
+
+// GetSatisfaction menggabungkan skor seluruh respons pada program yang boleh dilihat peran ini.
+func (u *surveyUsecase) GetSatisfaction(role model.Role) (model.SatisfactionScore, error) {
+	programs, err := u.repo.SatisfactionByProgram()
+	if err != nil {
+		return model.SatisfactionScore{}, err
+	}
+	var total model.SatisfactionScore
+	for program, s := range programs {
+		if u.CheckProgramScope(model.PartnerProgramType(program), role) != nil {
+			continue
+		}
+		total.Skor += s.Skor * float64(s.Responden)
+		total.Responden += s.Responden
+	}
+	if total.Responden > 0 {
+		total.Skor /= float64(total.Responden)
+	}
+	return total, nil
 }
 
 func (u *surveyUsecase) GetSurveys() ([]*model.PartnerSurvey, error) {
@@ -155,8 +187,10 @@ func (u *surveyUsecase) UpdateSurvey(id string, survey *model.PartnerSurvey) (*m
 	return u.repo.UpdateSurvey(id, survey)
 }
 
+// DeleteSurvey hanya untuk draf yang belum dipakai: penghapusan ikut membuang undangan dan respons.
 func (u *surveyUsecase) DeleteSurvey(id string) error {
-	if _, err := u.repo.FindSurveyByID(id); err != nil {
+	survey, err := u.repo.FindSurveyByID(id)
+	if err != nil {
 		return err
 	}
 	responses, err := u.repo.FindResponses(id)
@@ -166,18 +200,33 @@ func (u *surveyUsecase) DeleteSurvey(id string) error {
 	if len(responses) > 0 {
 		return errors.New("instrumen sudah memiliki respons mitra; arsipkan instrumen ini sebagai gantinya")
 	}
+	if survey.IsActive || survey.Status != "" && survey.Status != surveyDraft {
+		return errors.New("hanya instrumen draf yang dapat dihapus; arsipkan instrumen yang sudah aktif")
+	}
+	invitations, err := u.GetInvitations(id)
+	if err != nil {
+		return err
+	}
+	if len(invitations) > 0 {
+		return errors.New("instrumen sudah memiliki undangan mitra dan tidak dapat dihapus")
+	}
 	return u.repo.DeleteSurvey(id)
 }
 
 func (u *surveyUsecase) CreateInvitation(inv *model.PartnerInvitation) (*model.PartnerInvitation, error) {
-	if inv.SurveyID == "" || inv.EmailTujuan == "" {
-		return nil, errors.New("survey_id dan email_tujuan wajib diisi")
+	if inv.SurveyID == "" {
+		return nil, errors.New("survey_id wajib diisi")
 	}
 	if inv.PartnerID == "" {
 		return nil, errors.New("partner_id (mitra penempatan) wajib diisi")
 	}
 	inv.EmailTujuan = strings.TrimSpace(inv.EmailTujuan)
-	if addr, err := mail.ParseAddress(inv.EmailTujuan); err != nil || addr.Address != inv.EmailTujuan {
+	if inv.EmailTujuan == "" {
+		// Tautan bisa dibagikan lewat WhatsApp, jadi email hanya wajib bila salurannya email.
+		if inv.DikirimVia == "" || inv.DikirimVia == "EMAIL" {
+			return nil, errors.New("email pembimbing mitra wajib diisi bila undangan dikirim lewat email")
+		}
+	} else if addr, err := mail.ParseAddress(inv.EmailTujuan); err != nil || addr.Address != inv.EmailTujuan {
 		return nil, errors.New("format email pembimbing mitra tidak valid")
 	}
 	survey, err := u.repo.FindSurveyByID(inv.SurveyID)
@@ -187,7 +236,19 @@ func (u *surveyUsecase) CreateInvitation(inv *model.PartnerInvitation) (*model.P
 	if !surveyUsable(survey) {
 		return nil, errors.New("instrumen belum aktif atau sudah diarsipkan; aktifkan instrumen sebelum membuat undangan")
 	}
+	inv.NamaMahasiswa = strings.TrimSpace(inv.NamaMahasiswa)
+	inv.NIM = strings.TrimSpace(inv.NIM)
+	if len(inv.NIM) > 30 {
+		return nil, errors.New("NIM mahasiswa maksimal 30 karakter")
+	}
 	inv.Program = string(survey.Program)
+	if strings.TrimSpace(inv.Periode) == "" {
+		inv.Periode = survey.TahunAkademik
+	}
+	// Undangan baru dianggap terkirim setelah koordinator membagikan tautannya.
+	inv.Status, inv.IsCompleted = invitationCreated, false
+	deadline := u.invitationDeadline()
+	inv.ExpiredAt = &deadline
 	return u.repo.CreateInvitation(inv)
 }
 
@@ -195,6 +256,25 @@ func (u *surveyUsecase) GetInvitations(surveyID string) ([]*model.PartnerInvitat
 	list, err := u.repo.FindInvitations()
 	if err != nil {
 		return nil, err
+	}
+	// Program undangan mengikuti instrumennya; tabel undangan tidak menyimpannya sendiri.
+	programs := map[string]string{}
+	for i, inv := range list {
+		if inv.Program != "" {
+			continue
+		}
+		if len(programs) == 0 {
+			surveys, err := u.repo.FindSurveys()
+			if err != nil {
+				return nil, err
+			}
+			for _, s := range surveys {
+				programs[s.ID] = string(s.Program)
+			}
+		}
+		row := *inv
+		row.Program = programs[inv.SurveyID]
+		list[i] = &row
 	}
 	if surveyID == "" {
 		return list, nil
@@ -314,7 +394,7 @@ func (u *surveyUsecase) SubmitPublicResponse(sub *model.PartnerResponseSubmissio
 	}
 	linkToInvitation(sub, inv, survey)
 	sub.ID, sub.Status, sub.Sumber, sub.DiinputOleh = "", "", "TAUTAN_MITRA", ""
-	sub.SkorRataRata = averageScore(sub.Answers)
+	sub.SkorRataRata = model.WeightedScore(survey.Questions, sub.Answers)
 	return u.repo.SubmitResponse(sub)
 }
 
@@ -350,19 +430,8 @@ func (u *surveyUsecase) SubmitManualResponse(userID string, sub *model.PartnerRe
 	sub.ID, sub.Status = "", ""
 	sub.DiinputOleh = userID
 	sub.Sumber = "INPUT_KOORDINATOR"
-	sub.SkorRataRata = averageScore(sub.Answers)
+	sub.SkorRataRata = model.WeightedScore(survey.Questions, sub.Answers)
 	return u.repo.SubmitManualResponse(sub)
-}
-
-func averageScore(answers []*model.PartnerResponseAnswer) float64 {
-	if len(answers) == 0 {
-		return 0
-	}
-	total := 0
-	for _, a := range answers {
-		total += a.Nilai
-	}
-	return float64(total) / float64(len(answers))
 }
 
 func (u *surveyUsecase) GetRecap(surveyID string) (*model.SurveyRecap, error) {
@@ -384,7 +453,15 @@ func (u *surveyUsecase) DuplicateTemplate(id string, createdBy string) (*model.P
 	return u.repo.DuplicateTemplate(id, createdBy)
 }
 
+// ArchiveTemplate hanya berlaku untuk instrumen aktif; draf dihapus, bukan diarsipkan.
 func (u *surveyUsecase) ArchiveTemplate(id string) error {
+	survey, err := u.repo.FindSurveyByID(id)
+	if err != nil {
+		return err
+	}
+	if !surveyUsable(survey) {
+		return errors.New("hanya instrumen aktif yang dapat diarsipkan")
+	}
 	return u.repo.ArchiveTemplate(id)
 }
 
@@ -395,7 +472,6 @@ const (
 	invitationFilled    = "DIISI"
 	invitationExpired   = "KEDALUWARSA"
 	invitationCancelled = "DIBATALKAN"
-	invitationValidity  = 30 * 24 * time.Hour
 )
 
 func (u *surveyUsecase) openInvitation(id string) (*model.PartnerInvitation, error) {
@@ -424,8 +500,14 @@ func (u *surveyUsecase) SendInvitation(id string) error {
 	if inv.Status != "" && inv.Status != invitationCreated && inv.Status != invitationSent {
 		return errors.New("undangan hanya dapat dikirim saat berstatus Dibuat")
 	}
-	if invitationLapsed(inv) {
+	if inv.Status == invitationSent && invitationLapsed(inv) {
 		return errors.New("tautan undangan sudah kedaluwarsa; gunakan Kirim Ulang")
+	}
+	if inv.Status != invitationSent {
+		// Masa berlaku dihitung sejak tautan dikirim, bukan sejak undangan disiapkan.
+		if err := u.repo.ExtendInvitation(id, u.invitationDeadline()); err != nil {
+			return err
+		}
 	}
 	return u.repo.UpdateInvitationStatus(id, invitationSent)
 }
@@ -455,7 +537,7 @@ func (u *surveyUsecase) ResendInvitation(id string) error {
 		return errors.New("kirim ulang hanya untuk undangan yang sudah terkirim atau kedaluwarsa")
 	}
 	if invitationLapsed(inv) {
-		if err := u.repo.ExtendInvitation(id, time.Now().Add(invitationValidity)); err != nil {
+		if err := u.repo.ExtendInvitation(id, u.invitationDeadline()); err != nil {
 			return err
 		}
 	}

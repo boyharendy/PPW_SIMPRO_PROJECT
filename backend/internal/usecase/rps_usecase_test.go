@@ -2,6 +2,7 @@ package usecase_test
 
 import (
 	"testing"
+	"time"
 
 	"simpro-backend/internal/model"
 	"simpro-backend/internal/repository"
@@ -239,5 +240,38 @@ func TestRpsImprovementPlanStatusValidated(t *testing.T) {
 	}
 	if err := uc.UpdateImprovementPlans("tidak-ada", []*model.CourseImprovementPlan{plan}); err == nil {
 		t.Fatal("RPS yang tidak ada seharusnya ditolak")
+	}
+}
+
+func TestRpsResubmissionNeedsRevisedFile(t *testing.T) {
+	uc := usecase.NewRpsUsecase(repository.NewMemoryRpsRepository())
+	sub, err := uc.CreateSubmission("dosen-1", &model.RpsSubmission{
+		CourseID: "c1", AcademicPeriodID: "p1", DosenPenyusunID: "dosen-1", DokumenURL: "attachment:berkas-1",
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := uc.SubmitForReview(sub.ID); err != nil {
+		t.Fatal(err)
+	}
+	if err := uc.AssignReviewers(sub.ID, []string{"dosen-2"}); err != nil {
+		t.Fatal(err)
+	}
+	items := []*model.RpsReviewItem{}
+	for _, k := range []string{model.RpsKomponenCplCpmk, model.RpsKomponenBahanKajian, model.RpsKomponenMetode, model.RpsKomponenPenilaian, model.RpsKomponenReferensi} {
+		items = append(items, &model.RpsReviewItem{Komponen: k, Hasil: "PERLU_PERBAIKAN", Catatan: "Perbaiki"})
+	}
+	if err := uc.ReviewSubmissionWithChecklist(sub.ID, "dosen-2", "Belum sesuai", "PERLU_REVISI", items); err != nil {
+		t.Fatal(err)
+	}
+	if err := uc.SubmitForReview(sub.ID); err == nil {
+		t.Fatal("RPS dengan berkas yang sama tidak boleh diajukan kembali")
+	}
+	time.Sleep(20 * time.Millisecond) // jam Windows tidak selalu bergerak di antara dua perintah berurutan
+	if _, err := uc.UpdateSubmission(sub.ID, &model.RpsSubmission{DokumenURL: "attachment:berkas-2"}); err != nil {
+		t.Fatal(err)
+	}
+	if err := uc.SubmitForReview(sub.ID); err != nil {
+		t.Fatalf("versi baru seharusnya dapat diajukan: %v", err)
 	}
 }

@@ -14,6 +14,8 @@ import type { RkaDocument } from '@/lib/types';
 import { formatRupiah } from '@/lib/utils';
 import MotionCard from '@/components/motion/MotionCard';
 
+const TITLE_PREFIX = 'RKA Program Studi Sistem Informasi TA ';
+
 export default function Page() {
   const router = useRouter();
   const { user, currentRole } = useUser();
@@ -54,10 +56,17 @@ export default function Page() {
     };
   }, [loadData]);
 
+  const yearChoices = [new Date().getFullYear(), new Date().getFullYear() + 1];
+  const pickYear = (year: number | string) => {
+    setTahunBaru(String(year));
+    setJudulBaru((prev) => (!prev || prev.startsWith(TITLE_PREFIX) ? `${TITLE_PREFIX}${year}` : prev));
+  };
+
   const handleOpenCreateModal = () => {
-    const nextYear = new Date().getFullYear() + 1;
-    setTahunBaru(String(nextYear));
-    setJudulBaru(`RKA Program Studi Informatika TA ${nextYear}`);
+    // Tahun ini lebih dulu; bila RKA-nya sudah ada, tawarkan tahun kosong berikutnya.
+    let year = yearChoices[0];
+    while (docs.some((d) => Number(d.tahun_anggaran) === year)) year += 1;
+    pickYear(year);
     setFormError(null);
     setShowModal(true);
   };
@@ -168,9 +177,9 @@ export default function Page() {
       header: 'Aksi',
       className: 'text-right',
       render: (row) => {
-        const hasPendingVersion =
-          row.status === 'DRAF' ||
-          (row.versions || []).some((v) => v.status === 'DRAF' || v.status === 'DIAJUKAN');
+        // Draf RKA baru, atau revisi RKA aktif yang sudah diajukan Admin Prodi.
+        const needsApproval =
+          row.status === 'DRAF' || (row.versions || []).some((v) => v.status === 'DIAJUKAN');
         return (
           <div className="flex items-center justify-end gap-1.5 flex-wrap xl:flex-nowrap">
             {isAdminProdi && row.status === 'AKTIF' && (
@@ -191,7 +200,7 @@ export default function Page() {
                 <BarChart3 size={13} aria-hidden="true" /> Monitoring Serapan
               </button>
             )}
-            {isKaprodi && hasPendingVersion && row.status !== 'AKTIF' && (
+            {isKaprodi && needsApproval && (
               <button
                 type="button"
                 onClick={() => router.push(`/dashboard/rka/${row.tahun_anggaran}`)}
@@ -274,17 +283,29 @@ export default function Page() {
                 min={2020}
                 max={2100}
                 value={tahunBaru}
-                onChange={(e) => {
-                  const val = e.target.value;
-                  setTahunBaru(val);
-                  if (!judulBaru || judulBaru.startsWith('RKA Program Studi Informatika TA ')) {
-                    setJudulBaru(`RKA Program Studi Informatika TA ${val}`);
-                  }
-                }}
-                placeholder="Contoh: 2026"
+                onChange={(e) => pickYear(e.target.value)}
+                placeholder={`Contoh: ${yearChoices[0]}`}
                 className="input-field tabular-nums"
                 required
               />
+              <div className="mt-1.5 flex flex-wrap gap-1.5">
+                {yearChoices.map((y, i) => {
+                  const taken = docs.some((d) => Number(d.tahun_anggaran) === y);
+                  return (
+                    <button
+                      key={y}
+                      type="button"
+                      disabled={taken}
+                      onClick={() => pickYear(y)}
+                      className={`rounded-lg border px-2.5 py-1 text-[11px] font-semibold transition-colors disabled:opacity-50 ${
+                        tahunBaru === String(y) ? 'border-blue-600 bg-blue-600 text-white' : 'border-slate-200 bg-white text-slate-600 hover:bg-slate-50'
+                      }`}
+                    >
+                      {i === 0 ? 'Tahun ini' : 'Tahun depan'} ({y}){taken ? ' sudah ada' : ''}
+                    </button>
+                  );
+                })}
+              </div>
             </div>
 
             <div>
@@ -295,7 +316,7 @@ export default function Page() {
                 type="text"
                 value={judulBaru}
                 onChange={(e) => setJudulBaru(e.target.value)}
-                placeholder="Contoh: RKA Program Studi Informatika TA 2026"
+                placeholder={`Contoh: ${TITLE_PREFIX}${yearChoices[0]}`}
                 className="input-field"
                 required
               />

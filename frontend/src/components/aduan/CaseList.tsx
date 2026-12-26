@@ -28,11 +28,16 @@ export interface CaseRow {
   umur_hari?: number;
   is_escalated_kaprodi?: boolean;
   solusi_tindak_lanjut?: string;
+  alasan_penutupan?: string;
+  petugas_satgas?: string;
+  rating_kepuasan?: number | null;
+  komentar_kepuasan?: string;
   dispositions?: {
     id: string;
     deadline_tindak_lanjut?: string;
     status: string;
-    catatan?: string;
+    kepada_petugas_id?: string;
+    catatan_disposisi?: string;
   }[];
   messages?: {
     id: string;

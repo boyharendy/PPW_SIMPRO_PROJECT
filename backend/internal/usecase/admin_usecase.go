@@ -1,7 +1,9 @@
 package usecase
 
 import (
+	"encoding/json"
 	"errors"
+	"fmt"
 	"strconv"
 	"strings"
 
@@ -72,13 +74,31 @@ func (u *adminUsecase) UpdateSetting(key, value string) error {
 	if strings.TrimSpace(key) == "" {
 		return errors.New("key konfigurasi tidak boleh kosong")
 	}
-	if key == "max_upload_mb" {
-		mb, err := strconv.Atoi(value)
-		if err != nil || mb < 1 || mb > 256 {
-			return errors.New("batas unggahan harus 1 sampai 256 MB")
-		}
+	value = strings.TrimSpace(value)
+	if err := validateSetting(key, value); err != nil {
+		return err
 	}
 	return u.repo.UpdateSetting(key, value)
+}
+
+// validateSetting hanya menerima pengaturan yang benar-benar dipakai sistem, dalam rentang wajarnya.
+func validateSetting(key, value string) error {
+	if key == model.SettingComplaintVerify {
+		var days model.ComplaintVerifyDays
+		if json.Unmarshal([]byte(value), &days) != nil || !days.Valid() {
+			return errors.New("batas verifikasi aduan harus 1 sampai 30 hari untuk aduan umum dan sensitif")
+		}
+		return nil
+	}
+	rule, ok := model.SettingRules[key]
+	if !ok {
+		return errors.New("pengaturan tidak dikenal: " + key)
+	}
+	n, err := strconv.Atoi(value)
+	if err != nil || n < rule.Min || n > rule.Max {
+		return fmt.Errorf("%s harus berupa angka %d sampai %d", rule.Label, rule.Min, rule.Max)
+	}
+	return nil
 }
 
 func (u *adminUsecase) GetUserRoles() ([]*model.UserRoleAssignment, error) {
@@ -121,6 +141,13 @@ func (u *adminUsecase) AssignUserRoleByActor(actorID string, actorRole model.Rol
 		}
 	default:
 		return ErrForbiddenRoleAction
+	}
+	if account, err := u.findAccount(assignment.UserID); err == nil {
+		if err := checkRoleFitsAccount(account, role); err != nil {
+			return err
+		}
+	} else if !errors.Is(err, errAccountNotFound) {
+		return err
 	}
 
 	if err := u.repo.AssignUserRole(assignment); err != nil {
@@ -176,6 +203,10 @@ func (u *adminUsecase) RevokeUserRoleByActor(actorID string, actorRole model.Rol
 		}
 	} else if actorRole != model.RoleKaprodi {
 		return ErrForbiddenRoleAction
+	} else if target == nil {
+		return errors.New("penugasan peran tidak ditemukan")
+	} else if role := strings.ToUpper(target.Role); role == string(model.RoleKaprodi) || role == string(model.RoleAdminProdi) {
+		return fmt.Errorf("%w: jabatan struktural mengikuti data induk prodi", ErrForbiddenRoleAction)
 	}
 
 	if err := u.repo.RevokeUserRole(id); err != nil {

@@ -23,6 +23,7 @@ type Config struct {
 	ServerHost         string
 	ServerPort         string
 	ServerEnv          string
+	LocalStore         string
 	APIPrefix          string
 	FrontendURL        string
 	JWTSecret          string
@@ -78,6 +79,7 @@ func LoadConfig() *Config {
 
 	return &Config{
 		DBMode:     strings.ToLower(getEnv("SIMPRO_DB_MODE", "auto")),
+		LocalStore: strings.ToLower(strings.TrimSpace(os.Getenv("SIMPRO_LOCAL_STORE"))),
 		ServerHost: os.Getenv("SERVER_HOST"),
 		ServerPort: port,
 		RedisURL:   os.Getenv("REDIS_URL"), PermitSecret: os.Getenv("PERMIT_SECRET"),
@@ -133,11 +135,42 @@ func validProxies(proxies []string) error {
 
 func (c *Config) Local() bool { return c.ServerEnv == "development" || c.ServerEnv == "test" }
 
+// LocalSupabase berarti mode pengembangan (ganti peran tanpa login) yang menyimpan data ke
+// Supabase. Karena tanpa login, mode ini hanya boleh dibuka dari komputer yang sama.
+func (c *Config) LocalSupabase() bool {
+	return c.ServerEnv == "development" && c.LocalStore == "supabase"
+}
+
+// keepLocal memastikan backend mode LocalSupabase hanya mendengarkan alamat loopback.
+func (c *Config) keepLocal() error {
+	if c.ServerHost == "" {
+		c.ServerHost = "127.0.0.1"
+	}
+	if ip := net.ParseIP(c.ServerHost); c.ServerHost != "localhost" && (ip == nil || !ip.IsLoopback()) {
+		return errors.New("SIMPRO_LOCAL_STORE=supabase tidak memakai login, jadi SERVER_HOST harus 127.0.0.1")
+	}
+	if c.JWTSecret == "" {
+		var key [32]byte
+		if _, err := rand.Read(key[:]); err != nil {
+			return err
+		}
+		c.JWTSecret = hex.EncodeToString(key[:])
+	}
+	return nil
+}
+
 func (c *Config) Validate() error {
 	if err := validProxies(c.TrustedProxies); err != nil {
 		return err
 	}
-	if c.Local() {
+	if c.LocalStore != "" && c.LocalStore != "memory" && c.LocalStore != "supabase" {
+		return errors.New("SIMPRO_LOCAL_STORE harus memory atau supabase")
+	}
+	if c.LocalSupabase() {
+		if err := c.keepLocal(); err != nil {
+			return err
+		}
+	} else if c.Local() {
 		for _, value := range []*string{&c.JWTSecret, &c.PermitSecret, &c.TicketPepper} {
 			if *value == "" {
 				var key [32]byte
@@ -149,7 +182,7 @@ func (c *Config) Validate() error {
 		}
 		return nil
 	}
-	if c.ServerEnv != "production" && c.ServerEnv != "staging" {
+	if !c.LocalSupabase() && c.ServerEnv != "production" && c.ServerEnv != "staging" {
 		return errors.New("SERVER_ENV tidak dikenal")
 	}
 	if c.DBMode == "" {

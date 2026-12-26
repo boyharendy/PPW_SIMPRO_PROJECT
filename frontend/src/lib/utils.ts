@@ -89,7 +89,7 @@ export function getStatusColor(status: string): string {
   if ([
     'DIAJUKAN', 'MENUNGGU', 'DALAM_REVIEW', 'BERJALAN', 'DILAPORKAN',
     'DIREVIEW', 'SEBAGIAN', 'PERLU_PERBAIKAN', 'PERLU_REVISI', 'TERKIRIM',
-    'DITUGASKAN', 'DITERUSKAN', 'DIVERIFIKASI', 'DITINDAKLANJUTI', 'DITINJAU', 'SEDANG', 'DALAM_PROSES', 'SEGERA_KEDALUWARSA'
+    'DITUGASKAN', 'DITERUSKAN', 'DIVERIFIKASI', 'DIDISPOSISIKAN', 'DITINDAKLANJUTI', 'DITINJAU', 'SEDANG', 'DALAM_PROSES', 'SEGERA_KEDALUWARSA'
   ].includes(s)) {
     return 'bg-amber-50 text-amber-700 border-amber-200';
   }
@@ -207,6 +207,7 @@ export function getStatusLabel(status: string): string {
 
     // Aduan
     DIVERIFIKASI: 'Diverifikasi',
+    DIDISPOSISIKAN: 'Didisposisikan',
     DITINDAKLANJUTI: 'Ditindaklanjuti',
     DIESKALASI: 'Dieskalasi',
     PELAPOR: 'Pelapor Anonim',
@@ -280,4 +281,9 @@ export async function copyToClipboard(text: string): Promise<boolean> {
   } catch {
     return false;
   }
+}
+
+/** Angka desimal gaya Indonesia, mis. 4,06; `min` mengatur jumlah desimal yang selalu tampil. */
+export function formatDecimal(value: number, max = 2, min = max): string {
+  return value.toLocaleString('id-ID', { minimumFractionDigits: min, maximumFractionDigits: max });
 }

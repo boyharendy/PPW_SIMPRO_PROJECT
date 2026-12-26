@@ -199,7 +199,7 @@ export default function RkaWorkingActivityCard({
                   <input
                     type="number"
                     min={0}
-                    step={50000}
+                    step={1}
                     value={p.harga_satuan}
                     onChange={(e) => onUpdatePos(p.id, { harga_satuan: Number(e.target.value) })}
                     className="input-field py-1 px-2 text-xs font-mono text-right"

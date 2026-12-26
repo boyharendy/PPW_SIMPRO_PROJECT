@@ -8,6 +8,7 @@ import {
   ensureVerifierAuthor,
   resolveEligibleVerifiers,
 } from '@/lib/publication-verifiers';
+import { contributionProblem, ensureBalancedAuthorContributions, parseContribution } from '@/lib/publication-utils';
 import PageHeader from '@/components/ui/PageHeader';
 import { AddLecturerModal } from '@/components/srms/QuickReferenceModals';
 import { useUser } from '@/lib/context';
@@ -24,6 +25,7 @@ type Penulis = {
   tipe: AuthorType;
   peran: AuthorRole;
   urutan: number;
+  persentase_kontribusi?: number;
 };
 
 const PERINGKAT_OPTIONS: Record<string, { value: PublicationRank; label: string }[]> = {
@@ -125,6 +127,9 @@ export default function Page() {
     setPenulisList((prev) => prev.map((p, i) => (i === idx ? { ...p, [field]: value } : p)));
   };
 
+  const updateKontribusi = (idx: number, value: string) =>
+    setPenulisList((prev) => prev.map((p, i) => (i === idx ? { ...p, persentase_kontribusi: parseContribution(value) } : p)));
+
   const handleSubmit = async (targetStatus: PublicationStatus) => {
     setErrorMsg('');
     if (!judul.trim()) {
@@ -141,6 +146,8 @@ export default function Page() {
       setErrorMsg(`Nama penulis ke-${unnamed + 1} wajib diisi.`);
       return;
     }
+    const shareProblem = contributionProblem(penulisList.map((p) => p.persentase_kontribusi));
+    if (shareProblem) return setErrorMsg(shareProblem);
     if (targetStatus !== 'DRAF' && !buktiLink.trim() && !buktiFile) {
       setErrorMsg('Sertakan bukti submit (tautan atau berkas) untuk mengajukan, atau simpan sebagai draf.');
       return;
@@ -167,6 +174,7 @@ export default function Page() {
           tipe_penulis: p.tipe,
           peran: p.peran,
           urutan: p.urutan,
+          persentase_kontribusi: p.persentase_kontribusi,
         };
       });
       const finalAuthors = hasMahasiswa
@@ -182,7 +190,7 @@ export default function Page() {
         doi: doi.trim() || undefined,
         url: urlPublikasi.trim() || undefined,
         verifikator_id: selectedVerif?.id,
-        authors: finalAuthors,
+        authors: penulisList[0]?.persentase_kontribusi ? finalAuthors : ensureBalancedAuthorContributions(finalAuthors),
       });
       if (targetStatus !== 'DRAF') {
         try {
@@ -325,6 +333,7 @@ export default function Page() {
                     <th className="px-3 py-2 text-left text-xs font-medium text-slate-400">Nama Penulis</th>
                     <th className="px-3 py-2 text-left text-xs font-medium text-slate-400 w-36">Tipe</th>
                     <th className="px-3 py-2 text-left text-xs font-medium text-slate-400 w-44">Peran</th>
+                    <th className="px-3 py-2 text-left text-xs font-medium text-slate-400 w-28">Kontribusi (%)</th>
                     <th className="px-3 py-2 w-10"></th>
                   </tr>
                 </thead>
@@ -344,6 +353,19 @@ export default function Page() {
                         <select value={p.peran} onChange={(e) => updatePenulis(idx, 'peran', e.target.value)} className="w-full bg-slate-50 border border-slate-200 rounded-lg px-2 py-1.5 text-sm">
                           {Object.entries(PERAN_LABELS).map(([v, l]) => <option key={v} value={v}>{l}</option>)}
                         </select>
+                      </td>
+                      <td className="px-3 py-2">
+                        <input
+                          type="number"
+                          min="0"
+                          max="100"
+                          step="0.01"
+                          value={p.persentase_kontribusi ?? ''}
+                          onChange={(e) => updateKontribusi(idx, e.target.value)}
+                          className="w-full bg-slate-50 border border-slate-200 rounded-lg px-2 py-1.5 text-sm"
+                          placeholder="Rata"
+                          aria-label={`Kontribusi penulis ${idx + 1} (%)`}
+                        />
                       </td>
                       <td className="px-3 py-2 text-center">
                         {penulisList.length > 1 && (

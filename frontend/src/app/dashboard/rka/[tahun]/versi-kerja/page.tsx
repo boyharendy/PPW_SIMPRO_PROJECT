@@ -6,7 +6,7 @@ import { AlertCircle, CheckCircle2, Lock, Plus } from 'lucide-react';
 import PageHeader from '@/components/ui/PageHeader';
 import RkaWorkingActivityCard from '@/components/rka/RkaWorkingActivityCard';
 import { rkaService } from '@/lib/api';
-import { useLecturers } from '@/lib/hooks/useLecturers';
+import { useStaff } from '@/lib/hooks/useStaff';
 import { useUser } from '@/lib/context';
 import {
   canEditRkaMetadata,
@@ -25,7 +25,7 @@ export default function Page() {
   const isKaprodi = currentRole === 'KAPRODI';
   const canEditRka = isKaprodi || currentRole === 'ADMIN_PRODI';
 
-  const lecturers = useLecturers();
+  const staff = useStaff();
 
   const [doc, setDoc] = useState<RkaDocument | null>(null);
   const [judulRka, setJudulRka] = useState('');
@@ -36,7 +36,7 @@ export default function Page() {
 
   const loadData = useCallback(async () => {
     try {
-      const res = await rkaService.getRkaByYear(tahun || '2025');
+      const res = await rkaService.getRkaByYear(tahun);
       if (res.data) {
         setDoc(res.data);
         setJudulRka(res.data.judul || '');
@@ -68,13 +68,13 @@ export default function Page() {
     const actId = crypto.randomUUID();
     const newAct: RkaActivity = {
       id: actId,
-      rka_id: doc?.id || `rka-${tahun || '2025'}`,
+      rka_id: doc?.id || `rka-${tahun}`,
       kode_kegiatan: `KEG-0${nextIdx}`,
       nama_kegiatan: 'Kegiatan Program Studi Baru',
       indikator_kinerja: 'Terlaksananya kegiatan sesuai target mutu',
-      target_indikator: '100%',
-      jadwal_mulai: `${tahun || '2025'}-03-01`,
-      jadwal_selesai: `${tahun || '2025'}-11-30`,
+      target_indikator: '',
+      jadwal_mulai: `${tahun}-03-01`,
+      jadwal_selesai: `${tahun}-11-30`,
       penanggung_jawab_id: '',
       status_pelaksanaan: 'BELUM_DILAKSANAKAN',
       is_active: true,
@@ -162,7 +162,7 @@ export default function Page() {
     setErrorMsg(null);
 
     if (submitOrApprove) {
-      const check = validateRkaForApproval(kegiatan);
+      const check = validateRkaForApproval(kegiatan, doc.tahun_anggaran);
       if (!check.valid) {
         setErrorMsg(check.errors[0] || 'Rincian pos anggaran wajib lengkap dengan nominal >= 0 sebelum diajukan.');
         return;
@@ -215,9 +215,9 @@ export default function Page() {
     return (
       <div className="space-y-4">
         <PageHeader
-          title={`Penyusunan Versi Kerja RKA ${tahun || '2025'}`}
-          backHref={`/dashboard/rka/${tahun || '2025'}`}
-          backLabel={`Kembali ke RKA ${tahun || '2025'}`}
+          title={`Penyusunan Versi Kerja RKA ${tahun}`}
+          backHref={`/dashboard/rka/${tahun}`}
+          backLabel={`Kembali ke RKA ${tahun}`}
         />
         <div className="card p-8 text-center space-y-2">
           <Lock className="mx-auto text-slate-400" size={28} />
@@ -239,10 +239,10 @@ export default function Page() {
   return (
     <div className="space-y-6">
       <PageHeader
-        title={`Penyusunan Versi Kerja RKA ${tahun || '2025'}`}
+        title={`Penyusunan Versi Kerja RKA ${tahun}`}
         description="Penyusunan dan pengeditan draf pagu RKA. Total pagu dihitung otomatis dari seluruh pos anggaran."
-        backHref={`/dashboard/rka/${tahun || '2025'}`}
-        backLabel={`Kembali ke RKA ${tahun || '2025'}`}
+        backHref={`/dashboard/rka/${tahun}`}
+        backLabel={`Kembali ke RKA ${tahun}`}
         actions={
           <div className="flex items-center gap-3 flex-wrap">
             <span className="text-xs text-slate-500">
@@ -273,7 +273,7 @@ export default function Page() {
               type="text"
               value={judulRka}
               onChange={(e) => setJudulRka(e.target.value)}
-              placeholder={`RKA Program Studi Tahun Anggaran ${tahun || '2025'}`}
+              placeholder={`RKA Program Studi Tahun Anggaran ${tahun}`}
               className="input-field text-xs"
             />
           </div>
@@ -306,7 +306,7 @@ export default function Page() {
           <RkaWorkingActivityCard
             key={k.id}
             activity={k}
-            lecturers={lecturers}
+            lecturers={staff}
             index={idx}
             onUpdateActivity={(patch) => handleUpdateKegiatan(k.id, patch)}
             onDeleteActivity={() => handleDeleteKegiatan(k.id)}

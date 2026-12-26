@@ -4,6 +4,7 @@ import React, { useState, useEffect, useMemo } from 'react';
 import PageHeader from '@/components/ui/PageHeader';
 import { ExportMenu } from '@/components/ui/ExportMenu';
 import { DataTable, DataTableColumn } from '@/components/ui/DataTable';
+import LoadErrorNotice, { errorText, loadOk } from '@/components/ui/LoadErrorNotice';
 import { useApp } from '@/lib/context';
 import { publicationService } from '@/lib/api';
 import {
@@ -26,24 +27,26 @@ export default function Page() {
   const [publications, setPublications] = useState<Publication[]>([]);
   const [selectedYear, setSelectedYear] = useState<string>('ALL');
   const [selectedView, setSelectedView] = useState<PublicationRecapView>('TAHUN');
+  const [loadError, setLoadError] = useState<string | null>(null);
+  const [reloadKey, setReloadKey] = useState(0);
 
   useEffect(() => {
     let active = true;
-    publicationService
-      .getPublications()
-      .catch(() => ({ data: [] as Publication[] }))
+    loadOk(publicationService.getPublications())
       .then((pubRes) => {
         if (!active) return;
         setPublications(pubRes.data || []);
+        setLoadError(null);
       })
-      .catch(() => {
+      .catch((err) => {
         if (!active) return;
         setPublications([]);
+        setLoadError(errorText(err, 'Rekap publikasi gagal dimuat.'));
       });
     return () => {
       active = false;
     };
-  }, [user.activeRole]);
+  }, [user.activeRole, reloadKey]);
 
   // Kaprodi melihat rekap seluruh prodi, Dosen hanya karya miliknya.
   const isOwnScope = user.activeRole !== 'KAPRODI';
@@ -60,10 +63,10 @@ export default function Page() {
     [publications, isOwnScope, user.id]
   );
 
-  const availableYears = useMemo(() => {
-    const years = Array.from(new Set(validPubs.map((p) => p.tahun))).sort((a, b) => b - a);
-    return years.length > 0 ? years : [2025, 2024];
-  }, [validPubs]);
+  const availableYears = useMemo(
+    () => Array.from(new Set(validPubs.map((p) => p.tahun))).sort((a, b) => b - a),
+    [validPubs]
+  );
 
   const filteredPubs = useMemo(
     () => (selectedYear === 'ALL' ? validPubs : validPubs.filter((p) => String(p.tahun) === selectedYear)),
@@ -90,6 +93,12 @@ export default function Page() {
       rank: idx + 1,
     }));
   }, [filteredPubs, selectedView]);
+
+  const emptyMessage = loadError ? 'Data belum dapat ditampilkan.' : 'Belum ada data publikasi tercatat.';
+  let recapSummary = `Total ${filteredPubs.length} karya · Diurutkan dari jumlah terbanyak`;
+  if (loadError) recapSummary = 'Jumlah karya belum dapat dihitung.';
+  else if (filteredPubs.length === 0) recapSummary = 'Total 0 karya';
+  else if (selectedView === 'TAHUN') recapSummary = `Total ${filteredPubs.length} karya pada ${yearRows.length} tahun`;
 
   const yearColumns: DataTableColumn<PublicationYearRow>[] = [
     { key: 'tahun', header: 'Tahun', render: (r) => <span className="font-bold text-slate-900">{r.tahun}</span> },
@@ -185,14 +194,14 @@ export default function Page() {
         }
       />
 
+      {loadError && <LoadErrorNotice message={loadError} onRetry={() => setReloadKey((k) => k + 1)} />}
+
       <MotionCard index={0} interactive={false} className="card space-y-4">
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div>
             <h3 className="text-base font-semibold text-slate-900">{activeViewMeta.tableTitle}</h3>
             <p className="text-xs text-slate-500 mt-0.5 tabular-nums">
-              {selectedView === 'TAHUN'
-                ? `Total ${filteredPubs.length} karya pada ${yearRows.length} tahun`
-                : `Total ${filteredPubs.length} karya · Diurutkan dari jumlah terbanyak`}
+              {recapSummary}
             </p>
           </div>
           <select
@@ -210,9 +219,9 @@ export default function Page() {
         </div>
 
         {selectedView === 'TAHUN' ? (
-          <DataTable columns={yearColumns} data={yearRows} emptyMessage="Belum ada data publikasi tercatat." />
+          <DataTable columns={yearColumns} data={yearRows} emptyMessage={emptyMessage} />
         ) : (
-          <DataTable columns={distributionColumns} data={distributionRows} emptyMessage="Belum ada data publikasi tercatat." />
+          <DataTable columns={distributionColumns} data={loadError ? [] : distributionRows} emptyMessage={emptyMessage} />
         )}
       </MotionCard>
     </div>

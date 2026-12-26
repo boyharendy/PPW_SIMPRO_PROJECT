@@ -125,6 +125,7 @@ export interface SurveyRecap {
   total_undangan?: number;
   total_responden: number;
   response_rate?: number;
+  undangan_terisi?: number;
   rata_rata_skor: number;
   skor_rata_rata?: number;
   skala_maks: number;

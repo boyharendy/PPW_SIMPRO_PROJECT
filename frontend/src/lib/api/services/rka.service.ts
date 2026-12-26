@@ -492,7 +492,7 @@ export const rkaService = {
         ? cloneActivities(versions[workingIdx].draft_payload!.activities as RkaActivity[])
         : cloneActivities(doc.activities);
 
-    const validation = validateRkaForApproval(targetActivities);
+    const validation = validateRkaForApproval(targetActivities, doc.tahun_anggaran);
     if (!validation.valid) {
       return { success: false, message: validation.errors.join(' '), data: await enrich(doc) };
     }
@@ -637,7 +637,7 @@ export const rkaService = {
       method: 'POST',
       body: {
         budget_item_id: data.rka_budget_item_id,
-        tanggal_realisasi: data.tanggal_realisasi || new Date().toISOString().split('T')[0],
+        tanggal_realisasi: data.tanggal_realisasi || new Date().toLocaleDateString('en-CA'),
         nominal: Number(data.nominal_realisasi) || 0,
         uraian: data.uraian || 'Pengeluaran anggaran',
         sumber_pencatatan: data.sumber_pencatatan || 'MANUAL',

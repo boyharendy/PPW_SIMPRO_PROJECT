@@ -25,4 +25,7 @@ type DashboardStats struct {
 	RpsMenungguReviewCount      int     `json:"rps_menunggu_review_count"`
 	EvaluasiTerkumpulPersen     float64 `json:"evaluasi_terkumpul_persen"`
 	AduanTerbukaCount           int     `json:"aduan_terbuka_count"`
+	TotalAduanCount             int     `json:"total_aduan_count"`
+	// TahunAnggaranRka adalah tahun asal pagu dan serapan di atas; kosong bila belum ada RKA.
+	TahunAnggaranRka string `json:"tahun_anggaran_rka"`
 }

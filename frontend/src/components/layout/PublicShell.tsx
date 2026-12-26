@@ -74,8 +74,8 @@ export default function PublicShell({
       </main>
 
       {/* Footer */}
-      <footer className="py-6 border-t border-slate-200 text-center text-xs text-slate-400 bg-white">
-        © 2025–2026 SIMPRO — Program Studi Sarjana Sistem Informasi. Akses Terbuka Aman.
+      <footer suppressHydrationWarning className="py-6 border-t border-slate-200 text-center text-xs text-slate-400 bg-white">
+        © 2025–{new Date().getFullYear()} SIMPRO — Program Studi Sarjana Sistem Informasi. Akses Terbuka Aman.
       </footer>
     </div>
     </SmoothScrollProvider>

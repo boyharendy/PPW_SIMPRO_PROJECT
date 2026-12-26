@@ -3,6 +3,7 @@ package main
 import (
 	"context"
 	"errors"
+	"fmt"
 	"github.com/gin-gonic/gin"
 	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/redis/go-redis/v9"
@@ -56,11 +57,12 @@ func fromStore(store database.Store) repos {
 }
 func memory() repos {
 	users := repository.NewMemoryUserRepository()
+	admin := repository.NewLinkedMemoryAdminRepository(users)
 	return repos{
 		users:      users,
 		ref:        repository.NewMemoryReferenceRepository(),
 		surveys:    repository.NewMemorySurveyRepository(),
-		complaints: repository.NewMemoryComplaintRepository(),
+		complaints: repository.NewMemoryComplaintRepository(admin),
 		pubs:       repository.NewMemoryPublicationRepository(),
 		trips:      repository.NewMemoryTripRepository(),
 		rka:        repository.NewMemoryRkaRepository(),
@@ -68,7 +70,7 @@ func memory() repos {
 		eval:       repository.NewMemoryEvaluationRepository(),
 		perwalian:  repository.NewMemoryPerwalianRepository(),
 		files:      repository.NewMemoryAttachmentRepository(),
-		admin:      repository.NewLinkedMemoryAdminRepository(users),
+		admin:      admin,
 	}
 }
 
@@ -83,16 +85,16 @@ type application struct {
 func (a application) handlers(ctx context.Context, r repos, rollback func(func())) delivery.RouterParams {
 	complaints := usecase.NewSecureComplaints(r.complaints, a.permits, []byte(a.cfg.TicketPepper), r.ref)
 	files := usecase.NewPrivateAttachments(ctx, r.files, r.admin, a.objects, rollback)
-	surveys := handler.NewSurveyHandler(usecase.NewSurveyUsecase(r.surveys))
+	surveys := handler.NewSurveyHandler(usecase.NewSurveyUsecase(r.surveys, r.admin))
 	surveys.Partners = r.ref
 	return delivery.RouterParams{Config: a.cfg, AuthHandler: a.auth, HealthHandler: handler.NewHealthHandler(a.cfg),
 		UserHandler: handler.NewUserHandler(usecase.NewUserUsecase(r.users)), ReferenceHandler: handler.NewReferenceHandler(r.ref, r.eval),
 		ComplaintHandler: handler.NewComplaintHandler(complaints, files), AttachmentHandler: handler.NewAttachmentHandler(files, r.attachmentAccess),
-		PublicationHandler: handler.NewPublicationHandler(usecase.NewPublicationUsecase(r.pubs, r.ref)), TripHandler: handler.NewTripHandler(usecase.NewTripUsecase(r.trips, r.rka), files),
+		PublicationHandler: handler.NewPublicationHandler(usecase.NewPublicationUsecase(r.pubs, r.ref)), TripHandler: handler.NewTripHandler(usecase.NewConfiguredTripUsecase(r.trips, r.rka, r.admin), files),
 		RpsHandler: handler.NewRpsHandler(usecase.NewCheckedRpsUsecase(r.rps, r.eval, r.ref)), EvaluationHandler: handler.NewEvaluationHandler(usecase.NewEvaluationUsecase(r.eval, r.ref)),
 		PerwalianHandler: handler.NewPerwalianHandler(usecase.NewPerwalianUsecase(r.perwalian)),
 		RkaHandler: handler.NewRkaHandler(usecase.NewRkaUsecase(r.rka)), SurveyHandler: surveys,
-		DashboardHandler: handler.NewDashboardHandler(r.surveys, r.pubs, r.trips, r.rka, r.rps, r.eval, r.complaints), AdminHandler: handler.NewAdminHandler(usecase.NewAdminUsecase(r.admin, a.jobs))}
+		DashboardHandler: handler.NewDashboardHandler(r.surveys, r.pubs, r.trips, r.rka, r.rps, r.eval, r.complaints).WithReferences(r.ref, r.admin), AdminHandler: handler.NewAdminHandler(usecase.NewAdminUsecase(r.admin, a.jobs))}
 }
 func (r repos) attachmentAccess(user *model.User, kind model.AttachmentEntityType, id string, write bool) bool {
 	uid, role := user.ID, user.ActiveRole
@@ -109,6 +111,9 @@ func (r repos) attachmentAccess(user *model.User, kind model.AttachmentEntityTyp
 	case model.AttachmentEntityCourseEval:
 		e, err := r.eval.FindByID(id)
 		return err == nil && (e.DiisiOleh == uid || !write && (role == model.RoleKaprodi || role == model.RoleGKM))
+	case model.AttachmentEntityRka:
+		doc, err := r.rka.FindByID(id)
+		return err == nil && doc != nil && (role == model.RoleKaprodi || role == model.RoleAdminProdi)
 	case model.AttachmentEntityComplaint, model.AttachmentEntityComplaintMessage:
 		if kind == model.AttachmentEntityComplaintMessage {
 			m, err := r.complaints.MessageByID(id)
@@ -149,6 +154,18 @@ func connectDirect(ctx context.Context, cfg *config.Config) (*pgxpool.Pool, *pgx
 	return pool, jobs, nil
 }
 
+// checkRest mencoba beberapa kali, karena sambungan pertama ke Supabase kadang lambat.
+func checkRest(store *database.RestStore) (err error) {
+	for attempt := 1; attempt <= 3; attempt++ {
+		if _, err = store.Count("app_settings", nil); err == nil {
+			return nil
+		}
+		log.Printf("Supabase belum menjawab (percobaan %d dari 3)", attempt)
+		time.Sleep(time.Second)
+	}
+	return err
+}
+
 func main() {
 	if err := run(); err != nil {
 		log.Fatal(err)
@@ -165,7 +182,7 @@ func run() error {
 	var pool *pgxpool.Pool
 	var local *storage.Memory
 	var rest *database.RestStore
-	if cfg.Local() {
+	if cfg.Local() && !cfg.LocalSupabase() {
 		r = memory()
 		if cfg.ServerEnv == "development" {
 			seedPersonaRoles(r)
@@ -190,8 +207,8 @@ func run() error {
 			// Port database sering diblokir jaringan kampus/kos; REST API Supabase memakai HTTPS (443).
 			log.Printf("Jalur database: REST API Supabase lewat HTTPS (%v)", err)
 			rest = database.NewRestStore(database.NewSupabaseClient(cfg.SupabaseURL, cfg.SupabaseServiceKey))
-			if _, err := rest.Count("app_settings", nil); err != nil {
-				return errors.New("REST API Supabase menolak kunci rahasia atau migrasi enable_https_backend_access belum dijalankan")
+			if err := checkRest(rest); err != nil {
+				return fmt.Errorf("REST API Supabase belum bisa dipakai; periksa jaringan, kunci rahasia, dan migrasi enable_https_backend_access: %w", err)
 			}
 			r = fromStore(rest)
 			app.auth = handler.NewCloudAuthHandler(identity.NewREST(cfg.SupabaseURL, cfg.SupabaseAnonKey, rest))
@@ -212,6 +229,11 @@ func run() error {
 			app.permits = permit.NewPermitManager(cfg.PermitSecret)
 		}
 		app.objects = storage.NewSupabase(cfg.SupabaseURL, cfg.SupabaseServiceKey)
+	}
+	if cfg.LocalSupabase() {
+		// Ganti peran tanpa login; router menolak akses dari luar komputer ini.
+		app.auth = handler.NewAuthHandler(usecase.NewAuthUsecase(newCachedUsers(r.users), cfg))
+		log.Println("Mode demo lokal: data disimpan ke Supabase, tanpa login, hanya untuk komputer ini")
 	}
 	app.jobs = scheduler.NewScheduler(r.surveys, r.pubs, r.trips, r.rka, r.rps, r.eval, r.complaints, r.admin)
 	app.jobs.Start()

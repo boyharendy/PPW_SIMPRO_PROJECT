@@ -29,6 +29,9 @@ const (
 	ComplaintCatLainnya              ComplaintCategory = "LAINNYA"
 )
 
+// WIB adalah zona waktu prodi; tanggal yang dilihat pelapor dihitung dengan zona ini.
+var WIB = time.FixedZone("WIB", 7*3600)
+
 type ComplaintMessage struct {
 	ID                string    `json:"id"`
 	ComplaintID       string    `json:"complaint_id"`

@@ -5,8 +5,10 @@ import (
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
+	"slices"
 	"strings"
 	"testing"
+	"time"
 
 	"simpro-backend/internal/config"
 	deliveryHttp "simpro-backend/internal/delivery/http"
@@ -655,6 +657,47 @@ func TestRouter_AllUIRolesAndLanCORS(t *testing.T) {
 		r.ServeHTTP(w, req)
 		if w.Code != http.StatusOK {
 			t.Fatalf("expected 200 on /dashboard/stats for role %s, got %d: %s", role, w.Code, w.Body.String())
+		}
+	}
+
+	// Angka tingkat prodi hanya terkirim ke peran yang berwenang memantaunya.
+	tokenFor := func(role string) string {
+		resp := jsonRequest(t, r, "/api/v1/auth/role-session", "", map[string]string{"role": role}, http.StatusOK)
+		data, _ := resp["data"].(map[string]any)
+		tokens, _ := data["tokens"].(map[string]any)
+		tok, _ := tokens["access_token"].(string)
+		return tok
+	}
+	year := time.Now().Format("2006")
+	jsonRequest(t, r, "/api/v1/rka", tokenFor("ADMIN_PRODI"), map[string]any{"tahun_anggaran": year}, http.StatusCreated)
+	grant := jsonRequest(t, r, "/api/v1/aduan/permit", tokenFor("MAHASISWA"), nil, http.StatusOK)
+	jsonRequest(t, r, "/api/v1/public/aduan", "", map[string]any{
+		"permit_token": grant["data"].(map[string]any)["permit_token"],
+		"kategori": "FASILITAS", "judul": "Pendingin ruangan rusak", "isi_aduan": "Pendingin ruangan kelas tidak menyala sejak kemarin.",
+	}, http.StatusCreated)
+	for role, visible := range map[string][]string{
+		"KAPRODI":           {"tahun_anggaran_rka", "total_aduan_count"},
+		"ADMIN_PRODI":       {"tahun_anggaran_rka"},
+		"PENGELOLA_ADUAN":   {"total_aduan_count"},
+		"DOSEN_VERIFIKATOR": nil,
+		"DOSEN":             nil,
+		"GKM":               nil,
+	} {
+		req := httptest.NewRequest(http.MethodGet, "/api/v1/dashboard/stats", nil)
+		req.Header.Set("Authorization", "Bearer "+tokenFor(role))
+		w := httptest.NewRecorder()
+		r.ServeHTTP(w, req)
+		var body struct {
+			Data map[string]any `json:"data"`
+		}
+		if err := json.Unmarshal(w.Body.Bytes(), &body); err != nil {
+			t.Fatal(err)
+		}
+		for _, key := range []string{"tahun_anggaran_rka", "total_aduan_count"} {
+			filled := body.Data[key] != 0.0 && body.Data[key] != ""
+			if want := slices.Contains(visible, key); filled != want {
+				t.Errorf("%s untuk %s: terisi=%v, seharusnya %v", key, role, filled, want)
+			}
 		}
 	}
 

@@ -6,6 +6,8 @@ import { useRouter } from 'next/navigation';
 import { UploadCloud, CheckCircle2, Send, Save, AlertCircle, Plus, Trash2, Paperclip, Link2 } from 'lucide-react';
 import PageHeader from '@/components/ui/PageHeader';
 import { AddCourseModal, AddPeriodModal } from '@/components/srms/QuickReferenceModals';
+import PeriodSelect from '@/components/srms/PeriodSelect';
+import { currentPeriodValue } from '@/lib/academic-period';
 import { useApp } from '@/lib/context';
 import { referenceService, evaluationService } from '@/lib/api';
 import { errorText } from '@/components/ui/LoadErrorNotice';
@@ -63,8 +65,7 @@ export default function Page() {
         setCourses(cList);
         setPeriods(pList);
         if (cList[0]) setCourseId(cList[0].id);
-        const activePeriod = pList.find((p) => p.is_aktif) || pList[0];
-        if (activePeriod) setPeriodId(activePeriod.id);
+        setPeriodId(currentPeriodValue(pList));
       })
       .catch((err) => {
         if (active) setErrorMsg(errorText(err, 'Gagal memuat daftar mata kuliah atau periode akademik.'));
@@ -157,7 +158,7 @@ export default function Page() {
     try {
       const { id: rpsId, problems } = await createRpsSubmission({
         courseId,
-        periodId,
+        periodId: await referenceService.ensurePeriod(periodId),
         link,
         file: selectedFile,
         catatan: withExtraFollowUps(catatanVersi, rencanaList.filter((r) => r.baru)),
@@ -235,13 +236,7 @@ export default function Page() {
                   <Plus size={13} /> Tambah Periode Baru
                 </button>
               </div>
-              <select value={periodId} onChange={(e) => setPeriodId(e.target.value)} className="select-field">
-                {periods.map((p) => (
-                  <option key={p.id} value={p.id}>
-                    {p.tahun_ajaran || p.tahun_akademik || '2024/2025'} — Semester {p.semester}
-                  </option>
-                ))}
-              </select>
+              <PeriodSelect periods={periods} value={periodId} onChange={setPeriodId} />
             </div>
             <div className="md:col-span-2">
               <label className="label">Ringkasan Pembaruan Versi RPS</label>
@@ -287,7 +282,7 @@ export default function Page() {
                     'Pilih Berkas dari Komputer'
                   )}
                 </div>
-                <div>PDF / DOCX • Maks. 10 MB</div>
+                <div>PDF / DOCX • ukuran mengikuti batas unggah prodi</div>
               </div>
               <input type="file" accept=".pdf,.docx" className="hidden" onChange={handleFilePicked} />
             </label>

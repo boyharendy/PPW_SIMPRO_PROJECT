@@ -4,6 +4,7 @@ import React from 'react';
 import { AlertTriangle, CheckCircle2, MessageSquare, Plus, ShieldCheck, Star, Trash2 } from 'lucide-react';
 import MotionCard from '@/components/motion/MotionCard';
 import WordRevealHeading from '@/components/motion/WordRevealHeading';
+import { formatDecimal } from '@/lib/utils';
 import type { StudentFeedbackSummary } from '@/lib/api';
 
 export interface CpmkRowItem {
@@ -148,14 +149,12 @@ export function EvalGradeDistributionCard<G extends string>({
   distribusiNilai,
   jumlahMhs,
   isLocked,
-  onJumlahMhsChange,
   onGradeChange,
 }: {
   gradeKeys: readonly G[];
   distribusiNilai: Record<G, number>;
   jumlahMhs: number;
   isLocked: boolean;
-  onJumlahMhsChange: (n: number) => void;
   onGradeChange: (grade: G, val: number) => void;
 }) {
   const totalDistribusi = gradeKeys.reduce((sum, g) => sum + (distribusiNilai[g] || 0), 0);
@@ -166,24 +165,17 @@ export function EvalGradeDistributionCard<G extends string>({
       <div className="flex flex-wrap items-center justify-between gap-2">
         <WordRevealHeading as="h3" text="Distribusi Nilai Akhir" className="text-base font-semibold text-slate-900" />
         <div className="flex items-center gap-2 text-xs text-slate-600">
-          <span>Total Input: <strong>{totalDistribusi}</strong> dari</span>
-          <input
-            type="number"
-            min={1}
-            max={500}
-            disabled={isLocked}
-            value={jumlahMhs}
-            onChange={(e) => onJumlahMhsChange(Number(e.target.value) || 1)}
-            className="input-field py-1 px-2 w-18 text-center font-mono text-xs"
-            aria-label="Jumlah Mahasiswa Kelas"
-          />
-          <span>Mahasiswa</span>
+          <span>Total input <strong>{totalDistribusi}</strong> dari <strong>{jumlahMhs}</strong> mahasiswa</span>
         </div>
       </div>
       {gradeMismatch && (
         <div className="p-2.5 rounded-lg bg-amber-50 border border-amber-200 text-xs text-amber-800 flex items-center gap-2">
           <AlertTriangle size={14} className="shrink-0 text-amber-600" />
-          <span>Jumlah distribusi nilai ({totalDistribusi}) belum sama dengan jumlah peserta kelas ({jumlahMhs}). Pengiriman tetap diizinkan.</span>
+          <span>
+            {totalDistribusi > jumlahMhs
+              ? `Jumlah nilai (${totalDistribusi}) melebihi peserta kelas yang terdaftar (${jumlahMhs}). Periksa kembali sebelum mengirim.`
+              : `Jumlah nilai (${totalDistribusi}) belum sama dengan jumlah peserta kelas (${jumlahMhs}). Pengiriman tetap diizinkan.`}
+          </span>
         </div>
       )}
       <div className="grid grid-cols-4 sm:grid-cols-7 gap-2">
@@ -194,6 +186,7 @@ export function EvalGradeDistributionCard<G extends string>({
               type="number"
               min={0}
               disabled={isLocked}
+              aria-label={`Jumlah mahasiswa bernilai ${grade}`}
               value={distribusiNilai[grade]}
               onChange={(e) => onGradeChange(grade, Number(e.target.value))}
               className="input-field py-1 px-1 text-center font-mono text-xs mt-1"
@@ -280,7 +273,7 @@ export function EvalEdomSummaryCard({ feedback }: { feedback: StudentFeedbackSum
         <div className="flex justify-between items-center">
           <span className="text-slate-500">Rata-rata skor</span>
           <span className="font-semibold text-slate-900 inline-flex items-center gap-1">
-            <Star size={12} className="fill-amber-400 text-amber-400" /> {average.toFixed(2)} / 5,00
+            <Star size={12} className="fill-amber-400 text-amber-400" /> {formatDecimal(average)} / 5
           </span>
         </div>
       </div>
@@ -291,7 +284,7 @@ export function EvalEdomSummaryCard({ feedback }: { feedback: StudentFeedbackSum
             <div key={label} className="text-xs">
               <div className="flex justify-between mb-1">
                 <span className="font-medium text-slate-700">{label}</span>
-                <span className="font-semibold text-slate-900 tabular-nums">{Number(score).toFixed(1)}</span>
+                <span className="font-semibold text-slate-900 tabular-nums">{formatDecimal(Number(score), 1)}</span>
               </div>
               <div className="w-full h-1.5 bg-slate-100 rounded-full overflow-hidden">
                 <div className="h-full bg-blue-600 rounded-full" style={{ width: `${Math.min(100, (Number(score) / 5) * 100)}%` }} />

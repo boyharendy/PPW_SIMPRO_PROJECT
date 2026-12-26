@@ -3,6 +3,8 @@
 import { useState, useEffect, useRef, useCallback, useSyncExternalStore } from 'react';
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
+import { currentPeriodLabel } from '@/lib/academic-period';
+import { useToday } from '@/lib/hooks/useToday';
 import { useApp } from '@/lib/context';
 import { gsap } from 'gsap';
 import { animate, remove, stagger } from 'animejs';
@@ -19,7 +21,8 @@ import {
 } from '@/lib/mock-data';
 import AnimatedSimproLogo from '@/components/Logo/AnimatedSimproLogo';
 import AnimatedCollapse from '@/components/ui/AnimatedCollapse';
-import { CANONICAL_ROLES, ROLE_LABELS } from '@/components/layout/Header';
+import { ROLE_LABELS } from '@/components/layout/Header';
+import { selectableRoles } from '@/lib/types';
 import {
   LayoutDashboard, FileCheck, Wallet, SmilePlus, FileText,
   GraduationCap, Users, BookOpen, Handshake, Settings,
@@ -75,14 +78,13 @@ const subscribeNoop = () => () => {};
 
 export default function Sidebar() {
   const pathname = usePathname();
+  const today = useToday();
   const { user, setActiveRole, sidebarOpen, setSidebarOpen, mobileSidebarOpen, setMobileSidebarOpen } = useApp();
   const isHydrated = useSyncExternalStore(subscribeNoop, () => true, () => false);
   const [isDesktop, setIsDesktop] = useState(true);
   const [mobileRolePickerOpen, setMobileRolePickerOpen] = useState(false);
 
-  const availableRoles = (user?.roles && user.roles.length > 0)
-    ? CANONICAL_ROLES.filter((r) => user.roles.includes(r))
-    : [user.activeRole];
+  const availableRoles = selectableRoles(user.roles, user.activeRole);
 
   useEffect(() => {
     const mq = window.matchMedia('(min-width: 1024px)');
@@ -487,7 +489,7 @@ export default function Sidebar() {
           <div className="lg:hidden px-3 pb-3 mb-2 border-b border-slate-100 space-y-2 shrink-0">
             <div className="flex items-center gap-2 rounded-full bg-slate-50 border border-slate-200 px-3 py-1.5 text-xs font-semibold text-slate-800">
               <span className="w-2 h-2 rounded-full bg-emerald-500 shrink-0" />
-              <span className="truncate">Semester Ganjil 2024/2025</span>
+              <span className="truncate">{today ? `Semester ${currentPeriodLabel(today)}` : 'Semester berjalan'}</span>
             </div>
             <div>
               <button

@@ -16,7 +16,7 @@ import (
 	"time"
 )
 
-var ErrQuota = errors.New("kuota aduan harian tercapai")
+var ErrQuota = errors.New("batas pengiriman aduan hari ini sudah tercapai, silakan kirim lagi besok")
 var ErrInvalid = errors.New("permit tidak valid atau kedaluwarsa")
 
 type PermitManager struct {

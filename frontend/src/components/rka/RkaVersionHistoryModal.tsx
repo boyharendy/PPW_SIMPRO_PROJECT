@@ -4,7 +4,7 @@ import React, { useMemo, useState } from 'react';
 import { Eye, GitBranch, GitCompare, History, Lock } from 'lucide-react';
 import Modal from '@/components/ui/Modal';
 import { StatusBadge } from '@/components/ui/StatusBadge';
-import { useLecturers } from '@/lib/hooks/useLecturers';
+import { useStaff } from '@/lib/hooks/useStaff';
 import { computeRkaVersionDiff, getVersionSnapshot } from '@/lib/rka-utils';
 import type { RkaDocument } from '@/lib/types';
 import { formatDateTime, formatRupiah } from '@/lib/utils';
@@ -34,7 +34,7 @@ export default function RkaVersionHistoryModal({
   );
 
   const [tab, setTab] = useState<'VERSIONS' | 'AUDIT'>('VERSIONS');
-  const lecturers = useLecturers();
+  const staff = useStaff();
   const [baseVerNum, setBaseVerNum] = useState<number>(() => {
     const asc = [...versions].sort((a, b) => a.nomor_versi - b.nomor_versi);
     return asc.length >= 2 ? asc[asc.length - 2].nomor_versi : asc[0]?.nomor_versi ?? 1;
@@ -52,7 +52,7 @@ export default function RkaVersionHistoryModal({
 
   const resolveActor = (userId?: string) => {
     if (!userId) return 'Sistem';
-    return lecturers.find((p) => p.id === userId)?.nama_lengkap || 'Pengguna prodi';
+    return staff.find((p) => p.id === userId)?.nama_lengkap || 'Pengguna prodi';
   };
 
   return (

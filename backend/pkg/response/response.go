@@ -2,6 +2,9 @@ package response
 
 import (
 	"net/http"
+	"strings"
+	"unicode"
+	"unicode/utf8"
 
 	"github.com/gin-gonic/gin"
 )
@@ -51,11 +54,25 @@ func SuccessWithMeta(c *gin.Context, statusCode int, message string, data interf
 	})
 }
 
+// sentence memberi huruf kapital di awal: galat Go ditulis dengan huruf kecil,
+// sedangkan pesan ini dibaca langsung oleh pengguna.
+func sentence(message string) string {
+	first, size := utf8.DecodeRuneInString(message)
+	word := message
+	if i := strings.IndexAny(message, " :"); i >= 0 {
+		word = message[:i]
+	}
+	if size == 0 || strings.ContainsAny(word, "_./") {
+		return message // nama kolom atau berkas ditampilkan apa adanya
+	}
+	return string(unicode.ToUpper(first)) + message[size:]
+}
+
 // Error sends a standard HTTP error response
 func Error(c *gin.Context, statusCode int, message string, code string, errors interface{}) {
 	c.JSON(statusCode, ErrorResponse{
 		Success: false,
-		Message: message,
+		Message: sentence(message),
 		Code:    code,
 		Errors:  errors,
 	})

@@ -112,6 +112,7 @@ type TripRecap struct {
 	TotalRealisasi      float64                          `json:"total_realisasi"`
 	TotalEstimasiBiaya  float64                          `json:"total_estimasi_biaya,omitempty"`
 	TotalRealisasiBiaya float64                          `json:"total_realisasi_biaya,omitempty"`
+	EstimasiTerealisasi float64                          `json:"estimasi_terealisasi,omitempty"` // estimasi perjalanan yang sudah punya realisasi
 	BelumLengkapLaporan int                              `json:"belum_lengkap_laporan,omitempty"`
 	LewatTenggatLaporan int                              `json:"lewat_tenggat_laporan,omitempty"`
 	StatusDistribusi    map[string]int                   `json:"status_distribusi,omitempty"`

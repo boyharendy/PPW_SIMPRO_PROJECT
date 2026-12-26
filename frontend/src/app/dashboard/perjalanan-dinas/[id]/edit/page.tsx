@@ -117,6 +117,8 @@ export default function EditPerjalananDinasPage() {
             tglBerangkat={form.tglBerangkat}
             tglKembali={form.tglKembali}
             sumberDana={form.sumberDana}
+            keteranganDana={form.keteranganDana}
+            onChangeKeteranganDana={form.setKeteranganDana}
             showPosRka={form.showPosRka}
             posRkaId={form.posRkaId}
             rkaBudgetItems={form.rkaBudgetItems}

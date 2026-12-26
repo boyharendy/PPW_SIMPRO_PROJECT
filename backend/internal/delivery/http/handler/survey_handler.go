@@ -202,9 +202,12 @@ func (h *SurveyHandler) GetPublicSurvey(c *gin.Context) {
 		response.NotFound(c, "Tautan survei tidak valid atau sudah kedaluwarsa")
 		return
 	}
+	// Halaman ini terbuka bagi siapa pun yang memegang tautan, jadi NIM tidak ikut dikirim.
+	public := *inv
+	public.NIM = ""
 	data := gin.H{
 		"survey":     survey,
-		"invitation": inv,
+		"invitation": &public,
 	}
 	response.Success(c, http.StatusOK, "Formulir survei mitra", data)
 }
@@ -234,6 +237,15 @@ func (h *SurveyHandler) GetRecap(c *gin.Context) {
 		response.NotFound(c, err.Error())
 		return
 	}
+	// Skor per program menggabungkan semua instrumen, jadi koordinator hanya menerima programnya sendiri.
+	scoped := *recap
+	scoped.SkorPerProgram = make(map[string]float64, len(recap.SkorPerProgram))
+	for program, score := range recap.SkorPerProgram {
+		if h.usecase.CheckProgramScope(model.PartnerProgramType(program), middleware.ActiveRole(c)) == nil {
+			scoped.SkorPerProgram[program] = score
+		}
+	}
+	recap = &scoped
 	if sendExport(c, "rekap-kepuasan-mitra", export.ExportSurveyRecapCSV(h.recapWithPartnerNames(recap))) {
 		return
 	}

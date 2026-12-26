@@ -1,23 +1,24 @@
 'use client';
 
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
-import { useParams, useRouter } from 'next/navigation';
+import { useParams } from 'next/navigation';
 import {
-  BarChart3,
   CheckCircle2,
   Edit3,
   FilePlus,
   Plus,
-  Receipt,
+  Send,
   XCircle,
 } from 'lucide-react';
 import PageHeader from '@/components/ui/PageHeader';
+import ConfirmButton from '@/components/ui/ConfirmButton';
 import RkaMetadataModal from '@/components/rka/RkaMetadataModal';
 import RkaActivityFormModal from '@/components/rka/RkaActivityFormModal';
 import RkaVersionHistoryModal from '@/components/rka/RkaVersionHistoryModal';
 import RkaActivityList from '@/components/rka/RkaActivityList';
 import RkaDetailStatusSection from '@/components/rka/RkaDetailStatusSection';
 import RkaVersionSummarySection, {
+  RkaMonitoringLinks,
   RkaNotFoundState,
   RkaVersionToolbar,
 } from '@/components/rka/RkaVersionSummarySection';
@@ -28,12 +29,12 @@ import {
   getVersionSnapshot,
   isRkaWorkingVersionEditable,
   validateRkaForApproval,
+  withRealizedAmounts,
 } from '@/lib/rka-utils';
 import type { RkaActivity, RkaDocument } from '@/lib/types';
 
 export default function Page() {
   const { tahun } = useParams<{ tahun: string }>();
-  const router = useRouter();
   const { user, currentRole } = useUser();
   const isKaprodi = currentRole === 'KAPRODI';
   const canEditRka = isKaprodi || currentRole === 'ADMIN_PRODI';
@@ -140,15 +141,14 @@ export default function Page() {
     }
     if (selectedVersion.id === doc.versi_kerja_id || isRkaWorkingVersionEditable(selectedVersion)) {
       const draftActs = selectedVersion.draft_payload?.activities as RkaActivity[] | undefined;
-      return draftActs || doc.activities || [];
+      return withRealizedAmounts(draftActs || [], doc.activities || []);
     }
     return getVersionSnapshot(doc, selectedVersion).activities || [];
   }, [doc, selectedVersion, activeVersion]);
 
-
   const validation = useMemo(
-    () => validateRkaForApproval(displayedActivities),
-    [displayedActivities]
+    () => validateRkaForApproval(displayedActivities, doc?.tahun_anggaran),
+    [displayedActivities, doc?.tahun_anggaran]
   );
 
   const toggleExpand = (actId: string) => {
@@ -190,7 +190,7 @@ export default function Page() {
 
   const handleApproveRka = async () => {
     if (!doc || !isKaprodi) return;
-    const check = validateRkaForApproval(displayedActivities);
+    const check = validateRkaForApproval(displayedActivities, doc.tahun_anggaran);
     if (!check.valid) {
       setBannerMessage({ tone: 'error', text: check.errors.join(' ') });
       return;
@@ -205,6 +205,14 @@ export default function Page() {
     } else {
       setBannerMessage({ tone: 'error', text: res.message });
     }
+  };
+
+  const handleSubmitVersion = async () => {
+    if (!doc) return;
+    if (!validation.valid) return setBannerMessage({ tone: 'error', text: validation.errors.join(' ') });
+    const res = await rkaService.submitWorkingVersion(doc.tahun_anggaran, user.id, user.name);
+    if (res.success && res.data) setDoc(res.data);
+    setBannerMessage({ tone: res.success ? 'success' : 'error', text: res.message });
   };
 
   const handleStartRevision = async (alasan: string) => {
@@ -302,23 +310,28 @@ export default function Page() {
                     <Plus size={14} /> Tambah Butir Kegiatan
                   </button>
                   {doc.status === 'AKTIF' && workingVersion && (
+                    <ConfirmButton title="Batalkan Revisi" confirmLabel="Batalkan Revisi" onConfirm={handleCancelRevision}
+                      description="Seluruh perubahan pada draf revisi ini dibuang dan RKA kembali ke versi yang berlaku."
+                      className="btn-secondary text-xs px-3 py-2 inline-flex items-center gap-1.5 text-rose-700 border-rose-200 hover:bg-rose-50">
+                      <XCircle size={14} /> Batalkan Revisi
+                    </ConfirmButton>
+                  )}
+                  {!isKaprodi && workingVersion?.status !== 'DIAJUKAN' && (
                     <button
                       type="button"
-                      onClick={handleCancelRevision}
-                      className="btn-secondary text-xs px-3 py-2 inline-flex items-center gap-1.5 text-rose-700 border-rose-200 hover:bg-rose-50"
+                      onClick={() => void handleSubmitVersion()}
+                      className="btn-primary text-xs px-4 py-2 inline-flex items-center gap-1.5"
                     >
-                      <XCircle size={14} /> Batalkan Revisi
+                      <Send size={14} /> Ajukan ke Kaprodi
                     </button>
                   )}
                   {isKaprodi && (
-                    <button
-                      type="button"
-                      onClick={handleApproveRka}
-                      className="btn-primary text-xs px-4 py-2 inline-flex items-center gap-1.5"
-                    >
+                    <ConfirmButton title="Sahkan RKA" confirmLabel="Sahkan" onConfirm={handleApproveRka}
+                      description="Setelah disahkan, kegiatan dan pagu hanya dapat diubah melalui revisi baru."
+                      className="btn-primary text-xs px-4 py-2 inline-flex items-center gap-1.5">
                       <CheckCircle2 size={14} />
-                      {doc.status === 'DRAF' ? 'Sahkan RKA (Disetujui Kaprodi)' : `Sahkan Revisi v${workingVersion?.nomor_versi}`}
-                    </button>
+                      {doc.status === 'DRAF' ? 'Sahkan RKA' : `Sahkan Revisi v${workingVersion?.nomor_versi}`}
+                    </ConfirmButton>
                   )}
                 </>
               )}
@@ -334,29 +347,14 @@ export default function Page() {
               )}
 
               {isKaprodi && isLockedActive && (
-                <button
-                  type="button"
-                  onClick={() => void handleCloseRka()}
-                  className="btn-secondary text-xs px-3 py-2 text-rose-700 border-rose-200 hover:bg-rose-50"
-                >
+                <ConfirmButton title="Tutup RKA" confirmLabel="Tutup RKA" onConfirm={handleCloseRka}
+                  description="RKA yang ditutup menjadi baca-saja: tidak bisa direvisi maupun menerima realisasi baru."
+                  className="btn-secondary text-xs px-3 py-2 text-rose-700 border-rose-200 hover:bg-rose-50">
                   Tutup RKA
-                </button>
+                </ConfirmButton>
               )}
 
-              <button
-                type="button"
-                onClick={() => router.push(`/dashboard/rka/${doc.tahun_anggaran}/serapan`)}
-                className="btn-secondary text-xs px-3 py-2"
-              >
-                <BarChart3 size={14} aria-hidden="true" /> Pantau Serapan
-              </button>
-              <button
-                type="button"
-                onClick={() => router.push(`/dashboard/rka/${doc.tahun_anggaran}/realisasi`)}
-                className="btn-secondary text-xs px-3 py-2"
-              >
-                <Receipt size={14} aria-hidden="true" /> Catat Realisasi
-              </button>
+              <RkaMonitoringLinks tahun={doc.tahun_anggaran} />
             </div>
             <RkaVersionToolbar
               versions={versions}

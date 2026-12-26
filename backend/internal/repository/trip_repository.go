@@ -104,6 +104,24 @@ func (r *supabaseTripRepository) FindAll(status string, userID string, limit, of
 				t.Costs = append(t.Costs, c)
 			}
 		}
+		proofs, err := loadRelated[model.TravelProof](r.client, "travel_proofs", "travel_order_id", "created_at.asc", ids)
+		if err != nil {
+			return nil, 0, err
+		}
+		for _, p := range proofs {
+			if t := byID[p.TravelOrderID]; t != nil {
+				t.Proofs = append(t.Proofs, p)
+			}
+		}
+		reports, err := loadRelated[model.TravelReport](r.client, "travel_reports", "travel_order_id", "", ids)
+		if err != nil {
+			return nil, 0, err
+		}
+		for _, rep := range reports {
+			if t := byID[rep.TravelOrderID]; t != nil {
+				t.Report = rep
+			}
+		}
 	}
 	r.enrichParticipantNames(trips)
 	return trips, total, nil
@@ -342,10 +360,8 @@ func (r *supabaseTripRepository) Update(id string, trip *model.TravelOrder) (*mo
 		"tanggal_berangkat": trip.TanggalBerangkat,
 		"tanggal_kembali":   trip.TanggalKembali,
 	}
-	if trip.TanggalKembali != "" {
-		if t, err := time.Parse("2006-01-02", trip.TanggalKembali); err == nil {
-			payload["batas_laporan"] = t.AddDate(0, 0, 7).Format("2006-01-02")
-		}
+	if trip.BatasLaporan != "" {
+		payload["batas_laporan"] = trip.BatasLaporan
 	}
 	if trip.NomorSuratTugas != "" {
 		payload["nomor_surat_tugas"] = trip.NomorSuratTugas
@@ -686,10 +702,8 @@ func (r *memoryTripRepository) Update(id string, trip *model.TravelOrder) (*mode
 	existing.Keperluan = trip.Keperluan
 	existing.TanggalBerangkat = trip.TanggalBerangkat
 	existing.TanggalKembali = trip.TanggalKembali
-	if trip.TanggalKembali != "" {
-		if parsed, err := time.Parse("2006-01-02", trip.TanggalKembali); err == nil {
-			existing.BatasLaporan = parsed.AddDate(0, 0, 7).Format("2006-01-02")
-		}
+	if trip.BatasLaporan != "" {
+		existing.BatasLaporan = trip.BatasLaporan
 	}
 	if trip.NomorSuratTugas != "" {
 		existing.NomorSuratTugas = trip.NomorSuratTugas
@@ -874,14 +888,13 @@ func (r *memoryTripRepository) ConfirmTrip(id string, actorID string, rkaRepo Rk
 	if (t.SumberDana == "RKA_PRODI" || t.SumberDana == "RKA" || t.SumberDana == "RKAT_PRODI") && t.RkaBudgetItemID != "" && rkaRepo != nil {
 		realisasiNominal := t.TotalRealisasiBiaya
 		realization := &model.RkaRealization{
-			ID:                uuid.New().String(),
-			BudgetItemId:      t.RkaBudgetItemID,
-			TravelOrderID:     t.ID,
-			SumberPencatatan:  "PERJALANAN_DINAS",
-			Uraian:            fmt.Sprintf("Realisasi SPPD %s: %s (%s)", t.NomorSuratTugas, t.Tujuan, t.Keperluan),
-			Nominal:           realisasiNominal,
-			TanggalRealisasi:  now.Format("2006-01-02"),
-			BuktiTransaksiURL: "/uploads/trips/bukti_" + t.ID + ".pdf",
+			ID:               uuid.New().String(),
+			BudgetItemId:     t.RkaBudgetItemID,
+			TravelOrderID:    t.ID,
+			SumberPencatatan: "PERJALANAN_DINAS",
+			Uraian:           fmt.Sprintf("Realisasi SPPD %s: %s (%s)", t.NomorSuratTugas, t.Tujuan, t.Keperluan),
+			Nominal:          realisasiNominal,
+			TanggalRealisasi: now.Format("2006-01-02"),
 		}
 		if err := rkaRepo.AddRealization(realization); err != nil {
 			return nil, err
@@ -930,8 +943,15 @@ func computeTripRecap(trips []*model.TravelOrder) *model.TripRecap {
 
 	today := time.Now().Format("2006-01-02")
 	for _, t := range trips {
-		recap.TotalEstimasi += t.TotalEstimasiBiaya
-		recap.TotalEstimasiBiaya += t.TotalEstimasiBiaya
+		// Usulan draf atau ditolak bukan rencana belanja, jadi biayanya tidak dijumlahkan.
+		countCost := t.Status != model.TripStatusDraft && t.Status != model.TripStatusDraf && t.Status != model.TripStatusDitolak
+		if countCost {
+			recap.TotalEstimasi += t.TotalEstimasiBiaya
+			recap.TotalEstimasiBiaya += t.TotalEstimasiBiaya
+		}
+		if t.TotalRealisasiBiaya > 0 {
+			recap.EstimasiTerealisasi += t.TotalEstimasiBiaya
+		}
 		recap.TotalRealisasi += t.TotalRealisasiBiaya
 		recap.TotalRealisasiBiaya += t.TotalRealisasiBiaya
 		recap.StatusDistribusi[string(t.Status)]++
@@ -959,6 +979,9 @@ func computeTripRecap(trips []*model.TravelOrder) *model.TripRecap {
 			recap.PerPeserta[id]++
 		}
 
+		if !countCost {
+			continue
+		}
 		for _, c := range t.Costs {
 			sum, exists := recap.PerKomponen[c.Komponen]
 			if !exists {
@@ -1019,6 +1042,7 @@ func evaluateTripCompleteness(t *model.TravelOrder) map[string]interface{} {
 		"has_lodging":         hasLodging,
 		"has_receipt":         hasReceipt,
 		"has_photo":           hasPhoto,
+		"costs_complete":      completeCosts,
 		"total_proofs":        len(t.Proofs),
 		"is_complete":         isComplete,
 		"catatan_kelengkapan": t.CatatanKelengkapan,

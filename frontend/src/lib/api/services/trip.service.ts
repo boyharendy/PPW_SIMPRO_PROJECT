@@ -74,7 +74,8 @@ function normalize(t: ServerTrip): BusinessTrip {
         id: c.id || `${t.id}-cost-${c.komponen}-${idx}`,
         estimasi_biaya: c.nominal_estimasi,
         realisasi_biaya: hasActual ? c.nominal_realisasi : undefined,
-        nama_berkas_bukti: proofs.find(p => p.kategori === category)?.file_name,
+        // Kuitansi berlaku untuk komponen mana pun, sama seperti aturan konfirmasi di server.
+        nama_berkas_bukti: (proofs.find(p => p.kategori === category) ?? proofs.find(p => p.kategori === 'KUITANSI'))?.file_name,
       };
     }),
   };

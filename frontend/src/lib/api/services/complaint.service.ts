@@ -1,4 +1,4 @@
-import { apiClient } from '../client';
+import { apiClient, tokenStorage } from '../client';
 import type { ApiResponse } from '../../types/api';
 import type { ComplaintStatus } from '../../types';
 
@@ -29,12 +29,39 @@ async function anonymous<T>(action: Action, body: FormData | Record<string, unkn
   return result.data as T;
 }
 
+/**
+ * Izin kirim yang belum terpakai. Setiap izin memotong jatah aduan harian, jadi pengiriman yang
+ * gagal (mis. lampiran ditolak) mengulang dengan izin yang sama. Hanya disimpan di memori tab.
+ */
+let unusedPermit: { token: string; expiresAt: number; session: string | null } | null = null;
+
+async function takePermit(): Promise<string> {
+  const session = tokenStorage.getAccessToken();
+  if (unusedPermit && unusedPermit.session === session && unusedPermit.expiresAt > Date.now() + 60_000) {
+    return unusedPermit.token;
+  }
+  const { data } = await apiClient.post<{ permit_token: string; expires_at?: string }>('/aduan/permit');
+  if (!data?.permit_token) throw new Error('Izin pengiriman aduan gagal diterbitkan. Silakan coba lagi.');
+  unusedPermit = {
+    token: data.permit_token,
+    expiresAt: data.expires_at ? new Date(data.expires_at).getTime() : 0,
+    session: tokenStorage.getAccessToken(),
+  };
+  return data.permit_token;
+}
+
 export const complaintService = {
   async create(form: FormData) {
-    const permit = await apiClient.post<{ permit_token: string }>('/aduan/permit');
-    if (!permit.data?.permit_token) throw new Error('Permit mahasiswa gagal diterbitkan.');
-    form.set('permit_token', permit.data.permit_token);
-    return anonymous<{ kode_tiket: string }>('create', form);
+    form.set('permit_token', await takePermit());
+    try {
+      const receipt = await anonymous<{ kode_tiket: string }>('create', form);
+      unusedPermit = null;
+      return receipt;
+    } catch (err) {
+      // Server menolak izinnya sendiri: minta izin baru pada percobaan berikutnya.
+      if (err instanceof Error && /permit/i.test(err.message)) unusedPermit = null;
+      throw err;
+    }
   },
   track: (ticket: string) => anonymous<PublicCase>('track', { ticket }),
   reply: (form: FormData) => anonymous<void>('messages', form),

@@ -7,14 +7,15 @@ import PageHeader from '@/components/ui/PageHeader';
 import ConfirmDeleteModal from '@/components/ui/ConfirmDeleteModal';
 import { EvalCpmkSection, EvalEdomSummaryCard, EvalGkmReviewCard, EvalGradeDistributionCard, type CpmkRowItem } from '@/components/evaluasi/EvalSidebarCards';
 import { useApp } from '@/lib/context';
-import { evaluationService, referenceService, type StudentFeedbackSummary } from '@/lib/api';
+import { getStatusLabel } from '@/lib/utils';
+import { adminService, evaluationService, referenceService, type StudentFeedbackSummary } from '@/lib/api';
 import MotionCard from '@/components/motion/MotionCard';
 import WordRevealHeading from '@/components/motion/WordRevealHeading';
 
 type CpmkRow = CpmkRowItem;
 
 /** Formulir baru dimulai dari satu baris kosong; capaian harus diisi dosen, bukan angka contoh. */
-const EMPTY_CPMK: CpmkRow[] = [{ id: 'cpmk-baru-1', kode: 'CPMK-1', deskripsi: '', target: 75, capaian: '' }];
+const EMPTY_CPMK: CpmkRow[] = [{ id: 'cpmk-baru-1', kode: 'CPMK-1', deskripsi: '', target: 70, capaian: '' }];
 const EMPTY_GRADES = { A: 0, AB: 0, B: 0, BC: 0, C: 0, D: 0, E: 0 };
 
 const GRADE_KEYS = ['A', 'AB', 'B', 'BC', 'C', 'D', 'E'] as const;
@@ -32,8 +33,10 @@ export default function Page() {
   const [evalStatus, setEvalStatus] = useState<'DRAF' | 'TERKIRIM' | 'DITINJAU'>('DRAF');
   const [classLabel, setClassLabel] = useState<string>('Memuat kelas...');
   const [jumlahMhs, setJumlahMhs] = useState<number>(0);
+  const [reloadKey, setReloadKey] = useState(0);
   const [pengampuId, setPengampuId] = useState<string>('');
   const [cpmkList, setCpmkList] = useState<CpmkRow[]>(EMPTY_CPMK);
+  const [cpmkTarget, setCpmkTarget] = useState(70);
   const [distribusiNilai, setDistribusiNilai] = useState<Record<GradeKey, number>>(EMPTY_GRADES);
   const [kesesuaianRps, setKesesuaianRps] = useState<'SESUAI' | 'SEBAGIAN' | 'TIDAK_SESUAI'>('SESUAI');
   const [penjelasanKesesuaian, setPenjelasanKesesuaian] = useState('');
@@ -46,7 +49,7 @@ export default function Page() {
   const [isEditingSubmitted, setIsEditingSubmitted] = useState(false);
   const [deleteModalOpen, setDeleteModalOpen] = useState(false);
   const [isSaving, setIsSaving] = useState(false);
-  const [notice, setNotice] = useState<string | null>(null);
+  const [notice, setNotice] = useState<{ text: string; error?: boolean } | null>(null);
 
   useEffect(() => {
     if (!kelasId) return;
@@ -56,8 +59,11 @@ export default function Page() {
       evaluationService.getStudentFeedback(kelasId),
       referenceService.getCourseClasses(),
       referenceService.getCourses(),
-    ]).then(([evRes, fbRes, clsRes, crsRes]) => {
+      adminService.getQualitySettings(),
+    ]).then(([evRes, fbRes, clsRes, crsRes, quality]) => {
       if (!active) return;
+      setCpmkTarget(quality.cpmkTarget);
+      setCpmkList((prev) => prev.map((row) => ({ ...row, target: quality.cpmkTarget })));
       const cls = (clsRes.data || []).find((c) => c.id === kelasId);
       const crs = (crsRes.data || []).find((c) => c.id === cls?.course_id);
       if (cls) {
@@ -103,8 +109,9 @@ export default function Page() {
                 id: raw.id || `cp-${idx}`,
                 kode: raw.kode_cpmk || `CPMK-${idx + 1}`,
                 deskripsi: raw.deskripsi_cpmk || raw.deskripsi || '',
-                target: raw.target_persen ?? raw.target_ketercapaian ?? 75,
-                capaian: raw.capaian_persen ?? raw.realisasi_ketercapaian ?? '',
+                target: raw.target_persen ?? raw.target_ketercapaian ?? quality.cpmkTarget,
+                // Server menyimpan capaian kosong pada draf sebagai 0; tampilkan lagi sebagai belum diisi.
+                capaian: (raw.capaian_persen ?? raw.realisasi_ketercapaian ?? '') || (ev.status === 'DRAF' ? '' : 0),
               };
             })
           );
@@ -120,18 +127,23 @@ export default function Page() {
         }
       }
     }).catch(() => {
-      if (active) setNotice('Gagal memuat sebagian data evaluasi kelas.');
+      if (active) setNotice({ text: 'Gagal memuat sebagian data evaluasi kelas.', error: true });
     });
     return () => {
       active = false;
     };
-  }, [kelasId, user.activeRole]);
+  }, [kelasId, user.activeRole, reloadKey]);
 
   // Status DRAF dan TERKIRIM tetap dapat diedit oleh dosen selama belum DITINJAU oleh GKM/Kaprodi.
   const isPengampu = isDosen && (!pengampuId || pengampuId === user.id);
   const canEditEvaluation = isPengampu && evalStatus !== 'DITINJAU';
   const canDeleteEvaluation = Boolean(evalId) && evalStatus !== 'DITINJAU' && (isPengampu || user.activeRole === 'KAPRODI');
   const isLockedForDosen = !canEditEvaluation || (evalStatus === 'TERKIRIM' && !isEditingSubmitted);
+
+  const toggleEditing = () => {
+    if (isEditingSubmitted) setReloadKey((n) => n + 1); // buang isian yang belum disimpan
+    setIsEditingSubmitted(!isEditingSubmitted);
+  };
 
   const handleAddCpmk = () => {
     setCpmkList((prev) => [
@@ -140,7 +152,7 @@ export default function Page() {
         id: `cp-${Date.now()}-${prev.length + 1}`,
         kode: `CPMK-${prev.length + 1}`,
         deskripsi: '',
-        target: 75,
+        target: cpmkTarget,
         capaian: '',
       },
     ]);
@@ -200,9 +212,9 @@ export default function Page() {
       if (saved.data?.id) setEvalId(saved.data.id);
       setEvalStatus('DRAF');
       setIsEditingSubmitted(false);
-      setNotice('Draf evaluasi perkuliahan berhasil disimpan.');
+      setNotice({ text: 'Draf evaluasi perkuliahan berhasil disimpan.' });
     } catch (err) {
-      setNotice(err instanceof Error ? err.message : 'Gagal menyimpan draf evaluasi.');
+      setNotice({ text: err instanceof Error ? err.message : 'Gagal menyimpan draf evaluasi.', error: true });
     } finally {
       setIsSaving(false);
     }
@@ -211,10 +223,10 @@ export default function Page() {
   const handleSubmitFinal = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!kelasId) return;
-    if (kesesuaianRps !== 'SESUAI' && !penjelasanKesesuaian.trim()) {
-      setNotice('Penjelasan ketidaksesuaian pelaksanaan terhadap RPS wajib diisi.');
-      return;
-    }
+    const blank = cpmkList.find((c) => c.capaian === '');
+    if (blank) return setNotice({ text: `Capaian ${blank.kode} belum diisi. Isi 0 bila memang tidak ada yang mencapai.`, error: true });
+    if (kesesuaianRps !== 'SESUAI' && !penjelasanKesesuaian.trim())
+      return setNotice({ text: 'Penjelasan ketidaksesuaian pelaksanaan terhadap RPS wajib diisi.', error: true });
     setIsSaving(true);
     try {
       const wasSubmitted = evalStatus === 'TERKIRIM';
@@ -225,13 +237,9 @@ export default function Page() {
       }
       setEvalStatus('TERKIRIM');
       setIsEditingSubmitted(false);
-      setNotice(
-        wasSubmitted
-          ? 'Perubahan evaluasi perkuliahan berhasil disimpan.'
-          : 'Laporan evaluasi perkuliahan berhasil dikirimkan untuk ditinjau GKM.'
-      );
+      setNotice({ text: wasSubmitted ? 'Perubahan evaluasi perkuliahan berhasil disimpan.' : 'Laporan evaluasi perkuliahan berhasil dikirimkan untuk ditinjau GKM.' });
     } catch (err) {
-      setNotice(err instanceof Error ? err.message : 'Gagal mengirim evaluasi perkuliahan.');
+      setNotice({ text: err instanceof Error ? err.message : 'Gagal mengirim evaluasi perkuliahan.', error: true });
     } finally {
       setIsSaving(false);
     }
@@ -243,9 +251,9 @@ export default function Page() {
     try {
       await evaluationService.reviewEvaluation(evalId || kelasId, catatanGkm.trim());
       setEvalStatus('DITINJAU');
-      setNotice('Catatan peninjauan GKM berhasil disimpan dan status evaluasi ditandai Ditinjau.');
+      setNotice({ text: 'Catatan peninjauan GKM berhasil disimpan dan status evaluasi ditandai Ditinjau.' });
     } catch (err) {
-      setNotice(err instanceof Error ? err.message : 'Gagal menyimpan peninjauan GKM.');
+      setNotice({ text: err instanceof Error ? err.message : 'Gagal menyimpan peninjauan GKM.', error: true });
     } finally {
       setIsSaving(false);
     }
@@ -263,24 +271,20 @@ export default function Page() {
     <div className="space-y-6">
       <PageHeader
         title="Formulir Evaluasi Perkuliahan Kelas"
-        description={`${classLabel} • ${jumlahMhs} Mahasiswa Terdaftar • Status: ${evalStatus}`}
+        description={`${classLabel} • ${jumlahMhs} Mahasiswa Terdaftar • Status: ${getStatusLabel(evalStatus)}`}
         backHref="/dashboard/evaluasi-perkuliahan"
         backLabel="Kembali ke Daftar Evaluasi"
         actions={
           (canEditEvaluation && evalStatus === 'TERKIRIM') || canDeleteEvaluation ? (
             <div className="flex items-center gap-2 flex-wrap">
               {canEditEvaluation && evalStatus === 'TERKIRIM' && (
-                <button type="button" onClick={() => setIsEditingSubmitted((v) => !v)} className="btn-secondary text-sm">
+                <button type="button" onClick={toggleEditing} className="btn-secondary text-sm">
                   {isEditingSubmitted ? 'Batal Edit' : <><Edit3 size={15} /> Edit Evaluasi</>}
                 </button>
               )}
               {canDeleteEvaluation && (
-                <button
-                  type="button"
-                  onClick={() => setDeleteModalOpen(true)}
-                  className="btn-secondary text-sm text-rose-700 border-rose-200 hover:bg-rose-50"
-                >
-                  <Trash2 size={15} /> Hapus Draf Evaluasi
+                <button type="button" onClick={() => setDeleteModalOpen(true)} className="btn-secondary text-sm text-rose-700 border-rose-200 hover:bg-rose-50">
+                  <Trash2 size={15} /> {evalStatus === 'DRAF' ? 'Hapus Draf Evaluasi' : 'Hapus Evaluasi'}
                 </button>
               )}
             </div>
@@ -304,8 +308,8 @@ export default function Page() {
       )}
 
       {notice && (
-        <div className="p-3 rounded-xl bg-emerald-50 border border-emerald-200 text-xs font-medium text-emerald-800">
-          {notice}
+        <div role={notice.error ? 'alert' : 'status'} className={`p-3 rounded-xl border text-xs font-medium ${notice.error ? 'bg-rose-50 border-rose-200 text-rose-800' : 'bg-emerald-50 border-emerald-200 text-emerald-800'}`}>
+          {notice.text}
         </div>
       )}
 
@@ -324,7 +328,6 @@ export default function Page() {
             distribusiNilai={distribusiNilai}
             jumlahMhs={jumlahMhs}
             isLocked={isLockedForDosen}
-            onJumlahMhsChange={setJumlahMhs}
             onGradeChange={(grade, val) => setDistribusiNilai((prev) => ({ ...prev, [grade]: val }))}
           />
 
@@ -424,7 +427,7 @@ export default function Page() {
             </div>
           )}
 
-          {isGkmOrKaprodi && evalStatus !== 'DRAF' && (
+          {isGkmOrKaprodi && evalStatus !== 'DRAF' && pengampuId !== user.id && (
             <EvalGkmReviewCard
               catatanGkm={catatanGkm}
               setCatatanGkm={setCatatanGkm}

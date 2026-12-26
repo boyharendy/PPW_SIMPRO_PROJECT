@@ -98,3 +98,10 @@ test('Rekap publikasi page removes separate progress-bar card and integrates dro
     'Rekap publikasi must display the selected view inside the recap table'
   );
 });
+
+test('Rekap publikasi only lists years found in the data and reports load failures', () => {
+  const code = fs.readFileSync(recapPagePath, 'utf8');
+
+  assert.doesNotMatch(code, /\[\s*20\d{2}\s*,/, 'Rekap publikasi must not fall back to hard-coded years');
+  assert.match(code, /<LoadErrorNotice/, 'Rekap publikasi must not show a failed load as an empty recap');
+});

@@ -32,6 +32,13 @@ export function ExportMenu({
 
   // Baris laporan dari tabel yang sedang tampil. Baris kepala (<th>) dikapitalkan supaya
   // pembuat berkas server mengenalinya sebagai kepala tabel.
+  // Teks sel dengan spasi antar-elemen, supaya mis. kode dan nama mata kuliah tidak menempel.
+  const cellText = (cell: Element): string => {
+    const copy = cell.cloneNode(true) as Element;
+    copy.querySelectorAll('*').forEach((el) => el.after(' '));
+    return (copy.textContent || '').replace(/\s+/g, ' ').replace(/ ([,.;:%)])/g, '$1').trim();
+  };
+
   const collectTableRows = (): string[][] => {
     const rows: string[][] = [];
     const pageTitle = document.querySelector('h1')?.textContent?.trim() || 'Laporan Rekapitulasi SIMPRO';
@@ -42,10 +49,14 @@ export function ExportMenu({
     const tables = document.querySelectorAll('table');
     if (tables.length > 0) {
       tables.forEach((table) => {
+        // Kolom Aksi hanya berisi tombol, jadi tidak ikut ke berkas laporan.
+        const actionIndex = Array.from(table.querySelectorAll('thead th')).findIndex(
+          (th) => th.textContent?.trim().toLowerCase() === 'aksi'
+        );
         table.querySelectorAll('tr').forEach((tr) => {
           const isHead = tr.querySelectorAll('td').length === 0;
-          const cells = Array.from(tr.querySelectorAll('th, td')).map((cell) => {
-            const text = (cell.textContent || '').replace(/\s+/g, ' ').trim();
+          const cells = Array.from(tr.querySelectorAll('th, td')).filter((_, i) => i !== actionIndex).map((cell) => {
+            const text = cellText(cell);
             return isHead ? text.toUpperCase() : text;
           });
           if (cells.length > 0) rows.push(cells);
@@ -69,7 +80,7 @@ export function ExportMenu({
     const url = URL.createObjectURL(blob);
     const link = document.createElement('a');
     link.href = url;
-    link.setAttribute('download', `${baseFilename}-${new Date().toISOString().split('T')[0]}.csv`);
+    link.setAttribute('download', `${baseFilename}-${new Date().toLocaleDateString('en-CA')}.csv`);
     document.body.appendChild(link);
     link.click();
     document.body.removeChild(link);
@@ -81,7 +92,7 @@ export function ExportMenu({
     const link = document.createElement('a');
     link.href = downloadUrl;
     const ext = contentType.includes('pdf') ? 'pdf' : contentType.includes('spreadsheetml') ? 'xlsx' : 'csv';
-    link.setAttribute('download', `${filename}-${new Date().toISOString().split('T')[0]}.${ext}`);
+    link.setAttribute('download', `${filename}-${new Date().toLocaleDateString('en-CA')}.${ext}`);
     document.body.appendChild(link);
     link.click();
     document.body.removeChild(link);

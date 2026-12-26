@@ -9,6 +9,7 @@ import {
   Eye,
   CheckCircle2,
   Archive,
+  Trash2,
   ShieldAlert,
 } from 'lucide-react';
 import PageHeader from '@/components/ui/PageHeader';
@@ -20,8 +21,11 @@ import { formatDateShort } from '@/lib/utils';
 import { useApp } from '@/lib/context';
 import { surveyService } from '@/lib/api';
 import type { PartnerSurveyTemplate, SurveyProgram } from '@/lib/types';
-import { currentAcademicYear, isAcademicYear, surveyProgramOptions } from '@/lib/survey-programs';
+import { surveyProgramOptions } from '@/lib/survey-programs';
+import { currentAcademicYear, isAcademicYear } from '@/lib/academic-period';
+import AcademicYearInput from '@/components/ui/AcademicYearInput';
 import MotionCard from '@/components/motion/MotionCard';
+import SurveyTemplateConfirmModal, { type SurveyTemplateAction } from '@/components/kepuasan-mitra/SurveyTemplateConfirmModal';
 
 const KOORDINATOR_ROLES = new Set([
   'KOORDINATOR_KP_PSI_PDLK',
@@ -54,6 +58,7 @@ export default function Page() {
   const [newSkala, setNewSkala] = useState<number>(5);
   const [createError, setCreateError] = useState<string | null>(null);
   const [busyId, setBusyId] = useState<string | null>(null);
+  const [pendingAction, setPendingAction] = useState<SurveyTemplateAction | null>(null);
   const [feedback, setFeedback] = useState<{ text: string; tone: 'ok' | 'error' } | null>(null);
   const [loadError, setLoadError] = useState<string | null>(null);
   const setFeedbackMsg = useCallback((text: string | null, tone: 'ok' | 'error' = 'ok') => {
@@ -93,7 +98,7 @@ export default function Page() {
     e.preventDefault();
     if (!newNama.trim() || !isKoordinator) return;
     if (!isAcademicYear(newTahun)) {
-      setCreateError('Tahun akademik harus berformat 2026/2027.');
+      setCreateError(`Tahun akademik harus berurutan, misalnya ${currentAcademicYear()}.`);
       return;
     }
     setCreateError(null);
@@ -163,18 +168,10 @@ export default function Page() {
     }
   };
 
-  const handleArchive = async (tmpl: PartnerSurveyTemplate) => {
-    if (!isKoordinator) return;
-    setBusyId(tmpl.id);
-    try {
-      await surveyService.archiveTemplate(tmpl.id);
-      await loadTemplates();
-      setFeedbackMsg(`Instrumen "${tmpl.nama}" telah diarsipkan.`);
-    } catch (err) {
-      setFeedbackMsg(errorText(err, 'Gagal mengarsipkan instrumen.'), 'error');
-    } finally {
-      setBusyId(null);
-    }
+  const handleConfirmed = async ({ kind, template }: SurveyTemplateAction) => {
+    setPendingAction(null);
+    await loadTemplates();
+    setFeedbackMsg(`Instrumen "${template.nama}" telah ${kind === 'archive' ? 'diarsipkan' : 'dihapus'}.`);
   };
 
   const columns: DataTableColumn<PartnerSurveyTemplate>[] = [
@@ -262,11 +259,10 @@ export default function Page() {
             <button
               type="button"
               disabled={busyId === r.id}
-              onClick={() => void handleArchive(r)}
+              onClick={() => setPendingAction({ kind: r.status === 'AKTIF' ? 'archive' : 'delete', template: r })}
               className="btn-secondary text-xs px-3 py-1.5 text-slate-600 hover:text-rose-600"
-              title="Arsipkan template"
             >
-              <Archive size={13} /> Arsipkan
+              {r.status === 'AKTIF' ? <><Archive size={13} /> Arsipkan</> : <><Trash2 size={13} /> Hapus</>}
             </button>
           )}
         </div>
@@ -298,7 +294,7 @@ export default function Page() {
     <div className="space-y-6">
       <PageHeader
         title="Instrumen Kuesioner"
-        description="Daftar template kuesioner evaluasi kepuasan mitra industri untuk program KP, PSI, dan PDLK."
+        description={`Daftar template kuesioner evaluasi kepuasan mitra industri untuk program ${programOptions.map((o) => o.value).join(', ')}.`}
         backHref="/dashboard/kepuasan-mitra"
         backLabel="Kembali ke Kepuasan Mitra"
         actions={
@@ -344,6 +340,8 @@ export default function Page() {
         />
       </MotionCard>
 
+      <SurveyTemplateConfirmModal action={pendingAction} onClose={() => setPendingAction(null)} onDone={handleConfirmed} />
+
       {isKoordinator && (
         <Modal
           open={modalOpen}
@@ -378,14 +376,7 @@ export default function Page() {
 
             <div>
               <label className="label">Tahun Akademik</label>
-              <input
-                type="text"
-                value={newTahun}
-                onChange={(e) => setNewTahun(e.target.value)}
-                placeholder="2026/2027"
-                className="input-field"
-                required
-              />
+              <AcademicYearInput value={newTahun} onChange={setNewTahun} />
               <p className="text-xs text-slate-500 mt-1">Menjadi periode pada tren kepuasan antar tahun.</p>
             </div>
 
@@ -395,7 +386,7 @@ export default function Page() {
                 type="text"
                 value={newNama}
                 onChange={(e) => setNewNama(e.target.value)}
-                placeholder="Contoh: Instrumen Evaluasi Kepuasan Mitra KP 2025/2026"
+                placeholder={`Contoh: Instrumen Evaluasi Kepuasan Mitra KP ${newTahun}`}
                 className="input-field"
                 required
               />

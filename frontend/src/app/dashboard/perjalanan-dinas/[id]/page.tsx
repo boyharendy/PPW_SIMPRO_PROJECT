@@ -15,6 +15,7 @@ import TripProofList from '@/components/perjalanan-dinas/TripProofList';
 import { useBusinessTrips } from '@/lib/use-business-trips';
 import {
   canUserDeleteTrip,
+  isTripReportable,
   canUserEditTrip,
   getTripBudgetItem,
   getTripLeadName,
@@ -83,10 +84,15 @@ export default function DetailPerjalananDinasPage() {
   const canDelete = canUserDeleteTrip(trip, user, currentRole);
 
   const canSubmitReport =
-    (isAdminProdi || (isDosen && isOwner) || (isKaprodi && isOwner)) &&
-    (trip.status === 'DISETUJUI' || (trip.status === 'DILAPORKAN' && Boolean(trip.is_belum_lengkap)));
+    (isAdminProdi || isDosen) && isOwner && isTripReportable(trip);
   const canVerifyCompleteness = trip.status === 'DILAPORKAN' && ((isAdminProdi && !isOwner) || isKaprodi);
 
+  // Catatan kekurangan hanya relevan selama berkasnya memang belum lengkap.
+  const completenessNote = trip.is_belum_lengkap
+    ? trip.catatan_kelengkapan
+    : trip.dikonfirmasi_at
+    ? 'Laporan dan bukti dinyatakan lengkap.'
+    : '';
   const totalEstimasi = getTripTotalEstimasi(trip);
   const totalRealisasi = getTripTotalRealisasi(trip);
   const anggotaOnly = participants
@@ -201,7 +207,7 @@ export default function DetailPerjalananDinasPage() {
       )}
 
       {/* Catatan Keputusan / Kelengkapan */}
-      {(trip.catatan_keputusan || trip.catatan_kelengkapan) && (
+      {(trip.catatan_keputusan || completenessNote) && (
         <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
           {trip.catatan_keputusan && (
             <div
@@ -226,7 +232,7 @@ export default function DetailPerjalananDinasPage() {
             </div>
           )}
 
-          {trip.catatan_kelengkapan && (
+          {completenessNote && (
             <div
               className={`rounded-2xl border p-4 text-xs space-y-1 ${
                 trip.is_belum_lengkap
@@ -237,7 +243,7 @@ export default function DetailPerjalananDinasPage() {
               <div className="font-semibold text-xs flex items-center gap-1.5">
                 <FileCheck size={14} /> Catatan Kelengkapan Admin Prodi
               </div>
-              <p className="leading-relaxed">{trip.catatan_kelengkapan}</p>
+              <p className="leading-relaxed">{completenessNote}</p>
               {trip.dikonfirmasi_at && (
                 <p className="text-[11px] opacity-75">
                   Dikonfirmasi pada {formatDateTime(trip.dikonfirmasi_at)}
@@ -329,7 +335,7 @@ export default function DetailPerjalananDinasPage() {
       <TripProofList
         tripId={trip.id}
         proofs={trip.proofs}
-        canUpload={canEdit || canSubmitReport}
+        canUpload={canEdit || (trip.status === 'DISETUJUI' && (isOwner || isAdminProdi)) || canSubmitReport}
         onUploaded={() => {
           reload();
           showToast('Dokumen perjalanan dinas berhasil diunggah.');
@@ -388,9 +394,11 @@ export default function DetailPerjalananDinasPage() {
                     >
                       {!hasReal
                         ? '-'
-                        : diff <= 0
-                        ? `- ${formatRupiah(Math.abs(diff))}`
-                        : `+ ${formatRupiah(diff)}`}
+                        : diff === 0
+                        ? 'Sesuai'
+                        : diff < 0
+                        ? `Hemat ${formatRupiah(Math.abs(diff))}`
+                        : `Lebih ${formatRupiah(diff)}`}
                     </td>
                   </tr>
                 );

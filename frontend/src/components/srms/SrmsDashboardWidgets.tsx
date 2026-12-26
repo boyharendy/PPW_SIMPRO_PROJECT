@@ -1,8 +1,11 @@
 'use client';
 
-import React from 'react';
+import React, { useState } from 'react';
 import Link from '@/components/layout/RoleLink';
-import { Megaphone } from 'lucide-react';
+import { ChevronLeft, ChevronRight, Megaphone } from 'lucide-react';
+import { currentPeriodLabel, monthCells } from '@/lib/academic-period';
+import { useToday } from '@/lib/hooks/useToday';
+import { formatDecimal } from '@/lib/utils';
 import { SrmsSectionCard } from '@/components/srms/SrmsComponents';
 import type { getRoleShortcuts } from '@/components/dashboard/dashboard-role-config';
 
@@ -18,22 +21,18 @@ export interface SrmsNoticeItem {
 
 export function SrmsNoticeBoard({
   notices,
-  viewAllHref = '/dashboard',
 }: {
   notices: SrmsNoticeItem[];
-  viewAllHref?: string;
 }) {
   return (
     <SrmsSectionCard
       title="Papan Informasi & Pengingat"
       index={1}
-      rightSlot={
-        <Link href={viewAllHref} className="text-xs font-semibold text-[#2563EB] hover:underline">
-          Lihat Semua
-        </Link>
-      }
     >
       <div className="space-y-4">
+        {notices.length === 0 && (
+          <p className="py-8 text-center text-sm text-slate-500">Tidak ada pekerjaan yang menunggu Anda.</p>
+        )}
         {notices.slice(0, 3).map((item) => (
           <div key={item.id} className="flex items-start gap-3.5">
             <div className="w-10 h-10 rounded-xl bg-[#EBF3FF] text-[#2563EB] flex items-center justify-center shrink-0 mt-0.5">
@@ -65,56 +64,77 @@ export function SrmsNoticeBoard({
 }
 
 const CALENDAR_DAYS = ['Sen', 'Sel', 'Rab', 'Kam', 'Jum', 'Sab', 'Min'];
-const NOVEMBER_CELLS: Array<{ day: number; muted?: boolean; active?: boolean }> = [
-  { day: 27, muted: true }, { day: 28, muted: true }, { day: 29, muted: true }, { day: 30, muted: true }, { day: 31, muted: true }, { day: 1 }, { day: 2 },
-  { day: 3 }, { day: 4 }, { day: 5 }, { day: 6 }, { day: 7 }, { day: 8 }, { day: 9 },
-  { day: 10 }, { day: 11 }, { day: 12 }, { day: 13 }, { day: 14 }, { day: 15 }, { day: 16 },
-  { day: 17 }, { day: 18 }, { day: 19 }, { day: 20 }, { day: 21 }, { day: 22 }, { day: 23 },
-  { day: 24 }, { day: 25, active: true }, { day: 26 }, { day: 27 }, { day: 28 }, { day: 29 }, { day: 30 },
-];
+const MONTH_LABEL = new Intl.DateTimeFormat('id-ID', { month: 'long', year: 'numeric' });
+const NAV_BUTTON = 'w-7 h-7 rounded-lg flex items-center justify-center text-slate-500 hover:bg-slate-100 transition-colors';
 
+/** Kalender bulan berjalan; bulan lain, termasuk tahun depan, bisa dibuka lewat panah. */
 export function SrmsAcademicCalendar() {
+  const today = useToday();
+  const [offset, setOffset] = useState(0);
+  const shown = today ? new Date(today.getFullYear(), today.getMonth() + offset, 1) : null;
+
   return (
     <SrmsSectionCard
       title="Kalender Akademik"
       index={2}
       rightSlot={
-        <span className="text-xs font-semibold text-[#2563EB]">Ganjil 2024/2025</span>
+        shown && <span className="text-xs font-semibold text-[#2563EB]">{currentPeriodLabel(shown)}</span>
       }
     >
-      <div>
-        <p className="text-center text-xs font-bold text-slate-800 mb-3">November 2026</p>
-        <div className="grid grid-cols-7 gap-y-1.5 text-center text-[11px]">
-          {CALENDAR_DAYS.map((d, idx) => (
-            <div
-              key={d}
-              className={`font-semibold pb-1 ${idx === 6 ? 'text-rose-500' : 'text-slate-400'}`}
+      {!today || !shown ? (
+        <div className="h-52" aria-hidden />
+      ) : (
+        <div>
+          <div className="flex items-center justify-between mb-3">
+            <button type="button" className={NAV_BUTTON} onClick={() => setOffset((o) => o - 1)} aria-label="Bulan sebelumnya">
+              <ChevronLeft size={15} />
+            </button>
+            <button
+              type="button"
+              onClick={() => setOffset(0)}
+              className="text-xs font-bold text-slate-800 hover:text-[#2563EB]"
+              title="Kembali ke bulan ini"
+              aria-live="polite"
             >
-              {d}
-            </div>
-          ))}
-          {NOVEMBER_CELLS.map((cell, idx) => {
-            const isSunday = idx % 7 === 6;
-            return (
-              <div key={`${cell.day}-${idx}`} className="flex items-center justify-center py-0.5">
-                <span
-                  className={`w-7 h-7 rounded-lg flex items-center justify-center text-xs font-semibold ${
-                    cell.active
-                      ? 'bg-[#2563EB] text-white shadow-xs font-bold'
-                      : cell.muted
-                        ? 'text-slate-300'
-                        : isSunday
-                          ? 'text-rose-500'
-                          : 'text-slate-700 hover:bg-slate-50'
-                  }`}
-                >
-                  {cell.day}
-                </span>
+              {MONTH_LABEL.format(shown)}
+            </button>
+            <button type="button" className={NAV_BUTTON} onClick={() => setOffset((o) => o + 1)} aria-label="Bulan berikutnya">
+              <ChevronRight size={15} />
+            </button>
+          </div>
+          <div className="grid grid-cols-7 gap-y-1.5 text-center text-[11px]">
+            {CALENDAR_DAYS.map((d, idx) => (
+              <div
+                key={d}
+                className={`font-semibold pb-1 ${idx === 6 ? 'text-rose-500' : 'text-slate-400'}`}
+              >
+                {d}
               </div>
-            );
-          })}
+            ))}
+            {monthCells(shown.getFullYear(), shown.getMonth(), today).map((cell, idx) => {
+              const isSunday = idx % 7 === 6;
+              return (
+                <div key={cell.key} className="flex items-center justify-center py-0.5">
+                  <span
+                    aria-current={cell.today ? 'date' : undefined}
+                    className={`w-7 h-7 rounded-lg flex items-center justify-center text-xs font-semibold ${
+                      cell.today
+                        ? 'bg-[#2563EB] text-white shadow-xs font-bold'
+                        : cell.muted
+                          ? 'text-slate-300'
+                          : isSunday
+                            ? 'text-rose-500'
+                            : 'text-slate-700 hover:bg-slate-50'
+                    }`}
+                  >
+                    {cell.day}
+                  </span>
+                </div>
+              );
+            })}
+          </div>
         </div>
-      </div>
+      )}
     </SrmsSectionCard>
   );
 }
@@ -130,7 +150,7 @@ const TILE_STYLES = [
 
 export function SrmsQuickAccess({ shortcuts }: { shortcuts: ShortcutItem[] }) {
   return (
-    <SrmsSectionCard title="Akses Cepat Modul" index={3}>
+    <SrmsSectionCard title="Akses Cepat" index={3}>
       <div className="grid grid-cols-3 gap-2.5 sm:gap-3">
         {shortcuts.slice(0, 6).map((sc, idx) => {
           const IconComp = sc.icon;
@@ -166,7 +186,7 @@ export interface DonutMetricRow {
 export function SrmsQualityDonut({
   overallPct,
   centerSubtitle = 'Capaian Mutu',
-  detailHref = '/dashboard',
+  detailHref,
   rows,
 }: {
   overallPct: number;
@@ -192,52 +212,58 @@ export function SrmsQualityDonut({
       title="Ikhtisar Capaian"
       index={4}
       rightSlot={
-        <Link href={detailHref} className="text-xs font-semibold text-[#2563EB] hover:underline">
-          Lihat Detail
-        </Link>
+        detailHref ? (
+          <Link href={detailHref} className="text-xs font-semibold text-[#2563EB] hover:underline">
+            Lihat Detail
+          </Link>
+        ) : undefined
       }
     >
-      <div className="flex items-center justify-between gap-4 pt-1">
-        <div className="relative w-28 h-28 shrink-0 flex items-center justify-center">
-          <svg viewBox="0 0 112 112" className="w-28 h-28 -rotate-90">
-            <circle cx="56" cy="56" r={radius} fill="none" stroke="#F1F5F9" strokeWidth="13" />
-            {segments.map((seg) => (
-              <circle
-                key={seg.label}
-                cx="56"
-                cy="56"
-                r={radius}
-                fill="none"
-                stroke={seg.color}
-                strokeWidth="13"
-                strokeDasharray={`${seg.dash} ${circumference}`}
-                strokeDashoffset={seg.offset}
-              />
+      {rows.length === 0 ? (
+        <p className="py-8 text-center text-sm text-slate-500">Belum ada data untuk dihitung.</p>
+      ) : (
+        <div className="flex items-center justify-between gap-4 pt-1">
+          <div className="relative w-28 h-28 shrink-0 flex items-center justify-center">
+            <svg viewBox="0 0 112 112" className="w-28 h-28 -rotate-90">
+              <circle cx="56" cy="56" r={radius} fill="none" stroke="#F1F5F9" strokeWidth="13" />
+              {segments.map((seg) => (
+                <circle
+                  key={seg.label}
+                  cx="56"
+                  cy="56"
+                  r={radius}
+                  fill="none"
+                  stroke={seg.color}
+                  strokeWidth="13"
+                  strokeDasharray={`${seg.dash} ${circumference}`}
+                  strokeDashoffset={seg.offset}
+                />
+              ))}
+            </svg>
+            <div className="absolute inset-0 flex flex-col items-center justify-center text-center px-2">
+              <span className="text-xl font-extrabold text-slate-900 leading-none">{overallPct}%</span>
+              <span className="text-[10px] font-medium text-slate-500 mt-1 leading-tight">
+                {centerSubtitle}
+              </span>
+            </div>
+          </div>
+  
+          <div className="flex-1 min-w-0 space-y-2.5">
+            {rows.map((r) => (
+              <div key={r.label} className="flex items-center justify-between gap-2 text-xs">
+                <div className="flex items-center gap-2 min-w-0">
+                  <span
+                    className="w-2.5 h-2.5 rounded-full shrink-0"
+                    style={{ backgroundColor: r.color }}
+                  />
+                  <span className="text-slate-600 font-medium truncate">{r.label}</span>
+                </div>
+                <span className="font-bold text-slate-800 shrink-0">{formatDecimal(r.pct, 1, 0)}%</span>
+              </div>
             ))}
-          </svg>
-          <div className="absolute inset-0 flex flex-col items-center justify-center text-center px-2">
-            <span className="text-xl font-extrabold text-slate-900 leading-none">{overallPct}%</span>
-            <span className="text-[10px] font-medium text-slate-500 mt-1 leading-tight">
-              {centerSubtitle}
-            </span>
           </div>
         </div>
-
-        <div className="flex-1 min-w-0 space-y-2.5">
-          {rows.map((r) => (
-            <div key={r.label} className="flex items-center justify-between gap-2 text-xs">
-              <div className="flex items-center gap-2 min-w-0">
-                <span
-                  className="w-2.5 h-2.5 rounded-full shrink-0"
-                  style={{ backgroundColor: r.color }}
-                />
-                <span className="text-slate-600 font-medium truncate">{r.label}</span>
-              </div>
-              <span className="font-bold text-slate-800 shrink-0">{r.pct}%</span>
-            </div>
-          ))}
-        </div>
-      </div>
+      )}
     </SrmsSectionCard>
   );
 }

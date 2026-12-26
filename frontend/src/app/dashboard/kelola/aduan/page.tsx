@@ -1,6 +1,6 @@
 'use client';
 
-import Link from 'next/link';
+import Link from '@/components/layout/RoleLink';
 import { BarChart3, ShieldAlert } from 'lucide-react';
 import PageHeader from '@/components/ui/PageHeader';
 import CaseList from '@/components/aduan/CaseList';

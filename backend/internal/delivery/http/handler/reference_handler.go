@@ -200,6 +200,16 @@ func (h *ReferenceHandler) Lecturers(c *gin.Context) {
 	response.Success(c, http.StatusOK, "Direktori dosen", rows)
 }
 
+// Staff memberi daftar orang yang bisa dijadikan penanggung jawab (dosen dan staf prodi).
+func (h *ReferenceHandler) Staff(c *gin.Context) {
+	rows, err := h.repo.Staff()
+	if err != nil {
+		response.InternalServerError(c, "Direktori penanggung jawab tidak tersedia")
+		return
+	}
+	response.Success(c, http.StatusOK, "Direktori penanggung jawab", rows)
+}
+
 func (h *ReferenceHandler) CreateLecturer(c *gin.Context) {
 	// ID selalu dibuat server agar klien tidak bisa menimpa atau meniru akun yang sudah ada.
 	var req struct {

@@ -37,6 +37,8 @@ interface TripInfoSectionProps {
   tglBerangkat: string;
   tglKembali: string;
   sumberDana: TripFundingSource | '';
+  keteranganDana: string;
+  onChangeKeteranganDana: (val: string) => void;
   showPosRka: boolean;
   posRkaId: string;
   rkaBudgetItems: TripRkaBudgetOption[];
@@ -66,6 +68,8 @@ export default function TripInfoSection({
   tglBerangkat,
   tglKembali,
   sumberDana,
+  keteranganDana,
+  onChangeKeteranganDana,
   showPosRka,
   posRkaId,
   rkaBudgetItems,
@@ -228,6 +232,22 @@ export default function TripInfoSection({
             ))}
           </select>
         </div>
+
+        {sumberDana === 'LAINNYA' && (
+          <div className="space-y-1.5 sm:col-span-2">
+            <label className="text-xs font-medium text-slate-600" htmlFor="keterangan-dana">
+              Keterangan Sumber Dana
+            </label>
+            <input
+              id="keterangan-dana"
+              type="text"
+              value={keteranganDana}
+              onChange={(e) => onChangeKeteranganDana(e.target.value)}
+              placeholder="Contoh: ditanggung penyelenggara konferensi"
+              className={inputCls}
+            />
+          </div>
+        )}
 
         {showPosRka && (
           <div className="space-y-1.5">

@@ -13,6 +13,7 @@ import { StatusBadge } from '@/components/ui/StatusBadge';
 import { useApp } from '@/lib/context';
 import { evaluationService, referenceService } from '@/lib/api';
 import type { CourseEvaluation, CourseClass, Course, AcademicPeriod } from '@/lib/types';
+import { useStaff } from '@/lib/hooks/useStaff';
 import type { EligibleLecturerOption } from '@/lib/publication-verifiers';
 import MotionCard from '@/components/motion/MotionCard';
 import MorphingTabBar from '@/components/motion/MorphingTabBar';
@@ -54,6 +55,8 @@ export default function Page() {
   const [courses, setCourses] = useState<Course[]>([]);
   const [periods, setPeriods] = useState<AcademicPeriod[]>([]);
   const [lecturers, setLecturers] = useState<EligibleLecturerOption[]>([]);
+  // Tenaga kependidikan yang ikut mengajar tidak ada di daftar dosen, jadi namanya dari daftar staf.
+  const staff = useStaff(!isDosen);
   const [filterStatus, setFilterStatus] = useState<string>('ALL');
   const [searchQuery, setSearchQuery] = useState<string>('');
   const [isLoading, setIsLoading] = useState(true);
@@ -120,7 +123,7 @@ export default function Page() {
         kodeMk: c?.kode_mk || cls.course_id.replace('course-', '').toUpperCase(),
         namaMk: c?.nama_mk || 'Mata Kuliah Program Studi',
         kelas: cls.kode_kelas || 'A',
-        dosen: cls.dosen_pengampu?.nama_lengkap || lecMap.get(cls.dosen_pengampu_id) || 'Dosen Pengampu',
+        dosen: cls.dosen_pengampu?.nama_lengkap || lecMap.get(cls.dosen_pengampu_id) || staff.find((s) => s.id === cls.dosen_pengampu_id)?.nama_lengkap || 'Dosen Pengampu',
         dosenId: cls.dosen_pengampu_id,
         peserta: cls.jumlah_mahasiswa || 35,
         cpmkTercapai: cpmkList.length > 0 ? `${achieved} / ${cpmkList.length} CPMK` : '-',
@@ -132,7 +135,7 @@ export default function Page() {
       return mappedFromClasses.filter((r) => r.dosenId === user.id);
     }
     return mappedFromClasses;
-  }, [classes, courses, evaluations, isDosen, lecturers, user.id]);
+  }, [classes, courses, evaluations, isDosen, lecturers, staff, user.id]);
 
 
   const filtered = useMemo(() => {
@@ -314,7 +317,11 @@ export default function Page() {
         defaultDosenId={isDosen ? user.id : lecturers[0]?.id}
         onCourseCreated={(c) => setCourses((prev) => [...prev.filter((x) => x.id !== c.id), c])}
         onLecturerCreated={(l) => setLecturers((prev) => [...prev.filter((x) => x.id !== l.id), l])}
-        onCreated={(cls) => setClasses((prev) => [cls, ...prev])}
+        onCreated={(cls) => {
+          setClasses((prev) => [cls, ...prev]);
+          // Kelas bisa memakai periode yang baru saja dibuat.
+          referenceService.getAcademicPeriods().then((res) => setPeriods(res.data)).catch(() => undefined);
+        }}
       />
 
       <ConfirmDeleteModal

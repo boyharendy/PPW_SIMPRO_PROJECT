@@ -60,11 +60,13 @@ type PartnerInvitation struct {
 	NamaMitra        string     `json:"nama_mitra,omitempty"`
 	PlacementID      string     `json:"placement_id,omitempty"`
 	NamaMahasiswa    string     `json:"nama_mahasiswa,omitempty"`
+	NIM              string     `json:"nim,omitempty"`
 	Program          string     `json:"program,omitempty"`
 	AcademicPeriodID string     `json:"academic_period_id,omitempty"`
 	Periode          string     `json:"periode,omitempty"`
 	Token            string     `json:"token"`
 	NamaPembimbing   string     `json:"nama_pembimbing"`
+	KolomPembimbing  string     `json:"nama_pembimbing_lapangan,omitempty"` // nama kolom database; lihat RestoreColumns
 	EmailTujuan      string     `json:"email_tujuan"`
 	DikirimVia       string     `json:"dikirim_via,omitempty"`
 	Status           string     `json:"status,omitempty"`
@@ -73,11 +75,48 @@ type PartnerInvitation struct {
 	CreatedAt        time.Time  `json:"created_at"`
 }
 
+// RestoreColumns memindahkan kolom database yang namanya berbeda ke field yang dipakai API.
+func (i *PartnerInvitation) RestoreColumns() {
+	if i.NamaPembimbing == "" {
+		i.NamaPembimbing = i.KolomPembimbing
+	}
+	i.KolomPembimbing = ""
+}
+
 type PartnerResponseAnswer struct {
 	QuestionID string `json:"question_id"`
 	Aspek      string `json:"aspek,omitempty"`
 	Nilai      int    `json:"nilai"`
 	Catatan    string `json:"catatan,omitempty"`
+}
+
+// WeightedScore menghitung nilai satu respons sesuai bobot aspek: Σ(bobot × nilai) / Σ bobot.
+// Instrumen tanpa bobot memakai rata-rata biasa.
+func WeightedScore(questions []*SurveyQuestion, answers []*PartnerResponseAnswer) float64 {
+	weights := make(map[string]float64, len(questions))
+	for _, q := range questions {
+		weights[q.ID] = q.Bobot
+	}
+	var weighted, weightSum, plain float64
+	for _, a := range answers {
+		w := weights[a.QuestionID]
+		weighted += w * float64(a.Nilai)
+		weightSum += w
+		plain += float64(a.Nilai)
+	}
+	switch {
+	case weightSum > 0:
+		return weighted / weightSum
+	case len(answers) > 0:
+		return plain / float64(len(answers))
+	}
+	return 0
+}
+
+// SatisfactionScore merangkum kepuasan mitra: rata-rata seluruh respons sah dan jumlahnya.
+type SatisfactionScore struct {
+	Skor      float64
+	Responden int
 }
 
 type PartnerResponseSubmission struct {
@@ -119,6 +158,7 @@ type SurveyRecap struct {
 	Judul          string              `json:"judul"`
 	TotalUndangan  int                 `json:"total_undangan"`
 	TotalResponden int                 `json:"total_responden"`
+	UndanganTerisi int                 `json:"undangan_terisi"` // tanpa input manual koordinator
 	ResponseRate   float64             `json:"response_rate"`
 	SkorRataRata   float64             `json:"skor_rata_rata"`
 	SkorPerAspek   map[string]float64  `json:"skor_per_aspek"`

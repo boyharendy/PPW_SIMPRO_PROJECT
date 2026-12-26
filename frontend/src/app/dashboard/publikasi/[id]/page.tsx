@@ -8,7 +8,7 @@ import { useLecturers } from '@/lib/hooks/useLecturers';
 import PageHeader from '@/components/ui/PageHeader';
 import { StatusBadge } from '@/components/ui/StatusBadge';
 import ConfirmDeleteModal from '@/components/ui/ConfirmDeleteModal';
-import { formatDateShort } from '@/lib/utils';
+import { formatDateShort, getStatusLabel } from '@/lib/utils';
 import { useUser } from '@/lib/context';
 import { publicationService } from '@/lib/api/services/publication.service';
 import {
@@ -37,6 +37,7 @@ export default function Page() {
   const [pub, setPub] = useState<Publication | null>(null);
   const [loadError, setLoadError] = useState(false);
   const [actionError, setActionError] = useState<string | null>(null);
+  const [successMsg, setSuccessMsg] = useState<string | null>(null);
   const [stageModal, setStageModal] = useState(false);
 
   const [assignRevModal, setAssignRevModal] = useState(false);
@@ -85,13 +86,13 @@ export default function Page() {
   const isKaprodi = currentRole === 'KAPRODI';
   const publisherType =
     pub.tipe_pencatat || (pub.authors?.[0]?.tipe_penulis === 'MAHASISWA' ? 'MAHASISWA' : 'DOSEN');
-  const isPublisher = !isKaprodi && isPublicationAuthor(pub, user);
+  const isPublisher = !isKaprodi && currentRole !== 'DOSEN_VERIFIKATOR' && isPublicationAuthor(pub, user);
   const canAssignReviewer =
     (isPublisher || isKaprodi) &&
     (isKaprodi || currentRole === 'DOSEN') &&
     canAssignInternalReviewer(pub.status);
   const canUpdateStage =
-    isPublisher && pub.status_verifikasi !== 'TERVERIFIKASI' && nextPublicationStages(pub.status).length > 0;
+    isPublisher && nextPublicationStages(pub.status).length > 0;
   const canForwardKinerja =
     (isKaprodi || (isPublisher && DOSEN_WRITE_ROLES.includes(currentRole))) &&
     ['DITERIMA', 'TERBIT'].includes(pub.status) &&
@@ -132,6 +133,7 @@ export default function Page() {
     await publicationService.updateStatus(pub.id, { ...update, bukti });
     setPub((await publicationService.getPublicationById(id)).data);
     setStageModal(false);
+    setSuccessMsg(`Status publikasi diperbarui menjadi ${getStatusLabel(update.status)}.`);
   };
 
   const handleForwardKinerjaDosen = async () => {
@@ -158,6 +160,7 @@ export default function Page() {
       setPub((await publicationService.getPublicationById(id)).data);
       setSelectedReviewerId('');
       setAssignRevModal(false);
+      setSuccessMsg(`${chosen.nama} ditetapkan sebagai reviewer internal.`);
     } catch (err) {
       setActionError(err instanceof Error ? err.message : 'Gagal menetapkan reviewer internal.');
     }
@@ -181,6 +184,7 @@ export default function Page() {
       setPub((await publicationService.getPublicationById(id)).data);
       setCompleteRevModal(null);
       setCatatanReview('');
+      setSuccessMsg('Hasil review internal berhasil disimpan.');
     } catch (err) {
       setActionError(err instanceof Error ? err.message : 'Gagal menyimpan hasil review internal.');
     }
@@ -198,6 +202,7 @@ export default function Page() {
       setPub((await publicationService.getPublicationById(id)).data);
       setVerifyModal(false);
       setVerifyCatatan('');
+      setSuccessMsg('Keputusan verifikasi berhasil disimpan.');
     } catch (err) {
       setActionError(err instanceof Error ? err.message : 'Gagal memverifikasi publikasi mahasiswa.');
     }
@@ -210,6 +215,7 @@ export default function Page() {
       await publicationService.assignVerifier(pub.id, newVerifierId);
       setPub((await publicationService.getPublicationById(id)).data);
       setNewVerifierId('');
+      setSuccessMsg('Dosen verifikator berhasil diganti.');
     } catch (err) {
       setActionError(err instanceof Error ? err.message : 'Gagal mengganti dosen verifikator.');
     }
@@ -229,11 +235,16 @@ export default function Page() {
           {actionError}
         </div>
       )}
+      {successMsg && !actionError && (
+        <div role="status" className="p-3 rounded-xl bg-emerald-50 border border-emerald-200 text-xs font-medium text-emerald-800">
+          {successMsg}
+        </div>
+      )}
       <PageHeader
         title={pub.judul}
         description={`${pub.jenis} • Tahun ${pub.tahun}`}
-        backHref="/dashboard/publikasi"
-        backLabel="Kembali ke Daftar Publikasi"
+        backHref={currentRole === 'DOSEN_VERIFIKATOR' ? '/dashboard/publikasi/verifikasi' : '/dashboard/publikasi'}
+        backLabel={currentRole === 'DOSEN_VERIFIKATOR' ? 'Kembali ke Verifikasi Publikasi' : 'Kembali ke Daftar Publikasi'}
         badge={<StatusBadge status={pub.status} size="sm" />}
         actions={
           <div className="flex items-center gap-2 flex-wrap">

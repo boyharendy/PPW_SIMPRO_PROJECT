@@ -30,7 +30,35 @@ export default function TripRecapBreakdowns({ trips }: { trips: BusinessTrip[] }
     });
   }, [trips]);
 
+  const selisih = (diff: number, realisasi: number) => {
+    if (realisasi <= 0) return '-';
+    if (diff === 0) return 'Sesuai';
+    return `${diff > 0 ? 'Hemat' : 'Lebih'} ${formatRupiah(Math.abs(diff))}`;
+  };
+
   return (
+    <>
+    {/* Tidak ditampilkan: sumber baris untuk ekspor Excel/PDF, karena layar memakai kartu. */}
+    <table hidden>
+      <thead>
+        <tr>
+          <th>Komponen Biaya</th>
+          <th>Estimasi</th>
+          <th>Realisasi</th>
+          <th>Selisih</th>
+        </tr>
+      </thead>
+      <tbody>
+        {componentRows.map((c) => (
+          <tr key={c.key}>
+            <td>{c.label}</td>
+            <td>{formatRupiah(c.estimasi)}</td>
+            <td>{formatRupiah(c.realisasi)}</td>
+            <td>{selisih(c.diff, c.realisasi)}</td>
+          </tr>
+        ))}
+      </tbody>
+    </table>
     <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-3.5">
       {componentRows.map((c) => (
         <div key={c.key} className="rounded-xl border border-slate-200/90 bg-slate-50/50 p-4 space-y-2.5">
@@ -52,11 +80,7 @@ export default function TripRecapBreakdowns({ trips }: { trips: BusinessTrip[] }
             <div className="flex justify-between text-[11px] pt-0.5">
               <span className="text-slate-400">Selisih:</span>
               <span className={`font-semibold ${c.diff >= 0 ? 'text-emerald-700' : 'text-rose-600'}`}>
-                {c.realisasi > 0
-                  ? c.diff >= 0
-                    ? `Hemat ${formatRupiah(c.diff)}`
-                    : `Lebih ${formatRupiah(Math.abs(c.diff))}`
-                  : '-'}
+                {selisih(c.diff, c.realisasi)}
               </span>
             </div>
           </div>
@@ -69,5 +93,6 @@ export default function TripRecapBreakdowns({ trips }: { trips: BusinessTrip[] }
         </div>
       ))}
     </div>
+    </>
   );
 }

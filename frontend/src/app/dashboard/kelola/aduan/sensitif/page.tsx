@@ -26,7 +26,7 @@ export default function Page() {
         <div className="p-3.5 rounded-xl bg-emerald-50 border border-emerald-200 flex items-start gap-2.5 text-xs text-emerald-900">
           <ShieldCheck size={16} className="text-emerald-600 shrink-0 mt-0.5" />
           <span>
-            Anda memiliki mandat aktif <strong>Penanganan Kekerasan (PGL-K)</strong> untuk menelaah uraian aduan sensitif dan mencatat penerusan ke Satgas PPKS.
+            Anda memiliki mandat aktif <strong>Penanganan Kekerasan (PGL-K)</strong> untuk menelaah uraian aduan sensitif dan mencatat penerusan ke Satgas PPKPT.
           </span>
         </div>
       ) : isKaprodi ? (

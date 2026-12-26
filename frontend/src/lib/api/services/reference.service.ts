@@ -1,6 +1,7 @@
 import { apiRequest } from '../client';
 import { API_ENDPOINTS } from '../endpoints';
 import { readList } from './service-helpers';
+import { parseNewPeriod } from '@/lib/academic-period';
 import type { EligibleLecturerOption } from '@/lib/publication-verifiers';
 import type { ApiResponse } from '@/lib/types/api';
 import type { AcademicPeriod, Course, CourseClass, Partner } from '@/lib/types';
@@ -11,6 +12,13 @@ import type { AcademicPeriod, Course, CourseClass, Partner } from '@/lib/types';
 type RawPeriod = AcademicPeriod & { is_active?: boolean };
 type RawPartner = Partner & { nama_instansi?: string; no_telepon?: string };
 type RawLecturer = { id: string; nama?: string; nama_lengkap?: string };
+
+/** Orang yang bisa menjadi penanggung jawab: dosen, Admin Prodi, GKM, atau Kaprodi. */
+export interface StaffOption {
+  id: string;
+  nama_lengkap: string;
+  peran: string;
+}
 
 const normalizePeriod = (p: RawPeriod): AcademicPeriod => ({
   ...p,
@@ -42,14 +50,30 @@ export const referenceService = {
     tahun_ajaran: string;
     semester: 'GANJIL' | 'GENAP';
     is_aktif?: boolean;
+    tanggal_mulai?: string;
+    tanggal_selesai?: string;
   }): Promise<ApiResponse<AcademicPeriod>> => {
     const tahun = input.tahun_ajaran.trim();
     const semester: 'GANJIL' | 'GENAP' = input.semester === 'GENAP' ? 'GENAP' : 'GANJIL';
     const res = await apiRequest<RawPeriod>(API_ENDPOINTS.REF.ACADEMIC_PERIODS, {
       method: 'POST',
-      body: { tahun_akademik: tahun, semester, is_active: Boolean(input.is_aktif) },
+      body: {
+        tahun_akademik: tahun,
+        semester,
+        is_active: Boolean(input.is_aktif),
+        tanggal_mulai: input.tanggal_mulai || undefined,
+        tanggal_selesai: input.tanggal_selesai || undefined,
+      },
     });
     return { ...res, data: normalizePeriod({ ...res.data, tahun_akademik: res.data?.tahun_akademik || tahun, semester }) };
+  },
+
+  /** Periode tahun ini/depan yang belum tersimpan dibuat saat dipakai; selain itu ID-nya langsung dikembalikan. */
+  ensurePeriod: async (value: string): Promise<string> => {
+    const missing = parseNewPeriod(value);
+    if (!missing) return value;
+    const res = await referenceService.createAcademicPeriod({ tahun_ajaran: missing.year, semester: missing.semester });
+    return res.data.id;
   },
 
   getCourses: async (): Promise<ApiResponse<Course[]>> => {
@@ -147,6 +171,10 @@ export const referenceService = {
   getLecturers: async (): Promise<ApiResponse<EligibleLecturerOption[]>> => {
     const res = await readList(() => apiRequest<RawLecturer[]>(API_ENDPOINTS.REF.LECTURERS));
     return { ...res, data: res.data.map(normalizeLecturer) };
+  },
+
+  getStaff: async (): Promise<ApiResponse<StaffOption[]>> => {
+    return readList(() => apiRequest<StaffOption[]>(API_ENDPOINTS.REF.STAFF));
   },
 
   createLecturer: async (input: { nama_lengkap: string }): Promise<ApiResponse<EligibleLecturerOption>> => {

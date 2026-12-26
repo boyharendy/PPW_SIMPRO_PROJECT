@@ -1,7 +1,8 @@
 'use client';
 
 import React, { createContext, useContext, useState, useEffect, useCallback, type ReactNode } from 'react';
-import { CANONICAL_ROLES, type Role, type Notification } from '@/lib/types';
+import { CANONICAL_ROLES, parseRole, type Role, type Notification } from '@/lib/types';
+import { rememberRead } from '@/lib/notifications';
 import { authService, dashboardService, ensureRoleSessionData, tokenStorage } from '@/lib/api';
 import type { LoginPayload } from '@/lib/types/api';
 
@@ -166,6 +167,7 @@ interface AppContextType {
   notifications: Notification[];
   unreadCount: number;
   markAsRead: (id: string) => void;
+  refreshNotifications: () => Promise<void>;
   sidebarOpen: boolean;
   setSidebarOpen: (v: boolean) => void;
   mobileSidebarOpen: boolean;
@@ -244,7 +246,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
 
   const refreshSession = useCallback(async () => {
     const saved = tokenStorage.getActiveRole();
-    const targetRole = CANONICAL_ROLES.find((r) => r === saved) || user.activeRole || 'KAPRODI';
+    const targetRole = parseRole(saved) || user.activeRole || 'KAPRODI';
     try {
       await syncBackendRoleSession(targetRole, false);
     } finally {
@@ -258,9 +260,9 @@ export function AppProvider({ children }: { children: ReactNode }) {
 
     async function bootstrapSession() {
       const saved = tokenStorage.getActiveRole();
-      const targetRole: Role = CANONICAL_ROLES.find((r) => r === saved) || 'KAPRODI';
+      const targetRole: Role = parseRole(saved) || 'KAPRODI';
       tokenStorage.setActiveRole(targetRole);
-      if (targetRole === 'MITRA') {
+      if (targetRole === 'MITRA' || targetRole === 'MITRA_EKSTERNAL') {
         if (isMounted) {
           setUser(buildUserForRole(targetRole));
           setNotifications([]);
@@ -343,11 +345,12 @@ export function AppProvider({ children }: { children: ReactNode }) {
   }, []);
 
   const markAsRead = useCallback((id: string) => {
+    const target = notifications.find((n) => n.id === id);
+    if (target) rememberRead(target);
     setNotifications((prev) =>
       prev.map((n) => (n.id === id ? { ...n, is_dibaca: true } : n))
     );
-    void dashboardService.markNotificationRead(id).catch(() => undefined);
-  }, []);
+  }, [notifications]);
 
   const unreadCount = notifications.filter((n) => !n.is_dibaca).length;
 
@@ -359,6 +362,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
         notifications,
         unreadCount,
         markAsRead,
+        refreshNotifications: loadNotifications,
         sidebarOpen,
         setSidebarOpen,
         mobileSidebarOpen,

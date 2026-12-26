@@ -13,6 +13,7 @@ import {
   Wallet,
   XCircle,
 } from 'lucide-react';
+import TripProofList from '@/components/perjalanan-dinas/TripProofList';
 import Modal from '@/components/ui/Modal';
 import { StatusBadge } from '@/components/ui/StatusBadge';
 import type { BusinessTrip, RkaDocument } from '@/lib/types';
@@ -24,7 +25,6 @@ import {
   getTripParticipantsDisplay,
   getTripPolicyWarnings,
   getTripTotalEstimasi,
-  suggestSuratTugasNumber,
   type TripUserNameLookup,
 } from '@/lib/trip-utils';
 import { formatDateShort, formatDateTime, formatRupiah, getStatusLabel } from '@/lib/utils';
@@ -58,8 +58,9 @@ export default function TripApprovalModal({
 
   useEffect(() => {
     if (open && trip) {
-      setNoSuratTugas(suggestSuratTugasNumber(trip));
-      setCatatan(trip.catatan_keputusan || '');
+      setNoSuratTugas(trip.nomor_surat_tugas || '');
+      // Catatan putusan sebelumnya tidak ikut terbawa ke putusan yang baru.
+      setCatatan(trip.status === 'DIAJUKAN' ? '' : trip.catatan_keputusan || '');
       setErrorMsg(null);
       setIsSubmitting(false);
     }
@@ -343,6 +344,8 @@ export default function TripApprovalModal({
             ))}
           </div>
         )}
+
+        <TripProofList proofs={trip.proofs} />
 
         {/* Rincian Estimasi Biaya per Komponen */}
         <div>

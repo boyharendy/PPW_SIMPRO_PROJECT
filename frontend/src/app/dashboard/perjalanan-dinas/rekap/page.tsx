@@ -164,7 +164,7 @@ export default function RekapPerjalananDinasPage() {
         const diff = est - real;
         return (
           <span className={`text-xs font-medium ${diff >= 0 ? 'text-emerald-700' : 'text-rose-700'}`}>
-            {diff >= 0 ? `+ ${formatRupiah(diff)}` : `- ${formatRupiah(Math.abs(diff))}`}
+            {diff === 0 ? 'Sesuai' : `${diff > 0 ? 'Hemat' : 'Lebih'} ${formatRupiah(Math.abs(diff))}`}
           </span>
         );
       },
@@ -238,11 +238,7 @@ export default function RekapPerjalananDinasPage() {
         backHref="/dashboard/perjalanan-dinas"
         backLabel="Kembali ke Daftar Perjalanan Dinas"
         actions={
-          isOwnScope ? (
-            <ExportMenu serverRender filename="rekap-perjalanan-dinas-saya" />
-          ) : (
-            <ExportMenu filename="rekap-perjalanan-dinas" exportEndpoint="/trips/recap" />
-          )
+          <ExportMenu serverRender filename={isOwnScope ? 'rekap-perjalanan-dinas-saya' : 'rekap-perjalanan-dinas'} />
         }
       />
 

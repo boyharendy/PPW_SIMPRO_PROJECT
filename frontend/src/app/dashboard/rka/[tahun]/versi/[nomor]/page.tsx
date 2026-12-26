@@ -6,7 +6,7 @@ import { CheckCircle2, GitCompare } from 'lucide-react';
 import PageHeader from '@/components/ui/PageHeader';
 import { rkaService } from '@/lib/api';
 import { useUser } from '@/lib/context';
-import { useLecturers } from '@/lib/hooks/useLecturers';
+import { useStaff } from '@/lib/hooks/useStaff';
 import { computeRkaVersionDiff, getVersionSnapshot } from '@/lib/rka-utils';
 import type { RkaDocument } from '@/lib/types';
 import { formatDateShort, formatRupiah } from '@/lib/utils';
@@ -21,11 +21,11 @@ export default function Page() {
 
   const [doc, setDoc] = useState<RkaDocument | null>(null);
   const [isLoading, setIsLoading] = useState(true);
-  const lecturers = useLecturers();
+  const staff = useStaff();
 
   const loadData = useCallback(async () => {
     try {
-      const res = await rkaService.getRkaByYear(tahun || '2025');
+      const res = await rkaService.getRkaByYear(tahun);
       if (res.data) setDoc(res.data);
     } catch {
       setDoc(null);
@@ -71,7 +71,7 @@ export default function Page() {
   const resolveUser = (id?: string) => {
     if (!id) return 'Sistem';
     if (id === user.id) return user.name;
-    return lecturers.find((p) => p.id === id)?.nama_lengkap || 'Pengguna prodi';
+    return staff.find((p) => p.id === id)?.nama_lengkap || 'Pengguna prodi';
   };
 
   if (isLoading) {
@@ -83,8 +83,8 @@ export default function Page() {
       <div className="space-y-4">
         <PageHeader
           title={`Versi #${targetNum} Tidak Ditemukan`}
-          backHref={`/dashboard/rka/${tahun || '2025'}`}
-          backLabel={`Kembali ke RKA ${tahun || '2025'}`}
+          backHref={`/dashboard/rka/${tahun}`}
+          backLabel={`Kembali ke RKA ${tahun}`}
         />
         <div className="card p-6 text-center text-sm text-slate-500">
           Versi #{targetNum} tidak ditemukan.

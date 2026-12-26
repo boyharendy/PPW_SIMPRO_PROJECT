@@ -17,20 +17,23 @@ type recapAnswer struct {
 
 type recapResponse struct {
 	PartnerID string
-	Skor      float64 // skor_rata_rata tersimpan; dipakai bila jawaban per butir tidak ada
+	Skor      float64 // skor_rata_rata tersimpan; dihitung ulang oleh weighResponses bila ada jawaban per butir
 	Answers   []recapAnswer
 }
 
-// score mengembalikan rata-rata nilai jawaban, atau skor tersimpan bila tidak ada jawaban.
-func (r recapResponse) score() float64 {
-	if len(r.Answers) == 0 {
-		return r.Skor
+// weighResponses menghitung ulang skor tiap respons dari jawabannya menurut bobot aspek
+// instrumen; respons tanpa jawaban per butir tetap memakai skor tersimpan.
+func weighResponses(questions []*model.SurveyQuestion, responses []recapResponse) {
+	for i, r := range responses {
+		if len(r.Answers) == 0 {
+			continue
+		}
+		answers := make([]*model.PartnerResponseAnswer, len(r.Answers))
+		for j, a := range r.Answers {
+			answers[j] = &model.PartnerResponseAnswer{QuestionID: a.QuestionID, Nilai: a.Nilai}
+		}
+		responses[i].Skor = model.WeightedScore(questions, answers)
 	}
-	sum := 0
-	for _, a := range r.Answers {
-		sum += a.Nilai
-	}
-	return float64(sum) / float64(len(r.Answers))
 }
 
 type recapNumbers struct {
@@ -53,8 +56,9 @@ func computeRecap(questions []*model.SurveyQuestion, responses []recapResponse) 
 	partnerCount := map[string]int{}
 	total := 0.0
 
+	weighResponses(questions, responses)
 	for _, resp := range responses {
-		s := resp.score()
+		s := resp.Skor
 		total += s
 		if resp.PartnerID != "" {
 			partnerSum[resp.PartnerID] += s
@@ -106,7 +110,7 @@ func addTrend(buckets map[string]*trendBucket, periode string, responses []recap
 		buckets[periode] = b
 	}
 	for _, r := range responses {
-		b.sum += r.score()
+		b.sum += r.Skor
 		b.count++
 	}
 }
@@ -158,12 +162,22 @@ func bucketScores(buckets map[string]*trendBucket) map[string]float64 {
 	return out
 }
 
-func responseRate(totalInv, totalResponden int) float64 {
-	if totalInv > 0 {
-		return float64(totalResponden) / float64(totalInv) * 100
+// satisfactionScores merangkum rata-rata dan jumlah responden per kode program.
+func satisfactionScores(buckets map[string]*trendBucket) map[string]model.SatisfactionScore {
+	out := make(map[string]model.SatisfactionScore, len(buckets))
+	for k, b := range buckets {
+		if b.count > 0 {
+			out[k] = model.SatisfactionScore{Skor: b.sum / float64(b.count), Responden: b.count}
+		}
 	}
-	if totalResponden > 0 {
-		return 100
+	return out
+}
+
+// responseRate membandingkan undangan yang diisi mitra dengan undangan terkirim. Input manual
+// koordinator tidak berasal dari undangan, jadi tidak ikut agar nilainya tidak melebihi 100%.
+func responseRate(totalInv, filledInv int) float64 {
+	if totalInv <= 0 {
+		return 0
 	}
-	return 0
+	return float64(min(filledInv, totalInv)) / float64(totalInv) * 100
 }

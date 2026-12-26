@@ -17,6 +17,7 @@ import {
   TrendingUp,
   Users,
 } from 'lucide-react';
+import { NAV_ITEMS, isRoleAuthorized } from '@/lib/navigation';
 import type { Role } from '@/lib/types';
 
 export interface ServerStatsPayload {
@@ -31,6 +32,8 @@ export interface ServerStatsPayload {
   rps_menunggu_review_count?: number;
   evaluasi_terkumpul_persen?: number;
   aduan_terbuka_count?: number;
+  total_aduan_count?: number;
+  tahun_anggaran_rka?: string;
   kepuasan_mitra?: { skor_rata_rata?: number; total_responden?: number };
   publikasi?: { total?: number; disetujui?: number };
   perjalanan_dinas?: { total?: number; total_realisasi?: number };
@@ -51,6 +54,9 @@ export interface NormalizedStats {
   rpsMenunggu: number;
   evaluasiPersen: number;
   aduanTerbuka: number;
+  totalAduan: number;
+  /** Tahun RKA asal pagu dan serapan; kosong bila belum ada RKA. */
+  tahunAnggaranRka: string;
 }
 
 export interface ShortcutItem {
@@ -80,6 +86,8 @@ export const DEFAULT_STATS: NormalizedStats = {
   rpsMenunggu: 0,
   evaluasiPersen: 0,
   aduanTerbuka: 0,
+  totalAduan: 0,
+  tahunAnggaranRka: '',
 };
 
 export function normalizeStats(raw?: ServerStatsPayload | null): NormalizedStats {
@@ -96,6 +104,8 @@ export function normalizeStats(raw?: ServerStatsPayload | null): NormalizedStats
     rpsMenunggu: raw.rps_menunggu_review_count ?? 0,
     evaluasiPersen: Math.round((raw.evaluasi_terkumpul_persen ?? 0) * 10) / 10,
     aduanTerbuka: raw.aduan_terbuka_count ?? raw.aduan?.belum_selesai ?? 0,
+    totalAduan: raw.total_aduan_count ?? 0,
+    tahunAnggaranRka: raw.tahun_anggaran_rka ?? '',
   };
 }
 
@@ -109,7 +119,11 @@ export function formatRoleLabel(role: Role): string {
     DOSEN_WALI: 'Dosen Wali',
     DOSEN_PEMBINA: 'Dosen Pembina',
     KOORDINATOR_KP_PSI_PDLK: 'Koordinator KP, PSI & PDLK',
+    KOORDINATOR_KP: 'Koordinator KP',
+    KOORDINATOR_PSI: 'Koordinator PSI',
+    KOORDINATOR_PDLK: 'Koordinator PDLK',
     PENGELOLA_ADUAN: 'Pengelola Layanan Aduan',
+    PETUGAS_KEKERASAN: 'Petugas Kekerasan (Satgas)',
     MAHASISWA: 'Mahasiswa',
     KETUA_KELAS: 'Ketua Kelas',
     PENGURUS_HIMPUNAN: 'Pengurus Himpunan',
@@ -117,8 +131,38 @@ export function formatRoleLabel(role: Role): string {
   return map[role] || role.replaceAll('_', ' ');
 }
 
-export function getRoleShortcuts(currentRole: Role, isStudent: boolean, isPglK: boolean): ShortcutItem[] {
-  if (isStudent) {
+const CATEGORY_ICONS: Record<string, ShortcutItem['icon']> = {
+  'Laporan Perwalian': Users,
+  'Beasiswa & Jam Karya': Award,
+  'Pelanggaran & Sanksi': ShieldCheck,
+  'Unit Kegiatan Mahasiswa': Compass,
+  'Program Kerja Himpunan': FileCheck,
+  'Sertifikat Mahasiswa': FileBadge,
+  Publikasi: BookOpen,
+};
+
+/** Kalimat sambutan beranda: hanya menyebut pekerjaan yang memang ada di menu peran itu. */
+export function dashboardSubtitle(role: Role): string {
+  if (role.startsWith('KOORDINATOR_')) return 'Pantau indeks kepuasan mitra, undangan pengisian, dan instrumen kuesioner program Anda.';
+  const map: Partial<Record<Role, string>> = {
+    KAPRODI: 'Pantau tata kelola akademik, penjaminan mutu, anggaran RKA, dan layanan program studi.',
+    GKM: 'Pantau review RPS dan hasil evaluasi perkuliahan untuk menjaga mutu pembelajaran.',
+    ADMIN_PRODI: 'Kelola administrasi perjalanan dinas, dokumen RKA, dan realisasi anggaran program studi.',
+    DOSEN: 'Kelola publikasi, perjalanan dinas, RPS, dan evaluasi kelas yang Anda ampu.',
+    DOSEN_VERIFIKATOR: 'Periksa dan sahkan karya serta kegiatan mahasiswa yang ditugaskan kepada Anda.',
+    DOSEN_WALI: 'Dampingi kelas perwalian Anda dan tindak lanjuti laporannya.',
+    DOSEN_PEMBINA: 'Dampingi kegiatan UKM dan himpunan yang Anda bina.',
+    PENGELOLA_ADUAN: 'Tindak lanjuti aduan mahasiswa dan jaga penyelesaiannya tepat waktu.',
+    PETUGAS_KEKERASAN: 'Tangani aduan sensitif secara rahasia dan teruskan ke Satgas bila diperlukan.',
+    MAHASISWA: 'Catat publikasi ilmiah Anda, pantau verifikasinya, dan sampaikan aduan secara anonim.',
+    KETUA_KELAS: 'Susun laporan perwalian kelas Anda dan pantau tindak lanjutnya.',
+    PENGURUS_HIMPUNAN: 'Kelola program kerja, proposal, dan laporan kegiatan himpunan.',
+  };
+  return map[role] || 'Pantau pekerjaan Anda di program studi.';
+}
+
+export function getRoleShortcuts(currentRole: Role, isPglK: boolean): ShortcutItem[] {
+  if (currentRole === 'MAHASISWA') {
     return [
       { title: 'Publikasi Ilmiah', desc: 'Catat karya & pantau verifikasi', href: '/dashboard/publikasi', icon: BookOpen },
       { title: 'Kirim Aduan Anonim', desc: 'Saluran aspirasi & laporan aman', href: '/dashboard/aduan', icon: MessageSquareHeart },
@@ -174,12 +218,21 @@ export function getRoleShortcuts(currentRole: Role, isStudent: boolean, isPglK: 
       { title: 'Pemantauan Aduan', desc: 'Kepatuhan penyelesaian & eskalasi tiket', href: '/dashboard/kelola/aduan', icon: MessageSquareHeart },
     ];
   }
-  return [
-    { title: 'Publikasi Dosen & Mahasiswa', desc: 'Kelola naskah & verifikasi bimbingan', href: '/dashboard/publikasi', icon: BookOpen },
-    { title: 'Perjalanan Dinas', desc: 'Pengajuan surat tugas & laporan realisasi', href: '/dashboard/perjalanan-dinas', icon: Plane },
-    { title: 'Dokumen RPS', desc: 'Pengajuan & pembaruan rencana pembelajaran', href: '/dashboard/rps', icon: BookCheck },
-    { title: 'Evaluasi Perkuliahan', desc: 'Pelaporan nilai, CPMK & rencana perbaikan', href: '/dashboard/evaluasi-perkuliahan', icon: FileText },
-    { title: 'Tindak Lanjut Aduan', desc: 'Penanganan disposisi tiket aduan', href: '/dashboard/kelola/aduan/tugas-saya', icon: MessageSquareHeart },
-    { title: 'Perwalian Akademik', desc: 'Pendampingan & laporan kelas wali', href: '/dashboard/perwalian', icon: Users },
-  ];
+  if (currentRole === 'DOSEN') {
+    return [
+      { title: 'Publikasi Ilmiah', desc: 'Kelola naskah & verifikasi bimbingan', href: '/dashboard/publikasi', icon: BookOpen },
+      { title: 'Perjalanan Dinas', desc: 'Pengajuan surat tugas & laporan realisasi', href: '/dashboard/perjalanan-dinas', icon: Plane },
+      { title: 'Dokumen RPS', desc: 'Pengajuan & pembaruan rencana pembelajaran', href: '/dashboard/rps', icon: BookCheck },
+      { title: 'Evaluasi Perkuliahan', desc: 'Pelaporan nilai, CPMK & rencana perbaikan', href: '/dashboard/evaluasi-perkuliahan', icon: FileText },
+      { title: 'Tindak Lanjut Aduan', desc: 'Penanganan disposisi tiket aduan', href: '/dashboard/kelola/aduan/tugas-saya', icon: MessageSquareHeart },
+      { title: 'Rekap Publikasi Saya', desc: 'Ringkasan karya & unduhan laporan', href: '/dashboard/publikasi/rekap', icon: TrendingUp },
+    ];
+  }
+  // Peran lain mengambil pintasan dari menunya sendiri, jadi tidak pernah kosong atau menunjuk halaman yang ditolak.
+  return NAV_ITEMS.filter((item) => item.href !== '/dashboard' && isRoleAuthorized(item.roles, currentRole)).map((item) => ({
+    title: item.title,
+    desc: item.category || '',
+    href: item.href,
+    icon: CATEGORY_ICONS[item.category || ''] || FileText,
+  }));
 }

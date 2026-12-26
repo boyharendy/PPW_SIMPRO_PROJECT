@@ -49,6 +49,7 @@ type RpsReview struct {
 	Status          string           `json:"status,omitempty"` // DITUGASKAN | SELESAI_REVIEW
 	Komentar        string           `json:"komentar"`
 	Rekomendasi     string           `json:"rekomendasi"` // PERLU_REVISI | DISETUJUI | DISETUJUI_GKM
+	TenggatReview   string           `json:"tenggat_review,omitempty"`
 	Items           []*RpsReviewItem `json:"items,omitempty"`
 	CreatedAt       time.Time        `json:"created_at"`
 }
@@ -74,6 +75,7 @@ type RpsSubmission struct {
 	CourseName        string                   `json:"course_name,omitempty"`
 	AcademicPeriodID  string                   `json:"academic_period_id"`
 	TahunAkademik     string                   `json:"tahun_akademik,omitempty"`
+	Semester          string                   `json:"semester,omitempty"`
 	Status            RpsStatus                `json:"status"`
 	DosenPenyusunID   string                   `json:"dosen_penyusun_id"`
 	DosenPengampuNama string                   `json:"dosen_pengampu_nama,omitempty"`

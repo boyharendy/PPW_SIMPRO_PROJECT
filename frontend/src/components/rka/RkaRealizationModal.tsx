@@ -9,7 +9,6 @@ interface ProofFileMeta {
   name: string;
   type: string;
   size: number;
-  dataUrl?: string;
 }
 
 interface RkaRealizationModalProps {
@@ -91,6 +90,7 @@ export default function RkaRealizationModal({
             <input
               type="date"
               value={tanggalRealisasi}
+              max={new Date().toLocaleDateString('en-CA')}
               onChange={(e) => onChangeTanggal(e.target.value)}
               className="input-field text-xs"
               required
@@ -164,7 +164,7 @@ export default function RkaRealizationModal({
           <input
             type="number"
             min={1}
-            step={1000}
+            step={1}
             value={nominal}
             onChange={(e) => onChangeNominal(e.target.value)}
             placeholder="Contoh: 2500000"
@@ -212,7 +212,7 @@ export default function RkaRealizationModal({
               </div>
             ) : (
               <p className="mt-1.5 text-[10px] text-slate-400">
-                Format yang diizinkan: PDF, JPG, PNG, DOCX, XLSX (Maks. 700 KB).
+                PDF, JPG, PNG, DOCX, atau XLSX. Ukuran mengikuti batas unggah prodi.
               </p>
             )}
             <input

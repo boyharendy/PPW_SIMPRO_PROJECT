@@ -32,8 +32,6 @@ import MorphingTabBar from '@/components/motion/MorphingTabBar';
 import MorphingTabContent from '@/components/motion/MorphingTabContent';
 import { getTabSwitchDirection } from '@/lib/animation-scope';
 
-const DOSEN_SCOPE_KEYS = ['MINE', 'ALL'] as const;
-
 const TABS = [
   'Semua',
   'DRAF',
@@ -66,7 +64,6 @@ export default function PerjalananDinasPage() {
   const { trips, rkaDocs, userNameMap, loadError, reload } = useBusinessTrips();
   const [activeTab, setActiveTab] = useState<string>('Semua');
   const [searchQuery, setSearchQuery] = useState<string>('');
-  const [dosenScope, setDosenScope] = useState<'MINE' | 'ALL'>('MINE');
   const [contentDirection, setContentDirection] = useState<-1 | 0 | 1>(0);
 
   const handleTabChange = (nextTab: string) => {
@@ -74,10 +71,6 @@ export default function PerjalananDinasPage() {
     setActiveTab(nextTab);
   };
 
-  const handleScopeChange = (nextScope: 'MINE' | 'ALL') => {
-    setContentDirection(getTabSwitchDirection(DOSEN_SCOPE_KEYS, dosenScope, nextScope));
-    setDosenScope(nextScope);
-  };
   const [selectedTripForApproval, setSelectedTripForApproval] = useState<BusinessTrip | null>(null);
   const [selectedTripForCompleteness, setSelectedTripForCompleteness] = useState<BusinessTrip | null>(null);
   const [tripToDelete, setTripToDelete] = useState<BusinessTrip | null>(null);
@@ -85,7 +78,7 @@ export default function PerjalananDinasPage() {
 
   const scopedTrips = useMemo(() => {
     let base = trips;
-    if (isDosen && dosenScope === 'MINE') {
+    if (isDosen) {
       base = trips.filter((t) => isTripOwnedByUser(t, user.id));
     }
 
@@ -104,7 +97,7 @@ export default function PerjalananDinasPage() {
       }
       return (b.updated_at || b.created_at).localeCompare(a.updated_at || a.created_at);
     });
-  }, [trips, isKaprodi, isAdminProdi, isDosen, dosenScope, user.id]);
+  }, [trips, isKaprodi, isAdminProdi, isDosen, user.id]);
 
   const countsByStatus = useMemo(() => {
     const counts: Record<string, number> = { Semua: scopedTrips.length };
@@ -204,7 +197,6 @@ export default function PerjalananDinasPage() {
     isKaprodi,
     isAdminProdi,
     isDosen,
-    dosenScope,
     rkaDocs,
     userNames: userNameMap,
     onApprove: setSelectedTripForApproval,
@@ -251,16 +243,18 @@ export default function PerjalananDinasPage() {
               </Link>
             )}
 
-            <button
-              onClick={() => router.push('/dashboard/perjalanan-dinas/baru')}
-              className={
-                isKaprodi || isAdminProdi
-                  ? 'btn-secondary text-xs sm:text-sm px-3.5 py-2 inline-flex items-center gap-1.5'
-                  : 'btn-primary text-xs sm:text-sm px-4 py-2 inline-flex items-center gap-2'
-              }
-            >
-              <Plus size={16} /> Ajukan Perjalanan
-            </button>
+            {!isKaprodi && (
+              <button
+                onClick={() => router.push('/dashboard/perjalanan-dinas/baru')}
+                className={
+                  isAdminProdi
+                    ? 'btn-secondary text-xs sm:text-sm px-3.5 py-2 inline-flex items-center gap-1.5'
+                    : 'btn-primary text-xs sm:text-sm px-4 py-2 inline-flex items-center gap-2'
+                }
+              >
+                <Plus size={16} /> Ajukan Perjalanan
+              </button>
+            )}
           </div>
         }
       />
@@ -334,27 +328,10 @@ export default function PerjalananDinasPage() {
                 className="input-field pl-9 py-1.5 text-sm"
               />
             </div>
-
-            {isDosen && (
-              <MorphingTabBar
-                layoutId="trips-dosen-scope"
-                value={dosenScope}
-                onChange={handleScopeChange}
-                containerClassName="inline-flex items-center gap-1 bg-slate-100 rounded-xl p-1 shrink-0"
-                buttonClassName="min-h-[36px] px-3 py-1.5 rounded-lg text-xs font-semibold whitespace-nowrap"
-                activePillClassName="bg-white rounded-lg shadow-xs"
-                activeTextClassName="text-blue-700"
-                inactiveTextClassName="text-slate-600 hover:text-slate-900"
-                options={[
-                  { value: 'MINE', label: 'Perjalanan Saya' },
-                  { value: 'ALL', label: 'Semua Perjalanan Prodi' },
-                ]}
-              />
-            )}
           </div>
         </div>
 
-        <MorphingTabContent activeKey={`${dosenScope}:${activeTab}`} direction={contentDirection}>
+        <MorphingTabContent activeKey={activeTab} direction={contentDirection}>
           <DataTable
             columns={columns}
             data={filtered}

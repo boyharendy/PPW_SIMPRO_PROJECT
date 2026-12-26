@@ -56,7 +56,8 @@ test('Rekap Perjalanan Dinas mendukung filter Per Pelaksana & Periode, menampilk
 
   assert.match(rekapCode, /selectedPelaksana/);
   assert.match(rekapCode, /selectedQuarter/);
-  assert.match(rekapCode, /exportEndpoint="\/trips\/recap"/);
+  // Ekspor memuat tabel yang tampil (per perjalanan / per komponen) sesuai filter.
+  assert.match(rekapCode, /<ExportMenu serverRender filename=/);
   assert.match(rekapCode, /getTripParticipantsDisplay/);
   assert.match(rekapCode, /COMPONENTS/);
   // Pastikan nama_peserta dari backend dipetakan agar tidak tampil UUID mentah

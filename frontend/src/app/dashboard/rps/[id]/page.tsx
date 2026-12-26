@@ -15,10 +15,17 @@ import { AddLecturerModal } from '@/components/srms/QuickReferenceModals';
 import { formatDateShort } from '@/lib/utils';
 import { canUserEditRps, isRpsEditable } from '@/lib/rps-utils';
 import { useApp } from '@/lib/context';
-import { rpsService, referenceService, latestRpsReview, type EnrichedRpsSubmission } from '@/lib/api';
+import { rpsPeriodLabel, rpsService, referenceService, latestRpsReview, type EnrichedRpsSubmission } from '@/lib/api';
 import type { EligibleLecturerOption } from '@/lib/publication-verifiers';
 import MotionCard from '@/components/motion/MotionCard';
 import WordRevealHeading from '@/components/motion/WordRevealHeading';
+
+/** Tanggal lokal N hari dari sekarang untuk input tanggal. */
+function toDateInput(days: number): string {
+  const d = new Date();
+  d.setDate(d.getDate() + days);
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+}
 
 export default function Page() {
   const { id } = useParams<{ id: string }>();
@@ -33,7 +40,8 @@ export default function Page() {
   const [newVersionNote, setNewVersionNote] = useState('');
   const [versionError, setVersionError] = useState<string | null>(null);
   const [ratifyOpen, setRatifyOpen] = useState(false);
-  const [selectedReviewerId, setSelectedReviewerId] = useState('');
+  const [selectedReviewerIds, setSelectedReviewerIds] = useState<string[]>([]);
+  const [tenggatReview, setTenggatReview] = useState(() => toDateInput(7));
   const [catatanPengesahan, setCatatanPengesahan] = useState('Dokumen RPS telah memenuhi 5 komponen mutu dan disahkan untuk perkuliahan.');
   const [isBusy, setIsBusy] = useState(false);
   const [notice, setNoticeState] = useState<{ text: string; tone: 'ok' | 'error' } | null>(null);
@@ -85,7 +93,10 @@ export default function Page() {
     rps.status === 'DIREVIEW' &&
     Boolean(rps.reviews?.some((r) => r.reviewer_id === user.id && r.status === 'DITUGASKAN'));
 
-  const eligibleReviewers = lecturers.filter((l) => l.id !== rps.dosen_pengampu_id);
+  const activeReviews = (rps.reviews || []).filter((r) => r.status === 'DITUGASKAN');
+  const eligibleReviewers = lecturers.filter((l) => l.id !== rps.dosen_pengampu_id && !activeReviews.some((r) => r.reviewer_id === l.id));
+  const toggleReviewer = (lecturerId: string) =>
+    setSelectedReviewerIds((prev) => (prev.includes(lecturerId) ? prev.filter((x) => x !== lecturerId) : [...prev, lecturerId]));
   const latestReview = latestRpsReview(rps);
   const isReviewCompleted =
     latestReview?.status === 'SELESAI' ||
@@ -135,10 +146,11 @@ export default function Page() {
 
   const handleAssignReviewer = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!selectedReviewerId) return;
+    if (selectedReviewerIds.length === 0) return;
     setIsBusy(true);
     try {
-      await rpsService.assignReviewer(rps.id, selectedReviewerId);
+      await rpsService.assignReviewers(rps.id, selectedReviewerIds, tenggatReview);
+      setSelectedReviewerIds([]);
       setAssignOpen(false);
       await loadDetail();
       setNotice('Dosen reviewer berhasil ditugaskan untuk menelaah dokumen RPS ini.');
@@ -168,7 +180,7 @@ export default function Page() {
     <div className="space-y-6">
       <PageHeader
         title={`${rps.course?.kode_mk || rps.course_id.toUpperCase()} — ${(rps.course?.nama_mk || rps.course_name || 'Detail RPS').replace(/\s*\([A-Z]{2,}\d+\)\s*$/, '')}`}
-        description={`Periode ${rps.tahun_akademik || rps.academic_period?.tahun_ajaran || '2024/2025'} • Versi ${rps.versi_terbaru}.0`}
+        description={`Periode ${rpsPeriodLabel(rps)} • Versi ${rps.versi_terbaru}.0`}
         backHref="/dashboard/rps"
         backLabel="Kembali ke Daftar RPS"
         badge={<StatusBadge status={rps.status} size="sm" />}
@@ -244,11 +256,14 @@ export default function Page() {
               <span className="font-medium text-slate-800">
                 {rps.reviewer_nama || 'Belum Ditugaskan'}
               </span>
+              {activeReviews[0]?.tenggat_review && (
+                <span className="text-xs text-slate-500 block">Tenggat {formatDateShort(activeReviews[0].tenggat_review)}</span>
+              )}
             </div>
             <div>
               <span className="text-xs text-slate-500 block">Status Pengesahan</span>
               <span className="font-medium text-slate-800">
-                {rps.disahkan_at ? `Disahkan ${rps.disahkan_oleh_nama ? `oleh ${rps.disahkan_oleh_nama} ` : ''}pada ${formatDateShort(rps.disahkan_at)}` : 'Menunggu penyelesaian review & pengesahan'}
+                {rps.disahkan_at ? `Disahkan ${rps.disahkan_oleh_nama ? `oleh ${rps.disahkan_oleh_nama} ` : ''}pada ${formatDateShort(rps.disahkan_at)}` : rps.status === 'DISETUJUI' ? 'Menunggu pengesahan Kaprodi' : 'Menunggu hasil telaah reviewer'}
               </span>
             </div>
           </div>
@@ -325,7 +340,7 @@ export default function Page() {
         <form onSubmit={(e) => void handleAssignReviewer(e)} className="space-y-4">
           <div>
             <div className="flex items-center justify-between mb-1">
-              <label className="label mb-0">Pilih Dosen Reviewer (Selain Pengampu)</label>
+              <label className="label mb-0">Pilih Satu atau Beberapa Reviewer (Selain Pengampu)</label>
               <button
                 type="button"
                 onClick={() => setAddLecturerOpen(true)}
@@ -334,18 +349,24 @@ export default function Page() {
                 <Plus size={12} /> Tambah Dosen Baru
               </button>
             </div>
-            <select value={selectedReviewerId} onChange={(e) => setSelectedReviewerId(e.target.value)} className="select-field" required>
-              <option value="">Pilih dosen reviewer...</option>
+            <div className="max-h-48 overflow-y-auto rounded-xl border border-slate-200 divide-y divide-slate-100">
+              {eligibleReviewers.length === 0 && <p className="p-3 text-xs text-slate-500">Semua dosen sudah ditugaskan.</p>}
               {eligibleReviewers.map((l) => (
-                <option key={l.id} value={l.id}>
-                  {l.nama}
-                </option>
+                <label key={l.id} className="flex items-center gap-2 px-3 py-2 text-sm text-slate-700 cursor-pointer hover:bg-slate-50">
+                  <input type="checkbox" className="checkbox-field" checked={selectedReviewerIds.includes(l.id)} onChange={() => toggleReviewer(l.id)} />
+                  <span>{l.nama}</span>
+                </label>
               ))}
-            </select>
+            </div>
+          </div>
+          <div>
+            <label className="label" htmlFor="rps-tenggat">Tenggat Telaah</label>
+            <input id="rps-tenggat" type="date" min={toDateInput(0)} value={tenggatReview} onChange={(e) => setTenggatReview(e.target.value)} className="input-field" required />
+            <p className="text-xs text-slate-500 mt-1">Bawaan 7 hari. RPS disetujui bila semua reviewer menyetujui.</p>
           </div>
           <div className="flex justify-end gap-2 pt-2 border-t border-slate-200">
             <button type="button" onClick={() => setAssignOpen(false)} className="btn-secondary text-sm">Batal</button>
-            <button type="submit" disabled={isBusy} className="btn-primary text-sm">Simpan Penugasan</button>
+            <button type="submit" disabled={isBusy || selectedReviewerIds.length === 0} className="btn-primary text-sm">Simpan Penugasan</button>
           </div>
         </form>
       </Modal>
@@ -356,7 +377,7 @@ export default function Page() {
         title="Tambah Dosen Reviewer Baru"
         onCreated={(lec) => {
           setLecturers((prev) => [...prev.filter((l) => l.id !== lec.id), lec]);
-          setSelectedReviewerId(lec.id);
+          setSelectedReviewerIds((prev) => [...prev.filter((x) => x !== lec.id), lec.id]);
         }}
       />
 

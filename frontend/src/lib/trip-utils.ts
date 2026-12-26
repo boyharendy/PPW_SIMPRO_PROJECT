@@ -2,7 +2,6 @@ import type { BusinessTrip, RkaBudgetItem, RkaDocument } from '@/lib/types';
 import { mockProfiles } from '@/lib/mock-data';
 import { DUMMY_VERIFIER_LECTURERS } from '@/lib/publication-verifiers';
 
-const ROMAN_MONTHS = ['I', 'II', 'III', 'IV', 'V', 'VI', 'VII', 'VIII', 'IX', 'X', 'XI', 'XII'];
 const UUID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 export type TripUserNameLookup =
@@ -199,19 +198,6 @@ export function getTripPolicyWarnings(
   return warnings;
 }
 
-/**
- * Buat saran nomor surat tugas default berdasarkan tanggal keberangkatan dan ID usulan.
- */
-export function suggestSuratTugasNumber(trip: BusinessTrip): string {
-  if (trip.nomor_surat_tugas?.trim()) return trip.nomor_surat_tugas;
-  const baseDate = trip.tanggal_berangkat ? new Date(trip.tanggal_berangkat) : new Date();
-  const validDate = Number.isNaN(baseDate.getTime()) ? new Date() : baseDate;
-  const romanMonth = ROMAN_MONTHS[validDate.getMonth()] || 'XI';
-  const year = validDate.getFullYear();
-  const digits = trip.id.replace(/\D/g, '').padStart(2, '0').slice(-2) || '01';
-  return `ST/09${digits}/UNIV-SI/${romanMonth}/${year}`;
-}
-
 export interface TripActorIdentity {
   id?: string;
   nama_lengkap?: string;
@@ -356,6 +342,15 @@ export function isTripLateReport(trip: BusinessTrip): boolean {
     return new Date() > deadline;
   }
   return false;
+}
+
+/**
+ * Laporan hasil baru dapat dikirim setelah pelaksana kembali, atau saat Admin Prodi meminta kelengkapan.
+ */
+export function isTripReportable(trip: BusinessTrip): boolean {
+  if (trip.status === 'DILAPORKAN') return Boolean(trip.is_belum_lengkap);
+  if (trip.status !== 'DISETUJUI') return false;
+  return (trip.tanggal_kembali || '').slice(0, 10) <= new Date().toLocaleDateString('en-CA');
 }
 
 /**

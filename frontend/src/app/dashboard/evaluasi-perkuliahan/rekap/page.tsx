@@ -1,6 +1,7 @@
 'use client';
 
 import React, { useState, useEffect, useMemo } from 'react';
+import { useStaff } from '@/lib/hooks/useStaff';
 import Link from 'next/link';
 import {  Eye } from 'lucide-react';
 import PageHeader from '@/components/ui/PageHeader';
@@ -8,7 +9,7 @@ import { ExportMenu } from '@/components/ui/ExportMenu';
 import { DataTable, DataTableColumn } from '@/components/ui/DataTable';
 import { StatusBadge } from '@/components/ui/StatusBadge';
 import { useApp } from '@/lib/context';
-import { evaluationService, referenceService } from '@/lib/api';
+import { adminService, evaluationService, referenceService } from '@/lib/api';
 import type { AcademicPeriod, CourseEvaluation, CourseClass, Course } from '@/lib/types';
 import MotionCard from '@/components/motion/MotionCard';
 import MorphingTabBar from '@/components/motion/MorphingTabBar';
@@ -60,6 +61,7 @@ export default function Page() {
   const [periods, setPeriods] = useState<AcademicPeriod[]>([]);
   const [selectedPeriod, setSelectedPeriod] = useState<string>('ALL');
   const [lecturerNames, setLecturerNames] = useState<Map<string, string>>(new Map());
+  const [cpmkTarget, setCpmkTarget] = useState(70);
   const [viewMode, setViewMode] = useState<EvalRecapMode>('MATA_KULIAH');
 
   useEffect(() => {
@@ -70,8 +72,10 @@ export default function Page() {
       referenceService.getCourses(),
       referenceService.getAcademicPeriods(),
       referenceService.getLecturers(),
-    ]).then(([evRes, clsRes, crsRes, perRes, lecRes]) => {
+      adminService.getQualitySettings(),
+    ]).then(([evRes, clsRes, crsRes, perRes, lecRes, quality]) => {
       if (!active) return;
+      setCpmkTarget(quality.cpmkTarget);
       setEvaluations(evRes.data || []);
       setClasses(clsRes.data || []);
       setCourses(crsRes.data || []);
@@ -85,6 +89,9 @@ export default function Page() {
       active = false;
     };
   }, [user.activeRole]);
+
+  // Tenaga kependidikan yang ikut mengajar tidak ada di daftar dosen, jadi namanya dari daftar staf.
+  const staff = useStaff();
 
   const rows: RecapEvalRow[] = useMemo(() => {
     const courseMap = new Map(courses.map((c) => [c.id, c]));
@@ -122,7 +129,7 @@ export default function Page() {
           kodeMk: crs?.kode_mk || cls.course_id.toUpperCase(),
           namaMk: crs?.nama_mk || 'Mata Kuliah',
           kelas: cls.kode_kelas ? `Kelas ${cls.kode_kelas}` : 'Kelas A',
-          dosen: cls.dosen_pengampu?.nama_lengkap || lecturerNames.get(cls.dosen_pengampu_id) || 'Dosen Pengampu',
+          dosen: cls.dosen_pengampu?.nama_lengkap || lecturerNames.get(cls.dosen_pengampu_id) || staff.find((s) => s.id === cls.dosen_pengampu_id)?.nama_lengkap || 'Dosen Pengampu',
           status: normStatus,
           cpmkRatio: list.length > 0 ? `${achieved} / ${list.length}` : '-',
           cpmkPct: pct,
@@ -151,7 +158,7 @@ export default function Page() {
         catatanGkm: ev.catatan_gkm || 'Menunggu peninjauan GKM',
       };
     });
-  }, [evaluations, classes, courses, selectedPeriod, lecturerNames]);
+  }, [evaluations, classes, courses, selectedPeriod, lecturerNames, staff]);
 
   const courseRows: CourseAggregateRow[] = useMemo(() => {
     const map = new Map<string, { kodeMk: string; namaMk: string; total: number; reported: number; sumPct: number }>();
@@ -203,7 +210,7 @@ export default function Page() {
               <span className="font-semibold text-blue-700">{r.cpmkPct}%</span>
             </div>
             <div className="w-full h-1.5 bg-slate-100 rounded-full overflow-hidden">
-              <div className={`h-full ${r.cpmkPct >= 75 ? 'bg-emerald-500' : 'bg-amber-500'} rounded-full`} style={{ width: `${r.cpmkPct}%` }} />
+              <div className={`h-full ${r.cpmkPct >= cpmkTarget ? 'bg-emerald-500' : 'bg-amber-500'} rounded-full`} style={{ width: `${r.cpmkPct}%` }} />
             </div>
           </div>
         ),
@@ -264,7 +271,7 @@ export default function Page() {
               <span className="font-bold text-blue-700">{r.avgCpmkPct}%</span>
             </div>
             <div className="w-full h-1.5 bg-slate-100 rounded-full overflow-hidden">
-              <div className={`h-full ${r.avgCpmkPct >= 75 ? 'bg-emerald-500' : 'bg-amber-500'} rounded-full`} style={{ width: `${r.avgCpmkPct}%` }} />
+              <div className={`h-full ${r.avgCpmkPct >= cpmkTarget ? 'bg-emerald-500' : 'bg-amber-500'} rounded-full`} style={{ width: `${r.avgCpmkPct}%` }} />
             </div>
           </div>
         ),
@@ -294,11 +301,11 @@ export default function Page() {
               <option value="ALL">Semua Semester</option>
               {periods.map((p) => (
                 <option key={p.id} value={p.id}>
-                  {p.tahun_ajaran || p.tahun_akademik || '2024/2025'} — {p.semester}
+                  {p.tahun_ajaran || p.tahun_akademik || '-'} — {p.semester}
                 </option>
               ))}
             </select>
-            <ExportMenu exportEndpoint="/evaluations/recap" filename="rekap-cpmk-evaluasi-prodi" />
+            <ExportMenu serverRender filename="rekap-cpmk-evaluasi-prodi" />
           </div>
         }
       />

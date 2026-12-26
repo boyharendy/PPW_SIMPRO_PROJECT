@@ -5,8 +5,26 @@ import { Save, CheckCircle2, Clock, FileText, Play, ShieldAlert } from 'lucide-r
 import PageHeader from '@/components/ui/PageHeader';
 import { useApp } from '@/lib/context';
 import { adminService } from '@/lib/api';
+import {
+  QUALITY_SETTINGS,
+  changedSettings,
+  parseQualitySettings,
+  type QualitySettingName,
+  type QualitySettings,
+} from '@/lib/quality-settings';
 import MotionCard from '@/components/motion/MotionCard';
 import WordRevealHeading from '@/components/motion/WordRevealHeading';
+
+const DEADLINE_FIELDS: Array<{ name: QualitySettingName; hint: string }> = [
+  { name: 'surveyReminder', hint: 'Koordinator diingatkan bila tautan belum diisi selama ini.' },
+  { name: 'surveyExpiry', hint: 'Berlaku untuk undangan baru dan yang dikirim ulang.' },
+  { name: 'tripReport', hint: 'Dihitung sejak tanggal kembali, untuk pengajuan baru atau yang diubah.' },
+  { name: 'complaintSla', hint: 'Tenggat awal saat aduan didisposisikan, masih bisa diubah petugas.' },
+  { name: 'verifyGeneral', hint: 'Lewat dari ini, aduan yang belum diverifikasi naik ke Kaprodi.' },
+  { name: 'verifySensitive', hint: 'Batas khusus aduan kekerasan dan perundungan.' },
+  { name: 'complaintAutoClose', hint: 'Dihitung sejak aduan dinyatakan selesai.' },
+  { name: 'cpmkTarget', hint: 'Target awal tiap CPMK pada formulir evaluasi baru.' },
+];
 
 export default function Page() {
   const { user } = useApp();
@@ -14,15 +32,9 @@ export default function Page() {
   const isAdminProdi = user.activeRole === 'ADMIN_PRODI';
   const canAccess = isKaprodi || isAdminProdi;
 
-  const [maxUploadMb, setMaxUploadMb] = useState(10);
-  const [aduanMode, setAduanMode] = useState<'LOGIN_PERMIT' | 'PUBLIK_CAPTCHA'>('LOGIN_PERMIT');
-  const [surveyReminderDays, setSurveyReminderDays] = useState(7);
-  const [surveyExpiryDays, setSurveyExpiryDays] = useState(30);
-  const [tripReportDeadlineDays, setTripReportDeadlineDays] = useState(7);
-  const [aduanSlaDays, setAduanSlaDays] = useState(14);
-  const [aduanEscalationDays, setAduanEscalationDays] = useState(3);
-  const [cpmkThreshold, setCpmkThreshold] = useState(70);
-
+  const [saved, setSaved] = useState<QualitySettings>(() => parseQualitySettings([]));
+  const [form, setForm] = useState<QualitySettings>(saved);
+  const [loaded, setLoaded] = useState(false);
   const [isSaving, setIsSaving] = useState(false);
   const [isRunningScheduler, setIsRunningScheduler] = useState(false);
   const [notice, setNotice] = useState<string | null>(null);
@@ -31,20 +43,14 @@ export default function Page() {
   useEffect(() => {
     let active = true;
     adminService.getSettings().then((res) => {
-      if (!active || !Array.isArray(res.data)) return;
-      const byKey = new Map(res.data.map((s) => [s.key, s.value]));
-      if (byKey.has('max_upload_mb')) setMaxUploadMb(Number(byKey.get('max_upload_mb')) || 10);
-      if (byKey.has('aduan_mode')) {
-        const mode = byKey.get('aduan_mode');
-        setAduanMode(mode === 'PUBLIK_CAPTCHA' ? 'PUBLIK_CAPTCHA' : 'LOGIN_PERMIT');
-      }
-      if (byKey.has('survey_reminder_days')) setSurveyReminderDays(Number(byKey.get('survey_reminder_days')) || 7);
-      if (byKey.has('survey_expiry_days')) setSurveyExpiryDays(Number(byKey.get('survey_expiry_days')) || 30);
-      if (byKey.has('trip_report_deadline_days')) setTripReportDeadlineDays(Number(byKey.get('trip_report_deadline_days')) || 7);
-      if (byKey.has('aduan_sla_days')) setAduanSlaDays(Number(byKey.get('aduan_sla_days')) || 14);
-      if (byKey.has('aduan_escalation_days')) setAduanEscalationDays(Number(byKey.get('aduan_escalation_days')) || 3);
-      if (byKey.has('cpmk_threshold')) setCpmkThreshold(Number(byKey.get('cpmk_threshold')) || 70);
-    }).catch(() => undefined);
+      if (!active) return;
+      const current = parseQualitySettings(res.data);
+      setSaved(current);
+      setForm(current);
+      setLoaded(true);
+    }).catch(() => {
+      if (active) setErrorMsg('Pengaturan gagal dimuat. Muat ulang halaman sebelum mengubahnya.');
+    });
     return () => {
       active = false;
     };
@@ -52,33 +58,24 @@ export default function Page() {
 
   const handleSave = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!canAccess) return;
-    setIsSaving(true);
+    if (!canAccess || !loaded) return;
     setNotice(null);
     setErrorMsg(null);
+    const changes = changedSettings(saved, form);
+    if (changes.length === 0) {
+      setNotice('Tidak ada pengaturan yang berubah.');
+      return;
+    }
+    setIsSaving(true);
     try {
-      if (isAdminProdi) {
-        await adminService.updateSetting('max_upload_mb', String(maxUploadMb));
-        setNotice('Batas maksimum ukuran unggahan berkas berhasil diperbarui.');
-      } else {
-        const updates: Array<[string, string]> = [
-          ['max_upload_mb', String(maxUploadMb)],
-          ['aduan_mode', aduanMode],
-          ['survey_reminder_days', String(surveyReminderDays)],
-          ['survey_expiry_days', String(surveyExpiryDays)],
-          ['trip_report_deadline_days', String(tripReportDeadlineDays)],
-          ['aduan_sla_days', String(aduanSlaDays)],
-          ['aduan_escalation_days', String(aduanEscalationDays)],
-          ['cpmk_threshold', String(cpmkThreshold)],
-        ];
-        await Promise.all(updates.map(([k, v]) => adminService.updateSetting(k, v)));
-        setNotice('Seluruh parameter mutu dan konfigurasi operasional berhasil disimpan ke server.');
-      }
+      for (const [key, value] of changes) await adminService.updateSetting(key, value);
+      setNotice('Pengaturan disimpan dan langsung berlaku.');
     } catch (err) {
       setErrorMsg(err instanceof Error ? err.message : 'Gagal menyimpan perubahan pengaturan sistem.');
-    } finally {
-      setIsSaving(false);
     }
+    // Sebagian bisa sudah tersimpan sebelum gagal, jadi acuannya selalu dibaca ulang dari server.
+    await adminService.getSettings().then((res) => setSaved(parseQualitySettings(res.data))).catch(() => undefined);
+    setIsSaving(false);
   };
 
   const handleRunScheduler = async () => {
@@ -88,7 +85,7 @@ export default function Page() {
     setErrorMsg(null);
     try {
       await adminService.runScheduler();
-      setNotice('Penjadwalan otomatis harian (pengingat survei mitra, tenggat laporan dinas, dan eskalasi SLA aduan) berhasil dijalankan.');
+      setNotice('Tugas harian dijalankan: tautan kedaluwarsa, eskalasi aduan, dan penutupan otomatis sudah diperbarui.');
     } catch (err) {
       setErrorMsg(err instanceof Error ? err.message : 'Gagal menjalankan tugas penjadwalan otomatis.');
     } finally {
@@ -111,11 +108,33 @@ export default function Page() {
     );
   }
 
+  const field = (name: QualitySettingName, hint: string, disabled: boolean) => {
+    const rule = QUALITY_SETTINGS[name];
+    return (
+      <div key={name}>
+        <label className="label" htmlFor={`set-${name}`}>{rule.label}</label>
+        <input
+          id={`set-${name}`}
+          type="number"
+          min={rule.min}
+          max={rule.max}
+          disabled={disabled || !loaded}
+          value={form[name] || ''}
+          onChange={(e) => setForm((prev) => ({ ...prev, [name]: Number(e.target.value) }))}
+          className="input-field font-mono"
+          aria-describedby={`set-${name}-hint`}
+          required
+        />
+        <p id={`set-${name}-hint`} className="text-xs text-slate-500 mt-1">{hint}</p>
+      </div>
+    );
+  };
+
   return (
     <div className="space-y-6">
       <PageHeader
         title="Pengaturan Mutu & Dokumen"
-        description="Konfigurasi batas unggahan berkas, mode layanan aduan anonim, tenggat SLA operasional, dan ambang standar CPMK."
+        description="Batas unggahan berkas, tenggat operasional, dan target ketercapaian CPMK."
         actions={
           isKaprodi ? (
             <button
@@ -124,19 +143,19 @@ export default function Page() {
               onClick={() => void handleRunScheduler()}
               className="btn-secondary text-sm"
             >
-              <Play size={14} /> {isRunningScheduler ? 'Menjalankan...' : 'Jalankan Pengingat Harian'}
+              <Play size={14} /> {isRunningScheduler ? 'Menjalankan...' : 'Jalankan Tugas Harian'}
             </button>
           ) : undefined
         }
       />
 
       {notice && (
-        <div className="p-3 rounded-xl bg-emerald-50 border border-emerald-200 text-xs font-medium text-emerald-800">
+        <div role="status" className="p-3 rounded-xl bg-emerald-50 border border-emerald-200 text-xs font-medium text-emerald-800">
           {notice}
         </div>
       )}
       {errorMsg && (
-        <div className="p-3 rounded-xl bg-rose-50 border border-rose-200 text-xs font-medium text-rose-700">
+        <div role="alert" className="p-3 rounded-xl bg-rose-50 border border-rose-200 text-xs font-medium text-rose-700">
           {errorMsg}
         </div>
       )}
@@ -145,34 +164,14 @@ export default function Page() {
         <MotionCard index={0} interactive={false} className="card space-y-4">
           <div className="flex items-center gap-2">
             <FileText size={16} className="text-blue-600" />
-            <WordRevealHeading as="h3" text="Pengaturan Dokumen & Kanal Aduan" className="text-base font-semibold text-slate-900" />
+            <WordRevealHeading as="h3" text="Dokumen & Kanal Aduan" className="text-base font-semibold text-slate-900" />
           </div>
-
           <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+            {field('maxUpload', 'Berlaku untuk semua lampiran yang diunggah.', false)}
             <div>
-              <label className="label">Ukuran Maksimum Unggah Berkas (MB)</label>
-              <input
-                type="number"
-                min={1}
-                max={50}
-                value={maxUploadMb}
-                onChange={(e) => setMaxUploadMb(Number(e.target.value))}
-                className="input-field font-mono"
-                required
-              />
-            </div>
-
-            <div>
-              <label className="label">Mode Pengiriman Aduan Mahasiswa Anonim</label>
-              <select
-                value={aduanMode}
-                disabled={!isKaprodi}
-                onChange={(e) => setAduanMode(e.target.value as 'LOGIN_PERMIT' | 'PUBLIK_CAPTCHA')}
-                className="select-field"
-              >
-                <option value="LOGIN_PERMIT">Permit Mahasiswa Terotentikasi</option>
-                <option value="PUBLIK_CAPTCHA">Kanal Publik Terbuka (Anti-Spam)</option>
-              </select>
+              <p className="label">Mode Pengiriman Aduan Anonim</p>
+              <p className="text-sm font-medium text-slate-800 py-2">Izin sekali pakai untuk mahasiswa yang sudah login</p>
+              <p className="text-xs text-slate-500">Identitas pelapor tidak disimpan bersama aduan. Kanal publik tanpa login belum tersedia.</p>
             </div>
           </div>
         </MotionCard>
@@ -180,39 +179,15 @@ export default function Page() {
         <MotionCard index={1} interactive={false} className="card space-y-4">
           <div className="flex items-center gap-2">
             <Clock size={16} className="text-blue-600" />
-            <WordRevealHeading as="h3" text="Parameter SLA, Pengingat & Standar Mutu" className="text-base font-semibold text-slate-900" />
+            <WordRevealHeading as="h3" text="Tenggat & Standar Mutu" className="text-base font-semibold text-slate-900" />
           </div>
-
           <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
-            <div>
-              <label className="label">Interval Pengingat Survei Mitra (Hari)</label>
-              <input type="number" min={1} disabled={!isKaprodi} value={surveyReminderDays} onChange={(e) => setSurveyReminderDays(Number(e.target.value))} className="input-field font-mono" required />
-            </div>
-            <div>
-              <label className="label">Masa Berlaku Tautan Survei Mitra (Hari)</label>
-              <input type="number" min={1} disabled={!isKaprodi} value={surveyExpiryDays} onChange={(e) => setSurveyExpiryDays(Number(e.target.value))} className="input-field font-mono" required />
-            </div>
-            <div>
-              <label className="label">Batas Laporan Perjalanan Dinas (Hari)</label>
-              <input type="number" min={1} disabled={!isKaprodi} value={tripReportDeadlineDays} onChange={(e) => setTripReportDeadlineDays(Number(e.target.value))} className="input-field font-mono" required />
-            </div>
-            <div>
-              <label className="label">Target Penyelesaian SLA Aduan (Hari)</label>
-              <input type="number" min={1} disabled={!isKaprodi} value={aduanSlaDays} onChange={(e) => setAduanSlaDays(Number(e.target.value))} className="input-field font-mono" required />
-            </div>
-            <div>
-              <label className="label">Ambang Eskalasi Aduan Baru (Hari)</label>
-              <input type="number" min={1} disabled={!isKaprodi} value={aduanEscalationDays} onChange={(e) => setAduanEscalationDays(Number(e.target.value))} className="input-field font-mono" required />
-            </div>
-            <div>
-              <label className="label">Ambang Minimal Ketercapaian CPMK (%)</label>
-              <input type="number" min={1} max={100} disabled={!isKaprodi} value={cpmkThreshold} onChange={(e) => setCpmkThreshold(Number(e.target.value))} className="input-field font-mono" required />
-            </div>
+            {DEADLINE_FIELDS.map((f) => field(f.name, f.hint, !isKaprodi))}
           </div>
         </MotionCard>
 
         <div className="flex justify-end">
-          <button type="submit" disabled={isSaving} className="btn-primary text-sm px-5 py-2.5">
+          <button type="submit" disabled={isSaving || !loaded} className="btn-primary text-sm px-5 py-2.5">
             {isSaving ? <CheckCircle2 size={15} /> : <Save size={15} />}
             {isSaving ? 'Menyimpan...' : 'Simpan Perubahan'}
           </button>

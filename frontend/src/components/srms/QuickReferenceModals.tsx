@@ -3,7 +3,11 @@
 import React, { useState } from 'react';
 import { Plus } from 'lucide-react';
 import Modal from '@/components/ui/Modal';
+import { errorText } from '@/components/ui/LoadErrorNotice';
 import { referenceService } from '@/lib/api';
+import AcademicYearInput from '@/components/ui/AcademicYearInput';
+import PeriodSelect from '@/components/srms/PeriodSelect';
+import { currentAcademicYear, currentPeriodValue, isAcademicYear, semesterDates } from '@/lib/academic-period';
 import type { AcademicPeriod, Course, CourseClass } from '@/lib/types';
 import type { EligibleLecturerOption } from '@/lib/publication-verifiers';
 
@@ -20,11 +24,13 @@ export function AddCourseModal({
   const [namaMk, setNamaMk] = useState('');
   const [sks, setSks] = useState(3);
   const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!kodeMk.trim() || !namaMk.trim()) return;
     setBusy(true);
+    setError(null);
     try {
       const res = await referenceService.createCourse({ kode_mk: kodeMk, nama_mk: namaMk, sks });
       if (res.data) onCreated(res.data);
@@ -32,6 +38,8 @@ export function AddCourseModal({
       setNamaMk('');
       setSks(3);
       onClose();
+    } catch (err) {
+      setError(errorText(err, 'Data gagal disimpan.'));
     } finally {
       setBusy(false);
     }
@@ -57,7 +65,7 @@ export function AddCourseModal({
             <input
               type="number"
               min={1}
-              max={8}
+              max={20}
               value={sks}
               onChange={(e) => setSks(Number(e.target.value) || 3)}
               className="input-field"
@@ -76,6 +84,7 @@ export function AddCourseModal({
             required
           />
         </div>
+        {error && <p role="alert" className="rounded-xl border border-rose-200 bg-rose-50 p-3 text-xs font-medium text-rose-800">{error}</p>}
         <div className="flex justify-end gap-2 pt-2 border-t border-slate-200">
           <button type="button" onClick={onClose} className="btn-secondary text-sm">Batal</button>
           <button type="submit" disabled={busy} className="btn-primary text-sm">
@@ -96,23 +105,43 @@ export function AddPeriodModal({
   onClose: () => void;
   onCreated: (period: AcademicPeriod) => void;
 }) {
-  const [tahunAjaran, setTahunAjaran] = useState('2025/2026');
+  const [tahunAjaran, setTahunAjaran] = useState(currentAcademicYear);
   const [semester, setSemester] = useState<'GANJIL' | 'GENAP'>('GANJIL');
-  const [isAktif, setIsAktif] = useState(true);
+  // Kosong berarti mengikuti rentang semester bawaan.
+  const [mulai, setMulai] = useState('');
+  const [selesai, setSelesai] = useState('');
+  const [isAktif, setIsAktif] = useState(false);
+  const tahunValid = isAcademicYear(tahunAjaran);
+  const bawaan = tahunValid ? semesterDates(tahunAjaran.trim(), semester) : { mulai: '', selesai: '' };
   const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!tahunAjaran.trim()) return;
+    if (!tahunValid) {
+      setError(`Tahun akademik harus berurutan, misalnya ${currentAcademicYear()}.`);
+      return;
+    }
+    const tanggalMulai = mulai || bawaan.mulai;
+    const tanggalSelesai = selesai || bawaan.selesai;
+    if (tanggalSelesai <= tanggalMulai) {
+      setError('Tanggal selesai harus setelah tanggal mulai.');
+      return;
+    }
     setBusy(true);
+    setError(null);
     try {
       const res = await referenceService.createAcademicPeriod({
         tahun_ajaran: tahunAjaran,
         semester,
         is_aktif: isAktif,
+        tanggal_mulai: tanggalMulai,
+        tanggal_selesai: tanggalSelesai,
       });
       if (res.data) onCreated(res.data);
       onClose();
+    } catch (err) {
+      setError(errorText(err, 'Data gagal disimpan.'));
     } finally {
       setBusy(false);
     }
@@ -124,14 +153,7 @@ export function AddPeriodModal({
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
           <div>
             <label className="label">Tahun Akademik</label>
-            <input
-              type="text"
-              value={tahunAjaran}
-              onChange={(e) => setTahunAjaran(e.target.value)}
-              placeholder="2025/2026"
-              className="input-field"
-              required
-            />
+            <AcademicYearInput value={tahunAjaran} onChange={setTahunAjaran} />
           </div>
           <div>
             <label className="label">Semester</label>
@@ -140,9 +162,17 @@ export function AddPeriodModal({
               onChange={(e) => setSemester(e.target.value as 'GANJIL' | 'GENAP')}
               className="select-field"
             >
-              <option value="GANJIL">GANJIL</option>
-              <option value="GENAP">GENAP</option>
+              <option value="GANJIL">Ganjil</option>
+              <option value="GENAP">Genap</option>
             </select>
+          </div>
+          <div>
+            <label className="label" htmlFor="periode-mulai">Tanggal Mulai</label>
+            <input id="periode-mulai" type="date" value={mulai || bawaan.mulai} onChange={(e) => setMulai(e.target.value)} className="input-field" required />
+          </div>
+          <div>
+            <label className="label" htmlFor="periode-selesai">Tanggal Selesai</label>
+            <input id="periode-selesai" type="date" value={selesai || bawaan.selesai} onChange={(e) => setSelesai(e.target.value)} className="input-field" required />
           </div>
         </div>
         <label className="flex items-center gap-2 text-xs font-medium text-slate-700 cursor-pointer">
@@ -154,6 +184,7 @@ export function AddPeriodModal({
           />
           <span>Tandai sebagai periode akademik berjalan</span>
         </label>
+        {error && <p role="alert" className="rounded-xl border border-rose-200 bg-rose-50 p-3 text-xs font-medium text-rose-800">{error}</p>}
         <div className="flex justify-end gap-2 pt-2 border-t border-slate-200">
           <button type="button" onClick={onClose} className="btn-secondary text-sm">Batal</button>
           <button type="submit" disabled={busy} className="btn-primary text-sm">
@@ -178,16 +209,20 @@ export function AddLecturerModal({
 }) {
   const [namaLengkap, setNamaLengkap] = useState('');
   const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!namaLengkap.trim()) return;
     setBusy(true);
+    setError(null);
     try {
       const res = await referenceService.createLecturer({ nama_lengkap: namaLengkap });
       if (res.data) onCreated(res.data);
       setNamaLengkap('');
       onClose();
+    } catch (err) {
+      setError(errorText(err, 'Data gagal disimpan.'));
     } finally {
       setBusy(false);
     }
@@ -210,6 +245,7 @@ export function AddLecturerModal({
             Data yang ditambahkan langsung tersedia di daftar Dosen/Personel lintas modul.
           </p>
         </div>
+        {error && <p role="alert" className="rounded-xl border border-rose-200 bg-rose-50 p-3 text-xs font-medium text-rose-800">{error}</p>}
         <div className="flex justify-end gap-2 pt-2 border-t border-slate-200">
           <button type="button" onClick={onClose} className="btn-secondary text-sm">Batal</button>
           <button type="submit" disabled={busy} className="btn-primary text-sm">
@@ -243,27 +279,29 @@ export function AddCourseClassModal({
   onCreated: (cls: CourseClass) => void;
 }) {
   const [courseId, setCourseId] = useState(courses[0]?.id || '');
-  const [periodId, setPeriodId] = useState(periods[0]?.id || 'period-2024-ganjil');
+  const [periodId, setPeriodId] = useState('');
   const [kodeKelas, setKodeKelas] = useState('A');
   const [dosenId, setDosenId] = useState(defaultDosenId || lecturers[0]?.id || '');
   const [jumlahMhs, setJumlahMhs] = useState(35);
   const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
   const [addCourseOpen, setAddCourseOpen] = useState(false);
   const [addLecOpen, setAddLecOpen] = useState(false);
 
   const selectedCourseId = courseId || courses[0]?.id || '';
-  const selectedPeriodId = periodId || periods[0]?.id || 'period-2024-ganjil';
+  const selectedPeriodId = periodId || currentPeriodValue(periods);
   const selectedDosenId = dosenId || defaultDosenId || lecturers[0]?.id || '';
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!selectedCourseId) return;
     setBusy(true);
+    setError(null);
     try {
       const dosen = lecturers.find((l) => l.id === selectedDosenId);
       const res = await referenceService.createCourseClass({
         course_id: selectedCourseId,
-        academic_period_id: selectedPeriodId,
+        academic_period_id: await referenceService.ensurePeriod(selectedPeriodId),
         kode_kelas: kodeKelas,
         dosen_pengampu_id: selectedDosenId,
         dosen_nama: dosen?.nama_lengkap || dosen?.nama,
@@ -271,6 +309,8 @@ export function AddCourseClassModal({
       });
       if (res.data) onCreated(res.data);
       onClose();
+    } catch (err) {
+      setError(errorText(err, 'Data gagal disimpan.'));
     } finally {
       setBusy(false);
     }
@@ -303,13 +343,7 @@ export function AddCourseClassModal({
           <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
             <div className="sm:col-span-2">
               <label className="label">Periode Akademik</label>
-              <select value={selectedPeriodId} onChange={(e) => setPeriodId(e.target.value)} className="select-field">
-                {periods.map((p) => (
-                  <option key={p.id} value={p.id}>
-                    {p.tahun_ajaran || p.tahun_akademik || '2024/2025'} — {p.semester}
-                  </option>
-                ))}
-              </select>
+              <PeriodSelect periods={periods} value={selectedPeriodId} onChange={setPeriodId} />
             </div>
             <div>
               <label className="label">Kode Kelas</label>
@@ -358,6 +392,7 @@ export function AddCourseClassModal({
             </div>
           </div>
 
+          {error && <p role="alert" className="rounded-xl border border-rose-200 bg-rose-50 p-3 text-xs font-medium text-rose-800">{error}</p>}
           <div className="flex justify-end gap-2 pt-2 border-t border-slate-200">
             <button type="button" onClick={onClose} className="btn-secondary text-sm">Batal</button>
             <button type="submit" disabled={busy} className="btn-primary text-sm">

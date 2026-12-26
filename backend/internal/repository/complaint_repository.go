@@ -191,7 +191,7 @@ func (r *supabaseComplaintRepository) Create(c *model.Complaint) (*model.Complai
 		return nil, fmt.Errorf("gagal membuat aduan: %w", err)
 	}
 
-	c.CreatedAt = time.Now().UTC().Truncate(24 * time.Hour)
+	c.CreatedAt = startOfDay(time.Now())
 	c.UpdatedAt = c.CreatedAt
 	return c, nil
 }
@@ -409,11 +409,18 @@ type memoryComplaintRepository struct {
 	messages     map[string][]*model.ComplaintMessage
 	spent        map[string]time.Time
 	dispositions map[string][]*model.ComplaintDisposition
+	settings     SettingReader
 }
 
-func NewMemoryComplaintRepository() ComplaintRepository {
+// NewMemoryComplaintRepository menerima pengaturan sistem untuk tenggat eskalasi dan penutupan otomatis.
+func NewMemoryComplaintRepository(settings ...SettingReader) ComplaintRepository {
+	var reader SettingReader
+	if len(settings) > 0 {
+		reader = settings[0]
+	}
 	return &memoryComplaintRepository{
-		spent: make(map[string]time.Time), complaints: make(map[string]*model.Complaint),
+		settings: reader,
+		spent:    make(map[string]time.Time), complaints: make(map[string]*model.Complaint),
 		messages:     make(map[string][]*model.ComplaintMessage),
 		dispositions: make(map[string][]*model.ComplaintDisposition),
 	}
@@ -523,7 +530,7 @@ func (r *memoryComplaintRepository) create(c *model.Complaint) (*model.Complaint
 		c.Status = model.ComplaintStatusDiterima
 	}
 	c.TanggalPengaduan = time.Now().Format("2006-01-02")
-	c.CreatedAt = time.Now().UTC().Truncate(24 * time.Hour)
+	c.CreatedAt = startOfDay(time.Now())
 	c.UpdatedAt = c.CreatedAt
 	r.complaints[c.ID] = c
 	return c, nil
@@ -647,6 +654,12 @@ func (r *memoryComplaintRepository) FindMyDispositions(userID string) ([]*model.
 	return result, nil
 }
 
+// startOfDay membuang jam kiriman pelapor (demi anonimitas) tanpa menggeser tanggalnya.
+func startOfDay(t time.Time) time.Time {
+	t = t.In(model.WIB)
+	return time.Date(t.Year(), t.Month(), t.Day(), 0, 0, 0, 0, model.WIB)
+}
+
 func (r *memoryComplaintRepository) AddMessage(msg *model.ComplaintMessage) error {
 	r.mu.Lock()
 	defer r.mu.Unlock()
@@ -655,7 +668,7 @@ func (r *memoryComplaintRepository) AddMessage(msg *model.ComplaintMessage) erro
 	}
 	msg.CreatedAt = time.Now()
 	if msg.SenderType == "PELAPOR" {
-		msg.CreatedAt = msg.CreatedAt.UTC().Truncate(24 * time.Hour)
+		msg.CreatedAt = startOfDay(msg.CreatedAt)
 	}
 	r.messages[msg.ComplaintID] = append(r.messages[msg.ComplaintID], msg)
 	return nil
@@ -794,6 +807,8 @@ func (r *memoryComplaintRepository) RunDeadlines(closeCompleted bool) (int, erro
 	defer r.mu.Unlock()
 	now := time.Now()
 	count := 0
+	verify := ComplaintVerifySetting(r.settings)
+	closeAfter := time.Duration(SettingDays(r.settings, model.SettingComplaintAutoClose)) * 24 * time.Hour
 	for _, c := range r.complaints {
 		if closeCompleted {
 			if c.Status != model.ComplaintStatusSelesai {
@@ -803,7 +818,7 @@ func (r *memoryComplaintRepository) RunDeadlines(closeCompleted bool) (int, erro
 			if date == "" && c.TanggalPenyelesaian != nil {
 				date = *c.TanggalPenyelesaian
 			}
-			if d, err := time.Parse("2006-01-02", date); err == nil && now.Sub(d) >= 14*24*time.Hour {
+			if d, err := time.Parse("2006-01-02", date); err == nil && now.Sub(d) >= closeAfter {
 				c.Status = model.ComplaintStatusDitutup
 				c.AlasanPenutupan = "Penutupan otomatis"
 				count++
@@ -819,9 +834,9 @@ func (r *memoryComplaintRepository) RunDeadlines(closeCompleted bool) (int, erro
 			if date == "" {
 				date = c.TanggalPengaduan
 			}
-			days := 3
+			days := verify.NonSensitif
 			if c.IsSensitif {
-				days = 1
+				days = verify.Sensitif
 			}
 			if d, err := time.Parse("2006-01-02", date); err == nil && now.Sub(d) >= time.Duration(days)*24*time.Hour {
 				c.IsEscalatedKaprodi = true

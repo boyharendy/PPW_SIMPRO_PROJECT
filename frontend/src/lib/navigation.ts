@@ -340,7 +340,7 @@ export const NAV_ITEMS: NavItem[] = [
     title: 'Review RPS Saya',
     href: '/dashboard/rps/review-saya',
     icon: 'ClipboardCheck',
-    roles: ['DOSEN'],
+    roles: ['DOSEN', 'GKM'],
     category: 'Mutu Pembelajaran',
   },
   {
@@ -432,6 +432,14 @@ export function canAccess(pathname: string, currentRole: Role): boolean {
   }
   if (!pathname || !pathname.startsWith('/dashboard')) {
     return true;
+  }
+  // Verifikator tidak punya menu daftar publikasi, tetapi harus dapat membaca naskah yang ditugaskan kepadanya.
+  if (/^\/dashboard\/publikasi\/[a-f0-9-]{36}\/?$/i.test(pathname)) {
+    return ['DOSEN', 'MAHASISWA', 'KAPRODI', 'DOSEN_VERIFIKATOR'].includes(currentRole);
+  }
+  // Kaprodi menyetujui perjalanan, bukan mengajukannya; pengajuannya sendiri dibuat dari peran Dosen.
+  if (/^\/dashboard\/perjalanan-dinas\/baru\/?(\?|$)/.test(pathname)) {
+    return ['DOSEN', 'ADMIN_PRODI'].includes(currentRole);
   }
 
   // Exact match first

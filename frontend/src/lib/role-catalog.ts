@@ -81,3 +81,70 @@ export function canManageRole(actorRole: string, role: string): boolean {
   if (actorRole === 'ADMIN_PRODI') return authority === 'OPERASIONAL';
   return false;
 }
+
+// ----- Peran menurut jenis akun -----
+// Cermin aturan backend (usecase.rolesByAccountType): backend tetap penentu akhir.
+
+const ACCOUNT_TYPES: Record<string, { label: string; roles: string[] }> = {
+  MAHASISWA: { label: 'Mahasiswa', roles: ['MAHASISWA', 'KETUA_KELAS', 'PENGURUS_HIMPUNAN'] },
+  DOSEN: {
+    label: 'Dosen',
+    roles: [
+      'DOSEN', 'DOSEN_WALI', 'DOSEN_PEMBINA', 'GKM', 'KOORDINATOR_KP_PSI_PDLK', 'KOORDINATOR_KP',
+      'KOORDINATOR_PSI', 'KOORDINATOR_PDLK', 'DOSEN_VERIFIKATOR', 'PENGELOLA_ADUAN',
+    ],
+  },
+  TENDIK: { label: 'Tenaga Kependidikan', roles: ['PENGELOLA_ADUAN'] },
+};
+
+export function accountTypeLabel(type: string | undefined): string {
+  return ACCOUNT_TYPES[type ?? '']?.label ?? '';
+}
+
+/** Apakah peran cocok untuk jenis akun; akun tanpa jenis yang dikenal menerima semua peran. */
+export function fitsAccountType(type: string | undefined, role: string): boolean {
+  return ACCOUNT_TYPES[type ?? '']?.roles.includes(role) ?? true;
+}
+
+// ----- Koordinator: satu peran di layar, disimpan per program -----
+
+export const COORDINATOR_PROGRAMS = ['KP', 'PSI', 'PDLK'] as const;
+const COORDINATOR_ALL = 'KOORDINATOR_KP_PSI_PDLK';
+
+export function isCoordinatorRole(role: string): boolean {
+  return role === COORDINATOR_ALL || COORDINATOR_PROGRAMS.some((p) => role === `KOORDINATOR_${p}`);
+}
+
+export function coordinatorPrograms(roles: Iterable<string>): string[] {
+  const held = new Set(roles);
+  return COORDINATOR_PROGRAMS.filter((p) => held.has(COORDINATOR_ALL) || held.has(`KOORDINATOR_${p}`));
+}
+
+/**
+ * Ganti program koordinator pada daftar peran. Bila programnya kembali sama dengan `original`,
+ * kode peran semula dipakai lagi agar tidak tercatat sebagai perubahan.
+ */
+export function withCoordinatorPrograms(roles: string[], programs: string[], original: string[]): string[] {
+  const others = roles.filter((r) => !isCoordinatorRole(r));
+  const wanted = COORDINATOR_PROGRAMS.filter((p) => programs.includes(p));
+  if (wanted.join() === coordinatorPrograms(original).join()) return [...others, ...original.filter(isCoordinatorRole)];
+  if (wanted.length === COORDINATOR_PROGRAMS.length) return [...others, COORDINATOR_ALL];
+  return [...others, ...wanted.map((p) => `KOORDINATOR_${p}`)];
+}
+
+/** Nama peran untuk ditampilkan; semua kode koordinator diringkas menjadi satu entri. */
+export function roleSummary(roles: string[]): { role: string; label: string }[] {
+  const out = roles.filter((r) => !isCoordinatorRole(r)).map((role) => ({ role, label: roleLabel(role) }));
+  const programs = coordinatorPrograms(roles);
+  if (programs.length > 0) out.push({ role: COORDINATOR_ALL, label: `Koordinator ${programs.join(', ')}` });
+  return out;
+}
+
+/** Nama peran yang ada di `after` tetapi belum ada di `before`. */
+export function addedRoleLabels(before: string[], after: string[]): string[] {
+  const programs = coordinatorPrograms(after).filter((p) => !coordinatorPrograms(before).includes(p));
+  return [
+    ...after.filter((r) => !isCoordinatorRole(r) && !before.includes(r)).map(roleLabel),
+    ...(programs.length > 0 ? [`Koordinator ${programs.join(', ')}`] : []),
+  ];
+}

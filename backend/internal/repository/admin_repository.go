@@ -5,11 +5,13 @@ import (
 	"errors"
 	"fmt"
 	"sort"
+	"strconv"
 	"strings"
 	"sync"
 	"time"
 
 	"github.com/google/uuid"
+	"github.com/jackc/pgx/v5"
 	"simpro-backend/internal/database"
 	"simpro-backend/internal/model"
 )
@@ -63,12 +65,21 @@ func (r *supabaseAdminRepository) GetSettingByKey(key string) (*model.AppSetting
 }
 
 func (r *supabaseAdminRepository) UpdateSetting(key, value string) error {
-	return r.client.Update("app_settings", map[string]string{
+	// Kolom value bertipe jsonb: angka dan objek disimpan apa adanya agar terbaca prosedur database.
+	var stored interface{} = value
+	if json.Valid([]byte(value)) {
+		stored = json.RawMessage(value)
+	}
+	err := r.client.Update("app_settings", map[string]string{
 		"key": fmt.Sprintf("eq.%s", key),
 	}, map[string]interface{}{
-		"value":      value,
+		"value":      stored,
 		"updated_at": time.Now().Format(time.RFC3339),
 	}, nil)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return fmt.Errorf("pengaturan %s belum tersedia di database; jalankan migrasi terbaru", key)
+	}
+	return err
 }
 
 func (r *supabaseAdminRepository) GetUserRoles() ([]*model.UserRoleAssignment, error) {
@@ -133,15 +144,16 @@ func (r *supabaseAdminRepository) RevokeUserRole(id string) error {
 }
 
 type accountProfileRow struct {
-	ID          string `json:"id"`
-	NamaLengkap string `json:"nama_lengkap"`
-	Email       string `json:"email"`
-	IsActive    bool   `json:"is_active"`
+	ID           string `json:"id"`
+	NamaLengkap  string `json:"nama_lengkap"`
+	Email        string `json:"email"`
+	TipePengguna string `json:"tipe_pengguna"`
+	IsActive     bool   `json:"is_active"`
 }
 
 func (r *supabaseAdminRepository) ListAccounts(search string) ([]*model.AccountRoles, error) {
 	params := map[string]string{
-		"select": "id,nama_lengkap,email,is_active",
+		"select": "id,nama_lengkap,email,tipe_pengguna,is_active",
 		"order":  "nama_lengkap.asc",
 		"limit":  "500",
 	}
@@ -169,7 +181,7 @@ func (r *supabaseAdminRepository) ListAccounts(search string) ([]*model.AccountR
 	out := make([]*model.AccountRoles, 0, len(profiles))
 	index := make(map[string]*model.AccountRoles, len(profiles))
 	for _, p := range profiles {
-		acc := &model.AccountRoles{ID: p.ID, NamaLengkap: p.NamaLengkap, Email: p.Email, IsActive: p.IsActive, Roles: []string{}}
+		acc := &model.AccountRoles{ID: p.ID, NamaLengkap: p.NamaLengkap, Email: p.Email, TipePengguna: p.TipePengguna, IsActive: p.IsActive, Roles: []string{}}
 		index[p.ID] = acc
 		out = append(out, acc)
 	}
@@ -358,12 +370,10 @@ func NewMemoryAdminRepository() AdminRepository {
 
 	// Seed default settings from PRD Bab 11
 	defaultSettings := []*model.AppSetting{
-		{Key: "sla_verifikasi_aduan_hari", Value: "5", Deskripsi: "SLA verifikasi awal aduan mahasiswa (hari kerja)", Tipe: "NUMBER"},
-		{Key: "tenggat_laporan_sppd_hari", Value: "7", Deskripsi: "Batas waktu unggah berkas SPJ setelah tanggal kembali (hari)", Tipe: "NUMBER"},
-		{Key: "tenggat_review_rps_hari", Value: "14", Deskripsi: "Batas waktu dosen reviewer menyelesaikan review RPS (hari)", Tipe: "NUMBER"},
-		{Key: "tenggat_survei_mitra_hari", Value: "30", Deskripsi: "Masa berlaku tautan token kuesioner mitra sebelum kedaluwarsa (hari)", Tipe: "NUMBER"},
-		{Key: "autoclose_aduan_hari", Value: "14", Deskripsi: "Penutupan otomatis tiket aduan setelah status SELESAI tanpa respon (hari)", Tipe: "NUMBER"},
-		{Key: "max_upload_mb", Value: "10", Deskripsi: "Ukuran maksimal unggahan dokumen lampiran (MB)", Tipe: "NUMBER"},
+		{Key: model.SettingComplaintVerify, Value: `{"sensitif":1,"non_sensitif":3}`, Deskripsi: "Batas verifikasi aduan sebelum eskalasi", Tipe: "JSON"},
+	}
+	for key, rule := range model.SettingRules {
+		defaultSettings = append(defaultSettings, &model.AppSetting{Key: key, Value: strconv.Itoa(rule.Default), Deskripsi: rule.Label, Tipe: "NUMBER"})
 	}
 
 	for _, s := range defaultSettings {

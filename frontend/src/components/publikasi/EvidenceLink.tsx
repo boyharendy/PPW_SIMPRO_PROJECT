@@ -4,8 +4,8 @@ import { useState } from 'react';
 import { ExternalLink } from 'lucide-react';
 import { resolveRpsDocumentUrl, rpsDocumentKind } from '@/lib/rps-document';
 
-/** Bukti publikasi: tautan/DOI dibuka langsung, berkas unggahan lewat URL bertanda tangan. */
-export default function EvidenceLink({ value }: { value?: string }) {
+/** Bukti: tautan/DOI dibuka langsung, berkas unggahan lewat URL bertanda tangan. */
+export default function EvidenceLink({ value, label }: { value?: string; label?: string }) {
   const [error, setError] = useState('');
   const bukti = (value || '').trim();
   if (!bukti) return <span>-</span>;
@@ -30,7 +30,7 @@ export default function EvidenceLink({ value }: { value?: string }) {
   return (
     <span className="inline-flex flex-wrap items-center gap-1.5 max-w-full">
       <button type="button" onClick={() => void open()} className="inline-flex items-center gap-1 text-blue-600 hover:underline max-w-full">
-        <span className="truncate">{kind === 'attachment' ? 'Buka berkas bukti' : bukti}</span>
+        <span className="truncate">{label || (kind === 'attachment' ? 'Buka berkas bukti' : bukti)}</span>
         <ExternalLink size={12} className="shrink-0" />
       </button>
       {error && <span role="alert" className="text-rose-600">{error}</span>}

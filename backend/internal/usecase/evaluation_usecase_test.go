@@ -91,6 +91,7 @@ func TestEvaluationUsecase_EditAllowedBeforeReviewedAndBlockedAfter(t *testing.T
 		CourseClassID: "cc-edit-1",
 		Status:        "DRAF",
 		Kendala:       "Kendala awal",
+		DiisiOleh:     "dosen-1",
 	})
 	if err != nil {
 		t.Fatalf("initial SaveEvaluation failed: %v", err)
@@ -116,6 +117,9 @@ func TestEvaluationUsecase_EditAllowedBeforeReviewedAndBlockedAfter(t *testing.T
 	}
 
 	// 4. Review by GKM -> DITINJAU
+	if err := uc.ReviewEvaluation(saved.ID, saved.DiisiOleh, "Tinjauan sendiri", "SESUAI", nil); err == nil {
+		t.Fatal("dosen tidak boleh meninjau evaluasi kelasnya sendiri")
+	}
 	if err := uc.ReviewEvaluation(saved.ID, "gkm-1", "Sudah ditinjau dengan baik", "SESUAI", nil); err != nil {
 		t.Fatalf("ReviewEvaluation failed: %v", err)
 	}

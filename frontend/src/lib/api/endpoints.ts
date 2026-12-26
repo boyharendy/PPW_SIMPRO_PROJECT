@@ -29,6 +29,7 @@ export const API_ENDPOINTS = {
   REF: {
     ACADEMIC_PERIODS: '/ref/academic-periods',
     LECTURERS: '/ref/lecturers',
+    STAFF: '/ref/staff',
     COURSES: '/ref/courses',
     COURSE_CLASSES: '/ref/course-classes',
     DELETE_COURSE_CLASS: (id: string) => `/ref/course-classes/${id}`,
@@ -176,7 +177,6 @@ export const API_ENDPOINTS = {
   },
   NOTIFICATIONS: {
     LIST: '/notifications',
-    MARK_READ: (id: string) => `/notifications/${id}/read`,
   },
 
   // Pengaturan Sistem & Manajemen Peran (Kaprodi / Admin Prodi)

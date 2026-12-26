@@ -189,6 +189,11 @@ export default function PublicLacakAduanPage() {
                   <div>
                     <label className="label">Kirim Balasan atau Informasi Tambahan</label>
                     <textarea name="pesan" rows={3} className="textarea-field text-sm" placeholder="Tuliskan pesan balasan untuk petugas..." required />
+                    {record.status === 'SELESAI' && (
+                      <p className="text-xs text-amber-700 mt-1">
+                        Mengirim balasan akan membuka kembali aduan ini untuk ditindaklanjuti. Bila sudah puas, cukup isi penilaian di bawah.
+                      </p>
+                    )}
                   </div>
                   <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                     <div>

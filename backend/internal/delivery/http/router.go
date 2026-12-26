@@ -50,9 +50,12 @@ func SetupRouter(params RouterParams) *gin.Engine {
 		panic(err)
 	}
 	r.Use(middleware.PrivateRecovery())
+	if params.Config.LocalSupabase() {
+		r.Use(middleware.LocalOnly())
+	}
 
 	// Apply CORS (supports LAN/smartphone private IPs automatically in local dev/test mode)
-	allowLocalLAN := params.Config.Local() && params.Config.ServerEnv != "production"
+	allowLocalLAN := params.Config.Local() && !params.Config.LocalSupabase()
 	r.Use(middleware.CORSMiddlewareWithLocal(params.Config.FrontendURL, allowLocalLAN))
 
 	allow := middleware.RequireRole
@@ -98,7 +101,10 @@ func SetupRouter(params RouterParams) *gin.Engine {
 		auth := api.Group("/auth")
 		{
 			auth.POST("/login", params.AuthHandler.Login)
-			auth.POST("/register", params.AuthHandler.Register)
+			if !params.Config.LocalSupabase() {
+				// Tabel profil dipakai bersama; akun baru tidak dibuat dari mode tanpa login.
+				auth.POST("/register", params.AuthHandler.Register)
+			}
 			auth.POST("/refresh", params.AuthHandler.RefreshToken)
 			if params.Config.Local() {
 				auth.POST("/role-session", params.AuthHandler.RoleSession)
@@ -145,6 +151,7 @@ func SetupRouter(params RouterParams) *gin.Engine {
 				ref.GET("/academic-periods", params.serve(func(p *RouterParams) gin.HandlerFunc { return p.ReferenceHandler.GetAcademicPeriods }))
 				ref.POST("/academic-periods", allow(refStaffRoles...), params.serve(func(p *RouterParams) gin.HandlerFunc { return p.ReferenceHandler.CreateAcademicPeriod }))
 				ref.GET("/lecturers", params.serve(func(p *RouterParams) gin.HandlerFunc { return p.ReferenceHandler.Lecturers }))
+				ref.GET("/staff", allow(model.RoleKaprodi, model.RoleGKM, model.RoleAdminProdi, model.RolePengelolaAduan), params.serve(func(p *RouterParams) gin.HandlerFunc { return p.ReferenceHandler.Staff }))
 				ref.POST("/lecturers", allow(refLecturerRoles...), params.serve(func(p *RouterParams) gin.HandlerFunc { return p.ReferenceHandler.CreateLecturer }))
 				ref.GET("/courses", params.serve(func(p *RouterParams) gin.HandlerFunc { return p.ReferenceHandler.GetCourses }))
 				ref.POST("/courses", allow(refStaffRoles...), params.serve(func(p *RouterParams) gin.HandlerFunc { return p.ReferenceHandler.CreateCourse }))
@@ -400,7 +407,6 @@ func SetupRouter(params RouterParams) *gin.Engine {
 			notifs.Use(middleware.AuthMiddleware(params.AuthHandler.Authenticate))
 			{
 				notifs.GET("", params.serve(func(p *RouterParams) gin.HandlerFunc { return p.DashboardHandler.GetNotifications }))
-				notifs.PATCH("/:id/read", params.serve(func(p *RouterParams) gin.HandlerFunc { return p.DashboardHandler.MarkNotificationRead }))
 			}
 		}
 

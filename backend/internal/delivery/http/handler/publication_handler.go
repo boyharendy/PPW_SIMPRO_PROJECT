@@ -424,20 +424,25 @@ func (h *PublicationHandler) permit(c *gin.Context, action string) bool {
 	principal, _ := c.Get("principal")
 	user, _ := principal.(*model.User)
 	isAuthor := p.Author(id) || p.AuthorUser(user)
+	// Dosen Verifikator menilai naskah, bukan mengubahnya. Sebagai penulis pendamping ia tetap dapat
+	// menyunting lewat peran Dosen, tetapi tidak menghapus karya yang harus ia verifikasi.
+	canWrite := isAuthor && role != model.RoleDosenVerifikator
+	assessesOthers := p.VerifikatorID == id && p.CreatedBy != id
 	ok := false
 	switch action {
 	case "view":
 		ok = p.Visible(id, role) || isAuthor
 	case "edit":
-		ok = p.Editable() && (isAuthor || role == model.RoleKaprodi)
+		ok = p.Editable() && (canWrite || role == model.RoleKaprodi)
 	case "editStage":
-		ok = isAuthor && p.StatusVerifikasi != "TERVERIFIKASI"
+		// Datanya terkunci setelah terverifikasi, tetapi tahapannya tetap berjalan sampai terbit.
+		ok = canWrite
 	case "delete":
-		ok = p.Deletable() && (isAuthor || role == model.RoleKaprodi)
+		ok = p.Deletable() && (canWrite && !assessesOthers || role == model.RoleKaprodi)
 	case "review":
 		ok = p.Reviewer(id)
 	case "verify":
-		ok = p.VerifikatorID == id && p.CreatedBy != id
+		ok = assessesOthers
 	case "assignReview":
 		ok = role == model.RoleKaprodi || (isAuthor && role == model.RoleDosen)
 	case "assignVerifier":

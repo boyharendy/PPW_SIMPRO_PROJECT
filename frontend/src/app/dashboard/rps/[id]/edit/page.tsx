@@ -17,6 +17,8 @@ import {
 import PageHeader from '@/components/ui/PageHeader';
 import { StatusBadge } from '@/components/ui/StatusBadge';
 import { AddCourseModal, AddPeriodModal } from '@/components/srms/QuickReferenceModals';
+import PeriodSelect from '@/components/srms/PeriodSelect';
+import { currentPeriodValue, parseNewPeriod } from '@/lib/academic-period';
 import { useApp } from '@/lib/context';
 import { rpsService, referenceService, evaluationService, type EnrichedRpsSubmission } from '@/lib/api';
 import { errorText } from '@/components/ui/LoadErrorNotice';
@@ -117,7 +119,7 @@ export default function EditRpsPage() {
         setPeriods(pList);
 
         setCourseId(sub.course_id || cList[0]?.id || '');
-        setPeriodId(sub.academic_period_id || pList[0]?.id || '');
+        setPeriodId(sub.academic_period_id || currentPeriodValue(pList));
 
         const latestVer = sub.versions?.[sub.versions.length - 1];
         const initialUrl = sub.dokumen_url || latestVer?.file_path || '';
@@ -226,12 +228,13 @@ export default function EditRpsPage() {
 
       const selectedCourse = courses.find((c) => c.id === courseId);
       const selectedPeriod = periods.find((p) => p.id === periodId);
+      const savedPeriodId = await referenceService.ensurePeriod(periodId);
 
       await rpsService.updateSubmission(rps.id, {
         course_id: courseId,
         course_name: selectedCourse?.nama_mk,
-        academic_period_id: periodId,
-        tahun_akademik: selectedPeriod?.tahun_ajaran || selectedPeriod?.tahun_akademik,
+        academic_period_id: savedPeriodId,
+        tahun_akademik: selectedPeriod?.tahun_ajaran || selectedPeriod?.tahun_akademik || parseNewPeriod(periodId)?.year,
         dokumen_url: nextDoc,
         catatan_pengaju: withExtraFollowUps(catatanVersi, rencanaList.filter((r) => r.baru)),
       });
@@ -385,23 +388,12 @@ export default function EditRpsPage() {
                   <Plus size={13} /> Tambah Periode Baru
                 </button>
               </div>
-              <select
+              <PeriodSelect
+                periods={periods}
                 value={periodId}
-                onChange={(e) => setPeriodId(e.target.value)}
-                className="select-field"
-                required
-              >
-                {!periods.some((p) => p.id === periodId) && periodId && (
-                  <option value={periodId}>
-                    {rps.tahun_akademik || rps.academic_period?.tahun_ajaran || periodId}
-                  </option>
-                )}
-                {periods.map((p) => (
-                  <option key={p.id} value={p.id}>
-                    {p.tahun_ajaran || p.tahun_akademik || '2024/2025'} — Semester {p.semester}
-                  </option>
-                ))}
-              </select>
+                onChange={setPeriodId}
+                savedLabel={rps.tahun_akademik || rps.academic_period?.tahun_ajaran}
+              />
             </div>
 
             <div className="md:col-span-2">
@@ -443,7 +435,7 @@ export default function EditRpsPage() {
                     'Ganti Berkas dari Komputer'
                   )}
                 </div>
-                <div>PDF / DOCX • Maks. 10 MB</div>
+                <div>PDF / DOCX • ukuran mengikuti batas unggah prodi</div>
               </div>
               <input type="file" accept=".pdf,.docx" className="hidden" onChange={handleFilePicked} />
             </label>

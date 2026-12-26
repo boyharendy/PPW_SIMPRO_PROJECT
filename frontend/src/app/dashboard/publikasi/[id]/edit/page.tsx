@@ -11,10 +11,12 @@ import { useLecturers } from '@/lib/hooks/useLecturers';
 import { publicationService } from '@/lib/api/services/publication.service';
 import {
   canUserEditPublication,
+  contributionProblem,
   ensureBalancedAuthorContributions,
   isPublicationEditable,
   normalizeAuthorRole,
   normalizePublicationType,
+  parseContribution,
   PUBLICATION_AUTHOR_ROLE_LABELS,
   PUBLICATION_AUTHOR_TYPE_LABELS,
   PUBLICATION_RANK_OPTIONS,
@@ -98,7 +100,7 @@ export default function EditPublikasiPage() {
             tipe: (a.tipe_penulis || 'DOSEN') as AuthorType,
             peran: normalizeAuthorRole(a.peran),
             urutan: a.urutan || idx + 1,
-            persentase_kontribusi: rawAuthor.persentase_kontribusi,
+            persentase_kontribusi: rawAuthor.persentase_kontribusi || undefined,
           };
         });
         setPenulisList(
@@ -214,6 +216,9 @@ export default function EditPublikasiPage() {
     );
   };
 
+  const updateKontribusi = (idx: number, value: string) =>
+    setPenulisList((prev) => prev.map((p, i) => (i === idx ? { ...p, persentase_kontribusi: parseContribution(value) } : p)));
+
   const updatePenulis = (idx: number, field: keyof EditableAuthor, value: string) => {
     setPenulisList((prev) =>
       prev.map((p, i) => {
@@ -244,6 +249,11 @@ export default function EditPublikasiPage() {
     const cleanedAuthors = penulisList.filter((p) => p.nama.trim().length > 0);
     if (cleanedAuthors.length === 0) {
       setErrorMsg('Minimal satu nama penulis wajib diisi.');
+      return;
+    }
+    const shareProblem = contributionProblem(cleanedAuthors.map((p) => p.persentase_kontribusi));
+    if (shareProblem) {
+      setErrorMsg(shareProblem);
       return;
     }
 
@@ -468,6 +478,9 @@ export default function EditPublikasiPage() {
                 <th className="px-3 py-2 text-left text-xs font-medium text-slate-400 w-44">
                   Peran
                 </th>
+                <th className="px-3 py-2 text-left text-xs font-medium text-slate-400 w-28">
+                  Kontribusi (%)
+                </th>
                 <th className="px-3 py-2 w-10" />
               </tr>
             </thead>
@@ -508,6 +521,19 @@ export default function EditPublikasiPage() {
                         </option>
                       ))}
                     </select>
+                  </td>
+                  <td className="px-3 py-2">
+                    <input
+                      type="number"
+                      min="0"
+                      max="100"
+                      step="0.01"
+                      value={p.persentase_kontribusi ?? ''}
+                      onChange={(e) => updateKontribusi(idx, e.target.value)}
+                      className="w-full bg-slate-50 border border-slate-200 rounded-lg px-2 py-1.5 text-sm"
+                      placeholder="Rata"
+                      aria-label={`Kontribusi penulis ${idx + 1} (%)`}
+                    />
                   </td>
                   <td className="px-3 py-2 text-right">
                     {penulisList.length > 1 && (

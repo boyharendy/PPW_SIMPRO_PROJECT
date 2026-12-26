@@ -54,7 +54,50 @@ func (r *supabaseRkaRepository) FindAll() ([]*model.RkaDocument, error) {
 	if err != nil {
 		return nil, fmt.Errorf("gagal query rka_documents: %w", err)
 	}
+	ids := make([]string, len(docs))
+	byID := make(map[string]*model.RkaDocument, len(docs))
+	for i, d := range docs {
+		ids[i] = d.ID
+		byID[d.ID] = d
+	}
+	activities, err := loadRelated[model.RkaActivity](r.client, "rka_activities", "rka_id", "triwulan.asc", ids)
+	if err != nil {
+		return nil, err
+	}
+	for _, a := range activities {
+		if d := byID[a.RkaID]; d != nil {
+			d.Activities = append(d.Activities, a)
+		}
+	}
+	items, err := loadRelated[model.RkaBudgetItem](r.client, "rka_budget_items", "rka_id", "kode_mata_anggaran.asc", ids)
+	if err != nil {
+		return nil, err
+	}
+	for _, b := range items {
+		if d := byID[b.RkaID]; d != nil {
+			d.BudgetItems = append(d.BudgetItems, b)
+		}
+	}
+	versions, err := loadRelated[model.RkaVersion](r.client, "rka_versions", "rka_id", "nomor_versi.asc", ids)
+	if err != nil {
+		return nil, err
+	}
+	for _, v := range versions {
+		if d := byID[v.RkaID]; d != nil {
+			d.Versions = append(d.Versions, v)
+		}
+	}
+	for _, d := range docs {
+		countRkaUsage(d)
+	}
 	return docs, nil
+}
+
+func countRkaUsage(doc *model.RkaDocument) {
+	doc.SisaAnggaran = doc.PaguTotal - doc.TotalTerpakai
+	if doc.PaguTotal > 0 {
+		doc.PersentaseSerapan = (doc.TotalTerpakai / doc.PaguTotal) * 100
+	}
 }
 
 func (r *supabaseRkaRepository) FindByID(id string) (*model.RkaDocument, error) {
@@ -108,10 +151,7 @@ func (r *supabaseRkaRepository) loadRelations(doc *model.RkaDocument) {
 	doc.Activities = activities
 	doc.BudgetItems = items
 	doc.Versions = versions
-	doc.SisaAnggaran = doc.PaguTotal - doc.TotalTerpakai
-	if doc.PaguTotal > 0 {
-		doc.PersentaseSerapan = (doc.TotalTerpakai / doc.PaguTotal) * 100
-	}
+	countRkaUsage(doc)
 }
 
 func (r *supabaseRkaRepository) Create(doc *model.RkaDocument) (*model.RkaDocument, error) {

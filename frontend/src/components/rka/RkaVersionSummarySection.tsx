@@ -2,7 +2,7 @@
 
 import React, { useState } from 'react';
 import Link from 'next/link';
-import { AlertCircle, GitBranch, History } from 'lucide-react';
+import { AlertCircle, BarChart3, GitBranch, History, Receipt } from 'lucide-react';
 import Modal from '@/components/ui/Modal';
 import type { RkaVersion } from '@/lib/types';
 import { getStatusLabel } from '@/lib/utils';
@@ -19,6 +19,20 @@ export function RkaNotFoundState({ tahun }: { tahun: string }) {
         Kembali ke Daftar RKA
       </Link>
     </div>
+  );
+}
+
+/** Pintasan dari rincian RKA ke pemantauan serapan dan pencatatan realisasinya. */
+export function RkaMonitoringLinks({ tahun }: { tahun: string | number }) {
+  return (
+    <>
+      <Link href={`/dashboard/rka/${tahun}/serapan`} className="btn-secondary text-xs px-3 py-2">
+        <BarChart3 size={14} aria-hidden="true" /> Pantau Serapan
+      </Link>
+      <Link href={`/dashboard/rka/${tahun}/realisasi`} className="btn-secondary text-xs px-3 py-2">
+        <Receipt size={14} aria-hidden="true" /> Catat Realisasi
+      </Link>
+    </>
   );
 }
 

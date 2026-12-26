@@ -142,3 +142,53 @@ func TestKaprodiAppointsMandatesThroughAccountEditor(t *testing.T) {
 		t.Fatalf("account search: %v %+v", err, accounts)
 	}
 }
+
+func TestRolesMustFitTheAccountType(t *testing.T) {
+	const studentID = "a0000000-0000-0000-0000-000000000005"
+	uc, users := linkedAdmin(t)
+	student, dosen, staff := rolesOf(t, users, studentID), rolesOf(t, users, dosenID), rolesOf(t, users, adminID)
+	add := func(id string, current []string, role string) error {
+		_, err := uc.SetAccountRoles(kaprodiID, model.RoleKaprodi, id, model.AccountRolesUpdate{Roles: append(slices.Clone(current), role)})
+		return err
+	}
+	for _, role := range []string{"DOSEN", "GKM", "KOORDINATOR_KP", "PENGELOLA_ADUAN"} {
+		if add(studentID, student, role) == nil {
+			t.Fatalf("a student must not become %s", role)
+		}
+	}
+	if add(dosenID, dosen, "KETUA_KELAS") == nil || add(adminID, staff, "GKM") == nil {
+		t.Fatal("lecturers and staff only get roles of their own account type")
+	}
+	if err := uc.AssignUserRoleByActor(kaprodiID, model.RoleKaprodi, &model.UserRoleAssignment{UserID: studentID, Role: "DOSEN_VERIFIKATOR"}); err == nil {
+		t.Fatal("the direct assignment endpoint must apply the same rule")
+	}
+	if !slices.Equal(rolesOf(t, users, studentID), student) {
+		t.Fatal("rejected requests must not change roles")
+	}
+	if err := add(dosenID, dosen, "GKM"); err != nil {
+		t.Fatal(err)
+	}
+	accounts, err := uc.ListAccounts(model.RoleKaprodi, "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := map[string]string{studentID: "MAHASISWA", dosenID: "DOSEN", kaprodiID: "DOSEN", gkmID: "DOSEN", adminID: "TENDIK", "u1": ""}
+	for _, a := range accounts {
+		if kind, ok := want[a.ID]; ok && a.TipePengguna != kind {
+			t.Fatalf("%s: type %q, want %q", a.NamaLengkap, a.TipePengguna, kind)
+		}
+	}
+}
+
+func TestStructuralPositionsCannotBeRevoked(t *testing.T) {
+	uc, users := linkedAdmin(t)
+	for id, role := range map[string]string{kaprodiID: "KAPRODI", adminID: "ADMIN_PRODI"} {
+		err := uc.RevokeUserRoleByActor(kaprodiID, model.RoleKaprodi, id+":"+role)
+		if !errors.Is(err, usecase.ErrForbiddenRoleAction) || !slices.Contains(rolesOf(t, users, id), role) {
+			t.Fatalf("%s must stay: %v", role, err)
+		}
+	}
+	if err := uc.RevokeUserRoleByActor(kaprodiID, model.RoleKaprodi, adminID+":PENGELOLA_ADUAN"); err != nil {
+		t.Fatalf("Kaprodi still revokes mandates: %v", err)
+	}
+}

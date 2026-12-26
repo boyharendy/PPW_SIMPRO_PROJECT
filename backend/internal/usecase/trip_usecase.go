@@ -33,8 +33,23 @@ type TripUsecase interface {
 }
 
 type tripUsecase struct {
-	repo    repository.TripRepository
-	rkaRepo repository.RkaRepository
+	repo     repository.TripRepository
+	rkaRepo  repository.RkaRepository
+	settings repository.SettingReader
+}
+
+// NewConfiguredTripUsecase juga membaca batas laporan perjalanan dinas dari pengaturan sistem.
+func NewConfiguredTripUsecase(repo repository.TripRepository, rka repository.RkaRepository, settings repository.SettingReader) TripUsecase {
+	return &tripUsecase{repo: repo, rkaRepo: rka, settings: settings}
+}
+
+// setReportDeadline menetapkan batas laporan sejak tanggal kembali; nilai dari pengaju diabaikan.
+func (u *tripUsecase) setReportDeadline(trip *model.TravelOrder) {
+	trip.BatasLaporan = ""
+	if back, err := time.Parse("2006-01-02", trip.TanggalKembali); err == nil {
+		days := repository.SettingDays(u.settings, model.SettingTripReportDays)
+		trip.BatasLaporan = back.AddDate(0, 0, days).Format("2006-01-02")
+	}
 }
 
 func NewTripUsecase(repo repository.TripRepository, rkaRepo ...repository.RkaRepository) TripUsecase {
@@ -98,6 +113,7 @@ func (u *tripUsecase) CreateTrip(userID string, trip *model.TravelOrder) (*model
 		// Tanpa daftar pelaksana, pengaju sendiri yang berangkat; rekap per pelaksana tetap terisi.
 		trip.Members = []*model.TravelMember{{UserID: userID, PeranTugas: "KETUA_ROMBONGAN"}}
 	}
+	u.setReportDeadline(trip)
 	return u.repo.Create(trip)
 }
 
@@ -157,6 +173,7 @@ func (u *tripUsecase) UpdateTrip(id string, trip *model.TravelOrder) (*model.Tra
 			return nil, err
 		}
 	}
+	u.setReportDeadline(trip)
 	return u.repo.Update(id, trip)
 }
 
@@ -209,7 +226,11 @@ func (u *tripUsecase) DecideTrip(id, approverID string, decision model.TripDecis
 		return errors.New("keputusan membutuhkan usulan aktif dan pejabat yang independen")
 	}
 	switch decision.Status {
-	case model.TripStatusDisetujuiKaprodi, model.TripStatusDitolak:
+	case model.TripStatusDisetujuiKaprodi:
+	case model.TripStatusDitolak:
+		if strings.TrimSpace(decision.Catatan) == "" {
+			return errors.New("alasan penolakan wajib diisi")
+		}
 	case model.TripStatusPerluRevisi:
 		if strings.TrimSpace(decision.Catatan) == "" {
 			return errors.New("catatan revisi wajib diisi")
@@ -230,6 +251,9 @@ func (u *tripUsecase) SubmitReport(id string, userID string, ringkasan, fileURL 
 	}
 	if !t.Approved() || !t.Participant(userID) {
 		return errors.New("status atau pelaksana laporan tidak valid")
+	}
+	if back := t.TanggalKembali; len(back) >= 10 && back[:10] > time.Now().Format("2006-01-02") {
+		return errors.New("laporan baru dapat dikirim setelah tanggal kembali")
 	}
 	if err = requiredTripCosts(t.Costs, true); err != nil {
 		return err
@@ -273,6 +297,24 @@ func (u *tripUsecase) UpdateRealizationCosts(id string, costs []*model.TravelCos
 }
 
 func (u *tripUsecase) ConfirmTrip(id string, actorID string) (*model.TravelOrder, error) {
+	// Diperiksa di sini agar alasannya jelas; prosedur database hanya mengembalikan galat umum.
+	completeness, err := u.repo.GetCompleteness(id)
+	if err != nil {
+		return nil, err
+	}
+	missing := make([]string, 0, 3)
+	if completeness["has_report"] != true {
+		missing = append(missing, "laporan hasil")
+	}
+	if completeness["has_photo"] != true {
+		missing = append(missing, "foto kegiatan")
+	}
+	if completeness["costs_complete"] != true {
+		missing = append(missing, "bukti atau realisasi biaya")
+	}
+	if completeness["status"] == model.TripStatusDilaporkan && len(missing) > 0 {
+		return nil, errors.New("belum dapat dikonfirmasi, masih kurang: " + strings.Join(missing, ", "))
+	}
 	return u.repo.ConfirmTrip(id, actorID, u.rkaRepo)
 }
 

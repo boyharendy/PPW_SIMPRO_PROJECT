@@ -47,7 +47,7 @@ export default function TripCompletenessModal({
   if (nextSyncKey !== syncKey) {
     setSyncKey(nextSyncKey);
     if (open && trip) {
-      setCatatan(trip.catatan_kelengkapan || '');
+      setCatatan(trip.is_belum_lengkap ? trip.catatan_kelengkapan || '' : '');
       setErrorMsg(null);
       setIsSubmitting(false);
     }

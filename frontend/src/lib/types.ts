@@ -24,6 +24,25 @@ export type Role =
   | 'MITRA_EKSTERNAL'
   | 'HIMPUNAN';
 
+const ALIAS_ROLES: readonly Role[] = [
+  'KOORDINATOR_KP', 'KOORDINATOR_PSI', 'KOORDINATOR_PDLK', 'PETUGAS_KEKERASAN', 'HIMPUNAN',
+  'KOORD_KP', 'KOORD_TA', 'KOORD_MAGANG', 'MITRA_EKSTERNAL',
+];
+
+/** Peran tersimpan yang dikenal sistem, termasuk peran alias; selain itu undefined. */
+export function parseRole(saved: string | null | undefined): Role | undefined {
+  return [...CANONICAL_ROLES, ...ALIAS_ROLES].find((r) => r === saved);
+}
+
+/**
+ * Pilihan pada pemilih peran: peran utama, ditambah peran alias yang sedang dipakai.
+ * Mitra tidak ikut karena mengisi kuesioner lewat tautan, tanpa akun.
+ */
+export function selectableRoles(roles: readonly Role[] | undefined, activeRole: Role): Role[] {
+  const list: Role[] = CANONICAL_ROLES.filter((r) => r !== 'MITRA' && roles?.includes(r));
+  return list.includes(activeRole) ? list : [...list, activeRole];
+}
+
 export type Semester = 'GANJIL' | 'GENAP';
 export type StudentStatus = 'AKTIF' | 'CUTI' | 'LULUS' | 'KELUAR';
 export type UserType = 'DOSEN' | 'MAHASISWA' | 'TENDIK';
@@ -82,6 +101,9 @@ export interface PartnerSurveyResponse {
   template_id: string;
   placement_id: string;
   invitation_id?: string;
+  nama_mitra?: string;
+  nama_mahasiswa?: string;
+  program?: SurveyProgram;
   sumber: SurveySource;
   status: 'TERKIRIM' | 'VOID';
   nama_pengisi: string;
@@ -143,6 +165,7 @@ export interface PublicationAuthor {
   tipe_penulis: AuthorType;
   peran: AuthorRole;
   urutan: number;
+  persentase_kontribusi?: number;
   user?: Profile;
 }
 

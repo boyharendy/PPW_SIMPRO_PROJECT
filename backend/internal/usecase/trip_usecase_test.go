@@ -3,6 +3,7 @@ package usecase_test
 import (
 	"encoding/json"
 	"testing"
+	"time"
 
 	"simpro-backend/internal/model"
 	"simpro-backend/internal/repository"
@@ -81,7 +82,13 @@ func TestTripUsecase(t *testing.T) {
 
 	_ = uc.AddProof(created.ID, &model.TravelProof{Kategori: "FOTO_KEGIATAN", FileName: "foto.jpg"})
 	_ = uc.AddProof(created.ID, &model.TravelProof{Kategori: "BUKTI_PENGINAPAN", FileName: "hotel.pdf"})
-	// 5. Submit Report
+	// 5. Submit Report: tidak boleh sebelum perjalanan selesai
+	stored, _ := uc.GetTripByID(created.ID)
+	stored.TanggalKembali = time.Now().AddDate(0, 0, 1).Format("2006-01-02")
+	if err = uc.SubmitReport(created.ID, "dosen-1", "Belum berangkat", "", 0); err == nil {
+		t.Error("laporan sebelum tanggal kembali seharusnya ditolak")
+	}
+	stored.TanggalKembali = time.Now().Format("2006-01-02")
 	err = uc.SubmitReport(created.ID, "dosen-1", "Kegiatan workshop sukses", "https://drive.google.com/doc", 2400000)
 	if err != nil {
 		t.Fatalf("SubmitReport failed: %v", err)

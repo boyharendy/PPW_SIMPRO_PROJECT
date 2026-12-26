@@ -3,9 +3,11 @@
 import React, { useState } from 'react';
 import { AlertCircle, Plus, Trash2 } from 'lucide-react';
 import Modal from '@/components/ui/Modal';
-import { useLecturers } from '@/lib/hooks/useLecturers';
+import { useStaff } from '@/lib/hooks/useStaff';
 import {
   computeActivityTotal,
+  getActivityQuarters,
+  getScheduleError,
   quartersToDateRange,
   RKA_CATEGORY_OPTIONS,
   RKA_QUARTERS,
@@ -64,18 +66,18 @@ export default function RkaActivityFormModal({
   const [jadwalMulai, setJadwalMulai] = useState('');
   const [jadwalSelesai, setJadwalSelesai] = useState('');
   const [picId, setPicId] = useState('');
-  const lecturers = useLecturers();
-  // Penanggung jawab tersimpan yang bukan dosen (mis. Admin Prodi) tetap ditampilkan sebagai pilihan.
+  const staff = useStaff();
+  // Penanggung jawab tersimpan yang tidak lagi terdaftar tetap ditampilkan sebagai pilihan.
   const picOptions =
-    initialActivity?.penanggung_jawab_id && !lecturers.some((l) => l.id === initialActivity.penanggung_jawab_id)
+    initialActivity?.penanggung_jawab_id && !staff.some((l) => l.id === initialActivity.penanggung_jawab_id)
       ? [
           {
             id: initialActivity.penanggung_jawab_id,
             nama_lengkap: initialActivity.penanggung_jawab_nama || 'Penanggung jawab saat ini',
           },
-          ...lecturers,
+          ...staff,
         ]
-      : lecturers;
+      : staff;
   const [statusPelaksanaan, setStatusPelaksanaan] =
     useState<RkaActivityExecutionStatus>('BELUM_DILAKSANAKAN');
   const [budgetItems, setBudgetItems] = useState<RkaBudgetItem[]>([]);
@@ -147,6 +149,13 @@ export default function RkaActivityFormModal({
     setBudgetItems((prev) => [...prev, createEmptyBudgetItem(actId, kodeKegiatan, prev.length + 1)]);
   };
 
+  // Triwulan mengikuti tanggal yang diketik, agar keduanya tidak saling bertentangan.
+  const handleDateChange = (start: string, end: string) => {
+    setJadwalMulai(start);
+    setJadwalSelesai(end);
+    if (start && end) setQuarters(getActivityQuarters({ jadwal_mulai: start, jadwal_selesai: end }));
+  };
+
   const handleRemoveItem = (id: string) => {
     setBudgetItems((prev) => prev.filter((b) => b.id !== id));
   };
@@ -175,6 +184,16 @@ export default function RkaActivityFormModal({
 
     if (!picId) {
       setErrorMsg('Penanggung jawab (PIC) kegiatan wajib dipilih.');
+      return;
+    }
+
+    if (!jadwalMulai || !jadwalSelesai) {
+      setErrorMsg('Jadwal mulai dan selesai kegiatan wajib diisi.');
+      return;
+    }
+    const scheduleError = getScheduleError({ jadwal_mulai: jadwalMulai, jadwal_selesai: jadwalSelesai }, tahun);
+    if (scheduleError) {
+      setErrorMsg(scheduleError);
       return;
     }
 
@@ -209,7 +228,7 @@ export default function RkaActivityFormModal({
       kode_kegiatan: kodeKegiatan.trim(),
       nama_kegiatan: namaKegiatan.trim(),
       indikator_kinerja: indikatorKinerja.trim(),
-      target_indikator: targetIndikator.trim() || '100% Terlaksana',
+      target_indikator: targetIndikator.trim(),
       jadwal_mulai: jadwalMulai,
       jadwal_selesai: jadwalSelesai,
       jadwal_triwulan: quarters,
@@ -280,7 +299,7 @@ export default function RkaActivityFormModal({
             />
           </div>
           <div>
-            <label className="font-semibold text-slate-700 block mb-1">Target Kinerja</label>
+            <label className="font-semibold text-slate-700 block mb-1">Target Kinerja (Opsional)</label>
             <input
               type="text"
               value={targetIndikator}
@@ -320,13 +339,19 @@ export default function RkaActivityFormModal({
               <input
                 type="date"
                 value={jadwalMulai}
-                onChange={(e) => setJadwalMulai(e.target.value)}
+                aria-label="Jadwal mulai"
+                min={`${tahun}-01-01`}
+                max={`${tahun}-12-31`}
+                onChange={(e) => handleDateChange(e.target.value, jadwalSelesai)}
                 className="input-field text-[11px] py-1"
               />
               <input
                 type="date"
                 value={jadwalSelesai}
-                onChange={(e) => setJadwalSelesai(e.target.value)}
+                aria-label="Jadwal selesai"
+                min={jadwalMulai || `${tahun}-01-01`}
+                max={`${tahun}-12-31`}
+                onChange={(e) => handleDateChange(jadwalMulai, e.target.value)}
                 className="input-field text-[11px] py-1"
               />
             </div>
@@ -343,7 +368,7 @@ export default function RkaActivityFormModal({
                 className="select-field text-xs"
               >
                 <option value="" disabled>
-                  {lecturers.length === 0 ? 'Memuat daftar dosen...' : 'Pilih penanggung jawab'}
+                  {staff.length === 0 ? 'Memuat daftar penanggung jawab...' : 'Pilih penanggung jawab'}
                 </option>
                 {picOptions.map((p) => (
                   <option key={p.id} value={p.id}>
@@ -483,7 +508,7 @@ export default function RkaActivityFormModal({
                     <input
                       type="number"
                       min={0}
-                      step={50000}
+                      step={1}
                       value={item.harga_satuan}
                       onChange={(e) =>
                         handleUpdateItem(item.id, { harga_satuan: Number(e.target.value) })

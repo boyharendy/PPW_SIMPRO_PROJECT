@@ -2,6 +2,7 @@ import { apiRequest } from '../client';
 import { API_ENDPOINTS } from '../endpoints';
 import { readList } from './service-helpers';
 import type { ApiResponse } from '@/lib/types/api';
+import { parseQualitySettings, type QualitySettings } from '@/lib/quality-settings';
 
 export interface AppSettingItem {
   key: string;
@@ -26,6 +27,8 @@ export interface AccountRolesItem {
   id: string;
   nama_lengkap: string;
   email: string;
+  /** MAHASISWA, DOSEN, atau TENDIK; kosong bila jenis akun tidak diketahui. */
+  tipe_pengguna?: string;
   roles: string[];
   penanganan_kekerasan: boolean;
   is_active: boolean;
@@ -46,6 +49,12 @@ export interface AuditLogItem {
 export const adminService = {
   getSettings: async (): Promise<ApiResponse<AppSettingItem[]>> => {
     return readList(() => apiRequest<AppSettingItem[]>(API_ENDPOINTS.ADMIN.SETTINGS));
+  },
+
+  /** Tenggat dan target yang berlaku untuk mengisi awal formulir; nilai bawaan bila gagal dimuat. */
+  getQualitySettings: async (): Promise<QualitySettings> => {
+    const res = await adminService.getSettings().catch(() => null);
+    return parseQualitySettings(res?.data);
   },
 
   updateSetting: async (key: string, value: string): Promise<ApiResponse<null>> => {

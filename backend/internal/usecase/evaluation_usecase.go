@@ -226,6 +226,7 @@ func (u *evaluationUsecase) SaveEvaluation(eval *model.CourseEvaluation) (*model
 	if err := check(eval); err != nil {
 		return nil, err
 	}
+	eval.CountPassRate()
 	u.prepareChildren(eval, existing)
 	return u.repo.Save(eval)
 }
@@ -304,6 +305,9 @@ func (u *evaluationUsecase) ReviewEvaluation(id string, reviewerID, catatanGKM, 
 	}
 	if !existing.IsSubmitted {
 		return errors.New("evaluasi belum dikirim dosen sehingga belum dapat ditinjau")
+	}
+	if reviewerID != "" && strings.EqualFold(existing.DiisiOleh, reviewerID) {
+		return errors.New("evaluasi kelas sendiri harus ditinjau anggota GKM lain atau Kaprodi")
 	}
 	courseID := existing.CourseID
 	if u.refs != nil {

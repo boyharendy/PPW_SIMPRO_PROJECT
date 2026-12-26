@@ -3,8 +3,11 @@ package repository
 import (
 	"errors"
 	"fmt"
+	"sort"
+	"strconv"
 	"strings"
 	"sync"
+	"time"
 
 	"github.com/google/uuid"
 	"simpro-backend/internal/database"
@@ -13,6 +16,7 @@ import (
 
 type ReferenceRepository interface {
 	Lecturers() ([]model.Lecturer, error)
+	Staff() ([]model.StaffMember, error)
 	GetAcademicPeriods() ([]*model.AcademicPeriod, error)
 	GetCourses() ([]*model.Course, error)
 	GetCourseClasses() ([]*model.CourseClass, error)
@@ -30,6 +34,32 @@ type ReferenceRepository interface {
 // ------------------------------------------------------------
 // Supabase Implementation
 // ------------------------------------------------------------
+
+// errDuplicateCourse dan errDuplicateClass dipakai kedua implementasi agar pesannya sama.
+var (
+	errDuplicateCourse = errors.New("kode mata kuliah sudah terdaftar; pilih mata kuliah itu dari daftar")
+	errDuplicateClass  = errors.New("kelas dengan kode ini sudah ada untuk mata kuliah dan periode yang sama")
+)
+
+func validateCourse(c *model.Course) error {
+	if c == nil || strings.TrimSpace(c.KodeMK) == "" || strings.TrimSpace(c.NamaMK) == "" {
+		return errors.New("kode mata kuliah dan nama mata kuliah wajib diisi")
+	}
+	if c.SKS < 0 || c.SKS > 20 {
+		return errors.New("SKS mata kuliah harus antara 1 dan 20")
+	}
+	return nil
+}
+
+func validateCourseClass(cc *model.CourseClass) error {
+	if cc == nil || strings.TrimSpace(cc.CourseID) == "" {
+		return errors.New("mata kuliah wajib dipilih")
+	}
+	if cc.JumlahMahasiswa < 0 || cc.JumlahMahasiswa > 500 {
+		return errors.New("jumlah mahasiswa kelas harus antara 1 dan 500")
+	}
+	return nil
+}
 
 type supabaseReferenceRepository struct {
 	client database.Store
@@ -101,20 +131,110 @@ func (r *supabaseReferenceRepository) Lecturers() ([]model.Lecturer, error) {
 	return rows, err
 }
 
+// officeRoles adalah peran selain dosen yang boleh menjadi penanggung jawab.
+var officeRoles = []string{string(model.RoleAdminProdi), string(model.RoleKaprodi), string(model.RoleGKM)}
+
+// mergeStaff menggabungkan dosen dan staf prodi; orang yang sama hanya muncul sekali.
+func mergeStaff(lecturers []model.Lecturer, office []model.StaffMember) []model.StaffMember {
+	byID := map[string]model.StaffMember{}
+	for _, l := range lecturers {
+		byID[l.ID] = model.StaffMember{ID: l.ID, Nama: l.Nama, Peran: string(model.RoleDosen)}
+	}
+	for _, s := range office {
+		if _, ok := byID[s.ID]; !ok {
+			byID[s.ID] = s
+		}
+	}
+	out := make([]model.StaffMember, 0, len(byID))
+	for _, s := range byID {
+		out = append(out, s)
+	}
+	sort.Slice(out, func(i, j int) bool { return out[i].Nama < out[j].Nama })
+	return out
+}
+
+func (r *supabaseReferenceRepository) Staff() ([]model.StaffMember, error) {
+	lecturers, err := r.Lecturers()
+	if err != nil {
+		return nil, err
+	}
+	var roles []struct {
+		UserID string  `json:"user_id"`
+		Role   string  `json:"role"`
+		From   string  `json:"berlaku_dari"`
+		Until  *string `json:"berlaku_sampai"`
+	}
+	if err := r.client.Select("user_roles", map[string]string{
+		"select": "user_id,role,berlaku_dari,berlaku_sampai",
+		"role":   "in.(" + strings.Join(officeRoles, ",") + ")",
+	}, &roles); err != nil {
+		return nil, fmt.Errorf("gagal query user_roles: %w", err)
+	}
+	today := time.Now().Format("2006-01-02")
+	roleOf, ids := map[string]string{}, []string{}
+	for _, a := range roles {
+		if a.From > today || (a.Until != nil && *a.Until != "" && *a.Until < today) {
+			continue
+		}
+		if roleOf[a.UserID] == "" {
+			ids = append(ids, a.UserID)
+			roleOf[a.UserID] = a.Role
+		}
+	}
+	if len(ids) == 0 {
+		return mergeStaff(lecturers, nil), nil
+	}
+	var profiles []accountProfileRow
+	if err := r.client.Select("profiles", map[string]string{
+		"select": "id,nama_lengkap,email,is_active",
+		"id":     "in.(" + strings.Join(ids, ",") + ")",
+	}, &profiles); err != nil {
+		return nil, fmt.Errorf("gagal query profiles: %w", err)
+	}
+	office := make([]model.StaffMember, 0, len(profiles))
+	for _, p := range profiles {
+		if p.IsActive {
+			office = append(office, model.StaffMember{ID: p.ID, Nama: p.NamaLengkap, Peran: roleOf[p.ID]})
+		}
+	}
+	return mergeStaff(lecturers, office), nil
+}
+
 func (r *supabaseReferenceRepository) CreateAcademicPeriod(p *model.AcademicPeriod) (*model.AcademicPeriod, error) {
-	if strings.TrimSpace(p.TahunAkademik) == "" {
+	if p == nil {
 		return nil, errors.New("tahun akademik wajib diisi")
+	}
+	if err := p.Complete(); err != nil {
+		return nil, err
+	}
+	// Tahun akademik dan semester yang sama cukup satu baris; pakai yang sudah ada.
+	var existing []*model.AcademicPeriod
+	if err := r.client.Select("academic_periods", map[string]string{
+		"tahun_akademik": "eq." + p.TahunAkademik, "semester": "eq." + p.Semester, "limit": "1",
+	}, &existing); err != nil {
+		return nil, fmt.Errorf("gagal memeriksa periode akademik: %w", err)
+	}
+	if len(existing) > 0 {
+		row := existing[0]
+		if p.IsActive && !row.IsActive {
+			if err := r.client.Update("academic_periods", map[string]string{"id": "eq." + row.ID},
+				map[string]interface{}{"is_active": true}, nil); err != nil {
+				return nil, fmt.Errorf("gagal mengaktifkan periode akademik: %w", err)
+			}
+			if err := r.deactivateOtherPeriods(row.ID); err != nil {
+				return nil, err
+			}
+			row.IsActive = true
+		}
+		return row, nil
 	}
 	if p.ID == "" {
 		p.ID = uuid.New().String()
 	}
-	if p.Semester == "" {
-		p.Semester = "GANJIL"
-	}
 	payload := map[string]interface{}{
 		"id":              p.ID,
-		"tahun_akademik":  strings.TrimSpace(p.TahunAkademik),
-		"semester":        strings.ToUpper(strings.TrimSpace(p.Semester)),
+		"tahun_akademik":  p.TahunAkademik,
+		"semester":        p.Semester,
 		"tanggal_mulai":   p.TanggalMulai,
 		"tanggal_selesai": p.TanggalSelesai,
 		"is_active":       p.IsActive,
@@ -123,15 +243,47 @@ func (r *supabaseReferenceRepository) CreateAcademicPeriod(p *model.AcademicPeri
 	if err := r.client.Insert("academic_periods", payload, &inserted); err != nil {
 		return nil, fmt.Errorf("gagal menambahkan periode akademik: %w", err)
 	}
+	if p.IsActive {
+		if err := r.deactivateOtherPeriods(p.ID); err != nil {
+			return nil, err
+		}
+	}
 	if len(inserted) > 0 {
 		return inserted[0], nil
 	}
 	return p, nil
 }
 
+// deactivateOtherPeriods menjaga hanya satu periode akademik yang berjalan.
+func (r *supabaseReferenceRepository) deactivateOtherPeriods(activeID string) error {
+	periods, err := r.GetAcademicPeriods()
+	if err != nil {
+		return err
+	}
+	for _, p := range periods {
+		if !p.IsActive || p.ID == activeID {
+			continue
+		}
+		if err := r.client.Update("academic_periods", map[string]string{
+			"id": fmt.Sprintf("eq.%s", p.ID),
+		}, map[string]interface{}{"is_active": false}, nil); err != nil {
+			return fmt.Errorf("gagal menonaktifkan periode %s %s: %w", p.TahunAkademik, p.Semester, err)
+		}
+	}
+	return nil
+}
+
 func (r *supabaseReferenceRepository) CreateCourse(c *model.Course) (*model.Course, error) {
-	if strings.TrimSpace(c.KodeMK) == "" || strings.TrimSpace(c.NamaMK) == "" {
-		return nil, errors.New("kode mata kuliah dan nama mata kuliah wajib diisi")
+	if err := validateCourse(c); err != nil {
+		return nil, err
+	}
+	kode := strings.ToUpper(strings.TrimSpace(c.KodeMK))
+	var same []*model.Course
+	if err := r.client.Select("courses", map[string]string{"kode_mk": "eq." + kode, "limit": "1"}, &same); err != nil {
+		return nil, fmt.Errorf("gagal memeriksa kode mata kuliah: %w", err)
+	}
+	if len(same) > 0 {
+		return nil, errDuplicateCourse
 	}
 	if c.ID == "" {
 		c.ID = uuid.New().String()
@@ -142,7 +294,7 @@ func (r *supabaseReferenceRepository) CreateCourse(c *model.Course) (*model.Cour
 	c.IsActive = true
 	payload := map[string]interface{}{
 		"id":        c.ID,
-		"kode_mk":   strings.ToUpper(strings.TrimSpace(c.KodeMK)),
+		"kode_mk":   kode,
 		"nama_mk":   strings.TrimSpace(c.NamaMK),
 		"sks":       c.SKS,
 		"is_active": true,
@@ -158,14 +310,28 @@ func (r *supabaseReferenceRepository) CreateCourse(c *model.Course) (*model.Cour
 }
 
 func (r *supabaseReferenceRepository) CreateCourseClass(cc *model.CourseClass) (*model.CourseClass, error) {
-	if strings.TrimSpace(cc.CourseID) == "" {
-		return nil, errors.New("mata kuliah wajib dipilih")
+	if err := validateCourseClass(cc); err != nil {
+		return nil, err
 	}
 	if cc.ID == "" {
 		cc.ID = uuid.New().String()
 	}
-	if strings.TrimSpace(cc.KodeKelas) == "" {
-		cc.KodeKelas = "A"
+	kodeKelas := strings.ToUpper(strings.TrimSpace(cc.KodeKelas))
+	if kodeKelas == "" {
+		kodeKelas = "A"
+	}
+	cc.KodeKelas = kodeKelas
+	var same []*model.CourseClass
+	if err := r.client.Select("course_classes", map[string]string{
+		"course_id":          "eq." + cc.CourseID,
+		"academic_period_id": "eq." + cc.AcademicPeriodID,
+		"kode_kelas":         "eq." + kodeKelas,
+		"limit":              "1",
+	}, &same); err != nil {
+		return nil, fmt.Errorf("gagal memeriksa kelas perkuliahan: %w", err)
+	}
+	if len(same) > 0 {
+		return nil, errDuplicateClass
 	}
 	if cc.JumlahMahasiswa <= 0 {
 		cc.JumlahMahasiswa = 30
@@ -174,7 +340,7 @@ func (r *supabaseReferenceRepository) CreateCourseClass(cc *model.CourseClass) (
 		"id":                 cc.ID,
 		"course_id":          cc.CourseID,
 		"academic_period_id": cc.AcademicPeriodID,
-		"kode_kelas":         strings.ToUpper(strings.TrimSpace(cc.KodeKelas)),
+		"kode_kelas":         kodeKelas,
 		"dosen_pengampu_id":  cc.DosenPengampuID,
 		"jumlah_mahasiswa":   cc.JumlahMahasiswa,
 	}
@@ -253,26 +419,31 @@ type memoryReferenceRepository struct {
 	lecturers []model.Lecturer
 }
 
+func memoryPeriodID(tahun, semester string) string {
+	return fmt.Sprintf("period-%s-%s", strings.ReplaceAll(tahun, "/", "-"), strings.ToLower(semester))
+}
+
+// memoryPeriods menyiapkan tahun akademik berjalan dan tahun berikutnya.
+func memoryPeriods(now time.Time) []*model.AcademicPeriod {
+	tahun, semester := model.AcademicPeriodAt(now)
+	start, _ := strconv.Atoi(tahun[:4])
+	var out []*model.AcademicPeriod
+	for _, y := range []int{start, start + 1} {
+		for _, s := range []string{"GANJIL", "GENAP"} {
+			p := &model.AcademicPeriod{TahunAkademik: model.AcademicYearFrom(y), Semester: s}
+			_ = p.Complete()
+			p.ID = memoryPeriodID(p.TahunAkademik, s)
+			p.IsActive = y == start && s == semester
+			out = append(out, p)
+		}
+	}
+	return out
+}
+
 func NewMemoryReferenceRepository() ReferenceRepository {
+	current := memoryPeriodID(model.AcademicPeriodAt(time.Now()))
 	return &memoryReferenceRepository{
-		periods: []*model.AcademicPeriod{
-			{
-				ID:             "period-2024-ganjil",
-				TahunAkademik:  "2024/2025",
-				Semester:       "GANJIL",
-				TanggalMulai:   "2024-09-01",
-				TanggalSelesai: "2025-01-31",
-				IsActive:       true,
-			},
-			{
-				ID:             "period-2024-genap",
-				TahunAkademik:  "2024/2025",
-				Semester:       "GENAP",
-				TanggalMulai:   "2025-02-10",
-				TanggalSelesai: "2025-06-30",
-				IsActive:       false,
-			},
-		},
+		periods: memoryPeriods(time.Now()),
 		courses: []*model.Course{
 			{
 				ID:       "course-si201",
@@ -300,7 +471,7 @@ func NewMemoryReferenceRepository() ReferenceRepository {
 			{
 				ID:               "class-si201-a",
 				CourseID:         "course-si201",
-				AcademicPeriodID: "period-2024-ganjil",
+				AcademicPeriodID: current,
 				KodeKelas:        "A",
 				DosenPengampuID:  "a0000000-0000-0000-0000-000000000004",
 				JumlahMahasiswa:  32,
@@ -308,7 +479,7 @@ func NewMemoryReferenceRepository() ReferenceRepository {
 			{
 				ID:               "class-si301-a",
 				CourseID:         "course-si301",
-				AcademicPeriodID: "period-2024-ganjil",
+				AcademicPeriodID: current,
 				KodeKelas:        "A",
 				DosenPengampuID:  "a0000000-0000-0000-0000-000000000002",
 				JumlahMahasiswa:  35,
@@ -392,19 +563,39 @@ func (r *memoryReferenceRepository) Lecturers() ([]model.Lecturer, error) {
 	return out, nil
 }
 
+func (r *memoryReferenceRepository) Staff() ([]model.StaffMember, error) {
+	lecturers, err := r.Lecturers()
+	if err != nil {
+		return nil, err
+	}
+	return mergeStaff(lecturers, []model.StaffMember{
+		{ID: "a0000000-0000-0000-0000-000000000003", Nama: "Budi Santoso, S.Kom.", Peran: string(model.RoleAdminProdi)},
+	}), nil
+}
+
 func (r *memoryReferenceRepository) CreateAcademicPeriod(p *model.AcademicPeriod) (*model.AcademicPeriod, error) {
-	if p == nil || strings.TrimSpace(p.TahunAkademik) == "" {
+	if p == nil {
 		return nil, errors.New("tahun akademik wajib diisi")
+	}
+	if err := p.Complete(); err != nil {
+		return nil, err
 	}
 	r.mu.Lock()
 	defer r.mu.Unlock()
-	sem := strings.ToUpper(strings.TrimSpace(p.Semester))
-	if sem == "" {
-		sem = "GANJIL"
-	}
+	sem := p.Semester
 	id := p.ID
 	if id == "" {
-		id = fmt.Sprintf("period-%s-%s", strings.ReplaceAll(strings.TrimSpace(p.TahunAkademik), "/", "-"), strings.ToLower(sem))
+		id = memoryPeriodID(p.TahunAkademik, sem)
+	}
+	if p.IsActive {
+		// Hanya satu periode akademik yang berjalan. Ganti salinannya: pembaca lain bisa memegang yang lama.
+		for i, other := range r.periods {
+			if other.IsActive != (other.ID == id) {
+				changed := *other
+				changed.IsActive = other.ID == id
+				r.periods[i] = &changed
+			}
+		}
 	}
 	for _, existing := range r.periods {
 		if existing.ID == id {
@@ -424,8 +615,8 @@ func (r *memoryReferenceRepository) CreateAcademicPeriod(p *model.AcademicPeriod
 }
 
 func (r *memoryReferenceRepository) CreateCourse(c *model.Course) (*model.Course, error) {
-	if c == nil || strings.TrimSpace(c.KodeMK) == "" || strings.TrimSpace(c.NamaMK) == "" {
-		return nil, errors.New("kode mata kuliah dan nama mata kuliah wajib diisi")
+	if err := validateCourse(c); err != nil {
+		return nil, err
 	}
 	r.mu.Lock()
 	defer r.mu.Unlock()
@@ -436,7 +627,7 @@ func (r *memoryReferenceRepository) CreateCourse(c *model.Course) (*model.Course
 	}
 	for _, existing := range r.courses {
 		if strings.EqualFold(existing.KodeMK, kode) || existing.ID == id {
-			return existing, nil
+			return nil, errDuplicateCourse
 		}
 	}
 	sks := c.SKS
@@ -455,14 +646,19 @@ func (r *memoryReferenceRepository) CreateCourse(c *model.Course) (*model.Course
 }
 
 func (r *memoryReferenceRepository) CreateCourseClass(cc *model.CourseClass) (*model.CourseClass, error) {
-	if cc == nil || strings.TrimSpace(cc.CourseID) == "" {
-		return nil, errors.New("mata kuliah wajib dipilih")
+	if err := validateCourseClass(cc); err != nil {
+		return nil, err
 	}
 	r.mu.Lock()
 	defer r.mu.Unlock()
 	kodeKelas := strings.ToUpper(strings.TrimSpace(cc.KodeKelas))
 	if kodeKelas == "" {
 		kodeKelas = "A"
+	}
+	for _, c := range r.classes {
+		if c.CourseID == cc.CourseID && c.AcademicPeriodID == cc.AcademicPeriodID && strings.EqualFold(c.KodeKelas, kodeKelas) {
+			return nil, errDuplicateClass
+		}
 	}
 	id := cc.ID
 	if id == "" {

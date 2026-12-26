@@ -166,7 +166,7 @@ export default function Page() {
       await publicationService.assignReviewer(selectedPubId, {
         reviewer_id: selectedReviewerId,
         reviewer_nama: rev?.nama,
-        tenggat_review: new Date(Date.now() + 7 * 86400000).toISOString().split('T')[0],
+        tenggat_review: new Date(Date.now() + 7 * 86400000).toLocaleDateString('en-CA'),
       });
       await loadData();
       setAssignModalOpen(false);

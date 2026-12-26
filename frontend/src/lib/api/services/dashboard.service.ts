@@ -2,6 +2,7 @@ import { apiRequest } from '../client';
 import { API_ENDPOINTS } from '../endpoints';
 import type { ApiResponse, DashboardStats } from '@/lib/types/api';
 import type { Notification, AcademicPeriod, Course, CourseClass, Partner } from '@/lib/types';
+import { toNotifications, type RawNotification } from '@/lib/notifications';
 
 export const dashboardService = {
   // Ambil agregasi metrik dashboard utama (Kepuasan mitra, publikasi, perjalanan dinas, RKA, RPS, aduan)
@@ -11,14 +12,8 @@ export const dashboardService = {
 
   // Ambil daftar notifikasi pengguna
   getNotifications: async (): Promise<ApiResponse<Notification[]>> => {
-    return apiRequest<Notification[]>(API_ENDPOINTS.NOTIFICATIONS.LIST);
-  },
-
-  // Tandai notifikasi telah dibaca
-  markNotificationRead: async (id: string): Promise<ApiResponse<void>> => {
-    return apiRequest<void>(API_ENDPOINTS.NOTIFICATIONS.MARK_READ(id), {
-      method: 'PATCH',
-    });
+    const res = await apiRequest<RawNotification[]>(API_ENDPOINTS.NOTIFICATIONS.LIST);
+    return { ...res, data: toNotifications(res.data) };
   },
 
   // Ambil data referensi periode akademik

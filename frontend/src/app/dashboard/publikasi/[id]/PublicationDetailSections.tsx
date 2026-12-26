@@ -119,7 +119,7 @@ export function StageHistorySection({ pub }: { pub: Publication }) {
                   {t.catatan ? ` — ${t.catatan}` : ''}
                 </div>
               </div>
-              <StatusBadge status={t.status_verifikasi} size="sm" />
+              {t.status_verifikasi !== 'TIDAK_PERLU' && <StatusBadge status={t.status_verifikasi} size="sm" />}
             </div>
           </div>
         ))}

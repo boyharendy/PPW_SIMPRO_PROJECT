@@ -1,5 +1,6 @@
 import { spawn } from 'node:child_process';
 import { createRequire } from 'node:module';
+import { readFileSync } from 'node:fs';
 import net from 'node:net';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -20,6 +21,18 @@ function isPortListening(port, host = '127.0.0.1') {
   });
 }
 
+// Mode demo Supabase tidak memakai login, jadi aplikasi tidak boleh terbuka ke jaringan.
+function storesInSupabase() {
+  if (process.env.SIMPRO_LOCAL_STORE) return process.env.SIMPRO_LOCAL_STORE.trim() === 'supabase';
+  try {
+    const env = readFileSync(path.join(rootDir, 'backend', '.env'), 'utf8');
+    return /^\s*SIMPRO_LOCAL_STORE\s*=\s*["']?supabase\b/m.test(env);
+  } catch {
+    return false;
+  }
+}
+
+const frontendOnly = process.argv.includes('--frontend');
 const children = [];
 let shuttingDown = false;
 
@@ -38,7 +51,9 @@ process.on('SIGINT', () => shutdown(130));
 process.on('SIGTERM', () => shutdown(143));
 
 const backendBusy = await isPortListening(8080);
-if (backendBusy) {
+if (frontendOnly) {
+  console.log('[SIMPRO] Menjalankan Frontend saja.');
+} else if (backendBusy) {
   console.log('[SIMPRO] Backend Go sudah aktif pada port 8080 — melanjutkan langsung ke Frontend.');
 } else {
   const backendProc = spawn(process.execPath, [path.join(rootDir, 'backend', 'dev.mjs')], {
@@ -56,7 +71,12 @@ if (backendBusy) {
 const frontendDir = path.join(rootDir, 'frontend');
 // npm workspaces dapat memasang Next.js di node_modules root maupun frontend.
 const nextBin = createRequire(path.join(frontendDir, 'package.json')).resolve('next/dist/bin/next');
-const frontendProc = spawn(process.execPath, [nextBin, 'dev'], {
+const nextArgs = [nextBin, 'dev'];
+if (storesInSupabase()) {
+  nextArgs.push('-H', '127.0.0.1');
+  console.log('[SIMPRO] Data disimpan di Supabase tanpa login — aplikasi hanya bisa dibuka dari komputer ini.');
+}
+const frontendProc = spawn(process.execPath, nextArgs, {
   cwd: frontendDir,
   stdio: 'inherit',
 });

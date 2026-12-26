@@ -9,7 +9,7 @@ import LoadErrorNotice, { errorText, loadOk } from '@/components/ui/LoadErrorNot
 import { DataTable, DataTableColumn } from '@/components/ui/DataTable';
 import { StatusBadge } from '@/components/ui/StatusBadge';
 import { useApp } from '@/lib/context';
-import { rpsService, referenceService, type EnrichedRpsSubmission } from '@/lib/api';
+import { rpsPeriodLabel, rpsService, referenceService, type EnrichedRpsSubmission } from '@/lib/api';
 import type { Course } from '@/lib/types';
 import MotionCard from '@/components/motion/MotionCard';
 import MorphingTabBar from '@/components/motion/MorphingTabBar';
@@ -106,7 +106,7 @@ export default function Page() {
               <span className="font-semibold text-slate-900 text-sm">{c?.nama_mk || r.course_name || 'Mata Kuliah'}</span>
             </div>
             <div className="text-xs text-slate-500 mt-0.5">
-              {c?.sks || 3} SKS • {r.tahun_akademik || r.academic_period?.tahun_ajaran || '2024/2025'}
+              {c?.sks || 3} SKS • {rpsPeriodLabel(r)}
             </div>
           </div>
         );
@@ -210,7 +210,7 @@ export default function Page() {
                 value={dosenScope}
                 onChange={(v) => setDosenScope(v as 'ALL' | 'MINE')}
                 options={[
-                  { value: 'ALL', label: 'Semua Prodi' },
+                  { value: 'ALL', label: 'Semua Terkait Saya' },
                   { value: 'MINE', label: 'Mata Kuliah Saya' },
                 ]}
               />

@@ -83,7 +83,7 @@ export default function Page() {
     try {
       const [listRes, docRes] = await Promise.all([
         rkaService.getRkaList(),
-        rkaService.getRkaByYear(tahun || '2025'),
+        rkaService.getRkaByYear(tahun),
       ]);
       const docs = listRes.data || [];
       setAllDocs(docs);
@@ -162,7 +162,7 @@ export default function Page() {
 
   // Agregasi Dimensi 3: Per Triwulan (TW1–TW4)
   const byQuarter: QuarterAggregation[] = useMemo(() => {
-    const rkaYear = doc?.tahun_anggaran || Number(tahun || 2025);
+    const rkaYear = doc?.tahun_anggaran || Number(tahun);
     return RKA_QUARTERS.map((tw) => {
       const twActivities = activities.filter((a) => getActivityQuarters(a).includes(tw));
       // Distribusi pagu kegiatan secara proporsional ke triwulan yang dijadwalkan agar penjumlahan TW1-TW4 akurat
@@ -198,7 +198,7 @@ export default function Page() {
   // Total ringkasan (mengikuti filter TW bila dipilih, atau keseluruhan RKA)
 
   const alertCounts = useMemo(() => {
-    const rkaYear = doc?.tahun_anggaran || Number(tahun || 2025);
+    const rkaYear = doc?.tahun_anggaran || Number(tahun);
     let overBudget = 0;
     let unexecutedOverdue = 0;
     for (const act of activities) {
@@ -217,17 +217,17 @@ export default function Page() {
   return (
     <div className="space-y-6">
       <PageHeader
-        title={`Monitoring Serapan Anggaran RKA ${doc?.tahun_anggaran || tahun || '2025'}`}
+        title={`Monitoring Serapan Anggaran RKA ${doc?.tahun_anggaran || tahun}`}
         description="Analisis persentase serapan per kegiatan, per pos anggaran, dan per triwulan."
-        backHref={`/dashboard/rka/${doc?.tahun_anggaran || tahun || '2025'}`}
-        backLabel={`Kembali ke RKA ${doc?.tahun_anggaran || tahun || '2025'}`}
+        backHref={`/dashboard/rka/${doc?.tahun_anggaran || tahun}`}
+        backLabel={`Kembali ke RKA ${doc?.tahun_anggaran || tahun}`}
         actions={
           <div className="flex items-center gap-2 flex-wrap">
             {allDocs.length > 0 && (
               <div className="flex items-center gap-1.5 bg-white border border-slate-200 rounded-xl px-3 py-1.5 text-xs">
                 <span className="text-slate-500 font-medium">Tahun RKA:</span>
                 <select
-                  value={doc?.tahun_anggaran ?? Number(tahun || 2025)}
+                  value={doc?.tahun_anggaran ?? Number(tahun)}
                   onChange={(e) => router.push(`/dashboard/rka/${e.target.value}/serapan`)}
                   className="bg-transparent font-bold text-slate-800 focus:outline-none cursor-pointer"
                 >
@@ -241,8 +241,8 @@ export default function Page() {
             )}
             {isKaprodi && (
               <ExportMenu
-                exportEndpoint={`/rka/${doc?.tahun_anggaran || tahun}/serapan`}
-                filename={`serapan-rka-${doc?.tahun_anggaran || tahun || '2025'}`}
+                serverRender
+                filename={`serapan-rka-${doc?.tahun_anggaran || tahun}`}
               />
             )}
           </div>
@@ -312,7 +312,7 @@ export default function Page() {
             filteredActivities={filteredActivities}
             byCategory={byCategory}
             byQuarter={byQuarter}
-            rkaYear={doc?.tahun_anggaran || Number(tahun || 2025)}
+            rkaYear={doc?.tahun_anggaran || Number(tahun)}
             referenceYear={effectiveReference.year}
             referenceQuarter={effectiveReference.quarter}
           />

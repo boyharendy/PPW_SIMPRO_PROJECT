@@ -39,6 +39,8 @@ function TripFormContent() {
     setTglKembali,
     sumberDana,
     setSumberDana,
+    keteranganDana,
+    setKeteranganDana,
     posRkaId,
     setPosRkaId,
     biaya,
@@ -117,6 +119,8 @@ function TripFormContent() {
             tglBerangkat={tglBerangkat}
             tglKembali={tglKembali}
             sumberDana={sumberDana}
+            keteranganDana={keteranganDana}
+            onChangeKeteranganDana={setKeteranganDana}
             showPosRka={showPosRka}
             posRkaId={posRkaId}
             rkaBudgetItems={rkaBudgetItems}

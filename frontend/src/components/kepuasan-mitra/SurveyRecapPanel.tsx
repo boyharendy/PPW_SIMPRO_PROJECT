@@ -1,6 +1,7 @@
 'use client';
 
 import Link from 'next/link';
+import { formatDecimal } from '@/lib/utils';
 import type { SurveyRecap } from '@/lib/types/api';
 import type { PartnerSurveyTemplate } from '@/lib/types';
 import MotionCard from '@/components/motion/MotionCard';
@@ -25,7 +26,7 @@ const PROGRAM_LABELS: [string, string][] = [
   ['PDLK', 'Pembelajaran di Luar Kampus (PDLK)'],
 ];
 
-const fmt = (n: number) => n.toLocaleString('id-ID', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+const fmt = (n: number) => formatDecimal(n);
 
 function ScoreBar({ label, value, max, hint }: { label: string; value: number; max: number; hint?: string }) {
   const pct = max > 0 ? Math.min(100, (value / max) * 100) : 0;
@@ -77,10 +78,10 @@ export default function SurveyRecapPanel({ recap, loading, failed, canManage, te
           <p className="text-xs text-slate-500 mt-0.5">Dihitung dari respons sah; respons yang dibatalkan tidak ikut dihitung.</p>
         </div>
         {templates.length > 0 && (
-          <label className="flex items-center gap-2 text-xs text-slate-500">
+          <label className="flex w-full min-w-0 items-center gap-2 text-xs text-slate-500 sm:w-auto">
             <span className="shrink-0">Instrumen</span>
             <select
-              className="select-field !py-1.5 !text-sm sm:w-72"
+              className="select-field min-w-0 flex-1 !py-1.5 !text-sm sm:w-72 sm:flex-none"
               value={selectedId}
               onChange={(e) => onSelect(e.target.value)}
             >
@@ -133,9 +134,9 @@ export default function SurveyRecapPanel({ recap, loading, failed, canManage, te
               <div className="rounded-xl bg-slate-50 border border-slate-200 p-3">
                 <dt className="text-slate-500">Tingkat respons</dt>
                 <dd className="mt-0.5 text-base font-semibold text-slate-900 tabular-nums">
-                  {Math.round(recap.response_rate ?? 0)}%
+                  {undangan > 0 ? `${Math.round(recap.response_rate ?? 0)}%` : '–'}
                 </dd>
-                <dd className="text-[11px] text-slate-400">{responden} dari {undangan} undangan</dd>
+                <dd className="text-[11px] text-slate-400">{undangan > 0 ? `${recap.undangan_terisi ?? 0} dari ${undangan} undangan` : 'Belum ada undangan terkirim'}</dd>
               </div>
             </dl>
             <Section title="Per program" empty={program.length === 0}>

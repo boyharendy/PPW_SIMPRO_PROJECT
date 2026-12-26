@@ -112,6 +112,7 @@ export default function ManualInputModal({ open, onClose, invitation, template, 
                   <div className="text-xs text-slate-500 mt-0.5">Bobot {aspek.bobot}%</div>
                 </div>
                 <select
+                  aria-label={`Skor ${aspek.nama_aspek}`}
                   value={scores[aspek.id] ?? ''}
                   onChange={(e) => {
                     const val = Number(e.target.value);

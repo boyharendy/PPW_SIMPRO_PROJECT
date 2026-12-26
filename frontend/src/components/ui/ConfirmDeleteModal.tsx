@@ -10,6 +10,9 @@ interface ConfirmDeleteModalProps {
   description: string;
   itemLabel?: string;
   confirmLabel?: string;
+  /** Teks tombol selama proses berjalan. */
+  busyLabel?: string;
+  icon?: React.ReactNode;
   onClose: () => void;
   onConfirm: () => Promise<void> | void;
 }
@@ -20,6 +23,8 @@ export default function ConfirmDeleteModal({
   description,
   itemLabel,
   confirmLabel = 'Hapus Permanen',
+  busyLabel = 'Menghapus...',
+  icon = <Trash2 size={14} />,
   onClose,
   onConfirm,
 }: ConfirmDeleteModalProps) {
@@ -83,8 +88,8 @@ export default function ConfirmDeleteModal({
             onClick={() => void handleConfirm()}
             className="inline-flex items-center gap-1.5 rounded-xl bg-rose-600 px-3.5 py-2 text-xs font-semibold text-white hover:bg-rose-700 disabled:opacity-60 transition-colors cursor-pointer"
           >
-            <Trash2 size={14} />
-            {isDeleting ? 'Menghapus...' : confirmLabel}
+            {icon}
+            {isDeleting ? busyLabel : confirmLabel}
           </button>
         </div>
       </div>

@@ -27,7 +27,7 @@ export async function uploadRpsDocument(rpsId: string, file: File): Promise<stri
 }
 
 /** Unggah berkas sebagai lampiran milik sebuah data, lalu kembalikan penanda `attachment:<id>`. */
-export async function uploadEntityDocument(entityType: 'RPS' | 'PUBLICATION', entityId: string, file: File): Promise<string> {
+export async function uploadEntityDocument(entityType: 'RPS' | 'PUBLICATION' | 'RKA', entityId: string, file: File): Promise<string> {
   const form = new FormData();
   form.set('file', file);
   form.set('entity_type', entityType);

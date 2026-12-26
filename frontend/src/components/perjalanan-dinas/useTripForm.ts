@@ -9,6 +9,7 @@ import { apiClient } from '@/lib/api/client';
 import { useUser } from '@/lib/context';
 import { useLecturers } from '@/lib/hooks/useLecturers';
 import { canUserEditTrip, isTripEditable } from '@/lib/trip-utils';
+import { splitFundingNote, withFundingNote } from '@/lib/trip-funding';
 import { useBusinessTrips } from '@/lib/use-business-trips';
 import type {
   BusinessTripCost,
@@ -68,6 +69,7 @@ export function useTripForm(editId?: string | null) {
   const [tglBerangkat, setTglBerangkat] = useState('');
   const [tglKembali, setTglKembali] = useState('');
   const [sumberDana, setSumberDana] = useState<TripFundingSource | ''>('');
+  const [keteranganDana, setKeteranganDana] = useState('');
   const [posRkaId, setPosRkaId] = useState('');
   const [biaya, setBiaya] = useState<Partial<Record<TripCostComponent, number>>>({});
   const [keteranganBiaya, setKeteranganBiaya] =
@@ -100,7 +102,9 @@ export function useTripForm(editId?: string | null) {
     );
     setTujuan(editingTrip.tujuan || '');
     setNomorSuratTugas(editingTrip.nomor_surat_tugas || '');
-    setMaksud(editingTrip.maksud_kegiatan || '');
+    const saved = splitFundingNote(editingTrip.maksud_kegiatan || '');
+    setMaksud(saved.maksud);
+    setKeteranganDana(saved.note);
     setTglBerangkat(editingTrip.tanggal_berangkat || '');
     setTglKembali(editingTrip.tanggal_kembali || '');
     setSumberDana(editingTrip.sumber_dana || '');
@@ -182,6 +186,10 @@ export function useTripForm(editId?: string | null) {
         setErrorMsg('Sumber dana wajib dipilih sebelum mengajukan ke Kaprodi.');
         return;
       }
+      if (sumberDana === 'LAINNYA' && !keteranganDana.trim()) {
+        setErrorMsg('Jelaskan sumber dana lainnya, misalnya nama sponsor atau penyelenggara.');
+        return;
+      }
       if (sumberDana === 'RKA_PRODI' && !posRkaId) {
         setErrorMsg('Pos RKA wajib dipilih jika sumber dana berasal dari RKA Prodi.');
         return;
@@ -230,7 +238,7 @@ export function useTripForm(editId?: string | null) {
         diajukan_oleh: editingTrip?.diajukan_oleh || leadId,
         nomor_surat_tugas: nomorSuratTugas.trim() || undefined,
         tujuan: tujuan.trim(),
-        maksud_kegiatan: maksud.trim(),
+        maksud_kegiatan: withFundingNote(maksud, sumberDana === 'LAINNYA' ? keteranganDana : ''),
         tanggal_berangkat: tglBerangkat,
         tanggal_kembali: tglKembali,
         sumber_dana: (sumberDana || 'RKA_PRODI') as TripFundingSource,
@@ -290,6 +298,8 @@ export function useTripForm(editId?: string | null) {
     setTglKembali,
     sumberDana,
     setSumberDana,
+    keteranganDana,
+    setKeteranganDana,
     posRkaId,
     setPosRkaId,
     biaya,

@@ -25,9 +25,6 @@ export default function Page() {
       const all = res.data || [];
       const filtered = all.filter((s) => {
         if (s.dosen_pengampu_id === user.id) return false;
-        if (user.activeRole === 'GKM' || user.activeRole === 'KAPRODI') {
-          return s.status !== 'DRAF';
-        }
         return (
           s.gkm_reviewer_id === user.id ||
           s.reviewer_ids?.includes(user.id) ||
@@ -80,8 +77,8 @@ export default function Page() {
       key: 'tenggat',
       header: 'Tenggat Telaah',
       render: (r) => {
-        const tenggat = r.reviews?.[0]?.tenggat_review || r.updated_at;
-        return <span className="text-xs text-slate-600">{formatDateShort(tenggat)}</span>;
+        const tenggat = r.reviews?.findLast((rev) => rev.reviewer_id === user.id)?.tenggat_review;
+        return <span className="text-xs text-slate-600">{tenggat ? formatDateShort(tenggat) : '-'}</span>;
       },
     },
     {

@@ -3,6 +3,8 @@ package repository
 import (
 	"errors"
 	"fmt"
+	"slices"
+	"strings"
 	"sync"
 	"time"
 
@@ -21,11 +23,10 @@ type RpsRepository interface {
 	UpdateStatus(id string, status model.RpsStatus) error
 	Ratify(id string, by model.RpsRatification) error
 	FindReview(id string) (*model.RpsReview, error)
-	AssignReviewer(id string, reviewerID string) error
 	AddReview(review *model.RpsReview) error
 	GetRecap() (*model.RpsRecap, error)
 
-	AssignReviewers(id string, reviewerIDs []string) error
+	AssignReviewers(id string, reviewerIDs []string, tenggat string) error
 	UpdateReviewItems(reviewID string, items []*model.RpsReviewItem) error
 	CompleteReview(reviewID string, rekomendasi, komentar string) error
 	UpdateImprovementPlans(submissionID string, plans []*model.CourseImprovementPlan) error
@@ -62,7 +63,65 @@ func (r *supabaseRpsRepository) FindAll(courseID string, status string) ([]*mode
 	if err != nil {
 		return nil, fmt.Errorf("gagal query rps_submissions: %w", err)
 	}
+	ids := make([]string, len(subs))
+	byID := make(map[string]*model.RpsSubmission, len(subs))
+	for i, s := range subs {
+		ids[i] = s.ID
+		byID[s.ID] = s
+	}
+	versions, err := loadRelated[model.RpsVersion](r.client, "rps_versions", "rps_submission_id", "nomor_versi.asc", ids)
+	if err != nil {
+		return nil, err
+	}
+	for _, v := range versions {
+		if s := byID[v.RpsSubmissionID]; s != nil {
+			s.Versions = append(s.Versions, v)
+		}
+	}
+	reviews, err := loadRelated[model.RpsReview](r.client, "rps_reviews", "rps_submission_id", "created_at.asc", ids)
+	if err != nil {
+		return nil, err
+	}
+	reviewIDs := make([]string, len(reviews))
+	reviewByID := make(map[string]*model.RpsReview, len(reviews))
+	for i, rev := range reviews {
+		reviewIDs[i] = rev.ID
+		reviewByID[rev.ID] = rev
+		if s := byID[rev.RpsSubmissionID]; s != nil {
+			s.Reviews = append(s.Reviews, rev)
+		}
+	}
+	items, err := loadRelated[model.RpsReviewItem](r.client, "rps_review_items", "rps_review_id", "", reviewIDs)
+	if err != nil {
+		return nil, err
+	}
+	for _, item := range items {
+		if rev := reviewByID[item.RpsReviewID]; rev != nil {
+			rev.Items = append(rev.Items, item)
+		}
+	}
+	for _, s := range subs {
+		fillFromLatestVersion(s)
+	}
 	return subs, nil
+}
+
+// fillFromLatestVersion mengisi dokumen, nomor versi, dan reviewer yang di database
+// tersimpan pada tabel versi dan review, bukan pada baris pengajuan.
+func fillFromLatestVersion(s *model.RpsSubmission) {
+	s.NomorVersi = 1
+	if n := len(s.Versions); n > 0 {
+		latest := s.Versions[n-1]
+		s.NomorVersi = latest.NomorVersi
+		s.DokumenURL = latest.DokumenURL
+		s.CatatanPengaju = latest.CatatanRevisi
+	}
+	s.ReviewerIDs = nil
+	for _, rev := range s.Reviews {
+		if rev.Status != "DIBATALKAN" && !slices.Contains(s.ReviewerIDs, rev.ReviewerID) {
+			s.ReviewerIDs = append(s.ReviewerIDs, rev.ReviewerID)
+		}
+	}
 }
 
 func (r *supabaseRpsRepository) FindByID(id string) (*model.RpsSubmission, error) {
@@ -104,6 +163,7 @@ func (r *supabaseRpsRepository) FindByID(id string) (*model.RpsSubmission, error
 		"applied_in_rps_id": fmt.Sprintf("eq.%s", id),
 	}, &plans)
 	sub.ImprovementPlans = plans
+	fillFromLatestVersion(sub)
 
 	return sub, nil
 }
@@ -143,7 +203,12 @@ func (r *supabaseRpsRepository) Create(sub *model.RpsSubmission) (*model.RpsSubm
 			"nomor_versi":       sub.NomorVersi,
 			"dokumen_url":       sub.DokumenURL,
 		}
-		_ = r.client.Insert("rps_versions", verPayload, nil)
+		if sub.CatatanPengaju != "" {
+			verPayload["catatan_revisi"] = sub.CatatanPengaju
+		}
+		if err := r.client.Insert("rps_versions", verPayload, nil); err != nil {
+			return nil, fmt.Errorf("gagal menyimpan dokumen RPS: %w", err)
+		}
 	}
 
 	sub.CreatedAt = time.Now()
@@ -189,7 +254,7 @@ func (r *supabaseRpsRepository) Update(id string, sub *model.RpsSubmission) (*mo
 			if err := r.client.Insert("rps_versions", verPayload, nil); err != nil {
 				return nil, fmt.Errorf("gagal menyimpan versi dokumen RPS: %w", err)
 			}
-		} else if sub.DokumenURL != existing.DokumenURL || sub.CatatanPengaju != "" {
+		} else if sub.DokumenURL != existing.DokumenURL {
 			nextVer++
 			payload["versi_terbaru"] = nextVer
 			verPayload := map[string]interface{}{
@@ -202,6 +267,12 @@ func (r *supabaseRpsRepository) Update(id string, sub *model.RpsSubmission) (*mo
 			}
 			if err := r.client.Insert("rps_versions", verPayload, nil); err != nil {
 				return nil, fmt.Errorf("gagal menyimpan versi dokumen RPS: %w", err)
+			}
+		} else if n := len(existing.Versions); sub.CatatanPengaju != "" && n > 0 {
+			// Dokumennya sama: hanya catatan versi terakhir yang diperbarui.
+			if err := r.client.Update("rps_versions", map[string]string{"id": "eq." + existing.Versions[n-1].ID},
+				map[string]interface{}{"catatan_revisi": sub.CatatanPengaju}, nil); err != nil {
+				return nil, fmt.Errorf("gagal menyimpan catatan RPS: %w", err)
 			}
 		}
 	}
@@ -270,11 +341,7 @@ func (r *supabaseRpsRepository) FindReview(id string) (*model.RpsReview, error) 
 	return reviews[0], nil
 }
 
-func (r *supabaseRpsRepository) AssignReviewer(id string, reviewerID string) error {
-	return r.AssignReviewers(id, []string{reviewerID})
-}
-
-func (r *supabaseRpsRepository) AssignReviewers(id string, reviewerIDs []string) error {
+func (r *supabaseRpsRepository) AssignReviewers(id string, reviewerIDs []string, tenggat string) error {
 	sub, err := r.FindByID(id)
 	if err != nil {
 		return err
@@ -289,9 +356,13 @@ func (r *supabaseRpsRepository) AssignReviewers(id string, reviewerIDs []string)
 			"reviewer_id":       revID,
 			"komentar":          "-",
 			"rekomendasi":       "SEDANG_DIREVIEW",
+			"tenggat_review":    tenggat,
 		}
 		var inserted []*model.RpsReview
 		if err := r.client.Insert("rps_reviews", revPayload, &inserted); err != nil {
+			if strings.Contains(err.Error(), "tenggat_review") {
+				return errors.New("tenggat telaah RPS belum tersedia di database; jalankan migrasi terbaru")
+			}
 			return err
 		}
 
@@ -637,11 +708,7 @@ func (r *memoryRpsRepository) FindReview(id string) (*model.RpsReview, error) {
 	return nil, errors.New("review tidak ditemukan")
 }
 
-func (r *memoryRpsRepository) AssignReviewer(id string, reviewerID string) error {
-	return r.AssignReviewers(id, []string{reviewerID})
-}
-
-func (r *memoryRpsRepository) AssignReviewers(id string, reviewerIDs []string) error {
+func (r *memoryRpsRepository) AssignReviewers(id string, reviewerIDs []string, tenggat string) error {
 	r.mu.Lock()
 	defer r.mu.Unlock()
 	s, ok := r.subs[id]
@@ -660,6 +727,7 @@ func (r *memoryRpsRepository) AssignReviewers(id string, reviewerIDs []string) e
 			Status:          "DITUGASKAN",
 			Komentar:        "-",
 			Rekomendasi:     "SEDANG_DIREVIEW",
+			TenggatReview:   tenggat,
 			Items: []*model.RpsReviewItem{
 				{ID: uuid.New().String(), Komponen: model.RpsKomponenCplCpmk, Hasil: rpsItemUnrated},
 				{ID: uuid.New().String(), Komponen: model.RpsKomponenBahanKajian, Hasil: rpsItemUnrated},
@@ -766,11 +834,12 @@ func (r *memoryRpsRepository) GetRecap() (*model.RpsRecap, error) {
 func computeRpsRecap(subs []*model.RpsSubmission) *model.RpsRecap {
 	recap := &model.RpsRecap{
 		TotalPengajuan:   len(subs),
-		TotalMataKuliah:  len(subs),
 		StatusDistribusi: make(map[string]int),
 	}
 
+	courses := map[string]bool{}
 	for _, s := range subs {
+		courses[s.CourseID] = true
 		if s.Status == model.RpsStatusDisahkanKaprodi || s.Status == model.RpsStatusDisetujuiGKM || s.Status == model.RpsStatusDisetujui {
 			recap.TotalDisetujui++
 		}
@@ -783,6 +852,7 @@ func computeRpsRecap(subs []*model.RpsSubmission) *model.RpsRecap {
 		recap.StatusDistribusi[string(s.Status)]++
 	}
 
+	recap.TotalMataKuliah = len(courses)
 	if recap.TotalPengajuan > 0 {
 		recap.PersentaseKepatuhan = (float64(recap.TotalDisetujui) / float64(recap.TotalPengajuan)) * 100
 	}

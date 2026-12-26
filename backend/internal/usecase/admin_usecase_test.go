@@ -38,12 +38,12 @@ func TestAdminUsecase(t *testing.T) {
 		t.Fatalf("GetSettings failed: %v", err)
 	}
 
-	err = uc.UpdateSetting("sla_verifikasi_aduan_hari", "7")
+	err = uc.UpdateSetting("complaint_sla_days", "7")
 	if err != nil {
 		t.Fatalf("UpdateSetting failed: %v", err)
 	}
 
-	s, err := uc.GetSettingByKey("sla_verifikasi_aduan_hari")
+	s, err := uc.GetSettingByKey("complaint_sla_days")
 	if err != nil || s.Value != "7" {
 		t.Fatalf("expected updated value 7, got %v", s)
 	}

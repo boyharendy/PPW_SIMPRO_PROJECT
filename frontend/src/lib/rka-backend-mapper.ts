@@ -174,7 +174,7 @@ export function normalizeServerRkaDocument(raw: ServerRkaDocument): RkaDocument 
       kode_kegiatan: act.kode_kegiatan || `KEG-0${idx + 1}`,
       nama_kegiatan: act.nama_kegiatan || `Kegiatan ${idx + 1}`,
       indikator_kinerja: act.indikator_kinerja || 'Terlaksananya program kerja prodi',
-      target_indikator: act.target_indikator || act.target_kinerja || '100%',
+      target_indikator: act.target_indikator || act.target_kinerja || '',
       jadwal_mulai: act.jadwal_mulai || range.start,
       jadwal_selesai: act.jadwal_selesai || range.end,
       jadwal_triwulan: act.jadwal_triwulan?.length ? act.jadwal_triwulan : [quarterFromNumber(qNum)],

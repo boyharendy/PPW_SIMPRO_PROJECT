@@ -4,6 +4,7 @@ import React, { useEffect, useState } from 'react';
 import Modal from '@/components/ui/Modal';
 import { referenceService } from '@/lib/api';
 import { useApp } from '@/lib/context';
+import { academicYearOptions, currentAcademicYear } from '@/lib/academic-period';
 import { surveyProgramOptions } from '@/lib/survey-programs';
 import type { Partner, PartnerSurveyTemplate, PartnerSurveyInvitation } from '@/lib/types';
 
@@ -11,7 +12,7 @@ interface Props {
   open: boolean;
   onClose: () => void;
   templates: PartnerSurveyTemplate[];
-  onCreated: (invitation: PartnerSurveyInvitation) => void;
+  onCreated: (invitation: PartnerSurveyInvitation, periode: string) => void;
 }
 
 export default function CreateInvitationModal({ open, onClose, templates, onCreated }: Props) {
@@ -30,6 +31,8 @@ export default function CreateInvitationModal({ open, onClose, templates, onCrea
   const [pic, setPic] = useState('');
   const [emailPic, setEmailPic] = useState('');
   const [telepon, setTelepon] = useState('');
+  const [periode, setPeriode] = useState(currentAcademicYear);
+  const hasContact = Boolean(emailPic.trim() || telepon.trim());
 
   useEffect(() => {
     if (!open) return;
@@ -60,7 +63,7 @@ export default function CreateInvitationModal({ open, onClose, templates, onCrea
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!mitra.trim() || !mahasiswa.trim() || !assignedTmpl) return;
+    if (!mitra.trim() || !mahasiswa.trim() || !assignedTmpl || !hasContact) return;
 
     let partnerId = selectedPartnerId || `partner-${Date.now()}`;
     if (!selectedPartnerId) {
@@ -88,12 +91,12 @@ export default function CreateInvitationModal({ open, onClose, templates, onCrea
       kedaluwarsa_at: new Date(Date.now() + 30 * 86400000).toISOString(),
       jumlah_pengingat: 0,
       dibuat_oleh: 'u-koordinator',
-      created_at: new Date().toISOString().split('T')[0],
+      created_at: new Date().toLocaleDateString('en-CA'),
       placement: {
         id: `place-${Date.now()}`,
         partner_id: partnerId,
         student_id: `student-${Date.now()}`,
-        academic_period_id: 'period-2025-ganjil',
+        academic_period_id: '',
         program: activeProgram,
         partner: {
           id: partnerId,
@@ -106,8 +109,8 @@ export default function CreateInvitationModal({ open, onClose, templates, onCrea
         student: {
           id: `student-${Date.now()}`,
           nama_lengkap: mahasiswa.trim(),
-          nomor_induk: nim.trim() || '1201220000',
-          email: `${nim || 'mhs'}@student.ac.id`,
+          nomor_induk: nim.trim(),
+          email: '',
           is_active: true,
           created_at: new Date().toISOString(),
           updated_at: new Date().toISOString(),
@@ -116,7 +119,7 @@ export default function CreateInvitationModal({ open, onClose, templates, onCrea
       template: assignedTmpl,
     };
 
-    onCreated(newInv);
+    onCreated(newInv, periode);
     setSelectedPartnerId('');
     setMitra('');
     setMahasiswa('');
@@ -154,6 +157,13 @@ export default function CreateInvitationModal({ open, onClose, templates, onCrea
               ))}
             </select>
           </div>
+        </div>
+
+        <div>
+          <label className="text-xs font-semibold text-slate-700 block mb-1" htmlFor="undangan-periode">Tahun Akademik Penempatan</label>
+          <select id="undangan-periode" value={periode} onChange={(e) => setPeriode(e.target.value)} className="select-field">
+            {academicYearOptions([assignedTmpl?.tahun_akademik]).map((y) => <option key={y} value={y}>{y}</option>)}
+          </select>
         </div>
 
         {partners.length > 0 && (
@@ -204,12 +214,13 @@ export default function CreateInvitationModal({ open, onClose, templates, onCrea
             />
           </div>
           <div>
-            <label className="text-xs font-semibold text-slate-700 block mb-1">NIM</label>
+            <label className="text-xs font-semibold text-slate-700 block mb-1">NIM (Opsional)</label>
             <input
               type="text"
               value={nim}
               onChange={(e) => setNim(e.target.value)}
               placeholder="1201220000"
+              maxLength={30}
               className="input-field"
             />
           </div>
@@ -234,7 +245,6 @@ export default function CreateInvitationModal({ open, onClose, templates, onCrea
               onChange={(e) => setEmailPic(e.target.value)}
               placeholder="pic@mitra.co.id"
               className="input-field"
-              required
             />
           </div>
           <div>
@@ -249,11 +259,13 @@ export default function CreateInvitationModal({ open, onClose, templates, onCrea
           </div>
         </div>
 
+        {!hasContact && <p className="text-xs text-slate-500">Isi email atau nomor WhatsApp PIC, cukup salah satu.</p>}
+
         <div className="flex justify-end gap-2 pt-2 border-t border-slate-100">
           <button type="button" onClick={onClose} className="btn-secondary text-xs px-4 py-2">
             Batal
           </button>
-          <button type="submit" disabled={!assignedTmpl} className="btn-primary text-xs px-4 py-2 disabled:opacity-50">
+          <button type="submit" disabled={!assignedTmpl || !hasContact} className="btn-primary text-xs px-4 py-2 disabled:opacity-50">
             Simpan &amp; Buat Tautan
           </button>
         </div>

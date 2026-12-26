@@ -124,7 +124,7 @@ func (s *simproScheduler) RunAllJobs() map[string]int {
 	return results
 }
 
-// 1. expire_invitations: Menonaktifkan token survei yang melewati batas 30 hari (status KEDALUWARSA)
+// 1. expire_invitations: Menonaktifkan token survei yang melewati batas berlakunya (status KEDALUWARSA)
 func (s *simproScheduler) jobExpireInvitations() int {
 	invs, err := s.surveyRepo.FindInvitations()
 	if err != nil {
@@ -132,12 +132,13 @@ func (s *simproScheduler) jobExpireInvitations() int {
 	}
 	count := 0
 	now := time.Now()
+	validity := repository.SettingDays(s.adminRepo, model.SettingSurveyExpiryDays)
 	for _, inv := range invs {
 		if inv.Status == "TERKIRIM" && !inv.IsCompleted {
 			if inv.ExpiredAt != nil && now.After(*inv.ExpiredAt) {
 				_ = s.surveyRepo.UpdateInvitationStatus(inv.ID, "KEDALUWARSA")
 				count++
-			} else if now.Sub(inv.CreatedAt) > 30*24*time.Hour {
+			} else if inv.ExpiredAt == nil && now.After(inv.CreatedAt.AddDate(0, 0, validity)) {
 				_ = s.surveyRepo.UpdateInvitationStatus(inv.ID, "KEDALUWARSA")
 				count++
 			}
@@ -154,9 +155,10 @@ func (s *simproScheduler) jobRemindInvitations() int {
 	}
 	count := 0
 	now := time.Now()
+	remindAfter := repository.SettingDays(s.adminRepo, model.SettingSurveyReminderDays)
 	for _, inv := range invs {
 		if inv.Status == "TERKIRIM" && !inv.IsCompleted {
-			if now.Sub(inv.CreatedAt) >= 7*24*time.Hour {
+			if !now.Before(inv.CreatedAt.AddDate(0, 0, remindAfter)) {
 				count++
 			}
 		}
@@ -224,7 +226,7 @@ func (s *simproScheduler) jobRemindVerifications() int {
 	return len(queue)
 }
 
-// 7. escalate_complaints: Eskalasi aduan melewati SLA 5 hari kerja ke Kaprodi
+// 7. escalate_complaints: Eskalasi aduan yang melewati batas verifikasi atau tenggat disposisi ke Kaprodi
 func (s *simproScheduler) jobEscalateComplaints() int {
 	n, err := s.complaintRepo.RunDeadlines(false)
 	if err != nil {

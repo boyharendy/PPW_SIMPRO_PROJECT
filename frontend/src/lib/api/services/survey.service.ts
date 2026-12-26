@@ -1,6 +1,6 @@
 import { apiRequest } from '../client';
 import { API_ENDPOINTS } from '../endpoints';
-import { currentAcademicYear } from '@/lib/survey-programs';
+import { currentAcademicYear } from '@/lib/academic-period';
 import { isUuid, readList } from './service-helpers';
 import type { ApiResponse, SurveyRecap } from '@/lib/types/api';
 import type {
@@ -43,6 +43,9 @@ interface BackendResponse {
   survey_id: string;
   partner_id?: string;
   placement_id?: string;
+  nama_mitra?: string;
+  nama_mahasiswa?: string;
+  program?: string;
   nama_pengisi: string;
   jabatan?: string;
   sumber?: string;
@@ -60,6 +63,9 @@ function normalizeResponse(raw: BackendResponse): PartnerSurveyResponse {
     template_id: raw.survey_id,
     placement_id: raw.placement_id || '',
     invitation_id: raw.invitation_id || undefined,
+    nama_mitra: raw.nama_mitra || undefined,
+    nama_mahasiswa: raw.nama_mahasiswa || undefined,
+    program: raw.program ? normalizeProgram(raw.program) : undefined,
     sumber: raw.sumber === 'INPUT_KOORDINATOR' ? 'INPUT_KOORDINATOR' : 'TAUTAN_MITRA',
     status: raw.is_void || raw.status === 'VOID' ? 'VOID' : 'TERKIRIM',
     nama_pengisi: raw.nama_pengisi,
@@ -82,6 +88,7 @@ interface BackendInvitation extends Partial<PartnerSurveyInvitation> {
   partner_id?: string;
   nama_mitra?: string;
   nama_mahasiswa?: string;
+  nim?: string;
   program?: string;
   periode?: string;
   token?: string;
@@ -167,6 +174,7 @@ function toBackendSurveyPayload(data: Partial<PartnerSurveyTemplate>): Record<st
 function normalizeInvitation(raw: BackendInvitation): PartnerSurveyInvitation & {
   nama_mitra?: string;
   nama_mahasiswa?: string;
+  nim?: string;
   nama_pembimbing?: string;
   email_tujuan?: string;
   program?: SurveyProgram;
@@ -181,7 +189,7 @@ function normalizeInvitation(raw: BackendInvitation): PartnerSurveyInvitation & 
       ? raw.status
       : raw.is_completed
         ? 'DIISI'
-        : 'TERKIRIM';
+        : 'DIBUAT';
 
   const channel: SurveyDeliveryChannel =
     raw.dikirim_via === 'WHATSAPP' || raw.dikirim_via === 'MANUAL' ? raw.dikirim_via : 'EMAIL';
@@ -203,6 +211,7 @@ function normalizeInvitation(raw: BackendInvitation): PartnerSurveyInvitation & 
     placement: raw.placement,
     nama_mitra: raw.nama_mitra || raw.placement?.partner?.nama_mitra,
     nama_mahasiswa: raw.nama_mahasiswa || raw.placement?.student?.nama_lengkap,
+    nim: raw.nim || raw.placement?.student?.nomor_induk,
     nama_pembimbing: raw.nama_pembimbing || raw.placement?.partner?.nama_kontak,
     email_tujuan: raw.email_tujuan || raw.placement?.partner?.email_kontak,
     program: raw.program ? normalizeProgram(raw.program) : raw.placement?.program,
@@ -219,6 +228,7 @@ function normalizeRecap(id: string, raw?: Partial<SurveyRecap>): SurveyRecap {
     total_undangan: raw?.total_undangan ?? 0,
     total_responden: raw?.total_responden ?? 0,
     response_rate: raw?.response_rate ?? 0,
+    undangan_terisi: raw?.undangan_terisi ?? 0,
     rata_rata_skor: avg,
     skor_rata_rata: avg,
     skala_maks: raw?.skala_maks || 5,
@@ -323,13 +333,15 @@ export const surveyService = {
     partner_id?: string;
     nama_mitra?: string;
     nama_mahasiswa?: string;
+    nim?: string;
     program?: string;
     nama_pembimbing?: string;
     email_tujuan?: string;
+    periode?: string;
     dikirim_via?: SurveyDeliveryChannel;
   }): Promise<ApiResponse<ReturnType<typeof normalizeInvitation>>> => {
     if (!isUuid(data.partner_id)) throw new Error('Mitra penempatan belum terdaftar di data referensi.');
-    if (!data.email_tujuan?.trim()) throw new Error('Email pembimbing mitra wajib diisi untuk membuat undangan.');
+    const email = data.email_tujuan?.trim() || '';
     const res = await apiRequest<BackendInvitation>(API_ENDPOINTS.SURVEYS.INVITATIONS, {
       method: 'POST',
       body: {
@@ -338,10 +350,12 @@ export const surveyService = {
         nama_mitra: data.nama_mitra,
         placement_id: isUuid(data.placement_id) ? data.placement_id : undefined,
         nama_mahasiswa: data.nama_mahasiswa,
+        nim: data.nim?.trim() || undefined,
         program: data.program || 'KP',
         nama_pembimbing: data.nama_pembimbing || 'Pembimbing Lapangan',
-        email_tujuan: data.email_tujuan.trim(),
-        dikirim_via: data.dikirim_via || 'EMAIL',
+        email_tujuan: email,
+        periode: data.periode || undefined,
+        dikirim_via: email ? data.dikirim_via || 'EMAIL' : 'WHATSAPP',
       },
     });
     return { ...res, data: normalizeInvitation(res.data) };

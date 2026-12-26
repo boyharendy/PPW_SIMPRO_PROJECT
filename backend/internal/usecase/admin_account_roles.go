@@ -29,12 +29,85 @@ func CanManageRole(actorRole model.Role, role string) bool {
 	return false
 }
 
+const (
+	accountStudent  = "MAHASISWA"
+	accountLecturer = "DOSEN"
+	accountStaff    = "TENDIK"
+)
+
+// rolesByAccountType lists the roles that fit each type of account. Structural
+// positions are left out: they come from master data, not from this page.
+var rolesByAccountType = map[string][]string{
+	accountStudent: {"MAHASISWA", "KETUA_KELAS", "PENGURUS_HIMPUNAN"},
+	accountLecturer: {"DOSEN", "DOSEN_WALI", "DOSEN_PEMBINA", "GKM", "KOORDINATOR_KP_PSI_PDLK",
+		"KOORDINATOR_KP", "KOORDINATOR_PSI", "KOORDINATOR_PDLK", "DOSEN_VERIFIKATOR", "PENGELOLA_ADUAN"},
+	accountStaff: {"PENGELOLA_ADUAN"},
+}
+
+var accountTypeLabels = map[string]string{
+	accountStudent:  "mahasiswa",
+	accountLecturer: "dosen",
+	accountStaff:    "tenaga kependidikan",
+}
+
+// accountType returns the type stored on the profile. Accounts without one (local
+// mode) are recognised from their current roles; "" means it cannot be told, for
+// example the demo account that holds every role.
+func accountType(stored string, roles []string) string {
+	stored = strings.ToUpper(strings.TrimSpace(stored))
+	if rolesByAccountType[stored] != nil {
+		return stored
+	}
+	var student, lecturer, staff bool
+	for _, r := range roles {
+		r = strings.ToUpper(r)
+		switch {
+		case r == string(model.RoleHimpunan) || slices.Contains(rolesByAccountType[accountStudent], r):
+			student = true
+		case r == string(model.RoleAdminProdi) || slices.Contains(rolesByAccountType[accountStaff], r):
+			staff = true
+		case r == string(model.RoleKaprodi) || slices.Contains(rolesByAccountType[accountLecturer], r):
+			lecturer = true
+		}
+	}
+	switch {
+	case student && (lecturer || staff):
+		return ""
+	case student:
+		return accountStudent
+	case lecturer:
+		return accountLecturer
+	case staff:
+		return accountStaff
+	}
+	return ""
+}
+
+// checkRoleFitsAccount refuses to add a role that does not belong to the type of
+// account, for example Dosen on a student. Existing roles may still be removed.
+func checkRoleFitsAccount(account *model.AccountRoles, role string) error {
+	kind := accountType(account.TipePengguna, account.Roles)
+	if kind == "" || slices.Contains(rolesByAccountType[kind], role) {
+		return nil
+	}
+	return fmt.Errorf("peran %s tidak dapat diberikan kepada akun %s", strings.ReplaceAll(role, "_", " "), accountTypeLabels[kind])
+}
+
 func (u *adminUsecase) ListAccounts(actorRole model.Role, search string) ([]*model.AccountRoles, error) {
 	if actorRole != model.RoleKaprodi && actorRole != model.RoleAdminProdi {
 		return nil, ErrForbiddenRoleAction
 	}
-	return u.repo.ListAccounts(search)
+	accounts, err := u.repo.ListAccounts(search)
+	if err != nil {
+		return nil, err
+	}
+	for _, a := range accounts {
+		a.TipePengguna = accountType(a.TipePengguna, a.Roles)
+	}
+	return accounts, nil
 }
+
+var errAccountNotFound = errors.New("akun tidak terdaftar")
 
 func (u *adminUsecase) findAccount(userID string) (*model.AccountRoles, error) {
 	accounts, err := u.repo.ListAccounts("")
@@ -46,7 +119,7 @@ func (u *adminUsecase) findAccount(userID string) (*model.AccountRoles, error) {
 			return a, nil
 		}
 	}
-	return nil, errors.New("akun tidak terdaftar")
+	return nil, errAccountNotFound
 }
 
 func (u *adminUsecase) SetAccountRoles(actorID string, actorRole model.Role, userID string, update model.AccountRolesUpdate) (*model.AccountRoles, error) {
@@ -106,6 +179,12 @@ func (u *adminUsecase) SetAccountRoles(actorID string, actorRole model.Role, use
 		}
 	}
 
+	for _, r := range toAdd {
+		if err := checkRoleFitsAccount(account, r); err != nil {
+			return nil, err
+		}
+	}
+
 	// Changing the PGL-K mandate on a Pengelola Aduan that stays is a Kaprodi act.
 	pgl := current[string(model.RolePengelolaAduan)]
 	reappoint := pgl != nil && desired[string(model.RolePengelolaAduan)] && pgl.PenangananKekerasan != pglk
@@ -117,6 +196,7 @@ func (u *adminUsecase) SetAccountRoles(actorID string, actorRole model.Role, use
 		toAdd = append(toAdd, string(model.RolePengelolaAduan))
 	}
 	if len(toAdd) == 0 && len(toRemove) == 0 {
+		account.TipePengguna = accountType(account.TipePengguna, account.Roles)
 		return account, nil
 	}
 
@@ -142,6 +222,7 @@ func (u *adminUsecase) SetAccountRoles(actorID string, actorRole model.Role, use
 	if err != nil {
 		return nil, err
 	}
+	updated.TipePengguna = accountType(account.TipePengguna, account.Roles)
 	_ = u.repo.LogAudit(&model.AuditLog{
 		UserID:   actorID,
 		NamaUser: string(actorRole),

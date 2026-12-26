@@ -4,6 +4,7 @@ import (
 	"errors"
 	"slices"
 	"strings"
+	"time"
 
 	"simpro-backend/internal/model"
 	"simpro-backend/internal/repository"
@@ -22,7 +23,8 @@ type RpsUsecase interface {
 	RatifySubmission(id string, ratification ...model.RpsRatification) error
 	GetRecap() (*model.RpsRecap, error)
 
-	AssignReviewers(id string, reviewerIDs []string) error
+	// AssignReviewers menetapkan reviewer beserta tenggat telaah (YYYY-MM-DD, opsional).
+	AssignReviewers(id string, reviewerIDs []string, tenggat ...string) error
 	UpdateReviewItems(reviewID string, items []*model.RpsReviewItem) error
 	CompleteReview(reviewID string, rekomendasi, komentar string) error
 	UpdateImprovementPlans(submissionID string, plans []*model.CourseImprovementPlan) error
@@ -48,7 +50,41 @@ func NewRpsUsecase(repo repository.RpsRepository, evalRepo ...repository.Evaluat
 }
 
 func (u *rpsUsecase) GetSubmissions(courseID, status string) ([]*model.RpsSubmission, error) {
-	return u.repo.FindAll(courseID, status)
+	subs, err := u.repo.FindAll(courseID, status)
+	if err != nil {
+		return nil, err
+	}
+	periods := u.periodsByID()
+	out := make([]*model.RpsSubmission, 0, len(subs))
+	for _, s := range subs {
+		out = append(out, withPeriod(s, periods))
+	}
+	return out, nil
+}
+
+func (u *rpsUsecase) periodsByID() map[string]*model.AcademicPeriod {
+	index := map[string]*model.AcademicPeriod{}
+	if u.refs == nil {
+		return index
+	}
+	periods, err := u.refs.GetAcademicPeriods()
+	if err != nil {
+		return index
+	}
+	for _, p := range periods {
+		index[p.ID] = p
+	}
+	return index
+}
+
+// withPeriod melengkapi salinan RPS dengan tahun dan semester periode yang dipilih saat pengajuan;
+// yang tersimpan pada RPS hanya ID periodenya.
+func withPeriod(sub *model.RpsSubmission, periods map[string]*model.AcademicPeriod) *model.RpsSubmission {
+	out := *sub
+	if p := periods[sub.AcademicPeriodID]; p != nil {
+		out.TahunAkademik, out.Semester = p.TahunAkademik, p.Semester
+	}
+	return &out
 }
 
 func (u *rpsUsecase) GetSubmissionByID(id string) (*model.RpsSubmission, error) {
@@ -56,9 +92,9 @@ func (u *rpsUsecase) GetSubmissionByID(id string) (*model.RpsSubmission, error) 
 	if err != nil {
 		return nil, err
 	}
-	out := *sub
+	out := withPeriod(sub, u.periodsByID())
 	out.ImprovementPlans = u.carriedPlans(sub)
-	return &out, nil
+	return out, nil
 }
 
 // carriedPlans menggabungkan rencana perbaikan yang sudah ditandai pada RPS ini dengan rencana dari
@@ -181,16 +217,52 @@ func (u *rpsUsecase) SubmitForReview(id string) error {
 	if existing.DokumenURL == "" && len(existing.Versions) == 0 {
 		return errors.New("unggah dokumen RPS terlebih dahulu sebelum diajukan untuk direview")
 	}
+	if existing.Status != model.RpsStatusDraft && !revisedSinceReview(existing) {
+		return errors.New("unggah versi baru hasil perbaikan sebelum mengajukan RPS kembali")
+	}
 	return u.repo.UpdateStatus(id, model.RpsStatusDiajukan)
+}
+
+// revisedSinceReview memastikan reviewer tidak menerima berkas yang sama persis. Dokumen berupa
+// tautan tidak diperiksa karena isinya dapat diperbaiki tanpa mengganti alamatnya.
+func revisedSinceReview(sub *model.RpsSubmission) bool {
+	if len(sub.Versions) == 0 || len(sub.Reviews) == 0 || !strings.HasPrefix(sub.DokumenURL, "attachment:") {
+		return true
+	}
+	latest := sub.Versions[0].CreatedAt
+	for _, v := range sub.Versions {
+		if v.CreatedAt.After(latest) {
+			latest = v.CreatedAt
+		}
+	}
+	for _, r := range sub.Reviews {
+		if r.Status != "DIBATALKAN" && !latest.After(r.CreatedAt) {
+			return false
+		}
+	}
+	return true
 }
 
 func (u *rpsUsecase) AssignReviewer(id string, reviewerID string) error {
 	return u.AssignReviewers(id, []string{reviewerID})
 }
 
-func (u *rpsUsecase) AssignReviewers(id string, reviewerIDs []string) error {
+// rpsReviewDays adalah tenggat telaah bila Kaprodi/GKM tidak memilih tanggal.
+const rpsReviewDays = 7
+
+func (u *rpsUsecase) AssignReviewers(id string, reviewerIDs []string, tenggat ...string) error {
 	if len(reviewerIDs) == 0 {
 		return errors.New("minimal satu reviewer_id wajib ditentukan")
+	}
+	deadline := time.Now().AddDate(0, 0, rpsReviewDays).Format("2006-01-02")
+	if len(tenggat) > 0 && tenggat[0] != "" {
+		deadline = tenggat[0]
+		if _, err := time.Parse("2006-01-02", deadline); err != nil {
+			return errors.New("tenggat telaah tidak valid")
+		}
+		if deadline < time.Now().Format("2006-01-02") {
+			return errors.New("tenggat telaah tidak boleh sudah lewat")
+		}
 	}
 	sub, err := u.repo.FindByID(id)
 	if err != nil {
@@ -222,7 +294,7 @@ func (u *rpsUsecase) AssignReviewers(id string, reviewerIDs []string) error {
 			}
 		}
 	}
-	return u.repo.AssignReviewers(id, reviewerIDs)
+	return u.repo.AssignReviewers(id, reviewerIDs, deadline)
 }
 
 func (u *rpsUsecase) ReviewSubmission(id string, reviewerID string, komentar, rekomendasi string) error {

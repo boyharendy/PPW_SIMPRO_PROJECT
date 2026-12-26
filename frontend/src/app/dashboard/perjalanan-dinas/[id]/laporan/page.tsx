@@ -15,7 +15,7 @@ import PageHeader from '@/components/ui/PageHeader';
 import { tripService } from '@/lib/api';
 import { apiClient } from '@/lib/api/client';
 import { useBusinessTrips } from '@/lib/use-business-trips';
-import { isTripLateReport } from '@/lib/trip-utils';
+import { isTripLateReport, isTripReportable } from '@/lib/trip-utils';
 import type { BusinessTripCost, TripCostComponent } from '@/lib/types';
 import { formatDateShort, formatRupiah, getStatusLabel } from '@/lib/utils';
 import MotionCard from '@/components/motion/MotionCard';
@@ -93,6 +93,25 @@ export default function LaporanPerjalananDinasPage() {
         />
         <div className="card text-center py-12">
           <p className="text-sm font-semibold text-slate-800">Data perjalanan dinas tidak ditemukan.</p>
+        </div>
+      </div>
+    );
+  }
+
+  if (!isTripReportable(trip)) {
+    return (
+      <div className="w-full space-y-4">
+        <PageHeader
+          title={`Laporan Realisasi Perjalanan Dinas: ${trip.tujuan}`}
+          backHref={`/dashboard/perjalanan-dinas/${trip.id}`}
+          backLabel="Kembali ke Detail Perjalanan"
+        />
+        <div className="card text-center py-12">
+          <p className="text-sm font-semibold text-slate-800">
+            {trip.status === 'DISETUJUI'
+              ? `Laporan dapat dikirim mulai ${formatDateShort(trip.tanggal_kembali)}, setelah perjalanan selesai.`
+              : 'Laporan hanya dapat dikirim untuk perjalanan yang sudah disetujui dan belum dilaporkan.'}
+          </p>
         </div>
       </div>
     );

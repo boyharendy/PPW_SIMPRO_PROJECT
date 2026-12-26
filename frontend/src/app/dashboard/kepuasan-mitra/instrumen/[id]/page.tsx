@@ -10,9 +10,12 @@ import Modal from '@/components/ui/Modal';
 import { useApp } from '@/lib/context';
 import { surveyService } from '@/lib/api';
 import type { PartnerSurveyTemplate, PartnerSurveyAspect, SurveyProgram } from '@/lib/types';
-import { isAcademicYear, surveyProgramOptions } from '@/lib/survey-programs';
+import { surveyProgramOptions } from '@/lib/survey-programs';
+import { currentAcademicYear, isAcademicYear } from '@/lib/academic-period';
+import AcademicYearInput from '@/components/ui/AcademicYearInput';
 import MotionCard from '@/components/motion/MotionCard';
 import WordRevealHeading from '@/components/motion/WordRevealHeading';
+import SurveyTemplateConfirmModal, { type SurveyTemplateAction } from '@/components/kepuasan-mitra/SurveyTemplateConfirmModal';
 
 const KOORDINATOR_ROLES = new Set(['KOORDINATOR_KP_PSI_PDLK', 'KOORDINATOR_KP', 'KOORDINATOR_PSI', 'KOORDINATOR_PDLK']);
 
@@ -38,6 +41,7 @@ export default function Page() {
   const [aspekDeskripsi, setAspekDeskripsi] = useState('');
   const [aspekBobot, setAspekBobot] = useState<number>(25);
   const [isSaving, setIsSaving] = useState(false);
+  const [pendingAction, setPendingAction] = useState<SurveyTemplateAction | null>(null);
   const [notice, setNoticeState] = useState<{ text: string; tone: 'ok' | 'error' } | null>(null);
   const setNotice = (text: string | null, tone: 'ok' | 'error' = 'ok') => setNoticeState(text ? { text, tone } : null);
 
@@ -76,7 +80,7 @@ export default function Page() {
   const saveFullTemplate = async (nextAspeks: PartnerSurveyAspect[], msg?: string): Promise<boolean> => {
     if (!template || !isEditable) return false;
     if (tahunAkademik && !isAcademicYear(tahunAkademik)) {
-      setNotice('Tahun akademik harus berformat 2026/2027.', 'error');
+      setNotice(`Tahun akademik harus berurutan, misalnya ${currentAcademicYear()}.`, 'error');
       return false;
     }
     setIsSaving(true);
@@ -117,18 +121,10 @@ export default function Page() {
     }
   };
 
-  const handleArchive = async () => {
-    if (!template || !isKoordinator) return;
-    setIsSaving(true);
-    try {
-      await surveyService.archiveTemplate(template.id);
-      setTemplate((prev) => (prev ? { ...prev, status: 'ARSIP' } : prev));
-      setNotice('Template instrumen telah diarsipkan.');
-    } catch (err) {
-      setNotice(errorText(err, 'Gagal mengarsipkan instrumen.'), 'error');
-    } finally {
-      setIsSaving(false);
-    }
+  const handleArchived = () => {
+    setPendingAction(null);
+    setTemplate((prev) => (prev ? { ...prev, status: 'ARSIP' } : prev));
+    setNotice('Template instrumen telah diarsipkan.');
   };
 
   const handleDuplicateAsDraft = async () => {
@@ -285,7 +281,7 @@ export default function Page() {
                     <Copy size={15} /> Duplikasi sebagai Draf Baru
                   </button>
                   {template.status === 'AKTIF' && (
-                    <button type="button" disabled={isSaving} onClick={() => void handleArchive()} className="btn-secondary text-sm">
+                    <button type="button" disabled={isSaving} onClick={() => setPendingAction({ kind: 'archive', template })} className="btn-secondary text-sm">
                       <Archive size={15} /> Arsipkan
                     </button>
                   )}
@@ -324,7 +320,7 @@ export default function Page() {
           </div>
           <div>
             <label className="label">Tahun Akademik</label>
-            <input type="text" value={tahunAkademik} disabled={!isEditable} onChange={(e) => setTahunAkademik(e.target.value)} placeholder="2026/2027" className="input-field" />
+            <AcademicYearInput value={tahunAkademik} disabled={!isEditable} onChange={setTahunAkademik} />
           </div>
           <div>
             <label className="label">Skala Penilaian</label>
@@ -341,6 +337,9 @@ export default function Page() {
           <div>
             <WordRevealHeading as="h3" text="Daftar Aspek Penilaian" className="text-base font-semibold text-slate-900" />
             <p className="text-xs text-slate-500">Aspek kinerja mahasiswa yang dinilai oleh pembimbing mitra lapangan</p>
+            <p className={`text-xs mt-0.5 ${totalBobot === 100 ? 'text-slate-500' : 'font-medium text-amber-700'}`}>
+              Total bobot aspek aktif: {totalBobot}%{totalBobot === 100 ? '' : '. Tidak wajib 100%, indeks dihitung sesuai perbandingan bobotnya.'}
+            </p>
           </div>
           {isEditable && (
             <button type="button" onClick={openAddModal} className="btn-primary text-xs px-3.5 py-2">
@@ -350,6 +349,8 @@ export default function Page() {
         </div>
         <DataTable columns={columns} data={aspeks} emptyMessage="Belum ada aspek penilaian pada template ini." />
       </MotionCard>
+
+      <SurveyTemplateConfirmModal action={pendingAction} onClose={() => setPendingAction(null)} onDone={handleArchived} />
 
       {isEditable && (
         <Modal open={modalOpen} onClose={() => setModalOpen(false)} title={editingAspek ? 'Ubah Aspek Penilaian' : 'Tambah Aspek Penilaian'} size="md">

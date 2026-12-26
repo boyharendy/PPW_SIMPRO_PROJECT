@@ -81,6 +81,7 @@ interface RawRpsSubmission {
   course_name?: string;
   academic_period_id: string;
   tahun_akademik?: string;
+  semester?: string;
   dosen_pengampu_id?: string;
   dosen_penyusun_id?: string;
   dosen_pengampu_nama?: string;
@@ -146,7 +147,7 @@ function normalizeReview(rev: RawRpsReview, fallbackVersionId: string): RpsRevie
     reviewer_id: rev.reviewer_id,
     ditetapkan_oleh: rev.ditetapkan_oleh || 'a0000000-0000-0000-0000-000000000002',
     status,
-    tenggat_review: rev.tenggat_review || new Date(Date.now() + 7 * 86400000).toISOString(),
+    tenggat_review: rev.tenggat_review || '',
     rekomendasi,
     catatan_umum: rev.catatan_umum || (rev.komentar === '-' ? '' : rev.komentar) || '',
     ditugaskan_at: rev.ditugaskan_at || rev.created_at || new Date().toISOString(),
@@ -268,10 +269,10 @@ function normalizeSubmission(raw: RawRpsSubmission): EnrichedRpsSubmission {
         ? {
             id: raw.academic_period_id,
             tahun_ajaran: raw.tahun_akademik,
-            semester: raw.academic_period_id.includes('genap') ? 'GENAP' : 'GANJIL',
-            tanggal_mulai: '2024-09-01',
-            tanggal_selesai: '2025-01-31',
-            is_aktif: true,
+            semester: raw.semester === 'GENAP' ? 'GENAP' : 'GANJIL',
+            tanggal_mulai: '',
+            tanggal_selesai: '',
+            is_aktif: false,
           }
         : undefined),
     dosen_pengampu:
@@ -293,9 +294,24 @@ function normalizeSubmission(raw: RawRpsSubmission): EnrichedRpsSubmission {
   };
 }
 
+/** Periode tempat RPS diajukan, mis. "2026/2027 Ganjil"; "-" bila tidak diketahui. */
+export function rpsPeriodLabel(sub: Pick<EnrichedRpsSubmission, 'tahun_akademik' | 'academic_period'>): string {
+  const year = sub.tahun_akademik || sub.academic_period?.tahun_ajaran;
+  if (!year) return '-';
+  const semester = sub.academic_period?.semester;
+  return semester ? `${year} ${semester === 'GENAP' ? 'Genap' : 'Ganjil'}` : year;
+}
+
 /** Review pada siklus terakhir; review sebelumnya adalah riwayat revisi. */
 export function latestRpsReview(sub: Pick<EnrichedRpsSubmission, 'reviews'>): RpsReview | undefined {
   return sub.reviews?.[sub.reviews.length - 1];
+}
+
+/** Review pada putaran terakhir: sejak revisi terakhir diminta. */
+export function currentRpsReviews(sub: Pick<EnrichedRpsSubmission, 'reviews'>): RpsReview[] {
+  const all = sub.reviews || [];
+  const lastRevision = all.slice(0, -1).findLastIndex((r) => r.rekomendasi === 'PERLU_REVISI');
+  return all.slice(lastRevision + 1);
 }
 
 /** Backend hanya mengirim ID dosen; lengkapi namanya dari referensi. */
@@ -313,7 +329,9 @@ async function withLecturers(subs: EnrichedRpsSubmission[]): Promise<EnrichedRps
     return {
       ...s,
       dosen_pengampu_nama: s.dosen_pengampu_nama || names.get(s.dosen_pengampu_id) || undefined,
-      reviewer_nama: review?.reviewer?.nama_lengkap || (reviewerId ? names.get(reviewerId) || 'Dosen Reviewer' : undefined),
+      reviewer_nama:
+        currentRpsReviews(s).map((r) => r.reviewer?.nama_lengkap || names.get(r.reviewer_id) || 'Dosen Reviewer').join(', ') ||
+        (reviewerId ? names.get(reviewerId) || 'Dosen Reviewer' : undefined),
       disahkan_oleh_nama: s.disahkan_oleh ? names.get(s.disahkan_oleh) || 'Ketua Program Studi' : undefined,
     };
   });
@@ -416,10 +434,10 @@ export const rpsService = {
     return { ...res, data: res.data ? normalizeSubmission(res.data) : ({} as EnrichedRpsSubmission) };
   },
 
-  assignReviewer: async (id: string, reviewerId: string): Promise<ApiResponse<EnrichedRpsSubmission>> => {
+  assignReviewers: async (id: string, reviewerIds: string[], tenggat: string): Promise<ApiResponse<EnrichedRpsSubmission>> => {
     const res = await apiRequest<RawRpsSubmission>(API_ENDPOINTS.RPS.ASSIGN_REVIEWER(id), {
       method: 'POST',
-      body: { reviewer_id: reviewerId },
+      body: { reviewer_ids: reviewerIds, tenggat_review: tenggat },
     });
     return { ...res, data: res.data ? normalizeSubmission(res.data) : ({} as EnrichedRpsSubmission) };
   },

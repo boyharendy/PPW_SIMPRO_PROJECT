@@ -17,7 +17,7 @@ func TestExportServices(t *testing.T) {
 		ResponseRate:   90.0,
 		SkorRataRata:   4.75,
 		SkorPerAspek: map[string]float64{
-			"Kompetensi Teknis": 4.8,
+			"Kompetensi Teknis":  4.8,
 			"Integritas & Etika": 4.7,
 		},
 		SkorPerProgram: map[string]float64{
@@ -47,8 +47,8 @@ func TestExportServices(t *testing.T) {
 
 	// 3. Test Trip Recap CSV
 	tripRecap := &model.TripRecap{
-		TotalPerjalanan:    5,
-		TotalEstimasiBiaya: 25000000,
+		TotalPerjalanan:     5,
+		TotalEstimasiBiaya:  25000000,
 		TotalRealisasiBiaya: 23500000,
 		StatusDistribusi: map[string]int{
 			"SELESAI": 5,
@@ -79,10 +79,10 @@ func TestExportServices(t *testing.T) {
 
 	// 5. Test Evaluation Recap CSV
 	evalRecap := &model.EvaluationRecap{
-		TotalEvaluasi:           12,
-		PersentaseSubmitted:     100.0,
-		RataRataKepuasanMhs:     4.6,
-		RataRataKelulusan:       92.5,
+		TotalEvaluasi:          12,
+		PersentaseSubmitted:    100.0,
+		RataRataKepuasanMhs:    4.6,
+		RataRataKelulusan:      92.5,
 		PersentaseCpmkTercapai: 88.0,
 	}
 	evalCSV := export.ExportEvaluationRecapCSV(evalRecap)
@@ -91,15 +91,46 @@ func TestExportServices(t *testing.T) {
 	}
 }
 
-
 func TestExportRkaSerapanWritesPercentages(t *testing.T) {
 	out := string(export.ExportRkaSerapanCSV(&model.RkaSerapan{
 		SerapanPerTriwulan: map[string]float64{"TW2": 5, "TW1": 17.5},
 		SerapanPerPos:      map[string]float64{"521111": 17.5},
 	}))
-	for _, want := range []string{"TRIWULAN,SERAPAN (%)", "TW1,17.50%\nTW2,5.00%", "521111,17.50%"} {
+	for _, want := range []string{"TRIWULAN RENCANA,SERAPAN (%)", "TW1,17.50%\nTW2,5.00%", "521111,17.50%"} {
 		if !strings.Contains(strings.ReplaceAll(out, "\r\n", "\n"), want) {
 			t.Errorf("ekspor serapan tidak memuat %q:\n%s", want, out)
 		}
+	}
+}
+
+func TestExportsUseReadableLabels(t *testing.T) {
+	rps := string(export.ExportRpsRecapCSV(&model.RpsRecap{StatusDistribusi: map[string]int{"DISAHKAN_KAPRODI": 1, "PERLU_REVISI": 2}}))
+	trip := string(export.ExportTripRecapCSV(&model.TripRecap{
+		TotalEstimasiBiaya: 3000000, EstimasiTerealisasi: 1700000, TotalRealisasiBiaya: 1680000, StatusDistribusi: map[string]int{"SELESAI": 1},
+	}))
+	survey := string(export.ExportSurveyRecapCSV(&model.SurveyRecap{TotalResponden: 2}))
+	for out, wants := range map[string][]string{
+		rps:    {"Disahkan Kaprodi,1", "Perlu Revisi,2"},
+		trip:   {"Selisih Estimasi dan Realisasi (Rp),20000", "Selesai,1"},
+		survey: {"Tingkat Respons Undangan,Belum ada data"},
+	} {
+		for _, want := range wants {
+			if !strings.Contains(out, want) {
+				t.Errorf("ekspor tidak memuat %q:\n%s", want, out)
+			}
+		}
+	}
+}
+
+func TestPublicationExportOnlyCountsVerifiedWork(t *testing.T) {
+	out := string(export.ExportPublicationRecapCSV([]*model.Publication{
+		{Judul: "Dosen", Status: model.PubStatusTerbit, StatusVerifikasi: "TIDAK_PERLU", Peringkat: "SINTA_3"},
+		{Judul: "Mahasiswa sah", TipePencatat: "MAHASISWA", StatusVerifikasi: "TERVERIFIKASI"},
+		{Judul: "Mahasiswa menunggu", TipePencatat: "MAHASISWA", StatusVerifikasi: "MENUNGGU"},
+		{Judul: "Mahasiswa draf", TipePencatat: "MAHASISWA"},
+		{Judul: "Ditolak", Status: model.PubStatusDitolak, StatusVerifikasi: "TIDAK_PERLU"},
+	}))
+	if !strings.Contains(out, "Total Naskah,2") || !strings.Contains(out, "Sinta 3") {
+		t.Errorf("rekap harus memuat dua karya yang sah:\n%s", out)
 	}
 }

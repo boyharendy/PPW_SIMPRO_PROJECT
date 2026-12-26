@@ -7,6 +7,7 @@ import (
 	"crypto/rand"
 	"encoding/hex"
 	"github.com/google/uuid"
+	"slices"
 	"strings"
 	"time"
 
@@ -270,8 +271,13 @@ func (u *complaintUsecase) CloseComplaint(id string, petugasID, alasan string) e
 	if err != nil {
 		return err
 	}
-	if c.Status != model.ComplaintStatusSelesai {
-		return errors.New("tiket hanya dapat ditutup setelah aduan selesai ditangani")
+	// Aduan tidak valid atau duplikat boleh ditutup sebelum didisposisikan, dengan alasannya.
+	switch c.Status {
+	case model.ComplaintStatusSelesai, model.ComplaintStatusDiterima, model.ComplaintStatusDiverifikasi:
+	case model.ComplaintStatusDitutup:
+		return errors.New("tiket aduan ini sudah ditutup")
+	default:
+		return errors.New("aduan yang sedang ditindaklanjuti harus diselesaikan dulu sebelum ditutup")
 	}
 	return u.repo.Close(id, petugasID, alasan)
 }
@@ -309,15 +315,12 @@ func (u *complaintUsecase) AddDisposition(id string, dariPetugasID, kepadaPetuga
 		return errors.New("tenggat tindak lanjut tidak boleh sudah lewat")
 	}
 	if u.refs != nil {
-		lecturers, err := u.refs.Lecturers()
+		// Penanggung jawab boleh dosen maupun staf prodi, misalnya Admin Prodi.
+		staff, err := u.refs.Staff()
 		if err != nil {
 			return err
 		}
-		registered := false
-		for _, l := range lecturers {
-			registered = registered || l.ID == kepadaPetugasID
-		}
-		if !registered {
+		if !slices.ContainsFunc(staff, func(s model.StaffMember) bool { return s.ID == kepadaPetugasID }) {
 			return errors.New("penanggung jawab tidak terdaftar")
 		}
 	}

@@ -142,11 +142,14 @@ export function canUserEditPublication(
 ): boolean {
   if (!pub || !isPublicationEditable(pub)) return false;
   if (currentRole === 'KAPRODI') return true;
+  // Verifikator menilai naskah, bukan mengubahnya; aturan ini sama dengan backend.
+  if (currentRole === 'DOSEN_VERIFIKATOR') return false;
   return isPublicationAuthor(pub, actor);
 }
 
 /**
  * Periksa apakah pengguna berwenang menghapus publikasi (pembuat/penulis atau KAPRODI).
+ * Dosen yang harus memverifikasi karya orang lain tidak boleh menghapusnya.
  */
 export function canUserDeletePublication(
   pub: Publication | null | undefined,
@@ -155,6 +158,9 @@ export function canUserDeletePublication(
 ): boolean {
   if (!pub || !isPublicationDeletable(pub)) return false;
   if (currentRole === 'KAPRODI') return true;
+  if (currentRole === 'DOSEN_VERIFIKATOR') return false;
+  const actorId = typeof actor === 'string' ? actor : actor.id;
+  if (pub.verifikator_id === actorId && pub.dicatat_oleh !== actorId) return false;
   return isPublicationAuthor(pub, actor);
 }
 
@@ -204,6 +210,22 @@ export function normalizeAuthorRole(raw?: string): AuthorRole {
   if (upper === 'KORESPONDENSI') return 'KORESPONDENSI';
   if (upper === 'PEMBIMBING') return 'PEMBIMBING';
   return 'ANGGOTA';
+}
+
+/** Kontribusi boleh dikosongkan semua (dibagi rata); bila diisi, semua penulis harus > 0 dan totalnya 100%. */
+export function contributionProblem(values: Array<number | undefined>): string | null {
+  const filled = values.filter((v) => v !== undefined);
+  if (filled.length === 0) return null;
+  if (values.some((v) => v === undefined || !(v > 0))) {
+    return 'Isi kontribusi semua penulis dengan angka di atas 0, atau kosongkan semuanya agar dibagi rata.';
+  }
+  const total = values.reduce<number>((sum, v) => sum + (v || 0), 0);
+  return Math.abs(total - 100) > 0.01 ? `Total kontribusi penulis harus 100% (saat ini ${Number(total.toFixed(2))}%).` : null;
+}
+
+/** Membaca isian kontribusi; kosong berarti belum ditentukan. */
+export function parseContribution(value: string): number | undefined {
+  return value.trim() === '' ? undefined : Number(value);
 }
 
 /**

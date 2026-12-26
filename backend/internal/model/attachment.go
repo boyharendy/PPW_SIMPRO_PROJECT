@@ -11,6 +11,7 @@ const (
 	AttachmentEntityPublication      AttachmentEntityType = "PUBLICATION"
 	AttachmentEntityRps              AttachmentEntityType = "RPS"
 	AttachmentEntityCourseEval       AttachmentEntityType = "COURSE_EVALUATION"
+	AttachmentEntityRka              AttachmentEntityType = "RKA"
 )
 
 type Attachment struct {

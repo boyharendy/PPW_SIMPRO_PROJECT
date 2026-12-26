@@ -41,6 +41,7 @@ type AccountRoles struct {
 	ID                  string   `json:"id"`
 	NamaLengkap         string   `json:"nama_lengkap"`
 	Email               string   `json:"email"`
+	TipePengguna        string   `json:"tipe_pengguna,omitempty"` // MAHASISWA, DOSEN, TENDIK; kosong bila tidak diketahui
 	Roles               []string `json:"roles"`
 	PenangananKekerasan bool     `json:"penanganan_kekerasan"`
 	IsActive            bool     `json:"is_active"`

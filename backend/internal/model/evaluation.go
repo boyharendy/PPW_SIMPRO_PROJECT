@@ -48,6 +48,26 @@ type CourseFeedbackSummary struct {
 	SkorPerAspek      map[string]float64 `json:"skor_per_aspek,omitempty"`
 }
 
+// nilaiLulus adalah nilai huruf yang dihitung lulus mata kuliah (minimal C).
+var nilaiLulus = map[string]bool{"A": true, "AB": true, "B": true, "BC": true, "C": true}
+
+// CountPassRate mengisi persentase kelulusan dari distribusi nilai; tanpa distribusi, nilainya dibiarkan.
+func (e *CourseEvaluation) CountPassRate() {
+	total, passed := 0, 0
+	for _, g := range e.Grades {
+		if g == nil {
+			continue
+		}
+		total += g.JumlahMahasiswa
+		if nilaiLulus[g.NilaiHuruf] {
+			passed += g.JumlahMahasiswa
+		}
+	}
+	if total > 0 {
+		e.PersentaseKelulusan = float64(passed) / float64(total) * 100
+	}
+}
+
 type CourseEvaluationSummary struct {
 	CourseClassID       string  `json:"course_class_id"`
 	StatusPengisian     string  `json:"status_pengisian"`

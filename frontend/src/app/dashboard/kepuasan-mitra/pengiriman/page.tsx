@@ -14,6 +14,7 @@ import { surveyService } from '@/lib/api';
 import type { PartnerSurveyTemplate, PartnerSurveyInvitation, SurveyProgram } from '@/lib/types';
 import CreateInvitationModal from './CreateInvitationModal';
 import ManualInputModal from './ManualInputModal';
+import { surveyProgramOptions } from '@/lib/survey-programs';
 import MotionCard from '@/components/motion/MotionCard';
 import MorphingTabBar from '@/components/motion/MorphingTabBar';
 import MorphingTabContent from '@/components/motion/MorphingTabContent';
@@ -21,17 +22,12 @@ import MorphingTabContent from '@/components/motion/MorphingTabContent';
 const PROGRAM_KEYS = ['ALL', 'KP', 'PSI', 'PDLK'] as const;
 const KOORDINATOR_ROLES = new Set(['KOORDINATOR_KP_PSI_PDLK', 'KOORDINATOR_KP', 'KOORDINATOR_PSI', 'KOORDINATOR_PDLK']);
 
-type EnrichedInv = PartnerSurveyInvitation & {
-  nama_mitra?: string;
-  nama_mahasiswa?: string;
-  nama_pembimbing?: string;
-  email_tujuan?: string;
-  program?: SurveyProgram;
-};
+type EnrichedInv = Awaited<ReturnType<typeof surveyService.getInvitations>>['data'][number];
 
 function PengirimanMitraContent() {
   const { user } = useApp();
   const isKoordinator = KOORDINATOR_ROLES.has(user.activeRole);
+  const programOptions = surveyProgramOptions(user.activeRole);
   const searchParams = useSearchParams();
   const initialProgram = (searchParams?.get('program') as SurveyProgram) || 'ALL';
 
@@ -91,7 +87,7 @@ function PengirimanMitraContent() {
     const mitra = (i.nama_mitra || i.placement?.partner?.nama_mitra || '').toLowerCase();
     const mhs = (i.nama_mahasiswa || i.placement?.student?.nama_lengkap || '').toLowerCase();
     const pic = (i.nama_pembimbing || i.placement?.partner?.nama_kontak || '').toLowerCase();
-    return mitra.includes(q) || mhs.includes(q) || pic.includes(q);
+    return mitra.includes(q) || mhs.includes(q) || pic.includes(q) || (i.nim || '').toLowerCase().includes(q);
   });
 
   const getTemplateForInv = (inv: EnrichedInv) =>
@@ -169,9 +165,11 @@ function PengirimanMitraContent() {
     );
     // Tanpa nomor PIC, WhatsApp meminta pengguna memilih kontak sendiri.
     window.open(`https://wa.me/${phone}?text=${text}`, '_blank');
+    // Membagikan lewat WhatsApp sama dengan mengirim tautan, jadi statusnya ikut diperbarui.
+    if (inv.status === 'DIBUAT') void runInvitationAction(inv, () => surveyService.sendInvitation(inv.id), 'Status undangan gagal diperbarui.');
   };
 
-  const handleCreatedInvitation = async (newInv: PartnerSurveyInvitation) => {
+  const handleCreatedInvitation = async (newInv: PartnerSurveyInvitation, periode: string) => {
     try {
       await surveyService.createInvitation({
         template_id: newInv.template_id,
@@ -179,13 +177,14 @@ function PengirimanMitraContent() {
         partner_id: newInv.placement?.partner_id,
         nama_mitra: newInv.placement?.partner?.nama_mitra,
         nama_mahasiswa: newInv.placement?.student?.nama_lengkap,
+        nim: newInv.placement?.student?.nomor_induk,
         program: newInv.placement?.program,
         nama_pembimbing: newInv.placement?.partner?.nama_kontak,
         email_tujuan: newInv.placement?.partner?.email_kontak,
-        dikirim_via: newInv.dikirim_via || 'EMAIL',
+        periode,
       });
       await reloadAll();
-      setNotice('Undangan survei mitra baru berhasil dibuat dan siap dikirimkan.');
+      setNotice('Undangan dibuat dan belum terkirim. Klik Kirim Tautan untuk membagikannya ke mitra.');
     } catch (err) {
       setNotice(errorText(err, 'Gagal membuat undangan survei mitra.'), 'error');
     }
@@ -237,7 +236,7 @@ function PengirimanMitraContent() {
         <div>
           <div className="font-semibold text-slate-900 text-sm">{r.nama_mitra || r.placement?.partner?.nama_mitra || 'Mitra Industri'}</div>
           <div className="text-xs text-slate-500 mt-0.5">
-            PIC: {r.nama_pembimbing || r.placement?.partner?.nama_kontak || '-'} • Mhs: {r.nama_mahasiswa || r.placement?.student?.nama_lengkap || '-'}
+            PIC: {r.nama_pembimbing || r.placement?.partner?.nama_kontak || '-'} • Mhs: {r.nama_mahasiswa || r.placement?.student?.nama_lengkap || '-'}{r.nim ? ` (${r.nim})` : ''}
           </div>
         </div>
       ),
@@ -371,12 +370,14 @@ function PengirimanMitraContent() {
 
       <MotionCard index={0} interactive={false} className="card space-y-4">
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-          <MorphingTabBar
-            layoutId="kepuasan-pengiriman-program"
-            value={filterProgram}
-            onChange={setFilterProgram}
-            options={PROGRAM_KEYS.map((prog) => ({ value: prog, label: prog === 'ALL' ? 'Semua Program' : prog }))}
-          />
+          {programOptions.length > 1 && (
+            <MorphingTabBar
+              layoutId="kepuasan-pengiriman-program"
+              value={filterProgram}
+              onChange={setFilterProgram}
+              options={PROGRAM_KEYS.map((prog) => ({ value: prog, label: prog === 'ALL' ? 'Semua Program' : prog }))}
+            />
+          )}
           <div className="relative w-full sm:w-64 shrink-0">
             <Search size={15} aria-hidden="true" className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400" />
             <input
@@ -401,7 +402,7 @@ function PengirimanMitraContent() {
             open={createModalOpen}
             onClose={() => setCreateModalOpen(false)}
             templates={templates}
-            onCreated={(inv) => void handleCreatedInvitation(inv)}
+            onCreated={(inv, periode) => void handleCreatedInvitation(inv, periode)}
           />
           <ManualInputModal
             open={Boolean(manualModalInv)}

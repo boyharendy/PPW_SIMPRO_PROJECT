@@ -13,6 +13,7 @@ import { buildRkaRealizationColumns } from '@/components/rka/RkaRealizationOverv
 import { rkaService, tripService } from '@/lib/api';
 import { useUser } from '@/lib/context';
 import { validateProofFile } from '@/lib/rka-utils';
+import { uploadEntityDocument } from '@/lib/rps-document';
 import { getTripLeadName, getTripTotalRealisasi } from '@/lib/trip-utils';
 import type {
   BusinessTrip,
@@ -45,19 +46,14 @@ export default function Page() {
   const [toastMsg, setToastMsg] = useState<string | null>(null);
 
   // Form states
-  const [tanggalRealisasi, setTanggalRealisasi] = useState(() => new Date().toISOString().split('T')[0]);
+  const [tanggalRealisasi, setTanggalRealisasi] = useState(() => new Date().toLocaleDateString('en-CA'));
   const [selectedActivityId, setSelectedActivityId] = useState('');
   const [selectedPosId, setSelectedPosId] = useState('');
   const [nominal, setNominal] = useState<string>('1000000');
   const [statusPelaksanaan, setStatusPelaksanaan] =
     useState<RkaActivityExecutionStatus>('BERJALAN');
   const [uraian, setUraian] = useState('');
-  const [proofFileMeta, setProofFileMeta] = useState<{
-    name: string;
-    type: string;
-    size: number;
-    dataUrl?: string;
-  } | null>(null);
+  const [proofFile, setProofFile] = useState<File | null>(null);
   const [proofLink, setProofLink] = useState('');
   const [formError, setFormError] = useState<string | null>(null);
   const [isSubmitting, setIsSubmitting] = useState(false);
@@ -66,7 +62,7 @@ export default function Page() {
     try {
       const [listRes, docRes, tripRes] = await Promise.all([
         rkaService.getRkaList(),
-        rkaService.getRkaByYear(tahun || '2025'),
+        rkaService.getRkaByYear(tahun),
         tripService.getTrips(),
       ]);
       const docs = listRes.data || [];
@@ -138,7 +134,7 @@ export default function Page() {
     setTanggalRealisasi(!year || today.startsWith(year) ? today : `${year}-12-31` < today ? `${year}-12-31` : today);
     setNominal('');
     setUraian('');
-    setProofFileMeta(null);
+    setProofFile(null);
     setProofLink('');
     setFormError(null);
     setModalOpen(true);
@@ -157,7 +153,7 @@ export default function Page() {
     setFormError(null);
     const file = e.target.files?.[0];
     if (!file) {
-      setProofFileMeta(null);
+      setProofFile(null);
       return;
     }
 
@@ -165,20 +161,11 @@ export default function Page() {
     if (!check.valid) {
       setFormError(check.error || 'Format berkas tidak valid.');
       e.target.value = '';
-      setProofFileMeta(null);
+      setProofFile(null);
       return;
     }
 
-    const reader = new FileReader();
-    reader.onload = () => {
-      setProofFileMeta({
-        name: file.name,
-        type: file.type,
-        size: file.size,
-        dataUrl: typeof reader.result === 'string' ? reader.result : undefined,
-      });
-    };
-    reader.readAsDataURL(file);
+    setProofFile(file);
   };
 
   const handleAddRealization = async (e: React.FormEvent) => {
@@ -204,13 +191,14 @@ export default function Page() {
       setFormError('Tautan bukti harus diawali http:// atau https://.');
       return;
     }
-    if (!proofFileMeta && !link) {
+    if (!proofFile && !link) {
       setFormError('Unggah bukti pengeluaran atau isi tautan bukti.');
       return;
     }
 
     setIsSubmitting(true);
     try {
+      const proofUrl = proofFile ? await uploadEntityDocument('RKA', doc.id, proofFile) : link;
       const res = await rkaService.addRealization(doc.tahun_anggaran, {
         rka_budget_item_id: selectedPosId,
         activity_id: selectedActivity?.id,
@@ -218,11 +206,10 @@ export default function Page() {
         nominal_realisasi: nominalNum,
         uraian: uraian.trim(),
         sumber_pencatatan: 'MANUAL',
-        bukti_transaksi_url: link || undefined,
-        nama_berkas_bukti: proofFileMeta?.name,
-        mime_type_bukti: proofFileMeta?.type,
-        ukuran_berkas_bukti: proofFileMeta?.size,
-        data_url_bukti: proofFileMeta?.dataUrl,
+        bukti_transaksi_url: proofUrl,
+        nama_berkas_bukti: proofFile?.name,
+        mime_type_bukti: proofFile?.type,
+        ukuran_berkas_bukti: proofFile?.size,
         status_pelaksanaan: statusPelaksanaan,
         dicatat_oleh: user.id,
         actorName: user.name,
@@ -276,17 +263,17 @@ export default function Page() {
   return (
     <div className="space-y-6">
       <PageHeader
-        title={`Realisasi Anggaran RKA ${doc?.tahun_anggaran || tahun || '2025'}`}
+        title={`Realisasi Anggaran RKA ${doc?.tahun_anggaran || tahun}`}
         description="Pencatatan realisasi belanja per butir kegiatan dan sinkronisasi dari Perjalanan Dinas."
-        backHref={`/dashboard/rka/${doc?.tahun_anggaran || tahun || '2025'}`}
-        backLabel={`Kembali ke Detail RKA ${doc?.tahun_anggaran || tahun || '2025'}`}
+        backHref={`/dashboard/rka/${doc?.tahun_anggaran || tahun}`}
+        backLabel={`Kembali ke Detail RKA ${doc?.tahun_anggaran || tahun}`}
         actions={
           <div className="flex items-center gap-2 flex-wrap">
             {allDocs.length > 0 && (
               <div className="flex items-center gap-2 bg-white border border-slate-200 rounded-xl px-3 py-1.5 text-xs">
                 <span className="text-slate-500 font-medium">Tahun RKA:</span>
                 <select
-                  value={doc?.tahun_anggaran ?? Number(tahun || 2025)}
+                  value={doc?.tahun_anggaran ?? Number(tahun)}
                   onChange={(e) => router.push(`/dashboard/rka/${e.target.value}/realisasi`)}
                   className="bg-transparent font-bold text-slate-800 focus:outline-none cursor-pointer"
                 >
@@ -298,7 +285,7 @@ export default function Page() {
                 </select>
               </div>
             )}
-            <ExportMenu serverRender filename={`realisasi-rka-${doc?.tahun_anggaran || tahun || '2025'}`} />
+            <ExportMenu serverRender filename={`realisasi-rka-${doc?.tahun_anggaran || tahun}`} />
             <button
               type="button"
               disabled={!canRecord || activities.length === 0}
@@ -394,7 +381,7 @@ export default function Page() {
 
       <RkaRealizationModal
         open={modalOpen}
-        tahunLabel={doc?.tahun_anggaran || tahun || '2025'}
+        tahunLabel={doc?.tahun_anggaran || tahun}
         formError={formError}
         tanggalRealisasi={tanggalRealisasi}
         statusPelaksanaan={statusPelaksanaan}
@@ -404,7 +391,7 @@ export default function Page() {
         selectedPosItem={selectedPosItem}
         nominal={nominal}
         uraian={uraian}
-        proofFileMeta={proofFileMeta}
+        proofFileMeta={proofFile}
         proofLink={proofLink}
         onChangeProofLink={setProofLink}
         isSubmitting={isSubmitting}

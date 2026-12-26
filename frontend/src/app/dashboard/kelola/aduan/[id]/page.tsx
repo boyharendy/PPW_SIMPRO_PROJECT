@@ -7,24 +7,38 @@ import PageHeader from '@/components/ui/PageHeader';
 import { AddLecturerModal } from '@/components/srms/QuickReferenceModals';
 import { StatusBadge } from '@/components/ui/StatusBadge';
 import { type CaseRow, isCaseEscalatedToKaprodi, useCaseData } from '@/components/aduan/CaseList';
+import CaseFollowUp from '@/components/aduan/CaseFollowUp';
 import { apiClient } from '@/lib/api/client';
-import { referenceService } from '@/lib/api';
+import { adminService, referenceService } from '@/lib/api';
 import { useApp } from '@/lib/context';
 import { formatDateShort } from '@/lib/utils';
-import type { EligibleLecturerOption } from '@/lib/publication-verifiers';
+import { ROLE_LABELS } from '@/components/layout/Header';
+import type { StaffOption } from '@/lib/api/services/reference.service';
+import type { Role } from '@/lib/types';
 import { errorText } from '@/components/ui/LoadErrorNotice';
 import MotionCard from '@/components/motion/MotionCard';
 import WordRevealHeading from '@/components/motion/WordRevealHeading';
+
+/** Tanggal lokal sekian hari dari hari ini, format isian tanggal (YYYY-MM-DD). */
+function dateAfter(days: number): string {
+  const d = new Date();
+  d.setDate(d.getDate() + days);
+  return d.toLocaleDateString('en-CA');
+}
+
+const SENDER_LABELS: Record<string, string> = { PETUGAS: 'Petugas', PELAPOR: 'Pelapor', SISTEM: 'Sistem' };
 
 export default function Page() {
   const { id } = useParams<{ id: string }>();
   const { user } = useApp();
   const { data, error, reload } = useCaseData<CaseRow>('/aduan/' + id);
 
-  const [staffOptions, setStaffOptions] = useState<EligibleLecturerOption[]>([]);
+  const [staffOptions, setStaffOptions] = useState<StaffOption[]>([]);
   const [addStaffOpen, setAddStaffOpen] = useState(false);
-  const [feedback, setFeedback] = useState('');
+  const [feedback, setFeedback] = useState<{ text: string; error?: boolean } | null>(null);
+  const [internalNote, setInternalNote] = useState(true);
   const [busy, setBusy] = useState(false);
+  const [targetDays, setTargetDays] = useState(5);
 
   const isKaprodi = user.activeRole === 'KAPRODI';
   const isManager = user.activeRole === 'PENGELOLA_ADUAN' || user.activeRole === 'PETUGAS_KEKERASAN';
@@ -34,8 +48,12 @@ export default function Page() {
 
   useEffect(() => {
     let active = true;
-    referenceService
-      .getLecturers()
+    void adminService.getQualitySettings().then((q) => {
+      if (active) setTargetDays(q.complaintSla);
+    }).catch(() => undefined);
+    // Hanya pengelola yang mendisposisikan; peran lain tidak perlu (dan tidak boleh) memuat daftar petugas.
+    if (isManager) referenceService
+      .getStaff()
       .then((res) => {
         if (!active) return;
         setStaffOptions(res.data || []);
@@ -43,37 +61,41 @@ export default function Page() {
       .catch((err) => {
         if (!active) return;
         setStaffOptions([]);
-        setFeedback(errorText(err, 'Daftar penanggung jawab disposisi gagal dimuat.'));
+        setFeedback({ text: errorText(err, 'Daftar penanggung jawab disposisi gagal dimuat.'), error: true });
       });
     return () => {
       active = false;
     };
-  }, []);
+  }, [isManager]);
 
-  async function act(path: string, body: Record<string, unknown>) {
-    if (busy) return;
+  async function act(path: string, body: Record<string, unknown>): Promise<boolean> {
+    if (busy) return false;
     setBusy(true);
-    setFeedback('');
+    setFeedback(null);
     try {
       await apiClient.post('/aduan/' + id + '/' + path, body);
       reload();
-      setFeedback('Perubahan tindak lanjut aduan berhasil disimpan.');
+      const sent = path === 'messages' && !body.is_catatan_internal;
+      setFeedback({ text: sent ? 'Balasan terkirim ke pelapor.' : 'Perubahan tindak lanjut aduan berhasil disimpan.' });
+      return true;
     } catch (e) {
-      setFeedback(e instanceof Error ? e.message : 'Perubahan gagal disimpan.');
+      setFeedback({ text: e instanceof Error ? e.message : 'Perubahan gagal disimpan.', error: true });
+      return false;
     } finally {
       setBusy(false);
     }
   }
 
-  function postForm(e: FormEvent<HTMLFormElement>, path: string) {
+  async function postForm(e: FormEvent<HTMLFormElement>, path: string) {
     e.preventDefault();
     const formElement = e.currentTarget;
     const form = new FormData(formElement);
     const fields: Record<string, unknown> = Object.fromEntries(form);
     if (path === 'messages') fields.is_catatan_internal = form.has('internal');
-    void act(path, fields)
-      .then(() => formElement.reset())
-      .catch(() => undefined);
+    // Isian hanya dikosongkan bila tersimpan, supaya teks tidak hilang saat gagal.
+    if (!(await act(path, fields))) return;
+    formElement.reset();
+    if (path === 'messages') setInternalNote(true);
   }
 
   async function download(attachment: string) {
@@ -86,7 +108,7 @@ export default function Page() {
       link.rel = 'noopener noreferrer';
       link.click();
     } catch {
-      setFeedback('Lampiran berkas tidak dapat dibuka.');
+      setFeedback({ text: 'Lampiran berkas tidak dapat dibuka.', error: true });
     }
   }
 
@@ -106,8 +128,13 @@ export default function Page() {
       />
 
       {feedback && (
-        <div role="status" className="p-3 rounded-xl bg-blue-50 border border-blue-200 text-xs font-medium text-blue-800">
-          {feedback}
+        <div
+          role={feedback.error ? 'alert' : 'status'}
+          className={`p-3 rounded-xl border text-xs font-medium ${
+            feedback.error ? 'bg-rose-50 border-rose-200 text-rose-800' : 'bg-blue-50 border-blue-200 text-blue-800'
+          }`}
+        >
+          {feedback.text}
         </div>
       )}
 
@@ -167,6 +194,7 @@ export default function Page() {
                     <Paperclip size={13} /> Buka Lampiran Bukti
                   </button>
                 )}
+                <CaseFollowUp data={data} staff={staffOptions} userId={user.id} />
               </div>
             )}
           </MotionCard>
@@ -193,7 +221,7 @@ export default function Page() {
                         }`}
                       >
                         <div className="text-xs font-semibold text-slate-700">
-                          {m.is_catatan_internal ? 'Catatan Internal Petugas' : m.sender_type || m.pengirim}
+                          {m.is_catatan_internal ? 'Catatan Internal Petugas' : SENDER_LABELS[m.sender_type] || m.sender_type || m.pengirim}
                         </div>
                         <p className="text-slate-700 whitespace-pre-wrap text-xs leading-relaxed">{m.pesan || m.isi}</p>
                         {m.lampiran_url && (
@@ -206,19 +234,19 @@ export default function Page() {
                   )}
                 </div>
 
-                {!isKaprodi && (
-                  <form onSubmit={(e) => postForm(e, 'messages')} className="space-y-3 pt-3 border-t border-slate-200">
+                {!isKaprodi && data.status !== 'DITUTUP' && (
+                  <form onSubmit={(e) => void postForm(e, 'messages')} className="space-y-3 pt-3 border-t border-slate-200">
                     <div>
                       <label className="label">Tulis Balasan ke Pelapor atau Catatan Internal</label>
                       <textarea className="textarea-field text-sm" rows={3} name="pesan" placeholder="Tulis tanggapan resmi atau catatan koordinasi internal..." required />
                     </div>
                     <div className="flex flex-wrap items-center justify-between gap-2">
                       <label className="inline-flex items-center gap-2 text-xs font-medium text-slate-700 cursor-pointer">
-                        <input type="checkbox" name="internal" defaultChecked className="checkbox-field" />
+                        <input type="checkbox" name="internal" defaultChecked onChange={(e) => setInternalNote(e.target.checked)} className="checkbox-field" />
                         <span>Simpan sebagai catatan internal petugas (tidak tampil di pelacak publik)</span>
                       </label>
                       <button type="submit" disabled={busy} className="btn-primary text-xs px-4 py-2">
-                        <Send size={13} /> Kirim Pesan
+                        {internalNote ? <><Lock size={13} /> Simpan Catatan Internal</> : <><Send size={13} /> Kirim ke Pelapor</>}
                       </button>
                     </div>
                   </form>
@@ -229,6 +257,11 @@ export default function Page() {
                 <MotionCard as="section" index={2} interactive={false} className="card space-y-4">
                   <WordRevealHeading as="h2" text="Tindakan Penanganan" className="text-base font-semibold text-slate-900" />
                   <fieldset disabled={busy} className="space-y-4">
+                    {(data.status === 'DITUTUP' || (!isManager && !inHandling)) && (
+                      <p className="text-xs text-slate-500">
+                        {data.status === 'DITUTUP' ? 'Tiket ini sudah ditutup.' : 'Tidak ada tindakan yang menunggu Anda pada tiket ini.'}
+                      </p>
+                    )}
                     {isManager && data.status === 'DITERIMA' && (
                       <button type="button" className="btn-primary w-full text-sm" onClick={() => void act('verify', {})}>
                         <CheckCircle2 size={15} /> Verifikasi Awal Aduan
@@ -236,7 +269,7 @@ export default function Page() {
                     )}
 
                     {isManager && inHandling && !data.is_sensitif && (
-                      <form onSubmit={(e) => postForm(e, 'dispositions')} className="p-3.5 rounded-xl border border-slate-200 bg-slate-50/50 space-y-3">
+                      <form onSubmit={(e) => void postForm(e, 'dispositions')} className="p-3.5 rounded-xl border border-slate-200 bg-slate-50/50 space-y-3">
                         <div className="text-xs font-semibold text-slate-800">Disposisi Tindak Lanjut</div>
                         <div>
                           <div className="flex items-center justify-between mb-1">
@@ -252,13 +285,22 @@ export default function Page() {
                           <select name="kepada_petugas_id" className="select-field text-sm" required>
                             <option value="">Pilih penanggung jawab...</option>
                             {staffOptions.map((st) => (
-                              <option key={st.id} value={st.id}>{st.nama}</option>
+                              <option key={st.id} value={st.id}>{st.nama_lengkap} — {ROLE_LABELS[st.peran as Role] || st.peran}</option>
                             ))}
                           </select>
                         </div>
                         <div>
                           <label className="label">Tenggat Penyelesaian</label>
-                          <input name="deadline" type="date" min={new Date().toLocaleDateString('en-CA')} className="input-field text-sm" required />
+                          <input
+                            key={targetDays}
+                            name="deadline"
+                            type="date"
+                            min={dateAfter(0)}
+                            defaultValue={dateAfter(targetDays)}
+                            className="input-field text-sm"
+                            required
+                          />
+                          <p className="text-xs text-slate-500 mt-1">Target penyelesaian {targetDays} hari, bisa Anda ubah.</p>
                         </div>
                         <div>
                           <label className="label">Instruksi Tindak Lanjut</label>
@@ -269,7 +311,7 @@ export default function Page() {
                     )}
 
                     {isPglK && inHandling && data.is_sensitif && (
-                      <form onSubmit={(e) => postForm(e, 'forward-satgas')} className="p-3.5 rounded-xl border border-rose-200 bg-rose-50/40 space-y-3">
+                      <form onSubmit={(e) => void postForm(e, 'forward-satgas')} className="p-3.5 rounded-xl border border-rose-200 bg-rose-50/40 space-y-3">
                         <div className="text-xs font-semibold text-rose-900">Rujukan Resmi Satgas PPKPT</div>
                         <div>
                           <label className="label">Nomor Referensi Berkas</label>
@@ -284,7 +326,7 @@ export default function Page() {
                     )}
 
                     {inHandling && (
-                      <form onSubmit={(e) => postForm(e, 'resolve')} className="p-3.5 rounded-xl border border-slate-200 bg-white space-y-3">
+                      <form onSubmit={(e) => void postForm(e, 'resolve')} className="p-3.5 rounded-xl border border-slate-200 bg-white space-y-3">
                         <div className="text-xs font-semibold text-slate-800">Tandai Aduan Selesai</div>
                         <div>
                           <label className="label">Ringkasan Penyelesaian / Solusi</label>
@@ -294,8 +336,19 @@ export default function Page() {
                       </form>
                     )}
 
+                    {isManager && (data.status === 'DITERIMA' || data.status === 'DIVERIFIKASI') && (
+                      <form onSubmit={(e) => void postForm(e, 'close')} className="p-3.5 rounded-xl border border-slate-200 bg-slate-50 space-y-3">
+                        <div className="text-xs font-semibold text-slate-800">Tutup sebagai Tidak Valid / Duplikat</div>
+                        <div>
+                          <label className="label">Alasan (terlihat oleh pelapor)</label>
+                          <input className="input-field text-sm" name="alasan" placeholder="Contoh: duplikat aduan sebelumnya" required />
+                        </div>
+                        <button type="submit" className="btn-secondary w-full text-xs">Tutup Aduan</button>
+                      </form>
+                    )}
+
                     {isManager && data.status === 'SELESAI' && (
-                      <form onSubmit={(e) => postForm(e, 'close')} className="p-3.5 rounded-xl border border-slate-200 bg-slate-50 space-y-3">
+                      <form onSubmit={(e) => void postForm(e, 'close')} className="p-3.5 rounded-xl border border-slate-200 bg-slate-50 space-y-3">
                         <div className="text-xs font-semibold text-slate-800">Arsipkan &amp; Tutup Tiket</div>
                         <div>
                           <label className="label">Catatan Penutupan</label>
@@ -316,7 +369,7 @@ export default function Page() {
         open={addStaffOpen}
         onClose={() => setAddStaffOpen(false)}
         title="Tambah Pejabat / Unit Penanggung Jawab"
-        onCreated={(st) => setStaffOptions((prev) => [...prev.filter((x) => x.id !== st.id), st])}
+        onCreated={(st) => setStaffOptions((prev) => [...prev.filter((x) => x.id !== st.id), { id: st.id, nama_lengkap: st.nama, peran: 'DOSEN' }])}
       />
     </div>
   );

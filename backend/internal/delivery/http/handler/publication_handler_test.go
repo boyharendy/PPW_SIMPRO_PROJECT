@@ -156,3 +156,47 @@ func TestPublicationHandlerDeletePermissionsAndStatusGuards(t *testing.T) {
 		t.Fatalf("expected 403 deleting TERBIT publication by Kaprodi, got %d: %s", rec.Code, rec.Body.String())
 	}
 }
+
+func TestPublicationHandlerVerifierCannotChangeAssessedWork(t *testing.T) {
+	gin.SetMode(gin.TestMode)
+	uc := usecase.NewPublicationUsecase(repository.NewMemoryPublicationRepository())
+	h := NewPublicationHandler(uc)
+
+	created, err := uc.CreatePublication("mahasiswa-1", &model.Publication{
+		Judul: "Karya Mahasiswa", Tipe: model.PubJurnal, TahunTerbit: 2026, TipePencatat: "MAHASISWA", VerifikatorID: "dosen-1",
+		Authors: []*model.PublicationAuthor{
+			{NamaPenulis: "Sari", UserID: "mahasiswa-1", TipePenulis: "MAHASISWA", Peran: "PENULIS_PERTAMA", Urutan: 1, PersentaseKontribusi: 100},
+			{NamaPenulis: "Hendra", UserID: "dosen-1", TipePenulis: "DOSEN", Peran: "PEMBIMBING", Urutan: 2},
+		},
+	})
+	if err != nil {
+		t.Fatalf("CreatePublication failed: %v", err)
+	}
+	allowed := func(role model.Role, userID, action string) bool {
+		c, _ := gin.CreateTestContext(httptest.NewRecorder())
+		c.Request = httptest.NewRequest(http.MethodGet, "/", nil)
+		c.Params = gin.Params{{Key: "id", Value: created.ID}}
+		c.Set(middleware.CtxUserID, userID)
+		c.Set(middleware.CtxActiveRole, role)
+		return h.permit(c, action)
+	}
+	for _, tc := range []struct {
+		role   model.Role
+		user   string
+		action string
+		want   bool
+	}{
+		{model.RoleDosenVerifikator, "dosen-1", "view", true},
+		{model.RoleDosenVerifikator, "dosen-1", "verify", true},
+		{model.RoleDosenVerifikator, "dosen-1", "edit", false},
+		{model.RoleDosenVerifikator, "dosen-1", "editStage", false},
+		{model.RoleDosenVerifikator, "dosen-1", "delete", false},
+		{model.RoleDosen, "dosen-1", "edit", true},
+		{model.RoleDosen, "dosen-1", "delete", false},
+		{model.RoleMahasiswa, "mahasiswa-1", "delete", true},
+	} {
+		if got := allowed(tc.role, tc.user, tc.action); got != tc.want {
+			t.Errorf("%s %s = %v, seharusnya %v", tc.role, tc.action, got, tc.want)
+		}
+	}
+}

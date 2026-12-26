@@ -31,8 +31,7 @@ func (h *RpsHandler) GetSubmissions(c *gin.Context) {
 		uid := c.GetString(middleware.CtxUserID)
 		visible := make([]*model.RpsSubmission, 0)
 		for _, row := range subs {
-			detail, err := h.usecase.GetSubmissionByID(row.ID)
-			if err == nil && (detail.DosenPenyusunID == uid || detail.Reviewer(uid)) {
+			if row.DosenPenyusunID == uid || row.Reviewer(uid) {
 				visible = append(visible, row)
 			}
 		}
@@ -121,6 +120,7 @@ func (h *RpsHandler) AssignReviewer(c *gin.Context) {
 	var req struct {
 		ReviewerID  string   `json:"reviewer_id"`
 		ReviewerIDs []string `json:"reviewer_ids"`
+		Tenggat     string   `json:"tenggat_review"`
 	}
 	if err := c.ShouldBindJSON(&req); err != nil {
 		response.BadRequest(c, "Format data penugasan reviewer tidak valid", err.Error())
@@ -135,7 +135,7 @@ func (h *RpsHandler) AssignReviewer(c *gin.Context) {
 		return
 	}
 
-	if err := h.usecase.AssignReviewers(id, targetIDs); err != nil {
+	if err := h.usecase.AssignReviewers(id, targetIDs, req.Tenggat); err != nil {
 		response.BadRequest(c, err.Error(), nil)
 		return
 	}

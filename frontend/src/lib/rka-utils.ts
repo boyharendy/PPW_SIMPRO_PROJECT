@@ -32,8 +32,6 @@ export const RKA_SOURCE_OPTIONS = [
 ] as const;
 
 export const ALLOWED_PROOF_EXTENSIONS = ['pdf', 'jpg', 'jpeg', 'png', 'docx', 'xlsx'] as const;
-// Isi berkas ikut tersimpan pada data realisasi, dan server membatasi kiriman 1 MB.
-export const MAX_PROOF_FILE_SIZE_BYTES = 700 * 1024;
 
 /**
  * Hitung nominal pos anggaran dari volume * harga_satuan atau nominal langsung.
@@ -164,10 +162,24 @@ export function getQuarterFromDate(dateStr?: string): RkaQuarter {
 }
 
 /**
+ * Periksa jadwal kegiatan: tanggal selesai tidak mendahului tanggal mulai dan keduanya di tahun anggaran.
+ */
+export function getScheduleError(activity: Partial<RkaActivity>, tahun: number): string | null {
+  const start = (activity.jadwal_mulai || '').slice(0, 10);
+  const end = (activity.jadwal_selesai || '').slice(0, 10);
+  if (start && end && end < start) return 'Jadwal selesai tidak boleh mendahului jadwal mulai.';
+  if ([start, end].some((date) => date && Number(date.slice(0, 4)) !== tahun)) {
+    return `Jadwal pelaksanaan harus berada di tahun anggaran ${tahun}.`;
+  }
+  return null;
+}
+
+/**
  * Validasi dokumen RKA sebelum disahkan oleh Kaprodi.
  */
 export function validateRkaForApproval(
-  activities: Partial<RkaActivity>[] = []
+  activities: Partial<RkaActivity>[] = [],
+  tahun?: number
 ): { valid: boolean; errors: string[] } {
   const active = activities.filter((a) => a.is_active !== false);
   const errors: string[] = [];
@@ -190,6 +202,8 @@ export function validateRkaForApproval(
     if (!act.penanggung_jawab_id?.trim() && !act.penanggung_jawab_nama?.trim()) {
       errors.push(`${label}: Penanggung jawab (PIC) wajib dipilih.`);
     }
+    const scheduleError = tahun ? getScheduleError(act, tahun) : null;
+    if (scheduleError) errors.push(`${label}: ${scheduleError}`);
 
     const items = (act.budget_items || []).filter((b) => b.is_active !== false);
     if (items.length === 0) {
@@ -254,7 +268,7 @@ export function reconcileTripsWithRealizations(
           trip.dikonfirmasi_at?.split('T')[0] ||
           trip.laporan_dikirim_at?.split('T')[0] ||
           trip.tanggal_kembali ||
-          new Date().toISOString().split('T')[0],
+          new Date().toLocaleDateString('en-CA'),
         nominal_realisasi: totalRealisasi,
         uraian: `Realisasi Perjalanan Dinas ${trip.nomor_surat_tugas ? `(${trip.nomor_surat_tugas}) ` : ''}ke ${trip.tujuan}: ${trip.maksud_kegiatan}`,
         sumber_pencatatan: 'PERJALANAN_DINAS',
@@ -538,6 +552,24 @@ export function getVersionSnapshot(doc: RkaDocument, version?: RkaVersion): RkaV
 }
 
 /**
+ * Lengkapi kegiatan pada draf revisi dengan realisasi yang sudah tercatat pada dokumen aktif.
+ */
+export function withRealizedAmounts(draft: RkaActivity[], current: RkaActivity[]): RkaActivity[] {
+  if (draft.length === 0) return current;
+  const realized = new Map(
+    current.flatMap((a) => (a.budget_items || []).map((b) => [b.id, b.realisasi_total || 0] as const))
+  );
+  return draft.map((activity) => {
+    const items = (activity.budget_items || []).map((b) => ({ ...b, realisasi_total: realized.get(b.id) || 0 }));
+    return {
+      ...activity,
+      budget_items: items,
+      total_realisasi: items.reduce((sum, b) => sum + b.realisasi_total, 0),
+    };
+  });
+}
+
+/**
  * Ekspor laporan monitoring serapan 3 dimensi ke file Excel (.xls SpreadsheetML/HTML).
  */
 export function downloadSerapanExcel(params: {
@@ -624,7 +656,7 @@ export function downloadSerapanExcel(params: {
   const url = URL.createObjectURL(blob);
   const link = document.createElement('a');
   link.href = url;
-  link.download = `monitoring-serapan-rka-${params.tahun}-${new Date().toISOString().split('T')[0]}.xls`;
+  link.download = `monitoring-serapan-rka-${params.tahun}-${new Date().toLocaleDateString('en-CA')}.xls`;
   document.body.appendChild(link);
   link.click();
   document.body.removeChild(link);
@@ -642,7 +674,7 @@ export function formatFileSize(bytes?: number): string {
 }
 
 /**
- * Validasi file bukti pengeluaran (PDF, JPG, PNG, DOCX, XLSX).
+ * Validasi jenis file bukti pengeluaran; batas ukurannya mengikuti pengaturan admin dan diperiksa server.
  */
 export function validateProofFile(file: File): { valid: boolean; error?: string } {
   const ext = file.name.split('.').pop()?.toLowerCase() || '';
@@ -650,12 +682,6 @@ export function validateProofFile(file: File): { valid: boolean; error?: string 
     return {
       valid: false,
       error: `Format berkas ".${ext}" tidak didukung. Gunakan PDF, JPG, PNG, DOCX, atau XLSX.`,
-    };
-  }
-  if (file.size > MAX_PROOF_FILE_SIZE_BYTES) {
-    return {
-      valid: false,
-      error: 'Ukuran berkas melebihi 700 KB. Kecilkan berkas atau isi tautan bukti.',
     };
   }
   return { valid: true };

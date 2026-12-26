@@ -33,6 +33,8 @@ type SurveyRepository interface {
 	FindPlacements(program, academicPeriodID string) ([]*model.StudentPlacement, error)
 	VoidResponse(id string, voidedBy, alasan string) error
 	GetRecap(surveyID string) (*model.SurveyRecap, error)
+	// SatisfactionByProgram merangkum seluruh respons sah per kode program (KP/PSI/PDLK).
+	SatisfactionByProgram() (map[string]model.SatisfactionScore, error)
 	FindResponses(surveyID string) ([]*model.PartnerResponseSubmission, error)
 }
 
@@ -55,6 +57,21 @@ func (r *supabaseSurveyRepository) FindSurveys() ([]*model.PartnerSurvey, error)
 	}, &surveys)
 	if err != nil {
 		return nil, fmt.Errorf("gagal mengambil daftar survei: %w", err)
+	}
+	ids := make([]string, len(surveys))
+	byID := make(map[string]*model.PartnerSurvey, len(surveys))
+	for i, s := range surveys {
+		ids[i] = s.ID
+		byID[s.ID] = s
+	}
+	questions, err := loadRelated[model.SurveyQuestion](r.client, "survey_questions", "survey_id", "urutan.asc", ids)
+	if err != nil {
+		return nil, err
+	}
+	for _, q := range questions {
+		if s := byID[q.SurveyID]; s != nil {
+			s.Questions = append(s.Questions, q)
+		}
 	}
 	return surveys, nil
 }
@@ -217,6 +234,9 @@ func (r *supabaseSurveyRepository) FindInvitations() ([]*model.PartnerInvitation
 	if err != nil {
 		return nil, err
 	}
+	for _, inv := range invs {
+		inv.RestoreColumns()
+	}
 	return invs, nil
 }
 
@@ -229,6 +249,7 @@ func (r *supabaseSurveyRepository) FindInvitationByToken(token string) (*model.P
 	if err != nil || len(invs) == 0 {
 		return nil, errors.New("token survei tidak valid atau tidak ditemukan")
 	}
+	invs[0].RestoreColumns()
 	return invs[0], nil
 }
 
@@ -249,15 +270,30 @@ func (r *supabaseSurveyRepository) CreateInvitation(inv *model.PartnerInvitation
 		"email_tujuan":             inv.EmailTujuan,
 		"is_completed":             false,
 	}
+	for column, value := range map[string]string{
+		"status": inv.Status, "dikirim_via": inv.DikirimVia,
+		"nama_mahasiswa": inv.NamaMahasiswa, "nim": inv.NIM, "periode": inv.Periode,
+	} {
+		if value != "" {
+			payload[column] = value
+		}
+	}
 	if inv.PlacementID != "" {
 		payload["placement_id"] = inv.PlacementID
 	}
 	if inv.AcademicPeriodID != "" {
 		payload["academic_period_id"] = inv.AcademicPeriodID
 	}
+	if inv.ExpiredAt != nil {
+		at := inv.ExpiredAt.Format(time.RFC3339)
+		payload["expired_at"], payload["kedaluwarsa_at"] = at, at
+	}
 
 	var inserted []*model.PartnerInvitation
 	if err := r.client.Insert("partner_invitations", payload, &inserted); err != nil {
+		if msg := err.Error(); strings.Contains(msg, "nama_mahasiswa") || strings.Contains(msg, `"nim"`) || strings.Contains(msg, "'nim'") || strings.Contains(msg, `"periode"`) || strings.Contains(msg, "'periode'") {
+			return nil, errors.New("data mahasiswa pada undangan belum didukung database; jalankan migrasi terbaru")
+		}
 		return nil, fmt.Errorf("gagal membuat undangan survei: %w", err)
 	}
 	inv.CreatedAt = time.Now()
@@ -274,14 +310,6 @@ func (r *supabaseSurveyRepository) SubmitResponse(sub *model.PartnerResponseSubm
 	}
 
 	responseID := uuid.New().String()
-	var totalScore float64
-	for _, a := range sub.Answers {
-		totalScore += float64(a.Nilai)
-	}
-	avgScore := 0.0
-	if len(sub.Answers) > 0 {
-		avgScore = totalScore / float64(len(sub.Answers))
-	}
 
 	respPayload := map[string]interface{}{
 		"id":              responseID,
@@ -291,7 +319,7 @@ func (r *supabaseSurveyRepository) SubmitResponse(sub *model.PartnerResponseSubm
 		"nama_pengisi":    sub.NamaPengisi,
 		"jabatan_pengisi": sub.Jabatan,
 		"sumber":          "TAUTAN_MITRA",
-		"skor_rata_rata":  avgScore,
+		"skor_rata_rata":  sub.SkorRataRata, // berbobot, dihitung usecase dari instrumen
 		"saran_masukan":   sub.SaranMasukan,
 	}
 	if inv.PlacementID != "" {
@@ -321,14 +349,6 @@ func (r *supabaseSurveyRepository) SubmitResponse(sub *model.PartnerResponseSubm
 
 func (r *supabaseSurveyRepository) SubmitManualResponse(sub *model.PartnerResponseSubmission) error {
 	responseID := uuid.New().String()
-	var totalScore float64
-	for _, a := range sub.Answers {
-		totalScore += float64(a.Nilai)
-	}
-	avgScore := sub.SkorRataRata
-	if avgScore == 0 && len(sub.Answers) > 0 {
-		avgScore = totalScore / float64(len(sub.Answers))
-	}
 
 	respPayload := map[string]interface{}{
 		"id":                  responseID,
@@ -338,7 +358,7 @@ func (r *supabaseSurveyRepository) SubmitManualResponse(sub *model.PartnerRespon
 		"sumber":              "INPUT_KOORDINATOR",
 		"alasan_input_manual": sub.AlasanInputManual,
 		"bukti_dokumen_url":   sub.BuktiDokumenURL,
-		"skor_rata_rata":      avgScore,
+		"skor_rata_rata":      sub.SkorRataRata,
 		"saran_masukan":       sub.SaranMasukan,
 	}
 	if sub.PartnerID != "" {
@@ -444,6 +464,7 @@ func (r *supabaseSurveyRepository) FindInvitationByID(id string) (*model.Partner
 	if len(invs) == 0 {
 		return nil, errors.New("undangan survei tidak ditemukan")
 	}
+	invs[0].RestoreColumns()
 	return invs[0], nil
 }
 
@@ -490,10 +511,16 @@ func (r *supabaseSurveyRepository) GetRecap(surveyID string) (*model.SurveyRecap
 		return nil, err
 	}
 
-	responses := r.loadRecapResponses(surveyID, true)
+	responses := r.loadRecapResponses(surveyID)
 
+	// Tingkat respons hanya menghitung undangan yang pernah terkirim.
 	totalInv, _ := r.client.Count("partner_invitations", map[string]string{
 		"survey_id": fmt.Sprintf("eq.%s", surveyID),
+		"status":    "in.(TERKIRIM,DIISI,KEDALUWARSA)",
+	})
+	filledInv, _ := r.client.Count("partner_invitations", map[string]string{
+		"survey_id": fmt.Sprintf("eq.%s", surveyID),
+		"status":    "eq.DIISI",
 	})
 
 	nums := computeRecap(survey.Questions, responses)
@@ -504,15 +531,13 @@ func (r *supabaseSurveyRepository) GetRecap(surveyID string) (*model.SurveyRecap
 	programs := map[string]*trendBucket{}
 	addTrend(buckets, survey.TahunAkademik, responses)
 	addTrend(programs, recapProgram(survey.Program), responses)
-	var all []*model.PartnerSurvey
-	_ = r.client.Select("partner_surveys", map[string]string{
-		"select": "id,program,tahun_akademik",
-	}, &all)
+	all, _ := r.surveysWithQuestions()
 	for _, s := range all {
 		if s.ID == surveyID {
 			continue // sudah dihitung di atas
 		}
-		resp := r.loadRecapResponses(s.ID, false)
+		resp := r.loadRecapResponses(s.ID)
+		weighResponses(s.Questions, resp)
 		addTrend(programs, recapProgram(s.Program), resp)
 		if s.Program == survey.Program {
 			addTrend(buckets, s.TahunAkademik, resp)
@@ -524,13 +549,54 @@ func (r *supabaseSurveyRepository) GetRecap(surveyID string) (*model.SurveyRecap
 		Judul:          survey.Judul,
 		TotalUndangan:  totalInv,
 		TotalResponden: nums.Responden,
-		ResponseRate:   responseRate(totalInv, nums.Responden),
+		UndanganTerisi: filledInv,
+		ResponseRate:   responseRate(totalInv, filledInv),
 		SkorRataRata:   nums.SkorRataRata,
 		SkorPerAspek:   nums.SkorPerAspek,
 		SkorPerProgram: bucketScores(programs),
 		SkorPerMitra:   nums.SkorPerMitra,
 		TrenPeriode:    trendPoints(buckets),
 	}, nil
+}
+
+// surveysWithQuestions memuat semua instrumen beserta aspeknya dalam dua query.
+func (r *supabaseSurveyRepository) surveysWithQuestions() ([]*model.PartnerSurvey, error) {
+	var surveys []*model.PartnerSurvey
+	if err := r.client.Select("partner_surveys", map[string]string{
+		"select": "id,program,tahun_akademik",
+	}, &surveys); err != nil {
+		return nil, fmt.Errorf("gagal mengambil daftar survei: %w", err)
+	}
+	var questions []*model.SurveyQuestion
+	if err := r.client.Select("survey_questions", map[string]string{
+		"select": "id,survey_id,aspek,bobot",
+	}, &questions); err != nil {
+		return nil, fmt.Errorf("gagal mengambil aspek survei: %w", err)
+	}
+	byID := make(map[string]*model.PartnerSurvey, len(surveys))
+	for _, s := range surveys {
+		byID[s.ID] = s
+	}
+	for _, q := range questions {
+		if s := byID[q.SurveyID]; s != nil {
+			s.Questions = append(s.Questions, q)
+		}
+	}
+	return surveys, nil
+}
+
+func (r *supabaseSurveyRepository) SatisfactionByProgram() (map[string]model.SatisfactionScore, error) {
+	surveys, err := r.surveysWithQuestions()
+	if err != nil {
+		return nil, err
+	}
+	programs := map[string]*trendBucket{}
+	for _, s := range surveys {
+		resp := r.loadRecapResponses(s.ID)
+		weighResponses(s.Questions, resp)
+		addTrend(programs, recapProgram(s.Program), resp)
+	}
+	return satisfactionScores(programs), nil
 }
 
 // FindResponses mengembalikan respons mitra (termasuk yang VOID) beserta nilai per butir,
@@ -625,9 +691,8 @@ func (r *supabaseSurveyRepository) FindResponses(surveyID string) ([]*model.Part
 	return out, nil
 }
 
-// loadRecapResponses mengambil respons sah (bukan VOID) sebuah instrumen. withAnswers=true
-// sekaligus memuat nilai per butir untuk indeks per aspek.
-func (r *supabaseSurveyRepository) loadRecapResponses(surveyID string, withAnswers bool) []recapResponse {
+// loadRecapResponses mengambil respons sah (bukan VOID) sebuah instrumen beserta nilai per butir.
+func (r *supabaseSurveyRepository) loadRecapResponses(surveyID string) []recapResponse {
 	var rows []struct {
 		ID           string  `json:"id"`
 		PartnerID    string  `json:"partner_id"`
@@ -650,7 +715,7 @@ func (r *supabaseSurveyRepository) loadRecapResponses(surveyID string, withAnswe
 		ids = append(ids, row.ID)
 		out = append(out, recapResponse{PartnerID: row.PartnerID, Skor: row.SkorRataRata})
 	}
-	if !withAnswers || len(ids) == 0 {
+	if len(ids) == 0 {
 		return out
 	}
 
@@ -949,6 +1014,12 @@ func (r *memorySurveyRepository) ExtendInvitation(id string, until time.Time) er
 func (r *memorySurveyRepository) FindPlacements(program, academicPeriodID string) ([]*model.StudentPlacement, error) {
 	r.mu.RLock()
 	defer r.mu.RUnlock()
+	now := time.Now()
+	tahun, semester := model.AcademicPeriodAt(now)
+	label := "Ganjil " + tahun
+	if semester == "GENAP" {
+		label = "Genap " + tahun
+	}
 	mockPlacements := []*model.StudentPlacement{
 		{
 			ID:               "plc-001",
@@ -957,11 +1028,11 @@ func (r *memorySurveyRepository) FindPlacements(program, academicPeriodID string
 			NIM:              "1202200001",
 			PartnerID:        "part-001",
 			NamaMitra:        "PT Telkom Indonesia (Persero) Tbk",
-			AcademicPeriodID: "2024-ganjil",
-			PeriodeLabel:     "Ganjil 2024/2025",
+			AcademicPeriodID: memoryPeriodID(tahun, semester),
+			PeriodeLabel:     label,
 			Program:          model.ProgramKP,
-			TanggalMulai:     "2024-07-01",
-			TanggalSelesai:   "2024-09-30",
+			TanggalMulai:     now.AddDate(0, -2, 0).Format("2006-01-02"),
+			TanggalSelesai:   now.AddDate(0, 1, 0).Format("2006-01-02"),
 		},
 		{
 			ID:               "plc-002",
@@ -970,11 +1041,11 @@ func (r *memorySurveyRepository) FindPlacements(program, academicPeriodID string
 			NIM:              "1202200002",
 			PartnerID:        "part-002",
 			NamaMitra:        "Bank Mandiri (Persero) Tbk",
-			AcademicPeriodID: "2024-ganjil",
-			PeriodeLabel:     "Ganjil 2024/2025",
+			AcademicPeriodID: memoryPeriodID(tahun, semester),
+			PeriodeLabel:     label,
 			Program:          model.ProgramPSI,
-			TanggalMulai:     "2024-08-01",
-			TanggalSelesai:   "2024-11-30",
+			TanggalMulai:     now.AddDate(0, -1, 0).Format("2006-01-02"),
+			TanggalSelesai:   now.AddDate(0, 3, 0).Format("2006-01-02"),
 		},
 		{
 			ID:               "plc-003",
@@ -983,11 +1054,11 @@ func (r *memorySurveyRepository) FindPlacements(program, academicPeriodID string
 			NIM:              "1202200003",
 			PartnerID:        "part-003",
 			NamaMitra:        "PT Astra Graphia Information Technology",
-			AcademicPeriodID: "2024-ganjil",
-			PeriodeLabel:     "Ganjil 2024/2025",
+			AcademicPeriodID: memoryPeriodID(tahun, semester),
+			PeriodeLabel:     label,
 			Program:          model.ProgramPDLK,
-			TanggalMulai:     "2024-07-15",
-			TanggalSelesai:   "2024-12-15",
+			TanggalMulai:     now.AddDate(0, -1, 0).Format("2006-01-02"),
+			TanggalSelesai:   now.AddDate(0, 4, 0).Format("2006-01-02"),
 		},
 	}
 	var results []*model.StudentPlacement
@@ -1048,10 +1119,13 @@ func (r *memorySurveyRepository) GetRecap(surveyID string) (*model.SurveyRecap, 
 		return nil, errors.New("survei tidak ditemukan")
 	}
 
-	totalInv := 0
+	totalInv, filledInv := 0, 0
 	for _, inv := range r.invitations {
-		if inv.SurveyID == surveyID {
+		if inv.SurveyID == surveyID && inv.Status != "DIBUAT" && inv.Status != "DIBATALKAN" {
 			totalInv++
+			if inv.Status == "DIISI" {
+				filledInv++
+			}
 		}
 	}
 
@@ -1066,6 +1140,7 @@ func (r *memorySurveyRepository) GetRecap(surveyID string) (*model.SurveyRecap, 
 		resp := responses
 		if other.ID != surveyID {
 			resp = r.recapResponsesLocked(other.ID)
+			weighResponses(other.Questions, resp)
 		}
 		addTrend(programs, recapProgram(other.Program), resp)
 		if other.Program == s.Program {
@@ -1078,13 +1153,26 @@ func (r *memorySurveyRepository) GetRecap(surveyID string) (*model.SurveyRecap, 
 		Judul:          s.Judul,
 		TotalUndangan:  totalInv,
 		TotalResponden: nums.Responden,
-		ResponseRate:   responseRate(totalInv, nums.Responden),
+		UndanganTerisi: filledInv,
+		ResponseRate:   responseRate(totalInv, filledInv),
 		SkorRataRata:   nums.SkorRataRata,
 		SkorPerAspek:   nums.SkorPerAspek,
 		SkorPerProgram: bucketScores(programs),
 		SkorPerMitra:   nums.SkorPerMitra,
 		TrenPeriode:    trendPoints(buckets),
 	}, nil
+}
+
+func (r *memorySurveyRepository) SatisfactionByProgram() (map[string]model.SatisfactionScore, error) {
+	r.mu.RLock()
+	defer r.mu.RUnlock()
+	programs := map[string]*trendBucket{}
+	for _, s := range r.surveys {
+		resp := r.recapResponsesLocked(s.ID)
+		weighResponses(s.Questions, resp)
+		addTrend(programs, recapProgram(s.Program), resp)
+	}
+	return satisfactionScores(programs), nil
 }
 
 // recapResponsesLocked mengumpulkan respons sah (bukan VOID) sebuah instrumen. Pemanggil memegang r.mu.

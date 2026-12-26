@@ -67,6 +67,17 @@ func (r *supabasePublicationRepository) FindAll(status string, tipe string, tahu
 		params["tahun_terbit"] = fmt.Sprintf("eq.%d", tahun)
 		countParams["tahun_terbit"] = params["tahun_terbit"]
 	}
+	if len(viewer) > 0 && viewer[0] != "" {
+		visible, err := r.visibleIDs(viewer[0])
+		if err != nil {
+			return nil, 0, err
+		}
+		if len(visible) == 0 {
+			return []*model.Publication{}, 0, nil
+		}
+		params["id"] = "in.(" + strings.Join(visible, ",") + ")"
+		countParams["id"] = params["id"]
+	}
 
 	var publications []*model.Publication
 	err := r.client.Select("publications", params, &publications)
@@ -78,8 +89,105 @@ func (r *supabasePublicationRepository) FindAll(status string, tipe string, tahu
 	if total == 0 {
 		total = len(publications)
 	}
+	if err := r.attachListDetails(publications); err != nil {
+		return nil, 0, err
+	}
 
 	return publications, total, nil
+}
+
+// visibleIDs mengumpulkan publikasi yang boleh dilihat pengguna: sebagai pencatat,
+// verifikator, penulis, atau reviewer (aturan yang sama dengan model.Publication.Visible).
+func (r *supabasePublicationRepository) visibleIDs(viewer string) ([]string, error) {
+	if !isUUID(viewer) {
+		return nil, nil
+	}
+	seen := map[string]bool{}
+	var ids []string
+	add := func(id string) {
+		if id != "" && !seen[id] {
+			seen[id] = true
+			ids = append(ids, id)
+		}
+	}
+	for _, column := range []string{"created_by", "verifikator_id"} {
+		var own []*model.Publication
+		if err := r.client.Select("publications", map[string]string{"select": "id", column: "eq." + viewer}, &own); err != nil {
+			return nil, fmt.Errorf("gagal query publications: %w", err)
+		}
+		for _, p := range own {
+			add(p.ID)
+		}
+	}
+	var authored []*model.PublicationAuthor
+	if err := r.client.Select("publication_authors", map[string]string{"select": "publication_id", "user_id": "eq." + viewer}, &authored); err != nil {
+		return nil, fmt.Errorf("gagal query publication_authors: %w", err)
+	}
+	for _, a := range authored {
+		add(a.PublicationID)
+	}
+	var reviews []*model.PublicationReview
+	if err := r.client.Select("publication_reviews", map[string]string{"select": "publication_id,status", "reviewer_id": "eq." + viewer}, &reviews); err != nil {
+		return nil, fmt.Errorf("gagal query publication_reviews: %w", err)
+	}
+	for _, rev := range reviews {
+		if rev.Status != "DIBATALKAN" {
+			add(rev.PublicationID)
+		}
+	}
+	return ids, nil
+}
+
+// attachListDetails melengkapi daftar dengan penulis dan riwayat tahap.
+func (r *supabasePublicationRepository) attachListDetails(list []*model.Publication) error {
+	ids := make([]string, len(list))
+	byID := make(map[string]*model.Publication, len(list))
+	for i, p := range list {
+		ids[i] = p.ID
+		byID[p.ID] = p
+	}
+	authors, err := loadRelated[model.PublicationAuthor](r.client, "publication_authors", "publication_id", "urutan.asc", ids)
+	if err != nil {
+		return err
+	}
+	for _, a := range authors {
+		if p := byID[a.PublicationID]; p != nil {
+			p.Authors = append(p.Authors, a)
+		}
+	}
+	logs, err := loadRelated[model.PublicationStageLog](r.client, "publication_stage_logs", "publication_id", "created_at.asc", ids)
+	if err != nil {
+		return err
+	}
+	for _, l := range logs {
+		if p := byID[l.PublicationID]; p != nil {
+			p.StageLogs = append(p.StageLogs, l)
+		}
+	}
+	for _, p := range list {
+		fillRecorderType(p)
+	}
+	return nil
+}
+
+// fillRecorderType menentukan apakah publikasi dicatat mahasiswa atau dosen. Tabel tidak
+// menyimpannya, jadi diambil dari pencatat di daftar penulis, atau dari penulis pertama.
+func fillRecorderType(p *model.Publication) {
+	if p.TipePencatat != "" || len(p.Authors) == 0 {
+		return
+	}
+	recorder := p.Authors[0]
+	for _, a := range p.Authors {
+		if a.UserID != "" && a.UserID == p.CreatedBy {
+			recorder = a
+			break
+		}
+	}
+	if strings.EqualFold(recorder.TipePenulis, "MAHASISWA") {
+		p.TipePencatat = "MAHASISWA"
+	} else {
+		p.TipePencatat = "DOSEN"
+	}
 }
 
 func (r *supabasePublicationRepository) FindByID(id string) (*model.Publication, error) {
@@ -99,6 +207,7 @@ func (r *supabasePublicationRepository) FindByID(id string) (*model.Publication,
 		"order":          "urutan.asc",
 	}, &authors)
 	pub.Authors = authors
+	fillRecorderType(pub)
 
 	var reviews []*model.PublicationReview
 	_ = r.client.Select("publication_reviews", map[string]string{
@@ -256,7 +365,12 @@ func (r *supabasePublicationRepository) UpdateStatus(id string, status model.Pub
 	if status == model.PubStatusMenungguVerifikasi {
 		payload["status_verifikasi"] = "MENUNGGU"
 	} else if status == model.PubStatusDitolak {
-		payload["status_verifikasi"] = "DITOLAK"
+		// Ditolak penerbit bukan berarti verifikasi dosen gugur; karya terverifikasi tetap masuk rekap.
+		if pub, err := r.FindByID(id); err != nil {
+			return err
+		} else if pub.StatusVerifikasi != "TERVERIFIKASI" {
+			payload["status_verifikasi"] = "DITOLAK"
+		}
 	} else if status == model.PubStatusTerverifikasi {
 		now := time.Now()
 		payload["status_verifikasi"] = "TERVERIFIKASI"
@@ -374,6 +488,9 @@ func (r *supabasePublicationRepository) GetVerificationQueue(verifierID string) 
 	if err != nil {
 		return nil, fmt.Errorf("gagal query antrean verifikasi: %w", err)
 	}
+	if err := r.attachListDetails(list); err != nil {
+		return nil, err
+	}
 	return list, nil
 }
 
@@ -399,10 +516,6 @@ func (r *supabasePublicationRepository) VerifyPublicationRecord(id string, verif
 	}
 	if pub.Status == model.PubStatusMenungguVerifikasi {
 		payload["status"] = string(model.PubStatusDiajukan)
-	}
-	if statusVerifikasi == "TERVERIFIKASI" {
-		payload["is_forwarded_to_kinerja"] = true
-		payload["forwarded_to_kinerja_at"] = now.Format(time.RFC3339)
 	}
 	return r.client.Update("publications", map[string]string{
 		"id": fmt.Sprintf("eq.%s", id),
@@ -461,6 +574,9 @@ func (r *supabasePublicationRepository) GetRecap() (*model.PublicationRecap, err
 	}
 
 	for _, p := range list {
+		if p.StatusVerifikasi == "MENUNGGU" && p.Submitted() {
+			recap.MenungguVerifikasi++
+		}
 		if p.StatusVerifikasi == "MENUNGGU" || p.StatusVerifikasi == "DITOLAK" {
 			continue
 		}
@@ -673,7 +789,7 @@ func (r *memoryPublicationRepository) UpdateStatus(id string, status model.Publi
 		p.StatusVerifikasi = "MENUNGGU"
 	} else if status == model.PubStatusDiajukan && p.StatusVerifikasi != "MENUNGGU" && !strings.EqualFold(p.TipePencatat, "MAHASISWA") && p.VerifikatorID == "" {
 		p.StatusVerifikasi = "TIDAK_PERLU"
-	} else if status == model.PubStatusDitolak {
+	} else if status == model.PubStatusDitolak && p.StatusVerifikasi != "TERVERIFIKASI" {
 		p.StatusVerifikasi = "DITOLAK"
 	} else if status == model.PubStatusTerverifikasi {
 		p.StatusVerifikasi = "TERVERIFIKASI"
@@ -684,8 +800,6 @@ func (r *memoryPublicationRepository) UpdateStatus(id string, status model.Publi
 		if p.StatusVerifikasi == "" || p.StatusVerifikasi == "TIDAK_PERLU" {
 			p.StatusVerifikasi = "TERVERIFIKASI"
 		}
-		p.IsForwardedToKinerja = true
-		p.ForwardedToKinerjaAt = &now
 	}
 	p.UpdatedAt = now
 	return nil
@@ -801,10 +915,6 @@ func (r *memoryPublicationRepository) VerifyPublicationRecord(id string, verifie
 	if pub.Status == model.PubStatusMenungguVerifikasi {
 		pub.Status = model.PubStatusDiajukan
 	}
-	if statusVerifikasi == "TERVERIFIKASI" {
-		pub.IsForwardedToKinerja = true
-		pub.ForwardedToKinerjaAt = &now
-	}
 	pub.UpdatedAt = now
 	return nil
 }
@@ -880,6 +990,9 @@ func (r *memoryPublicationRepository) GetRecap() (*model.PublicationRecap, error
 	}
 
 	for _, p := range r.publications {
+		if p.StatusVerifikasi == "MENUNGGU" && p.Submitted() {
+			recap.MenungguVerifikasi++
+		}
 		if p.StatusVerifikasi == "MENUNGGU" || p.StatusVerifikasi == "DITOLAK" {
 			continue
 		}

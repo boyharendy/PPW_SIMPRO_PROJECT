@@ -68,6 +68,29 @@ func (r *supabaseEvaluationRepository) FindAll() ([]*model.CourseEvaluation, err
 			e.CPMKList = append(e.CPMKList, c)
 		}
 	}
+	var grades []*model.CourseGradeDistribution
+	if err := r.client.Select("course_evaluation_grades", map[string]string{
+		"evaluation_id": "in.(" + strings.Join(ids, ",") + ")",
+	}, &grades); err != nil {
+		return nil, fmt.Errorf("gagal query course_evaluation_grades: %w", err)
+	}
+	for _, g := range grades {
+		if e := byID[g.EvaluationID]; e != nil {
+			e.Grades = append(e.Grades, g)
+		}
+	}
+	plans, err := loadRelated[model.CourseImprovementPlan](r.client, "course_improvement_plans", "evaluation_id", "", ids)
+	if err != nil {
+		return nil, err
+	}
+	for _, p := range plans {
+		if e := byID[p.EvaluationID]; e != nil {
+			e.ImprovementPlans = append(e.ImprovementPlans, p)
+		}
+	}
+	for _, e := range evals {
+		e.CountPassRate() // evaluasi lama tersimpan dengan kelulusan 0
+	}
 	return evals, nil
 }
 
@@ -595,20 +618,26 @@ func computeEvaluationRecap(evals []*model.CourseEvaluation) *model.EvaluationRe
 	}
 
 	var sumKepuasan, sumKelulusan, sumCPMK float64
-	var cpmkCount int
+	var cpmkCount, cpmkReached, ratedCount int
 	submittedCount := 0
 
 	for _, e := range evals {
-		sumKepuasan += e.IndeksKepuasanMhs
-		sumKelulusan += e.PersentaseKelulusan
+		if e.IndeksKepuasanMhs > 0 {
+			sumKepuasan += e.IndeksKepuasanMhs
+			ratedCount++
+		}
 		if e.IsSubmitted {
 			submittedCount++
+			sumKelulusan += e.PersentaseKelulusan
 		}
 		var classCPMKSum float64
 		for _, c := range e.CPMKList {
 			sumCPMK += c.RealisasiKetercapaian
 			classCPMKSum += c.RealisasiKetercapaian
 			cpmkCount++
+			if c.RealisasiKetercapaian >= c.TargetKetercapaian {
+				cpmkReached++
+			}
 		}
 		var classCPMKAvg float64
 		if len(e.CPMKList) > 0 {
@@ -625,11 +654,18 @@ func computeEvaluationRecap(evals []*model.CourseEvaluation) *model.EvaluationRe
 
 	if cpmkCount > 0 {
 		recap.RataRataCPMK = sumCPMK / float64(cpmkCount)
+		recap.PersentaseCpmkTercapai = float64(cpmkReached) / float64(cpmkCount) * 100
 	}
 	recap.SudahMengisi = submittedCount
 	recap.BelumMengisi = total - submittedCount
-	recap.RataRataKepuasan = sumKepuasan / float64(total)
-	recap.RataRataKelulusan = sumKelulusan / float64(total)
+	if ratedCount > 0 {
+		recap.RataRataKepuasan = sumKepuasan / float64(ratedCount)
+		recap.RataRataKepuasanMhs = recap.RataRataKepuasan
+	}
+	if submittedCount > 0 {
+		// Draf belum punya nilai final, jadi tidak ikut menurunkan rata-rata.
+		recap.RataRataKelulusan = sumKelulusan / float64(submittedCount)
+	}
 	recap.PersentaseSubmitted = (float64(submittedCount) / float64(total)) * 100
 	return recap
 }

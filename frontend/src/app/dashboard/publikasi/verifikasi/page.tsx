@@ -178,8 +178,8 @@ export default function Page() {
       <PageHeader
         title="Verifikasi Publikasi Mahasiswa"
         description="Validasi keabsahan bukti capaian publikasi ilmiah mahasiswa oleh Dosen Pembimbing atau Dosen Verifikator."
-        backHref="/dashboard/publikasi"
-        backLabel="Kembali ke Daftar Publikasi"
+        backHref={user.activeRole === 'DOSEN_VERIFIKATOR' ? '/dashboard' : '/dashboard/publikasi'}
+        backLabel={user.activeRole === 'DOSEN_VERIFIKATOR' ? 'Kembali ke Dashboard' : 'Kembali ke Daftar Publikasi'}
       />
 
       <MotionCard index={0} interactive={false} className="card">

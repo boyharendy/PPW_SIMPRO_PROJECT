@@ -39,3 +39,10 @@ type Lecturer struct {
 	ID   string `json:"id"`
 	Nama string `json:"nama_lengkap"`
 }
+
+// StaffMember adalah pengguna yang bisa menjadi penanggung jawab: dosen, Admin Prodi, GKM, atau Kaprodi.
+type StaffMember struct {
+	ID    string `json:"id"`
+	Nama  string `json:"nama_lengkap"`
+	Peran string `json:"peran"`
+}

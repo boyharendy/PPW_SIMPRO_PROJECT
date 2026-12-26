@@ -2,13 +2,14 @@
 
 import React, { useState, useEffect, useMemo } from 'react';
 import Link from 'next/link';
-import {  Eye } from 'lucide-react';
+import { Eye } from 'lucide-react';
 import PageHeader from '@/components/ui/PageHeader';
 import { ExportMenu } from '@/components/ui/ExportMenu';
 import { DataTable, DataTableColumn } from '@/components/ui/DataTable';
 import { StatusBadge } from '@/components/ui/StatusBadge';
 import { useApp } from '@/lib/context';
 import { rpsService, referenceService, type EnrichedRpsSubmission } from '@/lib/api';
+import { currentPeriodValue, semesterLabel } from '@/lib/academic-period';
 import type { AcademicPeriod, Course } from '@/lib/types';
 import MotionCard from '@/components/motion/MotionCard';
 import MorphingTabBar from '@/components/motion/MorphingTabBar';
@@ -21,7 +22,8 @@ interface RpsComplianceRow {
   submissionId?: string;
   kodeMk: string;
   namaMk: string;
-  sks: number;
+  sks?: number;
+  periode: string;
   dosen: string;
   versi: string;
   reviewer: string;
@@ -46,7 +48,11 @@ export default function Page() {
       if (!active) return;
       setSubmissions(subRes.data || []);
       setCourses(cRes.data || []);
-      setPeriods(pRes.data || []);
+      const list = pRes.data || [];
+      setPeriods(list);
+      // Rekap dibuka pada semester berjalan bila periodenya sudah terdaftar.
+      const current = currentPeriodValue(list);
+      if (list.some((p) => p.id === current)) setSelectedPeriod(current);
     }).catch(() => {
       if (!active) return;
       setSubmissions([]);
@@ -65,52 +71,58 @@ export default function Page() {
     return scoped.filter((s) => s.academic_period_id === selectedPeriod);
   }, [submissions, selectedPeriod, isOwnScope, user.id]);
 
-  const rows: RpsComplianceRow[] = useMemo(() => {
-    const subByCourse = new Map(periodFilteredSubs.map((s) => [s.course_id, s]));
-    // Dosen tidak melihat mata kuliah lain yang belum diajukan; hanya pengajuannya sendiri.
-    const courseRows: RpsComplianceRow[] = (isOwnScope ? [] : courses).map((c) => {
-      const sub = subByCourse.get(c.id);
-      return {
-        id: c.id,
-        submissionId: sub?.id,
-        kodeMk: c.kode_mk,
-        namaMk: c.nama_mk,
-        sks: c.sks,
-        dosen: sub?.dosen_pengampu_nama || sub?.dosen_pengampu?.nama_lengkap || 'Tim Pengampu MK',
-        versi: sub ? `v${sub.versi_terbaru}.0` : '-',
-        reviewer: sub?.reviewer_nama || (sub ? 'Menunggu Penugasan' : '-'),
-        status: sub?.status || 'BELUM',
-      };
-    });
+  const periodNames = useMemo(
+    () => new Map(periods.map((p) => [p.id, `${p.tahun_ajaran || p.tahun_akademik || '-'} ${semesterLabel(p.semester)}`])),
+    [periods]
+  );
 
-    const extraSubs: RpsComplianceRow[] = periodFilteredSubs
-      .filter((s) => isOwnScope || !courses.some((c) => c.id === s.course_id))
-      .map((s) => ({
+  const rows: RpsComplianceRow[] = useMemo(() => {
+    const toRow = (s: EnrichedRpsSubmission): RpsComplianceRow => {
+      const course = s.course || courses.find((c) => c.id === s.course_id);
+      return {
         id: s.id,
         submissionId: s.id,
-        kodeMk: s.course?.kode_mk || s.course_id.toUpperCase(),
-        namaMk: s.course?.nama_mk || s.course_name || 'Mata Kuliah',
-        sks: s.course?.sks || 3,
-        dosen: s.dosen_pengampu_nama || s.dosen_pengampu?.nama_lengkap || 'Dosen Pengampu',
+        kodeMk: course?.kode_mk || s.course_id.toUpperCase(),
+        namaMk: course?.nama_mk || s.course_name || 'Mata Kuliah',
+        sks: course?.sks,
+        periode: periodNames.get(s.academic_period_id) || '',
+        dosen: s.dosen_pengampu_nama || s.dosen_pengampu?.nama_lengkap || '-',
         versi: `v${s.versi_terbaru}.0`,
         reviewer: s.reviewer_nama || 'Menunggu Penugasan',
         status: s.status,
-      }));
-
-    return [...courseRows, ...extraSubs];
-  }, [courses, periodFilteredSubs, isOwnScope]);
+      };
+    };
+    // Satu baris per pengajuan: satu mata kuliah bisa punya RPS di lebih dari satu semester.
+    const submitted = periodFilteredSubs.map(toRow);
+    // Dosen tidak melihat mata kuliah lain yang belum diajukan; hanya pengajuannya sendiri.
+    const missing: RpsComplianceRow[] = isOwnScope
+      ? []
+      : courses
+          .filter((c) => !periodFilteredSubs.some((s) => s.course_id === c.id))
+          .map((c) => ({
+            id: c.id,
+            kodeMk: c.kode_mk,
+            namaMk: c.nama_mk,
+            sks: c.sks,
+            periode: '',
+            dosen: '-',
+            versi: '-',
+            reviewer: '-',
+            status: 'BELUM',
+          }));
+    return [...submitted, ...missing].sort((a, b) => a.kodeMk.localeCompare(b.kodeMk));
+  }, [courses, periodFilteredSubs, isOwnScope, periodNames]);
 
   const filtered = useMemo(() => {
     if (filter === 'ALL') return rows;
-    if (filter === 'DISAHKAN') return rows.filter((r) => r.status === 'DISAHKAN' || r.status === 'DISETUJUI');
+    if (filter === 'DISAHKAN') return rows.filter((r) => r.status === 'DISAHKAN');
     if (filter === 'PERLU_REVISI') return rows.filter((r) => r.status === 'PERLU_REVISI');
-    return rows.filter((r) => r.status === 'BELUM' || r.status === 'DRAF' || r.status === 'DIAJUKAN' || r.status === 'DIREVIEW');
+    return rows.filter((r) => r.status !== 'DISAHKAN' && r.status !== 'PERLU_REVISI');
   }, [rows, filter]);
 
-  const disahkanCount = rows.filter((r) => r.status === 'DISAHKAN' || r.status === 'DISETUJUI').length;
+  const disahkanCount = rows.filter((r) => r.status === 'DISAHKAN').length;
   const revisiCount = rows.filter((r) => r.status === 'PERLU_REVISI').length;
-  const dalamProsesCount = rows.filter((r) => ['DIAJUKAN', 'DIREVIEW', 'PERLU_REVISI', 'DRAF'].includes(r.status)).length;
-  const belumCount = rows.filter((r) => r.status === 'BELUM').length;
+  const pendingCount = rows.length - disahkanCount - revisiCount;
 
 
   const columns: DataTableColumn<RpsComplianceRow>[] = [
@@ -121,7 +133,7 @@ export default function Page() {
         <div>
           <span className="font-mono text-xs font-bold text-blue-700 mr-2">{r.kodeMk}</span>
           <span className="font-semibold text-slate-900 text-sm">{r.namaMk}</span>
-          <div className="text-xs text-slate-500 mt-0.5">{r.sks} SKS</div>
+          <div className="text-xs text-slate-500 mt-0.5">{[r.sks && `${r.sks} SKS`, r.periode].filter(Boolean).join(' • ')}</div>
         </div>
       ),
     },
@@ -166,15 +178,12 @@ export default function Page() {
               <option value="ALL">Semua Semester</option>
               {periods.map((p) => (
                 <option key={p.id} value={p.id}>
-                  {p.tahun_ajaran || p.tahun_akademik || '2024/2025'} — {p.semester}
+                  {p.tahun_ajaran || p.tahun_akademik || '-'} — {p.semester}
                 </option>
               ))}
             </select>
-            {isOwnScope ? (
-              <ExportMenu serverRender filename="rekap-rps-saya" />
-            ) : (
-              <ExportMenu exportEndpoint="/rps/recap" filename="rekap-kepatuhan-rps-prodi" />
-            )}
+            {/* Berkas ekspor mengikuti semester dan status yang sedang ditampilkan. */}
+            <ExportMenu serverRender filename={isOwnScope ? 'rekap-rps-saya' : 'rekap-kepatuhan-rps-prodi'} />
           </div>
         }
       />
@@ -189,10 +198,10 @@ export default function Page() {
               { value: 'ALL', label: 'Semua Mata Kuliah' },
               { value: 'DISAHKAN', label: `Disahkan (${disahkanCount})` },
               { value: 'PERLU_REVISI', label: `Belum Direvisi (${revisiCount})` },
-              { value: 'PENDING', label: `Belum Diajukan / Proses (${belumCount + dalamProsesCount - revisiCount})` },
+              { value: 'PENDING', label: `Belum Diajukan / Proses (${pendingCount})` },
             ]}
           />
-          <span className="text-xs text-slate-500 font-medium tabular-nums">Menampilkan {filtered.length} mata kuliah</span>
+          <span className="text-xs text-slate-500 font-medium tabular-nums">Menampilkan {filtered.length} RPS</span>
         </div>
 
         <MorphingTabContent activeKey={filter} orderedKeys={RPS_RECAP_KEYS}>

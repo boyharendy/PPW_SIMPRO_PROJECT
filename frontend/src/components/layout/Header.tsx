@@ -1,11 +1,13 @@
 'use client';
 
-import { useState, useRef, useMemo } from 'react';
+import { useEffect, useState, useRef, useMemo } from 'react';
 import { usePathname, useRouter } from 'next/navigation';
 import { Bell, Menu, ChevronDown, Search } from 'lucide-react';
+import { currentPeriodLabel } from '@/lib/academic-period';
+import { useToday } from '@/lib/hooks/useToday';
 import { useApp } from '@/lib/context';
-import { CANONICAL_ROLES, type Role } from '@/lib/types';
-import { NAV_ITEMS, isRoleAuthorized } from '@/lib/navigation';
+import { CANONICAL_ROLES, selectableRoles, type Role } from '@/lib/types';
+import { NAV_ITEMS, canAccess, isRoleAuthorized } from '@/lib/navigation';
 import { formatDateTime } from '@/lib/utils';
 import AnimatedDropdown from '@/components/ui/AnimatedDropdown';
 
@@ -45,8 +47,10 @@ export default function Header() {
     notifications,
     unreadCount,
     markAsRead,
+    refreshNotifications,
     setMobileSidebarOpen,
   } = useApp();
+  const today = useToday();
 
   const [showNotif, setShowNotif] = useState(false);
   const [showRoles, setShowRoles] = useState(false);
@@ -56,10 +60,23 @@ export default function Header() {
   const notifBtnRef = useRef<HTMLButtonElement>(null);
   const rolesBtnRef = useRef<HTMLButtonElement>(null);
 
-  const availableRoles =
-    user?.roles && user.roles.length > 0
-      ? CANONICAL_ROLES.filter((r) => user.roles.includes(r))
-      : [user.activeRole];
+  // Notifikasi mengikuti pekerjaan yang masih menunggu, jadi dimuat ulang tiap berpindah halaman.
+  const lastPath = useRef(pathname);
+  useEffect(() => {
+    if (lastPath.current === pathname) return;
+    lastPath.current = pathname;
+    void refreshNotifications();
+  }, [pathname, refreshNotifications]);
+
+  const openNotification = (id: string, link?: string) => {
+    markAsRead(id);
+    if (link && canAccess(link, user.activeRole)) {
+      setShowNotif(false);
+      router.push(link);
+    }
+  };
+
+  const availableRoles = selectableRoles(user.roles, user.activeRole);
 
   const visibleNavItems = useMemo(
     () => NAV_ITEMS.filter((item) => isRoleAuthorized(item.roles, user.activeRole)),
@@ -203,13 +220,13 @@ export default function Header() {
               </div>
               <div className="max-h-80 overflow-y-auto divide-y divide-slate-100">
                 {notifications.length === 0 ? (
-                  <p className="px-4 py-8 text-center text-sm text-slate-500">Tidak ada notifikasi baru</p>
+                  <p className="px-4 py-8 text-center text-sm text-slate-500">Tidak ada pekerjaan yang menunggu Anda</p>
                 ) : (
                   notifications.map((n) => (
                     <button
                       key={n.id}
                       type="button"
-                      onClick={() => markAsRead(n.id)}
+                      onClick={() => openNotification(n.id, n.tautan)}
                       className={`anime-dropdown-item w-full text-left px-4 py-3 transition-colors cursor-pointer ${
                         n.is_dibaca ? 'opacity-65 bg-white hover:bg-slate-50' : 'bg-blue-50/40 hover:bg-blue-50'
                       }`}
@@ -220,7 +237,7 @@ export default function Header() {
                         )}
                         <div className="min-w-0 flex-1">
                           <p className="text-sm font-semibold text-slate-800 truncate">{n.judul}</p>
-                          <p className="text-xs text-slate-500 mt-0.5 line-clamp-2">{n.isi}</p>
+                          <p className="text-xs text-slate-500 mt-0.5 line-clamp-2 break-words">{n.isi}</p>
                           <p className="text-[11px] text-slate-400 mt-1">{formatDateTime(n.created_at)}</p>
                         </div>
                       </div>
@@ -271,7 +288,7 @@ export default function Header() {
                 <p className="text-[11px] text-slate-400 font-semibold uppercase tracking-wider">
                   Pilih Peran Aktif
                 </p>
-                <p className="text-[11px] text-slate-500 mt-0.5">Semester Ganjil 2024/2025</p>
+                <p className="text-[11px] text-slate-500 mt-0.5">{today ? `Semester ${currentPeriodLabel(today)}` : 'Semester berjalan'}</p>
               </div>
               <div className="max-h-72 overflow-y-auto py-1">
                 {availableRoles.map((role) => (

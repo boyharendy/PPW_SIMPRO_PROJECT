@@ -81,6 +81,30 @@ func recomputeAndValidateDocPagu(doc *model.RkaDocument) (float64, error) {
 	return total, nil
 }
 
+// checkActivitySchedules memastikan jadwal kegiatan berada di tahun anggarannya, karena serapan
+// per triwulan dan penanda kegiatan terlambat dihitung dari tanggal itu.
+func checkActivitySchedules(doc *model.RkaDocument, year string) error {
+	for _, act := range doc.Activities {
+		var dates []string
+		for _, raw := range []string{act.JadwalMulai, act.JadwalSelesai} {
+			if len(raw) < 10 {
+				continue
+			}
+			if _, err := time.Parse("2006-01-02", raw[:10]); err != nil {
+				return fmt.Errorf("jadwal kegiatan %s tidak valid", act.NamaKegiatan)
+			}
+			if raw[:4] != year {
+				return fmt.Errorf("jadwal kegiatan %s harus berada di tahun anggaran %s", act.NamaKegiatan, year)
+			}
+			dates = append(dates, raw[:10])
+		}
+		if len(dates) == 2 && dates[1] < dates[0] {
+			return fmt.Errorf("jadwal selesai kegiatan %s mendahului jadwal mulai", act.NamaKegiatan)
+		}
+	}
+	return nil
+}
+
 // collectActivityItems menyalin pos yang hanya ditulis di dalam kegiatan ke daftar pos dokumen,
 // karena realisasi dan serapan dihitung dari daftar itu.
 func collectActivityItems(doc *model.RkaDocument) {
@@ -113,6 +137,9 @@ func (u *rkaUsecase) CreateRka(doc *model.RkaDocument) (*model.RkaDocument, erro
 	doc.TahunAnggaran = model.FlexString(strconv.Itoa(year))
 	if existing, findErr := u.repo.FindByYear(string(doc.TahunAnggaran)); findErr == nil && existing != nil {
 		return nil, fmt.Errorf("dokumen RKA tahun anggaran %d sudah ada", year)
+	}
+	if err := checkActivitySchedules(doc, strconv.Itoa(year)); err != nil {
+		return nil, err
 	}
 	total, err := recomputeAndValidateDocPagu(doc)
 	if err != nil {
@@ -190,6 +217,12 @@ func (u *rkaUsecase) UpdateRkaAs(tahun string, doc *model.RkaDocument, role mode
 		// Pembaruan status/metadata saja: pagu yang tersimpan tidak boleh ikut menjadi nol.
 		doc.PaguTotal = existing.PaguTotal
 		return u.repo.Update(tahun, doc)
+	}
+	// Dokumen lama yang sudah disahkan tetap dapat ditutup walau jadwalnya belum rapi.
+	if !ratifiedBudget(existingStatus) || approvalChanged {
+		if err := checkActivitySchedules(doc, strings.TrimSpace(string(existing.TahunAnggaran))); err != nil {
+			return nil, err
+		}
 	}
 	return u.UpdateRka(tahun, doc)
 }

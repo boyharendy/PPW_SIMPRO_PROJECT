@@ -16,6 +16,7 @@ import type { DataTableColumn } from '@/components/ui/DataTable';
 import { StatusBadge } from '@/components/ui/StatusBadge';
 import {
   canUserDeleteTrip,
+  isTripReportable,
   getTripLeadName,
   getTripPolicyWarnings,
   getTripTotalEstimasi,
@@ -35,7 +36,6 @@ interface BuildTripColumnsOptions {
   isKaprodi: boolean;
   isAdminProdi: boolean;
   isDosen: boolean;
-  dosenScope: 'MINE' | 'ALL';
   rkaDocs: RkaDocument[];
   userNames?: TripUserNameLookup;
   onApprove: (trip: BusinessTrip) => void;
@@ -51,7 +51,6 @@ export function buildTripTableColumns({
   isKaprodi,
   isAdminProdi,
   isDosen,
-  dosenScope,
   rkaDocs,
   userNames,
   onApprove,
@@ -71,14 +70,7 @@ export function buildTripTableColumns({
 
         return (
           <div className="min-w-0 max-w-md">
-            <div className="flex items-center gap-1.5 flex-wrap">
-              <p className="text-sm font-semibold text-slate-800">{row.tujuan}</p>
-              {isDosen && dosenScope === 'ALL' && isOwner && (
-                <span className="rounded-full bg-blue-50 text-blue-700 border border-blue-200 px-2 py-0.5 text-[10px] font-semibold">
-                  Milik Saya
-                </span>
-              )}
-            </div>
+            <p className="text-sm font-semibold text-slate-800">{row.tujuan}</p>
             <p className="text-xs text-slate-500 truncate max-w-[320px]">{row.maksud_kegiatan}</p>
 
             {row.status === 'PERLU_REVISI' && row.catatan_keputusan && (
@@ -171,17 +163,13 @@ export function buildTripTableColumns({
         const isOwner = isTripOwnedByUser(row, userId);
         const canDosenEdit =
           isDosen && isOwner && (row.status === 'DRAF' || row.status === 'PERLU_REVISI');
-        const canDosenReport =
-          isDosen &&
-          isOwner &&
-          (row.status === 'DISETUJUI' ||
-            (row.status === 'DILAPORKAN' && Boolean(row.is_belum_lengkap)));
+        const canDosenReport = isDosen && isOwner && isTripReportable(row);
 
         const resolvedRole = currentRole || (isKaprodi ? 'KAPRODI' : isAdminProdi ? 'ADMIN_PRODI' : 'DOSEN');
         const canDelete = Boolean(onDelete) && canUserDeleteTrip(row, actor || userId, resolvedRole);
 
         return (
-          <div className="flex items-center justify-end gap-2 whitespace-nowrap">
+          <div className="flex flex-wrap items-center justify-end gap-2 whitespace-nowrap">
             {isKaprodi && row.status === 'DIAJUKAN' && (
               <button
                 type="button"

@@ -9,10 +9,11 @@ import { StatusBadge } from '@/components/ui/StatusBadge';
 import { ExportMenu } from '@/components/ui/ExportMenu';
 import Modal from '@/components/ui/Modal';
 import LoadErrorNotice, { errorText, loadOk } from '@/components/ui/LoadErrorNotice';
-import { formatDateShort } from '@/lib/utils';
+import { formatDateShort, formatDecimal, getStatusLabel } from '@/lib/utils';
 import { useApp } from '@/lib/context';
 import { referenceService, surveyService } from '@/lib/api';
 import type { Partner, PartnerSurveyResponse, PartnerSurveyInvitation, PartnerSurveyTemplate, SurveyProgram } from '@/lib/types';
+import { surveyProgramOptions } from '@/lib/survey-programs';
 import MotionCard from '@/components/motion/MotionCard';
 import WordRevealHeading from '@/components/motion/WordRevealHeading';
 import MorphingTabBar from '@/components/motion/MorphingTabBar';
@@ -52,6 +53,8 @@ const KOORDINATOR_ROLES = new Set(['KOORDINATOR_KP_PSI_PDLK', 'KOORDINATOR_KP', 
 export default function Page() {
   const { user } = useApp();
   const isKoordinator = KOORDINATOR_ROLES.has(user.activeRole);
+  // Koordinator satu program tidak memerlukan saringan program.
+  const programOptions = surveyProgramOptions(user.activeRole);
   const isKaprodi = user.activeRole === 'KAPRODI';
   const canAccess = isKoordinator || isKaprodi;
 
@@ -206,9 +209,9 @@ export default function Page() {
         return computeRow(
           r.id,
           tmpl,
-          r.placement?.partner?.nama_mitra || 'Mitra Industri',
-          r.placement?.program || tmpl?.program || 'KP',
-          r.placement?.student?.nama_lengkap || 'Mahasiswa',
+          r.nama_mitra || r.placement?.partner?.nama_mitra || 'Mitra Industri',
+          r.program || r.placement?.program || tmpl?.program || 'KP',
+          r.nama_mahasiswa || r.placement?.student?.nama_lengkap || 'Mahasiswa',
           r.nama_pengisi,
           r.jabatan_pengisi || 'Pembimbing Lapangan',
           'DIISI',
@@ -266,7 +269,7 @@ export default function Page() {
           {r.skor !== null && (
             <span className="inline-flex items-center gap-1 text-xs font-bold text-blue-700 bg-blue-50 px-2 py-0.5 rounded-md border border-blue-200">
               <Star size={12} className="fill-blue-600 text-blue-600" />
-              {r.skor.toFixed(2)} / {r.skalaMaks}.0
+              {formatDecimal(r.skor)} / {r.skalaMaks}
             </span>
           )}
         </div>
@@ -310,7 +313,7 @@ export default function Page() {
         title="Kepuasan Mitra"
         description={
           isKoordinator
-            ? 'Kelola instrumen kuesioner, distribusi tautan evaluasi, dan pencatatan respons mitra KP, PSI, serta PDLK.'
+            ? `Kelola instrumen kuesioner, tautan evaluasi, dan respons mitra ${programOptions.map((o) => o.value).join(', ')}.`
             : 'Pemantauan indeks kepuasan, tingkat respons, dan hasil evaluasi mitra industri lintas program prodi.'
         }
         actions={
@@ -361,12 +364,14 @@ export default function Page() {
                 className="input-field pl-9 py-1.5 text-sm"
               />
             </div>
-            <MorphingTabBar
-              layoutId="kepuasan-mitra-program"
-              value={selectedProgram}
-              onChange={setSelectedProgram}
-              options={PROGRAM_KEYS.map((prog) => ({ value: prog, label: prog === 'SEMUA' ? 'Semua Program' : prog }))}
-            />
+            {programOptions.length > 1 && (
+              <MorphingTabBar
+                layoutId="kepuasan-mitra-program"
+                value={selectedProgram}
+                onChange={setSelectedProgram}
+                options={PROGRAM_KEYS.map((prog) => ({ value: prog, label: prog === 'SEMUA' ? 'Semua Program' : prog }))}
+              />
+            )}
           </div>
         </div>
 
@@ -387,7 +392,7 @@ export default function Page() {
               <div className="flex justify-between gap-2"><span>Mitra Industri:</span><span className="font-semibold text-slate-900">{detailRow.mitra}</span></div>
               <div className="flex justify-between gap-2"><span>Mahasiswa &amp; Program:</span><span className="font-semibold text-slate-900">{detailRow.mahasiswa} ({detailRow.program})</span></div>
               <div className="flex justify-between gap-2"><span>Penilai:</span><span className="font-semibold text-slate-900">{detailRow.penilai} — {detailRow.jabatan}</span></div>
-              <div className="flex justify-between gap-2"><span>Status &amp; Sumber:</span><span className="font-semibold text-slate-900">{detailRow.status} ({detailRow.sumber})</span></div>
+              <div className="flex justify-between gap-2"><span>Status &amp; Sumber:</span><span className="font-semibold text-slate-900">{getStatusLabel(detailRow.status)} ({getStatusLabel(detailRow.sumber)})</span></div>
             </div>
             {detailRow.aspekScores.length > 0 && (
               <div className="space-y-2">
@@ -399,7 +404,7 @@ export default function Page() {
                       <div className="text-xs text-slate-500">Bobot {a.bobot}%</div>
                     </div>
                     <span className="font-semibold text-blue-700 bg-blue-50 px-2.5 py-0.5 rounded-md text-xs border border-blue-200">
-                      {a.skor.toFixed(1)} / {detailRow.skalaMaks}.0
+                      {a.skor} / {detailRow.skalaMaks}
                     </span>
                   </div>
                 ))}

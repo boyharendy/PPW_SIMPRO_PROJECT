@@ -154,6 +154,8 @@ func hasMahasiswaAuthorOrUploader(pub *model.Publication) bool {
 	return false
 }
 
+var errInvalidPubType = errors.New("jenis publikasi tidak dikenal; pilih Jurnal, Prosiding, Buku, atau HKI")
+
 func (u *publicationUsecase) CreatePublication(userID string, pub *model.Publication) (*model.Publication, error) {
 	if strings.TrimSpace(pub.Judul) == "" {
 		return nil, errors.New("judul publikasi wajib diisi")
@@ -163,6 +165,12 @@ func (u *publicationUsecase) CreatePublication(userID string, pub *model.Publica
 	}
 	if err := validatePublicationYear(pub.TahunTerbit); err != nil {
 		return nil, err
+	}
+	if pub.Tipe == "" {
+		pub.Tipe = model.PublicationType(pub.Jenis)
+	}
+	if !pub.Tipe.Valid() {
+		return nil, errInvalidPubType
 	}
 	pub.CreatedBy = userID
 	if u.refs != nil && len(pub.Authors) == 0 {
@@ -222,6 +230,9 @@ func (u *publicationUsecase) UpdatePublication(id string, pub *model.Publication
 	if pub.Tipe == "" {
 		pub.Tipe = existing.Tipe
 	}
+	if !pub.Tipe.Valid() {
+		return nil, errInvalidPubType
+	}
 	if pub.NamaJurnalKonferensi == "" && pub.NamaTarget != "" {
 		pub.NamaJurnalKonferensi = pub.NamaTarget
 	}
@@ -260,11 +271,12 @@ func (u *publicationUsecase) SubmitPublication(id, userID, bukti string) error {
 	if err != nil {
 		return err
 	}
+	verified := existing.StatusVerifikasi == "TERVERIFIKASI"
 	if err := u.AddStageLog(id, userID, &model.PublicationStageLog{Tahap: model.PubStatusDiajukan, TautanBukti: bukti}); err != nil {
 		return err
 	}
 	// Publikasi yang melibatkan mahasiswa masuk antrean dosen verifikator lebih dulu.
-	if hasMahasiswaAuthorOrUploader(existing) {
+	if !verified && hasMahasiswaAuthorOrUploader(existing) {
 		return u.repo.UpdateStatus(id, model.PubStatusMenungguVerifikasi)
 	}
 	return nil
@@ -356,7 +368,8 @@ func (u *publicationUsecase) AddStageLog(id string, userID string, log *model.Pu
 	log.DicatatOleh = userID
 	log.ID = ""
 	log.StatusVerifikasi = "TIDAK_PERLU"
-	if needsVerifier {
+	// Tahap sesudah karya terverifikasi tidak ikut diklaim sudah diperiksa verifikator.
+	if needsVerifier && existing.StatusVerifikasi != "TERVERIFIKASI" {
 		log.StatusVerifikasi = existing.StatusVerifikasi
 	}
 	return u.repo.AddStageLog(log)

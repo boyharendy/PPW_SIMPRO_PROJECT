@@ -5,6 +5,7 @@ import { ExportMenu } from '@/components/ui/ExportMenu';
 import { useCaseData } from '@/components/aduan/CaseList';
 import MotionCard from '@/components/motion/MotionCard';
 import WordRevealHeading from '@/components/motion/WordRevealHeading';
+import { formatDecimal } from '@/lib/utils';
 
 interface Recap {
   total_aduan: number;
@@ -12,6 +13,8 @@ interface Recap {
   selesai?: number;
   rata_rata_waktu_penyelesaian_hari?: number;
   rata_rata_kepuasan_pelapor?: number;
+  total_tereskalasi_kaprodi?: number;
+  total_diteruskan_satgas?: number;
   kategori_distribusi: Record<string, number>;
   status_distribusi: Record<string, number>;
 }
@@ -23,6 +26,21 @@ export default function Page() {
 
   const kategoriEntries = Object.entries(data?.kategori_distribusi || {});
   const statusEntries = Object.entries(data?.status_distribusi || {});
+
+  const selesai = data?.total_selesai ?? data?.selesai ?? 0;
+  const lamaHari = data?.rata_rata_waktu_penyelesaian_hari ?? 0;
+  const kepuasan = data?.rata_rata_kepuasan_pelapor ?? 0;
+  const ringkasan = [
+    { label: 'Total aduan', value: String(totalAduan) },
+    { label: 'Selesai atau ditutup', value: String(selesai) },
+    {
+      label: 'Rata-rata waktu penyelesaian',
+      value: selesai > 0 ? lamaHari < 1 ? 'Kurang dari 1 hari' : `${formatDecimal(lamaHari, 1)} hari` : 'Belum ada',
+    },
+    { label: 'Penilaian kepuasan pelapor', value: kepuasan > 0 ? `${formatDecimal(kepuasan, 2, 0)} dari 5` : 'Belum ada' },
+    { label: 'Dieskalasi ke Kaprodi', value: String(data?.total_tereskalasi_kaprodi ?? 0) },
+    { label: 'Diteruskan ke Satgas', value: String(data?.total_diteruskan_satgas ?? 0) },
+  ];
 
   return (
     <div className="space-y-6">
@@ -40,6 +58,17 @@ export default function Page() {
         <div className="card py-12 text-center text-sm text-slate-500">Memuat rekap statistik aduan...</div>
       ) : (
         <>
+          <MotionCard as="section" index={0} interactive={false} className="card space-y-3">
+            <WordRevealHeading as="h2" text="Ringkasan Penyelesaian" className="text-base font-semibold text-slate-900" />
+            <dl className="grid grid-cols-2 md:grid-cols-3 gap-x-6 gap-y-4">
+              {ringkasan.map((item) => (
+                <div key={item.label}>
+                  <dt className="text-xs text-slate-500">{item.label}</dt>
+                  <dd className="text-lg font-semibold text-slate-900">{item.value}</dd>
+                </div>
+              ))}
+            </dl>
+          </MotionCard>
           <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
             <MotionCard as="section" index={0} interactive={false} className="card space-y-3">
               <WordRevealHeading as="h2" text="Distribusi per Kategori Aduan" className="text-base font-semibold text-slate-900" />

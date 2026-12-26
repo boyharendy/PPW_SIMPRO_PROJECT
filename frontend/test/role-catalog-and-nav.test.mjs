@@ -1,7 +1,9 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { NAV_ITEMS, isNavItemVisible } from '../src/lib/navigation.ts';
-import { canManageRole, ROLE_CATALOG } from '../src/lib/role-catalog.ts';
+import {
+  addedRoleLabels, canManageRole, coordinatorPrograms, fitsAccountType, ROLE_CATALOG, roleSummary, withCoordinatorPrograms,
+} from '../src/lib/role-catalog.ts';
 import fs from 'node:fs';
 
 const item = (href) => NAV_ITEMS.find((n) => n.href === href);
@@ -59,7 +61,11 @@ test('Dosen punya rekap miliknya sendiri untuk Publikasi, Perjalanan Dinas, dan 
   assert.match(trip, /isTripOwnedByUser\(t, user\.id\)/);
   assert.match(rps, /s\.dosen_pengampu_id === user\.id/);
   // Ekspor rekap prodi tidak ditawarkan pada lingkup milik sendiri (endpoint /recap ditolak untuk Dosen).
-  for (const code of [pub, trip, rps]) assert.match(code, /isOwnScope \? \(\s*<ExportMenu serverRender filename=/);
+  assert.match(pub, /isOwnScope \? \(\s*<ExportMenu serverRender filename=/);
+  assert.match(trip, /<ExportMenu serverRender filename=/);
+  // Rekap RPS selalu mengekspor tabel yang tampil, sesuai semester yang dipilih, untuk semua peran.
+  assert.match(rps, /<ExportMenu serverRender filename=/);
+  assert.doesNotMatch(rps, /exportEndpoint/);
 });
 
 test('log audit hanya untuk Kaprodi; dasbor menunggu sesi peran sebelum dirender', () => {
@@ -80,4 +86,30 @@ test('rekap lingkup sendiri tetap diekspor sebagai .xlsx/.pdf asli lewat /export
   assert.match(src('app/dashboard/rka/[tahun]/realisasi/page.tsx'), /<ExportMenu serverRender/);
   // Halaman modul 1–6 (sertifikat) tidak ikut berubah perilakunya.
   assert.doesNotMatch(src('app/dashboard/sertifikat/rekap/page.tsx'), /serverRender/);
+});
+
+test('Atur Peran: pilihan mengikuti jenis akun, sama dengan aturan backend', () => {
+  const offered = (type) => ROLE_CATALOG.flatMap((g) => g.roles).map((r) => r.role).filter((r) => fitsAccountType(type, r));
+  assert.deepEqual(offered('MAHASISWA'), ['MAHASISWA', 'KETUA_KELAS', 'PENGURUS_HIMPUNAN']);
+  assert.deepEqual(offered('TENDIK'), ['PENGELOLA_ADUAN']);
+  assert.equal(offered('DOSEN').includes('KETUA_KELAS'), false);
+  assert.equal(offered('').length, ROLE_CATALOG.flatMap((g) => g.roles).length);
+
+  const go = fs.readFileSync(new URL('../../backend/internal/usecase/admin_account_roles.go', import.meta.url), 'utf8');
+  for (const [type, key] of [['MAHASISWA', 'accountStudent'], ['DOSEN', 'accountLecturer'], ['TENDIK', 'accountStaff']]) {
+    const block = go.match(new RegExp(`${key}:\\s*\\{([^}]*)\\}`))[1];
+    assert.deepEqual([...block.matchAll(/"([A-Z_]+)"/g)].map((m) => m[1]).sort(), offered(type).sort(), type);
+  }
+});
+
+test('Koordinator tampil sebagai satu peran dan disimpan per program', () => {
+  const all = ['DOSEN', 'KOORDINATOR_KP', 'KOORDINATOR_KP_PSI_PDLK', 'KOORDINATOR_PDLK', 'KOORDINATOR_PSI'];
+  assert.deepEqual(roleSummary(all).map((r) => r.label), ['Dosen', 'Koordinator KP, PSI, PDLK']);
+
+  const narrowed = withCoordinatorPrograms(all, ['PSI', 'KP'], all);
+  assert.deepEqual(narrowed, ['DOSEN', 'KOORDINATOR_KP', 'KOORDINATOR_PSI']);
+  assert.deepEqual(addedRoleLabels(narrowed, all), ['Koordinator PDLK']);
+  assert.deepEqual(withCoordinatorPrograms(narrowed, ['KP', 'PSI', 'PDLK'], all).sort(), [...all].sort());
+  assert.deepEqual(withCoordinatorPrograms(['DOSEN'], ['KP', 'PSI', 'PDLK'], ['DOSEN']), ['DOSEN', 'KOORDINATOR_KP_PSI_PDLK']);
+  assert.deepEqual(coordinatorPrograms(withCoordinatorPrograms(all, [], all)), []);
 });

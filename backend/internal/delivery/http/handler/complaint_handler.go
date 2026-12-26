@@ -151,7 +151,7 @@ func (h *ComplaintHandler) GetPublicComplaint(c *gin.Context) {
 	messages := make([]gin.H, 0)
 	for _, m := range row.Messages {
 		if !m.IsCatatanInternal {
-			messages = append(messages, gin.H{"pengirim": m.SenderType, "isi": m.Pesan, "tanggal": m.CreatedAt.Format("2006-01-02"), "lampiran_id": attachmentID(m.LampiranURL)})
+			messages = append(messages, gin.H{"pengirim": m.SenderType, "isi": m.Pesan, "tanggal": m.CreatedAt.In(model.WIB).Format("2006-01-02"), "lampiran_id": attachmentID(m.LampiranURL)})
 		}
 	}
 	// Disposisi adalah urusan internal; pelapor melihatnya sebagai sedang ditindaklanjuti.
