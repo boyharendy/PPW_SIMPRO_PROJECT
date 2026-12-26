@@ -548,10 +548,12 @@ export default function Sidebar() {
                 const catItems = visibleItems.filter((i) => (i.category || 'Lainnya') === cat);
                 if (catItems.length === 0) return null;
 
-                // 1. Dashboard Utama (Standalone direct navigation)
-                if (cat === 'Utama') {
+                // 1. Dashboard Utama & kategori berisi satu menu: tautan langsung
+                //    (tanpa dropdown yang isinya hanya satu item bernama sama).
+                if (cat === 'Utama' || catItems.length === 1) {
                   const mainItem = catItems[0];
                   const isActive = mainItem.href === activeItemHref;
+                  const mainBadge = getItemBadge(mainItem);
                   const MainIcon = iconMap[mainItem.icon] || LayoutDashboard;
 
                   return (
@@ -595,6 +597,15 @@ export default function Sidebar() {
                         }}
                       >
                         <span className="truncate">{mainItem.title}</span>
+                        {mainBadge > 0 && (
+                          <span
+                            className={`ml-1.5 flex-shrink-0 text-xs font-bold px-2 py-0.5 rounded-full ${
+                              isActive ? 'bg-white text-blue-600' : 'bg-blue-600 text-white'
+                            }`}
+                          >
+                            {mainBadge}
+                          </span>
+                        )}
                       </div>
                     </Link>
                   );

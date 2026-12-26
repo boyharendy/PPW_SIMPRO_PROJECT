@@ -776,7 +776,7 @@ export interface NavItem {
 // ============================================================
 // SIMPRO — Modul 1: Laporan Perwalian (Ketua Kelas & Dosen Wali)
 // ============================================================
-export type PerwalianStatus = 'BELUM' | 'DRAF' | 'TERKIRIM' | 'TERVERIFIKASI';
+export type PerwalianStatus = 'BELUM' | 'DRAF' | 'TERKIRIM' | 'REVISI' | 'TERVERIFIKASI';
 export type PerwalianSessionType = 'AWAL_SEMESTER' | 'TENGAH_SEMESTER' | 'AKHIR_SEMESTER';
 
 export interface AttentionStudent {

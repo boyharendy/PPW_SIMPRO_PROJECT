@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useMemo } from 'react';
 import Link from 'next/link';
 import PageHeader from '@/components/ui/PageHeader';
 import DataTable from '@/components/ui/DataTable';
@@ -13,7 +13,9 @@ import { perwalianService } from '@/lib/api/services/perwalian.service';
 import { getErrorMessage } from '@/lib/api/demo-mode';
 import { mockPerwalianRecurringIssues } from '@/lib/mock-data';
 import type { PerwalianRecurringIssue, ClassPerwalianReport, DosenWaliSessionReport } from '@/lib/types';
-import { formatDate } from '@/lib/utils';
+import { formatDate, getStatusLabel } from '@/lib/utils';
+import { downloadWordTable, printAsPdf } from '@/lib/export-file';
+import { periodKey, periodKeyLabel, useActivePeriod } from '@/lib/period-scope';
 import {
   ArrowLeft,
   FileDown,
@@ -36,21 +38,56 @@ interface ExtendedIssue extends PerwalianRecurringIssue {
   rencana_aksi?: string;
 }
 
+// Isian bawaan formulir Ketua Kelas saat kolom dikosongkan; bukan kendala sungguhan.
+const DEFAULT_KENDALA = ['tidak ada kendala akademik mayor.', 'tidak ada kendala sarana prasarana.'];
+
+/** Isu dari kendala yang benar-benar dilaporkan Ketua Kelas, dikelompokkan per teks yang sama. */
+function deriveIssuesFromReports(reports: ClassPerwalianReport[]): ExtendedIssue[] {
+  const groups = new Map<string, ExtendedIssue>();
+  const add = (text: string | undefined, kategori: PerwalianRecurringIssue['kategori'], kelas: string) => {
+    const isu = (text || '').trim();
+    if (!isu || DEFAULT_KENDALA.includes(isu.toLowerCase())) return;
+    const key = `${kategori}:${isu.toLowerCase()}`;
+    const current = groups.get(key) || {
+      id: `isu-${groups.size + 1}`,
+      kategori,
+      isu,
+      jumlah_kemunculan: 0,
+      kelas_terdampak: [],
+      tingkat_urgensi: 'RENDAH' as const,
+    };
+    current.jumlah_kemunculan += 1;
+    if (!current.kelas_terdampak.includes(kelas)) current.kelas_terdampak.push(kelas);
+    current.tingkat_urgensi = current.jumlah_kemunculan >= 3 ? 'TINGGI' : current.jumlah_kemunculan === 2 ? 'SEDANG' : 'RENDAH';
+    groups.set(key, current);
+  };
+  reports.forEach((r) => {
+    add(r.kendala_akademik, 'AKADEMIK', r.kelas);
+    add(r.kendala_non_akademik, 'FASILITAS', r.kelas);
+  });
+  return Array.from(groups.values()).sort((a, b) => b.jumlah_kemunculan - a.jumlah_kemunculan);
+}
+
 export default function RekapPerwalianPage() {
-  const { currentRole } = useUser();
+  const { currentRole, user } = useUser();
   const { isAuthenticated } = useApp();
   const canAccessRecap =
     currentRole === 'KAPRODI' || currentRole === 'DOSEN_WALI' || currentRole === 'ADMIN_PRODI';
   const isKaprodi = currentRole === 'KAPRODI';
 
-  const [selectedSemester, setSelectedSemester] = useState('2024/2025 GANJIL');
+  // Kosong = periode berjalan; rekap & isu dihitung per periode.
+  const activePeriod = useActivePeriod();
+  const [pickedPeriod, setSelectedSemester] = useState('');
+  const selectedSemester = pickedPeriod || (activePeriod ? periodKey(activePeriod) : '');
   const [filterKategori, setFilterKategori] = useState<string>('ALL');
   const [filterAngkatan, setFilterAngkatan] = useState<string>('ALL');
   const [isExporting, setIsExporting] = useState(false);
   const [exportNotice, setExportNotice] = useState<string | null>(null);
 
   // Issues state with Kaprodi action
-  const [issues, setIssues] = useState<ExtendedIssue[]>(
+  // Rencana tindak lanjut yang diisi Kaprodi pada sesi ini (per id isu).
+  const [issueActions, setIssueActions] = useState<Record<string, Pick<ExtendedIssue, 'status_solusi' | 'rencana_aksi'>>>({});
+  const [demoIssues] = useState<ExtendedIssue[]>(() =>
     mockPerwalianRecurringIssues.map((isu) => ({
       ...isu,
       status_solusi: isu.tingkat_urgensi === 'TINGGI' ? 'DIJADWALKAN_RAPAT' : 'DALAM_PENANGANAN',
@@ -65,7 +102,22 @@ export default function RekapPerwalianPage() {
   const [showOfficialDocModal, setShowOfficialDocModal] = useState(false);
 
   const [classReports, setClassReports] = useState<ClassPerwalianReport[]>([]);
+  const periodReports = useMemo(
+    () => classReports.filter((r) => periodKey(r) === selectedSemester),
+    [classReports, selectedSemester]
+  );
+  // Saat login, isu dihitung dari laporan kelas periode terpilih; data contoh hanya untuk mode demo.
+  const issues = useMemo(
+    () =>
+      (isAuthenticated ? deriveIssuesFromReports(periodReports) : demoIssues).map((i) => ({ ...i, ...issueActions[i.id] })),
+    [isAuthenticated, periodReports, demoIssues, issueActions]
+  );
   const [dosenSessions, setDosenSessions] = useState<DosenWaliSessionReport[]>([]);
+  const periodSessions = dosenSessions.filter((s) => periodKey(s) === selectedSemester);
+  const periodOptions = Array.from(
+    new Set([selectedSemester, ...classReports.map(periodKey)].filter(Boolean))
+  ).sort().reverse();
+  const angkatanOptions = Array.from(new Set(periodReports.map((r) => r.angkatan))).sort();
   const [loading, setLoading] = useState(true);
 
   const [loadError, setLoadError] = useState<string | null>(null);
@@ -90,7 +142,11 @@ export default function RekapPerwalianPage() {
     };
   }, [isAuthenticated]);
 
-  const verifiedReports = classReports.filter((r) => r.status === 'TERVERIFIKASI');
+  const verifiedReports = periodReports.filter((r) => r.status === 'TERVERIFIKASI');
+  const complianceLabel = periodReports.length > 0
+    ? `${Math.round((verifiedReports.length / periodReports.length) * 100)}%`
+    : '-';
+  const agendaCount = issues.filter((i) => Boolean(i.rencana_aksi && i.rencana_aksi.trim())).length;
 
   const filteredReports = verifiedReports.filter((r) => {
     return filterAngkatan === 'ALL' || r.angkatan.toString() === filterAngkatan;
@@ -101,30 +157,47 @@ export default function RekapPerwalianPage() {
   });
 
   const handleExport = (format: 'PDF' | 'WORD') => {
+    if (format === 'PDF') {
+      printAsPdf();
+      return;
+    }
     setIsExporting(true);
-    setTimeout(() => {
-      setIsExporting(false);
-      setExportNotice(`Dokumen Resmi Rekapitulasi Laporan Perwalian (${format}) Semester ${selectedSemester} berhasil digenerate dan diunduh.`);
+    try {
+      downloadWordTable(
+        `rekap-perwalian-${selectedSemester.replace(/[^0-9A-Za-z]+/g, '-')}.doc`,
+        `Rekapitulasi Laporan Perwalian ${periodKeyLabel(selectedSemester)}`,
+        ['Kelas', 'Angkatan', 'Semester', 'Ketua Kelas', 'Dosen Wali', 'Status', 'Kendala Akademik', 'Kendala Non-Akademik'],
+        periodReports.map((r) => [
+          r.kelas,
+          r.angkatan,
+          `${r.semester} ${r.tahun_akademik}`,
+          r.ketua_kelas_nama,
+          r.dosen_wali_nama || '-',
+          getStatusLabel(r.status),
+          r.kendala_akademik,
+          r.kendala_non_akademik,
+        ])
+      );
+      setExportNotice(`Rekap ${periodReports.length} laporan kelas ${periodKeyLabel(selectedSemester)} diunduh sebagai dokumen Word.`);
       setTimeout(() => setExportNotice(null), 5000);
-    }, 1000);
+    } finally {
+      setIsExporting(false);
+    }
   };
 
   const handleSaveIssueAction = () => {
     if (!selectedIssue) return;
-    setIssues(
-      issues.map((i) =>
-        i.id === selectedIssue.id
-          ? {
-              ...i,
-              status_solusi: 'DIJADWALKAN_RAPAT',
-              rencana_aksi: actionInput || i.rencana_aksi,
-            }
-          : i
-      )
-    );
+    setIssueActions((prev) => ({
+      ...prev,
+      [selectedIssue.id]: { status_solusi: 'DIJADWALKAN_RAPAT', rencana_aksi: actionInput || selectedIssue.rencana_aksi },
+    }));
     setSelectedIssue(null);
     setActionInput('');
-    setExportNotice(`Rencana tindak lanjut Kaprodi untuk isu "${selectedIssue.isu}" berhasil disimpan.`);
+    setExportNotice(
+      isAuthenticated
+        ? `Rencana tindak lanjut untuk isu "${selectedIssue.isu}" dicatat di tampilan ini. Penyimpanan ke server belum tersedia, jadi salin ke notulen rapat prodi.`
+        : `Rencana tindak lanjut Kaprodi untuk isu "${selectedIssue.isu}" berhasil disimpan.`
+    );
     setTimeout(() => setExportNotice(null), 5000);
   };
 
@@ -285,7 +358,7 @@ export default function RekapPerwalianPage() {
       )}
 
       {/* Stat Cards */}
-      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+      <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4">
         <StatCard
           title="Isu Berulang Terdeteksi"
           value={issues.length.toString()}
@@ -300,14 +373,14 @@ export default function RekapPerwalianPage() {
         />
         <StatCard
           title="Tingkat Kepatuhan Pengisian"
-          value="85%"
-          description="Kelas telah menyelesaikan laporan"
+          value={complianceLabel}
+          description={`${verifiedReports.length} dari ${periodReports.length} laporan kelas terverifikasi`}
           icon="Users"
         />
         <StatCard
           title="Agenda Tindak Lanjut"
-          value="4 Agenda"
-          description="Masuk rencana aksi pimpinan prodi"
+          value={`${agendaCount} Agenda`}
+          description="Isu dengan rencana tindak lanjut"
           icon="Building"
         />
       </div>
@@ -346,8 +419,9 @@ export default function RekapPerwalianPage() {
                 onChange={(e) => setSelectedSemester(e.target.value)}
                 className="rounded-lg border border-slate-300 p-1.5 text-xs font-semibold text-slate-700 bg-white"
               >
-                <option value="2024/2025 GANJIL">2024/2025 Ganjil</option>
-                <option value="2023/2024 GENAP">2023/2024 Genap</option>
+                {periodOptions.map((key) => (
+                  <option key={key} value={key}>{periodKeyLabel(key)}</option>
+                ))}
               </select>
             </div>
           </div>
@@ -381,16 +455,16 @@ export default function RekapPerwalianPage() {
               className="rounded-lg border border-slate-300 p-1.5 text-xs text-slate-700 bg-white font-semibold"
             >
               <option value="ALL">Semua Angkatan</option>
-              <option value="2022">Angkatan 2022</option>
-              <option value="2023">Angkatan 2023</option>
-              <option value="2024">Angkatan 2024</option>
+              {angkatanOptions.map((a) => (
+                <option key={a} value={String(a)}>Angkatan {a}</option>
+              ))}
             </select>
           </div>
         </div>
 
         <div className="space-y-5">
           {filteredReports.map((report) => {
-            const sessions = dosenSessions.filter((s) => s.kelas === report.kelas);
+            const sessions = periodSessions.filter((s) => s.kelas === report.kelas);
             return (
               <div key={report.id} className="p-5 rounded-xl border border-slate-200 bg-slate-50/50 space-y-4">
                 <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 border-b border-slate-200 pb-3">
@@ -547,26 +621,37 @@ export default function RekapPerwalianPage() {
                   LAPORAN KOMPILASI PERWALIAN MAHASISWA
                 </h5>
                 <p className="text-[11px] text-slate-600">
-                  Semester Ganjil Tahun Akademik 2024/2025
+                  Periode {selectedSemester ? periodKeyLabel(selectedSemester) : '-'}
                 </p>
               </div>
 
               <div className="font-sans space-y-2 text-[11px] text-slate-700">
-                <p><strong>1. Ringkasan Kepatuhan:</strong> 85% kelas telah menyelesaikan pelaporan dan verifikasi Dosen Wali.</p>
-                <p><strong>2. Rekap Isu Berulang:</strong> Terdeteksi 4 kelompok isu utama (Fasilitas Lab, Jadwal Tugas Besar, Kehadiran Pagi, dan Finansial UKT).</p>
-                <p><strong>3. Daftar Kelas Terverifikasi:</strong> IF-2022-A, SI-2023-B (Lampiran lengkap terlampir).</p>
+                <p>
+                  <strong>1. Ringkasan Kepatuhan:</strong>{' '}
+                  {periodReports.length > 0
+                    ? `${complianceLabel} laporan kelas (${verifiedReports.length} dari ${periodReports.length}) telah diverifikasi Dosen Wali.`
+                    : 'Belum ada laporan kelas yang masuk.'}
+                </p>
+                <p>
+                  <strong>2. Rekap Isu Berulang:</strong>{' '}
+                  {issues.length > 0 ? `Terdeteksi ${issues.length} isu berulang yang perlu ditindaklanjuti.` : 'Tidak ada isu berulang yang terdeteksi.'}
+                </p>
+                <p>
+                  <strong>3. Daftar Kelas Terverifikasi:</strong>{' '}
+                  {verifiedReports.length > 0 ? verifiedReports.map((r) => r.kelas).join(', ') : 'Belum ada.'}
+                </p>
               </div>
 
               <div className="pt-6 font-sans flex justify-between text-center text-[11px] text-slate-800">
                 <div>
                   <p>Mengetahui,</p>
-                  <p className="font-bold mt-12">Dr. Ahmad Fauzi, M.T.</p>
+                  <p className="font-bold mt-12">{isKaprodi && user?.nama_lengkap ? user.nama_lengkap : '(.................................)'}</p>
                   <p className="text-slate-500">Ketua Program Studi</p>
                 </div>
                 <div>
                   <p>Dosen Wali Perwakilan,</p>
-                  <p className="font-bold mt-12">Siti Rahmawati, M.Kom.</p>
-                  <p className="text-slate-500">Gugus Kendali Mutu</p>
+                  <p className="font-bold mt-12">(.................................)</p>
+                  <p className="text-slate-500">Dosen Wali</p>
                 </div>
               </div>
             </div>

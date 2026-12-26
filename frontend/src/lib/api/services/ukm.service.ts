@@ -1,4 +1,5 @@
 import { apiRequest } from '../client';
+import { currentAcademicYear } from '@/lib/academic-period';
 import { API_ENDPOINTS } from '../endpoints';
 import { isDemoMode, localResponse } from '../demo-mode';
 import { storageSync, STORAGE_KEYS } from '@/lib/storage-sync';
@@ -103,11 +104,22 @@ export const ukmService = {
       mahasiswa_nama: data.mahasiswa_nama || '',
       angkatan: data.angkatan || 2023,
       jabatan: data.jabatan || 'ANGGOTA',
-      periode_kepengurusan: data.periode_kepengurusan || '2024/2025',
+      periode_kepengurusan: data.periode_kepengurusan || currentAcademicYear(),
       status: 'MENUNGGU',
       catatan: data.catatan,
       created_at: new Date().toISOString(),
     };
+    // Sama dengan backend: tidak boleh mendaftar dua kali ke UKM yang sama.
+    const existing = localMemberships().find(
+      (m) => m.ukm_id === newMem.ukm_id && m.mahasiswa_nim === newMem.mahasiswa_nim && (m.status === 'MENUNGGU' || m.status === 'TERVERIFIKASI')
+    );
+    if (existing) {
+      throw new Error(
+        existing.status === 'MENUNGGU'
+          ? 'Pendaftaran ke UKM ini masih menunggu verifikasi Dosen Pembina.'
+          : 'Anda sudah terdaftar sebagai anggota UKM ini.'
+      );
+    }
     storageSync.prepend(STORAGE_KEYS.UKM_MEMBERSHIPS, newMem, mockUkmMemberships);
     return localResponse(newMem, 'Mode demo: pendaftaran keanggotaan disimpan lokal');
   },

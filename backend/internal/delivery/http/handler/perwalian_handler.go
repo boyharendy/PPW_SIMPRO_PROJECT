@@ -37,6 +37,23 @@ func (h *PerwalianHandler) GetClassReports(c *gin.Context) {
 		}
 		list = own
 	}
+	if dosenWaliID, waliScoped, ok := scopedUserID(c, model.RoleDosenWali); !ok {
+		return
+	} else if waliScoped {
+		// Dosen Wali melihat laporan yang sudah dikirim, untuk kelas yang
+		// ditanganinya (atau belum memiliki dosen wali tercatat). Draf tetap
+		// milik Ketua Kelas sampai dikirim.
+		visible := make([]*model.ClassPerwalianReport, 0, len(list))
+		for _, r := range list {
+			if r.Status == "BELUM" || r.Status == "DRAF" {
+				continue
+			}
+			if usecase.CanDosenWaliHandle(r, dosenWaliID) {
+				visible = append(visible, r)
+			}
+		}
+		list = visible
+	}
 	response.Success(c, http.StatusOK, "Daftar laporan perwalian kelas berhasil diambil", list)
 }
 
@@ -85,20 +102,41 @@ func (h *PerwalianHandler) VerifyClassReport(c *gin.Context) {
 	id := c.Param("id")
 	var req model.VerifyPerwalianRequest
 	_ = c.ShouldBindJSON(&req)
+	dosenWaliID, _, ok := scopedUserID(c, model.RoleDosenWali)
+	if !ok {
+		return
+	}
 
-	updated, err := h.usecase.VerifyClassReport(id, req.Catatan)
+	updated, err := h.usecase.VerifyClassReport(id, req.Keputusan, req.Catatan, dosenWaliID, actorName(c, ""))
 	if err != nil {
 		writeUsecaseError(c, err)
 		return
 	}
-	response.Success(c, http.StatusOK, "Laporan perwalian kelas berhasil diverifikasi", updated)
+	msg := "Laporan perwalian kelas berhasil diverifikasi"
+	if updated.Status == "REVISI" {
+		msg = "Laporan perwalian kelas dikembalikan ke Ketua Kelas untuk revisi"
+	}
+	response.Success(c, http.StatusOK, msg, updated)
 }
 
 func (h *PerwalianHandler) GetAdvisorSessions(c *gin.Context) {
+	dosenWaliID, waliScoped, ok := scopedUserID(c, model.RoleDosenWali)
+	if !ok {
+		return
+	}
 	list, err := h.usecase.GetAdvisorSessions(c.Query("kelas"), c.Query("status"))
 	if err != nil {
 		response.InternalServerError(c, "Gagal mengambil sesi bimbingan perwalian: "+err.Error())
 		return
+	}
+	if waliScoped {
+		own := make([]*model.AdvisorSessionNote, 0, len(list))
+		for _, s := range list {
+			if usecase.CanDosenWaliSeeSession(s, dosenWaliID) {
+				own = append(own, s)
+			}
+		}
+		list = own
 	}
 	response.Success(c, http.StatusOK, "Daftar sesi bimbingan perwalian berhasil diambil", list)
 }
@@ -114,6 +152,7 @@ func (h *PerwalianHandler) CreateAdvisorSession(c *gin.Context) {
 	if req.DosenWaliID == nil {
 		req.DosenWaliID = currentUserUUID(c)
 	}
+	req.DosenWaliNama = actorName(c, req.DosenWaliNama)
 	created, err := h.usecase.CreateAdvisorSession(&req)
 	if err != nil {
 		response.BadRequest(c, err.Error(), nil)
@@ -123,7 +162,7 @@ func (h *PerwalianHandler) CreateAdvisorSession(c *gin.Context) {
 }
 
 func (h *PerwalianHandler) GetRecap(c *gin.Context) {
-	recap, err := h.usecase.GetRecap()
+	recap, err := h.usecase.GetRecap(c.Query("semester"), c.Query("tahun_akademik"))
 	if err != nil {
 		response.InternalServerError(c, "Gagal mengambil rekap perwalian: "+err.Error())
 		return

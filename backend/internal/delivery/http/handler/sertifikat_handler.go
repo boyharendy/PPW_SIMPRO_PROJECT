@@ -91,6 +91,7 @@ func (h *SertifikatHandler) VerifyCertificate(c *gin.Context) {
 		response.BadRequest(c, "Format verifikasi sertifikat tidak valid", err.Error())
 		return
 	}
+	req.VerifikatorNama = actorName(c, req.VerifikatorNama)
 	updated, err := h.usecase.VerifyCertificate(id, &req)
 	if err != nil {
 		writeUsecaseError(c, err)

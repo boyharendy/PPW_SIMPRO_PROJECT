@@ -62,13 +62,15 @@ type AdvisorSessionNote struct {
 }
 
 type VerifyPerwalianRequest struct {
-	Catatan string `json:"catatan"`
+	Keputusan string `json:"keputusan"` // TERVERIFIKASI (default) | REVISI
+	Catatan   string `json:"catatan"`
 }
 
 type PerwalianRecap struct {
 	TotalLaporanKelas   int      `json:"total_laporan_kelas"`
 	Terverifikasi       int      `json:"terverifikasi"`
 	MenungguVerifikasi  int      `json:"menunggu_verifikasi"`
+	PerluRevisi         int      `json:"perlu_revisi"`
 	BelumMengisi        int      `json:"belum_mengisi"`
 	TotalSesiBimbingan  int      `json:"total_sesi_bimbingan"`
 	SesiSelesai         int      `json:"sesi_selesai"`
