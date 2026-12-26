@@ -34,7 +34,6 @@ type repos struct {
 	rka        repository.RkaRepository
 	rps        repository.RpsRepository
 	eval       repository.EvaluationRepository
-	perwalian  repository.PerwalianRepository
 	files      repository.AttachmentRepository
 	admin      repository.AdminRepository
 }
@@ -50,7 +49,6 @@ func fromStore(store database.Store) repos {
 		rka:        repository.NewSupabaseRkaRepository(store),
 		rps:        repository.NewSupabaseRpsRepository(store),
 		eval:       repository.NewSupabaseEvaluationRepository(store),
-		perwalian:  repository.NewSupabasePerwalianRepository(store),
 		files:      repository.NewSupabaseAttachmentRepository(store),
 		admin:      repository.NewSupabaseAdminRepository(store),
 	}
@@ -68,7 +66,6 @@ func memory() repos {
 		rka:        repository.NewMemoryRkaRepository(),
 		rps:        repository.NewMemoryRpsRepository(),
 		eval:       repository.NewMemoryEvaluationRepository(),
-		perwalian:  repository.NewMemoryPerwalianRepository(),
 		files:      repository.NewMemoryAttachmentRepository(),
 		admin:      admin,
 	}
@@ -92,7 +89,6 @@ func (a application) handlers(ctx context.Context, r repos, rollback func(func()
 		ComplaintHandler: handler.NewComplaintHandler(complaints, files), AttachmentHandler: handler.NewAttachmentHandler(files, r.attachmentAccess),
 		PublicationHandler: handler.NewPublicationHandler(usecase.NewPublicationUsecase(r.pubs, r.ref)), TripHandler: handler.NewTripHandler(usecase.NewConfiguredTripUsecase(r.trips, r.rka, r.admin), files),
 		RpsHandler: handler.NewRpsHandler(usecase.NewCheckedRpsUsecase(r.rps, r.eval, r.ref)), EvaluationHandler: handler.NewEvaluationHandler(usecase.NewEvaluationUsecase(r.eval, r.ref)),
-		PerwalianHandler: handler.NewPerwalianHandler(usecase.NewPerwalianUsecase(r.perwalian)),
 		RkaHandler: handler.NewRkaHandler(usecase.NewRkaUsecase(r.rka)), SurveyHandler: surveys,
 		DashboardHandler: handler.NewDashboardHandler(r.surveys, r.pubs, r.trips, r.rka, r.rps, r.eval, r.complaints).WithReferences(r.ref, r.admin), AdminHandler: handler.NewAdminHandler(usecase.NewAdminUsecase(r.admin, a.jobs))}
 }
@@ -127,6 +123,7 @@ func (r repos) attachmentAccess(user *model.User, kind model.AttachmentEntityTyp
 	}
 	return false
 }
+
 // connectDirect opens the PostgreSQL pools as simpro_runtime. An error means the
 // caller may fall back to the Supabase REST API (unless SIMPRO_DB_MODE=direct).
 func connectDirect(ctx context.Context, cfg *config.Config) (*pgxpool.Pool, *pgxpool.Pool, error) {
@@ -241,6 +238,7 @@ func run() error {
 	params := app.handlers(ctx, r, nil)
 	params.Pool = pool
 	params.Rest = rest
+	newStudentAffairs(cfg).register(&params)
 	if pool == nil && rest == nil {
 		// Mode lokal (in-memory) tidak punya trigger database → catat log audit di level aplikasi.
 		params.AuditSink = r.admin.LogAudit

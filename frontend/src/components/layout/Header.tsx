@@ -20,7 +20,7 @@ export const ROLE_LABELS: Record<Role, string> = {
   DOSEN: 'Dosen',
   DOSEN_VERIFIKATOR: 'Dosen Verifikator',
   DOSEN_WALI: 'Dosen Wali',
-  DOSEN_PEMBINA: 'Dosen Pembina Himpunan / UKM',
+  DOSEN_PEMBINA: 'Dosen Pembina UKM',
   KETUA_KELAS: 'Ketua Kelas',
   MAHASISWA: 'Mahasiswa',
   PENGURUS_HIMPUNAN: 'Pengurus Himpunan',
@@ -36,6 +36,8 @@ export const ROLE_LABELS: Record<Role, string> = {
   KOORD_MAGANG: 'Koordinator Magang',
   HIMPUNAN: 'Himpunan Mahasiswa',
   MITRA_EKSTERNAL: 'Mitra (eksternal)',
+  DOSEN_PENCATAT_PELANGGARAN: 'Dosen Pencatat Pelanggaran',
+  DOSEN_PEMBINA_UKM: 'Dosen Pembina UKM',
 };
 
 export default function Header() {

@@ -10,6 +10,7 @@ import (
 	"simpro-backend/internal/delivery/http/handler"
 	"simpro-backend/internal/delivery/http/middleware"
 	"simpro-backend/internal/model"
+	"simpro-backend/internal/repository"
 )
 
 type RouterParams struct {
@@ -29,13 +30,31 @@ type RouterParams struct {
 	RkaHandler         *handler.RkaHandler
 	RpsHandler         *handler.RpsHandler
 	EvaluationHandler  *handler.EvaluationHandler
-	PerwalianHandler   *handler.PerwalianHandler
 	DashboardHandler   *handler.DashboardHandler
 	AttachmentHandler  *handler.AttachmentHandler
 	AdminHandler       *handler.AdminHandler
 	// AuditSink: pencatat log audit level aplikasi untuk mode lokal. Nil pada PostgreSQL,
 	// karena di sana trigger database yang mencatat perubahan status.
 	AuditSink middleware.AuditSink
+
+	// Fitur kemahasiswaan. Handler-nya dibuat sekali (tidak lewat Bind) karena tabelnya
+	// hanya terbuka untuk service_role; hak akses diperiksa di router dan handler.
+	PerwalianHandler   *handler.PerwalianHandler
+	BeasiswaHandler    *handler.BeasiswaHandler
+	PelanggaranHandler *handler.PelanggaranHandler
+	UkmHandler         *handler.UkmHandler
+	HimpunanHandler    *handler.HimpunanHandler
+	SertifikatHandler  *handler.SertifikatHandler
+	// StudentDirectory memetakan akun login ke NIM untuk membatasi peran mahasiswa ke datanya
+	// sendiri. Bila nil, permintaan dari peran mahasiswa ditolak (fail closed).
+	StudentDirectory repository.StudentDirectory
+}
+
+func studentLookup(dir repository.StudentDirectory) func(string) (string, error) {
+	if dir == nil {
+		return nil
+	}
+	return dir.FindNomorIndukByUserID
 }
 
 func SetupRouter(params RouterParams) *gin.Engine {
@@ -59,6 +78,7 @@ func SetupRouter(params RouterParams) *gin.Engine {
 	r.Use(middleware.CORSMiddlewareWithLocal(params.Config.FrontendURL, allowLocalLAN))
 
 	allow := middleware.RequireRole
+	resolveStudent := middleware.ResolveStudentIdentity(studentLookup(params.StudentDirectory))
 
 	// API Group
 	api := r.Group(params.Config.APIPrefix)
@@ -359,18 +379,114 @@ func SetupRouter(params RouterParams) *gin.Engine {
 			}
 		}
 
-		// Laporan Perwalian Ketua Kelas (Protected)
+		// Laporan Perwalian (Protected)
 		if params.PerwalianHandler != nil {
 			perwalian := api.Group("/perwalian")
-			perwalian.Use(middleware.AuthMiddleware(params.AuthHandler.Authenticate))
+			perwalian.Use(middleware.AuthMiddleware(params.AuthHandler.Authenticate), resolveStudent)
 			perwalian.Use(middleware.AuditTrail("perwalian", params.AuditSink))
 			{
-				perwalianRoles := []model.Role{model.RoleKetuaKelas, model.RoleDosenWali, model.RoleKaprodi, model.RoleAdminProdi}
-				perwalian.GET("/laporan", allow(append([]model.Role{model.RoleMahasiswa, model.RoleDosen}, perwalianRoles...)...), params.serve(func(p *RouterParams) gin.HandlerFunc { return p.PerwalianHandler.GetReports }))
-				perwalian.POST("/laporan", allow(perwalianRoles...), params.serve(func(p *RouterParams) gin.HandlerFunc { return p.PerwalianHandler.CreateReport }))
-				perwalian.PUT("/laporan/:id", allow(perwalianRoles...), params.serve(func(p *RouterParams) gin.HandlerFunc { return p.PerwalianHandler.UpdateReport }))
-				perwalian.PATCH("/laporan/:id", allow(perwalianRoles...), params.serve(func(p *RouterParams) gin.HandlerFunc { return p.PerwalianHandler.UpdateReport }))
-				perwalian.DELETE("/laporan/:id", allow(perwalianRoles...), params.serve(func(p *RouterParams) gin.HandlerFunc { return p.PerwalianHandler.DeleteReport }))
+				perwalian.GET("/kelas", allow(model.RoleKetuaKelas, model.RoleDosenWali, model.RoleKaprodi, model.RoleAdminProdi), params.PerwalianHandler.GetClassReports)
+				perwalian.POST("/kelas", allow(model.RoleKetuaKelas), params.PerwalianHandler.CreateClassReport)
+				perwalian.PUT("/kelas/:id", allow(model.RoleKetuaKelas), params.PerwalianHandler.UpdateClassReport)
+				perwalian.PATCH("/kelas/:id/verify", allow(model.RoleDosenWali), params.PerwalianHandler.VerifyClassReport)
+				perwalian.GET("/sesi", allow(model.RoleDosenWali, model.RoleKaprodi, model.RoleAdminProdi), params.PerwalianHandler.GetAdvisorSessions)
+				perwalian.POST("/sesi", allow(model.RoleDosenWali), params.PerwalianHandler.CreateAdvisorSession)
+				perwalian.GET("/recap", allow(model.RoleKaprodi, model.RoleDosenWali, model.RoleAdminProdi), params.PerwalianHandler.GetRecap)
+			}
+		}
+
+		// Beasiswa & Jam Karya Mahasiswa (Protected)
+		if params.BeasiswaHandler != nil {
+			beasiswa := api.Group("/beasiswa")
+			beasiswa.Use(middleware.AuthMiddleware(params.AuthHandler.Authenticate), resolveStudent)
+			beasiswa.Use(middleware.AuditTrail("beasiswa", params.AuditSink))
+			{
+				beasiswa.GET("/recipients", allow(model.RoleMahasiswa, model.RoleAdminProdi, model.RoleKaprodi, model.RoleDosenVerifikator), params.BeasiswaHandler.GetRecipients)
+				beasiswa.POST("/recipients", allow(model.RoleAdminProdi, model.RoleKaprodi), params.BeasiswaHandler.CreateRecipient)
+				beasiswa.PATCH("/recipients/:id/status", allow(model.RoleAdminProdi, model.RoleKaprodi), params.BeasiswaHandler.UpdateRecipientStatus)
+				beasiswa.GET("/logs", allow(model.RoleMahasiswa, model.RoleAdminProdi, model.RoleKaprodi, model.RoleDosenVerifikator), params.BeasiswaHandler.GetWorkLogs)
+				beasiswa.POST("/logs", allow(model.RoleMahasiswa), params.BeasiswaHandler.CreateWorkLog)
+				beasiswa.PUT("/logs/:id", allow(model.RoleMahasiswa), params.BeasiswaHandler.UpdateWorkLog)
+				beasiswa.POST("/logs/:id/verify", allow(model.RoleDosenVerifikator, model.RoleKaprodi), params.BeasiswaHandler.VerifyWorkLog)
+				beasiswa.GET("/recap", allow(model.RoleAdminProdi, model.RoleKaprodi, model.RoleDosenVerifikator), params.BeasiswaHandler.GetRecap)
+			}
+		}
+
+		// Pelanggaran & Jam Sanksi Sosial (Protected + Strict FR-12 Admin Prodi Block)
+		if params.PelanggaranHandler != nil {
+			pelanggaran := api.Group("/pelanggaran")
+			pelanggaran.Use(
+				middleware.AuthMiddleware(params.AuthHandler.Authenticate),
+				middleware.DenyRoleWithMessage(model.RoleAdminProdi, "Akses ditolak: Admin Prodi tidak diperbolehkan mengakses data pelanggaran mahasiswa"),
+				resolveStudent,
+			)
+			pelanggaran.Use(middleware.AuditTrail("pelanggaran", params.AuditSink))
+			{
+				pelanggaran.GET("", allow(model.RoleKaprodi, model.RoleDosen, model.RoleDosenWali, model.RoleDosenVerifikator, model.RoleMahasiswa), params.PelanggaranHandler.GetViolations)
+				pelanggaran.POST("", allow(model.RoleKaprodi, model.RoleDosen, model.RoleDosenWali, model.RoleDosenVerifikator), params.PelanggaranHandler.CreateViolation)
+				pelanggaran.GET("/sanctions", allow(model.RoleKaprodi, model.RoleDosen, model.RoleDosenWali, model.RoleDosenVerifikator, model.RoleMahasiswa), params.PelanggaranHandler.GetSanctionLogs)
+				pelanggaran.POST("/sanctions", allow(model.RoleMahasiswa, model.RoleKaprodi, model.RoleDosen, model.RoleDosenWali, model.RoleDosenVerifikator), params.PelanggaranHandler.CreateSanctionLog)
+				pelanggaran.POST("/sanctions/:id/verify", allow(model.RoleDosenVerifikator, model.RoleDosenWali, model.RoleKaprodi), params.PelanggaranHandler.VerifySanctionLog)
+				pelanggaran.GET("/retention-logs", allow(model.RoleKaprodi, model.RoleDosenVerifikator), params.PelanggaranHandler.GetRetentionLogs)
+				pelanggaran.POST("/retention-purge", allow(model.RoleKaprodi), params.PelanggaranHandler.PurgeInactiveStudent)
+			}
+		}
+
+		// Unit Kegiatan Mahasiswa / UKM (Protected)
+		if params.UkmHandler != nil {
+			ukmReaders := []model.Role{model.RoleMahasiswa, model.RoleKetuaKelas, model.RoleAdminProdi, model.RoleDosenPembina, model.RoleDosen, model.RoleKaprodi}
+			ukm := api.Group("/ukm")
+			ukm.Use(middleware.AuthMiddleware(params.AuthHandler.Authenticate))
+			ukm.Use(middleware.AuditTrail("ukm", params.AuditSink))
+			{
+				ukm.GET("/directories", params.UkmHandler.GetDirectories)
+				ukm.POST("/directories", allow(model.RoleAdminProdi, model.RoleKaprodi), params.UkmHandler.CreateDirectory)
+				ukm.PUT("/directories/:id", allow(model.RoleAdminProdi, model.RoleDosenPembina, model.RoleKaprodi), params.UkmHandler.UpdateDirectory)
+				// Data keanggotaan bersifat pribadi: mahasiswa hanya melihat/mendaftarkan dirinya sendiri.
+				ukm.GET("/memberships", allow(ukmReaders...), resolveStudent, params.UkmHandler.GetMemberships)
+				ukm.POST("/memberships", allow(model.RoleMahasiswa, model.RoleAdminProdi, model.RoleDosenPembina, model.RoleKaprodi), resolveStudent, params.UkmHandler.CreateMembership)
+				ukm.POST("/memberships/:id/verify", allow(model.RoleDosenPembina, model.RoleKaprodi), params.UkmHandler.VerifyMembership)
+				ukm.GET("/recap", allow(ukmReaders...), params.UkmHandler.GetRecap)
+			}
+		}
+
+		// Program Kerja Himpunan (Protected — Verifikasi & Pengesahan Langsung Oleh Kaprodi)
+		if params.HimpunanHandler != nil {
+			himpunanReaders := allow(model.RolePengurusHimpunan, model.RoleHimpunan, model.RoleKaprodi)
+			himpunan := api.Group("/himpunan")
+			himpunan.Use(middleware.AuthMiddleware(params.AuthHandler.Authenticate))
+			himpunan.Use(middleware.AuditTrail("himpunan", params.AuditSink))
+			{
+				himpunan.GET("/prokers", himpunanReaders, params.HimpunanHandler.GetProkers)
+				himpunan.POST("/prokers", allow(model.RolePengurusHimpunan, model.RoleHimpunan, model.RoleKaprodi), params.HimpunanHandler.CreateProker)
+				himpunan.GET("/proposals", himpunanReaders, params.HimpunanHandler.GetProposals)
+				himpunan.POST("/proposals", allow(model.RolePengurusHimpunan, model.RoleHimpunan, model.RoleKaprodi), params.HimpunanHandler.CreateProposal)
+				himpunan.PUT("/proposals/:id/revise", allow(model.RolePengurusHimpunan, model.RoleHimpunan, model.RoleKaprodi), params.HimpunanHandler.ReviseProposal)
+				himpunan.POST("/proposals/:id/verify", allow(model.RoleKaprodi), params.HimpunanHandler.VerifyProposal)
+				himpunan.GET("/lpjs", himpunanReaders, params.HimpunanHandler.GetLpjs)
+				himpunan.POST("/lpjs", allow(model.RolePengurusHimpunan, model.RoleHimpunan, model.RoleKaprodi), params.HimpunanHandler.CreateLpj)
+				himpunan.PUT("/lpjs/:id/revise", allow(model.RolePengurusHimpunan, model.RoleHimpunan, model.RoleKaprodi), params.HimpunanHandler.ReviseLpj)
+				himpunan.POST("/lpjs/:id/verify", allow(model.RoleKaprodi), params.HimpunanHandler.VerifyLpj)
+				himpunan.GET("/analysis", himpunanReaders, params.HimpunanHandler.GetAnalysis)
+			}
+		}
+
+		// Sertifikat Bahasa & Profesi (Protected)
+		if params.SertifikatHandler != nil {
+			sertifikat := api.Group("/sertifikat")
+			sertifikat.Use(middleware.AuthMiddleware(params.AuthHandler.Authenticate), resolveStudent)
+			sertifikat.Use(middleware.AuditTrail("sertifikat", params.AuditSink))
+			{
+				certificateReaders := allow(model.RoleMahasiswa, model.RoleKetuaKelas, model.RoleDosen, model.RoleDosenVerifikator, model.RoleDosenWali, model.RoleAdminProdi, model.RoleKaprodi)
+				certificateWriters := allow(model.RoleMahasiswa, model.RoleDosenVerifikator, model.RoleKaprodi)
+				// Verifikator selaras SKPL FR-23 s.d. FR-25 (lihat halaman Sertifikat).
+				certificateVerifiers := allow(model.RoleDosenVerifikator, model.RoleDosenWali, model.RoleDosen, model.RoleKaprodi)
+				sertifikat.GET("", certificateReaders, params.SertifikatHandler.GetCertificates)
+				sertifikat.POST("", certificateWriters, params.SertifikatHandler.CreateCertificate)
+				sertifikat.GET("/recap", certificateReaders, params.SertifikatHandler.GetRecap)
+				sertifikat.PUT("/:id", certificateWriters, params.SertifikatHandler.UpdateCertificate)
+				sertifikat.DELETE("/:id", certificateWriters, params.SertifikatHandler.DeleteCertificate)
+				sertifikat.POST("/:id/verify", certificateVerifiers, params.SertifikatHandler.VerifyCertificate)
 			}
 		}
 

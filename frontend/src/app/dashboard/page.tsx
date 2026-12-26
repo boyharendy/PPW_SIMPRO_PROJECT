@@ -32,6 +32,7 @@ import {
   type ComplaintSummaryItem,
   type DashboardData,
 } from '@/components/dashboard/dashboard-summary';
+import StudentAffairsSummary from '@/components/dashboard/StudentAffairsSummary';
 import { useApp, useUser } from '@/lib/context';
 import { canAccess } from '@/lib/navigation';
 import {
@@ -267,6 +268,8 @@ export default function DashboardPage() {
           />
         ))}
       </div>
+
+      <StudentAffairsSummary role={currentRole} />
 
       {/* 3. Tabel Aktivitas Terbaru + Papan Informasi (Referensi SRMS) */}
       {/* Peran tanpa pekerjaan di tabel ini langsung melihat papan informasi di baris bawah. */}

@@ -1,154 +1,250 @@
 'use client';
 
-import React, { useState, useEffect, useMemo } from 'react';
+import React, { useState, useEffect, Suspense } from 'react';
 import Link from 'next/link';
+import { useSearchParams } from 'next/navigation';
 import PageHeader from '@/components/ui/PageHeader';
-import DataTable, { type DataTableColumn } from '@/components/ui/DataTable';
+import DataTable from '@/components/ui/DataTable';
 import StatusBadge from '@/components/ui/StatusBadge';
 import StatCard from '@/components/ui/StatCard';
 import Modal from '@/components/ui/Modal';
-import { useUser } from '@/lib/context';
-import { mockUkmDirectories, mockUkmMemberships } from '@/lib/mock-data';
-import { storageSync, STORAGE_KEYS } from '@/lib/storage-sync';
-import type { UkmDirectory, UkmMembership, UkmPosition } from '@/lib/types';
-import { ArrowLeft, Plus, CheckCircle2, XCircle, Users, Clock, Search } from 'lucide-react';
+import { useApp, useUser } from '@/lib/context';
+import { ukmService } from '@/lib/api';
+import { getErrorMessage } from '@/lib/api/demo-mode';
+import InlineAlert from '@/components/ui/InlineAlert';
+import type { UkmMembership, UkmPosition, UkmDirectory } from '@/lib/types';
+import {
+  ArrowLeft,
+  CheckCircle2,
+  Plus,
+  XCircle,
+  Search,
+} from 'lucide-react';
 
-const POSITIONS: UkmPosition[] = ['ANGGOTA', 'KORDINATOR_DIVISI', 'SEKRETARIS', 'BENDAHARA', 'WAKIL_KETUA', 'KETUA'];
+function KeanggotaanUkmContent() {
+  const { currentRole, user } = useUser();
+  const { isAuthenticated } = useApp();
+  const searchParams = useSearchParams();
+  const [directories, setDirectories] = useState<UkmDirectory[]>([]);
+  const [pageError, setPageError] = useState<string | null>(null);
+  const activeUkms = directories.filter((u) => u.status_aktif === 'AKTIF');
+  const ukmIdParam = searchParams.get('ukm_id');
+  const initialUkmId =
+    ukmIdParam && activeUkms.some((u) => u.id === ukmIdParam)
+      ? ukmIdParam
+      : null;
 
-export default function KeanggotaanUkmPage() {
-  const { currentRole } = useUser();
-  const [ukms, setUkms] = useState<UkmDirectory[]>(mockUkmDirectories);
-  const [memberships, setMemberships] = useState<UkmMembership[]>(mockUkmMemberships);
-  const [filterStatus, setFilterStatus] = useState<'ALL' | 'MENUNGGU' | 'TERVERIFIKASI' | 'DITOLAK'>('ALL');
-  const [search, setSearch] = useState('');
-  const [showJoinModal, setShowJoinModal] = useState(false);
+  const [memberships, setMemberships] = useState<UkmMembership[]>([]);
+  const [showJoinModal, setShowJoinModal] = useState(Boolean(initialUkmId));
+  const [rejectModalItem, setRejectModalItem] = useState<UkmMembership | null>(null);
+  const [rejectionNotes, setRejectionNotes] = useState('');
+  const [toastMessage, setToastMessage] = useState<string | null>(null);
+  const [statusFilter, setStatusFilter] = useState<'ALL' | 'MENUNGGU' | 'TERVERIFIKASI' | 'DITOLAK'>('ALL');
+  const [searchQuery, setSearchQuery] = useState('');
 
-  const [selectedUkmId, setSelectedUkmId] = useState(mockUkmDirectories[0]?.id ?? '');
-  const [mhsNama, setMhsNama] = useState('Muhammad Rizky Pratama');
-  const [mhsNim, setMhsNim] = useState('1201220001');
+  // Form states
+  const [selectedUkmId, setSelectedUkmId] = useState(initialUkmId || '');
+  const [nim, setNim] = useState('220101001');
+  const [nama, setNama] = useState('Muhammad Farel');
   const [angkatan, setAngkatan] = useState('2022');
   const [jabatan, setJabatan] = useState<UkmPosition>('ANGGOTA');
   const [periode, setPeriode] = useState('2024/2025');
 
   useEffect(() => {
-    const sync = () => {
-      setUkms(storageSync.get<UkmDirectory[]>(STORAGE_KEYS.UKM_DIRECTORIES, mockUkmDirectories));
-      setMemberships(storageSync.get<UkmMembership[]>(STORAGE_KEYS.UKM_MEMBERSHIPS, mockUkmMemberships));
+    let active = true;
+    Promise.all([ukmService.getDirectories(), ukmService.getMemberships()])
+      .then(([dirRes, memRes]) => {
+        if (!active) return;
+        setDirectories(dirRes.data);
+        setMemberships(memRes.data);
+        const firstActive = dirRes.data.find((u) => u.status_aktif === 'AKTIF');
+        setSelectedUkmId((current) => current || firstActive?.id || '');
+        if (ukmIdParam && dirRes.data.some((u) => u.id === ukmIdParam && u.status_aktif === 'AKTIF')) {
+          setSelectedUkmId(ukmIdParam);
+          setShowJoinModal(true);
+        }
+        setPageError(null);
+      })
+      .catch((err) => {
+        if (active) setPageError(`Gagal memuat data keanggotaan UKM: ${getErrorMessage(err)}`);
+      });
+    return () => {
+      active = false;
     };
-    sync();
-    window.addEventListener('simpro_storage_change', sync);
-    return () => window.removeEventListener('simpro_storage_change', sync);
-  }, []);
+  }, [isAuthenticated, ukmIdParam]);
 
-  const filtered = useMemo(() => {
-    const q = search.trim().toLowerCase();
-    return memberships.filter((m) => {
-      const matchSt = filterStatus === 'ALL' || m.status === filterStatus;
-      const matchQ =
-        !q ||
-        m.mahasiswa_nama.toLowerCase().includes(q) ||
-        m.mahasiswa_nim.toLowerCase().includes(q) ||
-        m.ukm_nama.toLowerCase().includes(q);
-      return matchSt && matchQ;
-    });
-  }, [memberships, filterStatus, search]);
+  // Sesuai BPMN & UCD UKM: Verifikasi hanya oleh Dosen Pembina UKM (dan Kaprodi)
+  const isVerifier =
+    currentRole === 'DOSEN_PEMBINA' ||
+    currentRole === 'DOSEN_PEMBINA_UKM' ||
+    currentRole === 'KAPRODI';
 
-  const handleJoin = (e: React.FormEvent) => {
-    e.preventDefault();
-    const ukm = ukms.find((u) => u.id === selectedUkmId) ?? ukms[0];
-    if (!ukm || !mhsNama.trim() || !mhsNim.trim()) return;
+  // Saat login, backend sudah membatasi keanggotaan ke NIM akun mahasiswa;
+  // NIM contoh hanya dipakai di mode demo.
+  const scopedMemberships = currentRole === 'MAHASISWA' && !isAuthenticated
+    ? memberships.filter((m) => m.mahasiswa_nim === '220101001')
+    : memberships;
 
-    const entry: UkmMembership = {
-      id: `ukm-mem-${Date.now()}`,
-      ukm_id: ukm.id,
-      ukm_nama: ukm.nama_ukm,
-      mahasiswa_nim: mhsNim.trim(),
-      mahasiswa_nama: mhsNama.trim(),
-      angkatan: parseInt(angkatan, 10) || 2022,
+  const visibleMemberships = scopedMemberships.filter((m) => {
+    const matchesStatus = statusFilter === 'ALL' || m.status === statusFilter;
+    const q = searchQuery.trim().toLowerCase();
+    const matchesSearch =
+      !q ||
+      m.mahasiswa_nama.toLowerCase().includes(q) ||
+      m.mahasiswa_nim.toLowerCase().includes(q) ||
+      m.ukm_nama.toLowerCase().includes(q);
+    return matchesStatus && matchesSearch;
+  });
+
+  const pendingMembers = scopedMemberships.filter((m) => m.status === 'MENUNGGU');
+  const verifiedMembers = scopedMemberships.filter((m) => m.status === 'TERVERIFIKASI');
+
+  const handleJoinSubmit = async () => {
+    const targetUkm = directories.find((u) => u.id === selectedUkmId);
+    if (!targetUkm || targetUkm.status_aktif !== 'AKTIF') return;
+
+    // Saat login sebagai mahasiswa, NIM & status ditetapkan server dari akun.
+    const newMembership: Partial<UkmMembership> = {
+      ukm_id: targetUkm.id,
+      ukm_nama: targetUkm.nama_ukm,
+      mahasiswa_nim: nim,
+      mahasiswa_nama: nama,
+      angkatan: parseInt(angkatan) || 2022,
       jabatan,
       periode_kepengurusan: periode,
-      status: 'MENUNGGU',
-      created_at: new Date().toISOString(),
     };
-    setMemberships(storageSync.prepend(STORAGE_KEYS.UKM_MEMBERSHIPS, entry, mockUkmMemberships));
+
+    try {
+      const { data: saved } = await ukmService.createMembership(newMembership);
+      setMemberships((prev) => [saved, ...prev.filter((m) => m.id !== saved.id)]);
+    } catch (err) {
+      alert(`Gagal mengirim pendaftaran keanggotaan: ${getErrorMessage(err)}`);
+      return;
+    }
     setShowJoinModal(false);
+    setToastMessage(`Pendaftaran keanggotaan di ${targetUkm.nama_ukm} berhasil dikirim dengan status Menunggu dan diteruskan ke Dosen Pembina UKM.`);
+    setTimeout(() => setToastMessage(null), 6000);
   };
 
-  const handleVerify = (id: string, status: 'TERVERIFIKASI' | 'DITOLAK') => {
-    const updated = storageSync.update<UkmMembership>(
-      STORAGE_KEYS.UKM_MEMBERSHIPS,
-      id,
-      {
-        status,
-        diverifikasi_oleh: 'Dosen Pembina UKM',
-        diverifikasi_at: new Date().toISOString(),
-      },
-      mockUkmMemberships
-    );
-    setMemberships(updated);
+  const handleApprove = async (row: UkmMembership) => {
+    const verifierName = user?.nama_lengkap || 'Dosen Pembina UKM';
+    try {
+      const { data: updated } = await ukmService.verifyMembership(row.id, {
+        status: 'TERVERIFIKASI',
+        catatan: 'Keanggotaan disahkan resmi.',
+        diverifikasi_oleh: verifierName,
+      });
+      setMemberships((prev) => prev.map((m) => (m.id === row.id ? { ...m, ...updated } : m)));
+    } catch (err) {
+      setPageError(`Gagal menyetujui keanggotaan: ${getErrorMessage(err)}`);
+      return;
+    }
+    setToastMessage(`Keanggotaan ${row.mahasiswa_nama} di ${row.ukm_nama} disetujui. Rekap partisipasi diperbarui otomatis.`);
+    setTimeout(() => setToastMessage(null), 6000);
   };
 
-  const columns: DataTableColumn<UkmMembership>[] = [
+  const handleConfirmReject = async () => {
+    if (!rejectModalItem) return;
+    const notes = rejectionNotes.trim() || 'Ditolak: data kepengurusan atau prasyarat keanggotaan tidak memenuhi kualifikasi.';
+    const verifierName = user?.nama_lengkap || 'Dosen Pembina UKM';
+
+    try {
+      const { data: updated } = await ukmService.verifyMembership(rejectModalItem.id, {
+        status: 'DITOLAK',
+        catatan: notes,
+        diverifikasi_oleh: verifierName,
+      });
+      setMemberships((prev) => prev.map((m) => (m.id === rejectModalItem.id ? { ...m, ...updated } : m)));
+    } catch (err) {
+      alert(`Gagal menolak keanggotaan: ${getErrorMessage(err)}`);
+      return;
+    }
+
+    setToastMessage(`Keanggotaan ${rejectModalItem.mahasiswa_nama} ditolak dengan catatan dan tidak masuk ke rekap.`);
+    setTimeout(() => setToastMessage(null), 6000);
+    setRejectModalItem(null);
+    setRejectionNotes('');
+  };
+
+  const columns = [
     {
       key: 'mahasiswa',
       header: 'Mahasiswa',
-      render: (r) => (
-        <div>
-          <p className="font-bold text-slate-800 text-xs sm:text-sm">{r.mahasiswa_nama}</p>
-          <p className="text-[11px] font-mono text-slate-500">NIM: {r.mahasiswa_nim} • Angkatan {r.angkatan}</p>
+      render: (row: UkmMembership) => (
+        <div className="space-y-0.5">
+          <span className="font-bold text-slate-800 text-xs sm:text-sm">{row.mahasiswa_nama}</span>
+          <p className="text-[11px] text-slate-500">NIM: {row.mahasiswa_nim} • Angkatan {row.angkatan}</p>
         </div>
       ),
     },
     {
       key: 'ukm',
-      header: 'UKM & Periode',
-      render: (r) => (
-        <div>
-          <p className="font-semibold text-slate-800 text-xs">{r.ukm_nama}</p>
-          <p className="text-[11px] text-slate-500">Periode {r.periode_kepengurusan}</p>
+      header: 'Nama UKM & Periode',
+      render: (row: UkmMembership) => (
+        <div className="space-y-0.5">
+          <span className="font-semibold text-blue-700 text-xs">{row.ukm_nama}</span>
+          <p className="text-[11px] text-slate-500">Periode: {row.periode_kepengurusan}</p>
         </div>
       ),
     },
     {
       key: 'jabatan',
       header: 'Jabatan',
-      render: (r) => (
-        <span className="text-xs font-semibold bg-slate-100 text-slate-700 px-2 py-0.5 rounded border border-slate-200">
-          {r.jabatan.replace('_', ' ')}
+      render: (row: UkmMembership) => (
+        <span className="text-[11px] font-bold bg-slate-100 text-slate-700 px-2 py-0.5 rounded border border-slate-200">
+          {row.jabatan.replace('_', ' ')}
         </span>
       ),
     },
     {
       key: 'status',
       header: 'Status',
-      render: (r) => <StatusBadge status={r.status} size="sm" />,
+      render: (row: UkmMembership) => (
+        <div className="space-y-1">
+          <StatusBadge status={row.status} size="sm" />
+          {row.status === 'DITOLAK' && row.catatan && (
+            <p className="text-[10px] text-rose-700 bg-rose-50 p-1 rounded border border-rose-200 line-clamp-1 max-w-[200px]" title={row.catatan}>
+              {row.catatan}
+            </p>
+          )}
+        </div>
+      ),
     },
-    ...(currentRole === 'DOSEN_PEMBINA'
+    ...(isVerifier
       ? [
           {
             key: 'aksi',
-            header: 'Verifikasi',
-            render: (r: UkmMembership) =>
-              r.status === 'MENUNGGU' ? (
-                <div className="flex items-center gap-1.5">
-                  <button
-                    type="button"
-                    onClick={() => handleVerify(r.id, 'TERVERIFIKASI')}
-                    className="px-2.5 py-1 rounded-lg bg-emerald-600 text-white text-xs font-semibold inline-flex items-center gap-1 cursor-pointer"
-                  >
-                    <CheckCircle2 className="h-3.5 w-3.5" /> Setujui
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => handleVerify(r.id, 'DITOLAK')}
-                    className="px-2.5 py-1 rounded-lg bg-rose-600 text-white text-xs font-semibold inline-flex items-center gap-1 cursor-pointer"
-                  >
-                    <XCircle className="h-3.5 w-3.5" /> Tolak
-                  </button>
-                </div>
-              ) : (
-                <span className="text-xs text-slate-400">{r.diverifikasi_oleh || '-'}</span>
-              ),
+            header: 'Aksi Pembina',
+            render: (row: UkmMembership) => {
+              if (row.status === 'MENUNGGU') {
+                return (
+                  <div className="flex items-center gap-1.5">
+                    <button
+                      onClick={() => handleApprove(row)}
+                      className="p-1.5 rounded-lg bg-emerald-600 text-white hover:bg-emerald-700 text-xs font-semibold flex items-center gap-1 shadow-xs"
+                    >
+                      <CheckCircle2 className="h-3.5 w-3.5" />
+                      <span>Setujui</span>
+                    </button>
+                    <button
+                      onClick={() => {
+                        setRejectModalItem(row);
+                        setRejectionNotes('');
+                      }}
+                      className="p-1.5 rounded-lg bg-rose-600 text-white hover:bg-rose-700 text-xs font-semibold flex items-center gap-1 shadow-xs"
+                    >
+                      <XCircle className="h-3.5 w-3.5" />
+                      <span>Tolak</span>
+                    </button>
+                  </div>
+                );
+              }
+              return (
+                <span className="text-[11px] text-slate-500 font-medium">
+                  {row.status === 'TERVERIFIKASI' ? 'Disahkan & Terkunci' : 'Ditolak'}
+                </span>
+              );
+            },
           },
         ]
       : []),
@@ -156,107 +252,270 @@ export default function KeanggotaanUkmPage() {
 
   return (
     <div className="space-y-6">
+      <InlineAlert message={pageError} onDismiss={() => setPageError(null)} />
+
       <div className="flex items-center gap-2 text-xs font-semibold text-slate-500">
         <Link href="/dashboard/ukm" className="hover:text-blue-600 flex items-center gap-1">
-          <ArrowLeft className="h-3.5 w-3.5" /> Kembali ke Direktori UKM
+          <ArrowLeft className="h-3.5 w-3.5" />
+          <span>Kembali ke Direktori UKM</span>
         </Link>
       </div>
 
       <PageHeader
-        title="Keanggotaan Unit Kegiatan Mahasiswa"
-        description="Pendaftaran keanggotaan dan kepengurusan UKM mahasiswa serta verifikasi resmi oleh Dosen Pembina."
+        title="Keanggotaan & Kepengurusan UKM"
+        description={
+          currentRole === 'MAHASISWA'
+            ? 'Daftarkan keanggotaan pada UKM aktif dan pantau status verifikasi Dosen Pembina.'
+            : 'Kelola dan verifikasi pengajuan keanggotaan serta kepengurusan UKM mahasiswa.'
+        }
         actions={
-          <button
-            type="button"
-            onClick={() => setShowJoinModal(true)}
-            className="inline-flex items-center gap-1.5 rounded-lg bg-blue-600 px-4 py-2 text-xs font-semibold text-white hover:bg-blue-700 shadow-xs cursor-pointer"
-          >
-            <Plus className="h-4 w-4" /> Ajukan Keanggotaan
-          </button>
+          currentRole === 'MAHASISWA' ? (
+            <button
+              onClick={() => setShowJoinModal(true)}
+              className="inline-flex items-center gap-1.5 rounded-lg bg-blue-600 px-4 py-2 text-xs font-semibold text-white hover:bg-blue-700 shadow-xs transition-colors"
+            >
+              <Plus className="h-4 w-4" />
+              <span>Daftar Keanggotaan UKM</span>
+            </button>
+          ) : undefined
         }
       />
 
+      {toastMessage && (
+        <div className="p-3.5 rounded-xl bg-blue-50 border border-blue-200 text-blue-900 text-xs sm:text-sm flex items-center justify-between shadow-xs">
+          <div className="flex items-center gap-2">
+            <CheckCircle2 className="h-4 w-4 text-blue-600 flex-shrink-0" />
+            <span>{toastMessage}</span>
+          </div>
+          <button onClick={() => setToastMessage(null)} className="text-blue-600 font-bold ml-2">×</button>
+        </div>
+      )}
+
+      {/* Stat Cards */}
       <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
-        <StatCard title="Total Pengajuan" value={memberships.length} subtitle="Data keanggotaan UKM" icon={<Users size={16} />} badgeTone="blue" />
-        <StatCard title="Terverifikasi" value={memberships.filter((m) => m.status === 'TERVERIFIKASI').length} subtitle="Keanggotaan aktif" icon="CheckCircle2" badgeTone="emerald" />
-        <StatCard title="Menunggu Pembina" value={memberships.filter((m) => m.status === 'MENUNGGU').length} subtitle="Perlu persetujuan" icon={<Clock size={16} />} badgeTone="amber" />
+        <StatCard
+          title="Terverifikasi"
+          value={verifiedMembers.length.toString()}
+          description={currentRole === 'MAHASISWA' ? 'Keanggotaan aktif saya' : 'Tercatat aktif di prodi'}
+          color="emerald"
+          icon="CheckCircle2"
+        />
+        <StatCard
+          title="Menunggu Verifikasi"
+          value={pendingMembers.length.toString()}
+          description="Menunggu persetujuan pembina"
+          color="amber"
+          icon="Clock"
+        />
+        <StatCard
+          title="Total Pengajuan"
+          value={scopedMemberships.length.toString()}
+          description="Periode 2024/2025"
+          color="blue"
+          icon="Users"
+        />
       </div>
 
+      {/* Table */}
       <div className="rounded-xl border border-slate-200 bg-white p-6 shadow-xs space-y-4">
-        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 border-b border-slate-100 pb-4">
-          <div className="flex items-center gap-1 bg-slate-100 p-1 rounded-lg">
-            {(['ALL', 'MENUNGGU', 'TERVERIFIKASI', 'DITOLAK'] as const).map((st) => (
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+          <h3 className="text-sm font-bold text-slate-900">
+            {currentRole === 'MAHASISWA' ? 'Riwayat Keanggotaan Saya' : 'Daftar Pengajuan Keanggotaan'}
+          </h3>
+          <div className="flex items-center gap-1.5 flex-wrap">
+            {[
+              { key: 'ALL', label: 'Semua' },
+              { key: 'MENUNGGU', label: 'Menunggu' },
+              { key: 'TERVERIFIKASI', label: 'Terverifikasi' },
+              { key: 'DITOLAK', label: 'Ditolak' },
+            ].map((item) => (
               <button
-                key={st}
-                type="button"
-                onClick={() => setFilterStatus(st)}
-                className={`px-3 py-1 rounded text-xs font-semibold cursor-pointer ${
-                  filterStatus === st ? 'bg-white text-blue-700 shadow-xs' : 'text-slate-600 hover:text-slate-900'
+                key={item.key}
+                onClick={() => setStatusFilter(item.key as typeof statusFilter)}
+                className={`px-3 py-1.5 rounded-lg text-xs font-semibold transition-colors ${
+                  statusFilter === item.key
+                    ? 'bg-slate-900 text-white shadow-xs'
+                    : 'bg-slate-100 text-slate-600 hover:bg-slate-200/70'
                 }`}
               >
-                {st === 'ALL' ? 'Semua' : st === 'MENUNGGU' ? 'Menunggu' : st === 'TERVERIFIKASI' ? 'Terverifikasi' : 'Ditolak'}
+                {item.label}
               </button>
             ))}
           </div>
-          <div className="relative">
-            <Search className="h-3.5 w-3.5 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
-            <input
-              type="text"
-              value={search}
-              onChange={(e) => setSearch(e.target.value)}
-              placeholder="Cari mahasiswa atau UKM..."
-              className="pl-8 pr-3 py-1.5 rounded-lg border border-slate-200 bg-slate-50 text-xs focus:bg-white focus:border-blue-500 focus:outline-none w-full sm:w-56"
-            />
-          </div>
         </div>
 
-        <DataTable data={filtered} columns={columns} emptyMessage="Belum ada data keanggotaan UKM." />
+        <div className="relative max-w-sm">
+          <Search className="h-3.5 w-3.5 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
+          <input
+            type="text"
+            value={searchQuery}
+            onChange={(e) => setSearchQuery(e.target.value)}
+            placeholder="Cari nama mahasiswa, NIM, atau UKM..."
+            className="w-full rounded-lg border border-slate-200 bg-slate-50/60 pl-8 pr-3 py-1.5 text-xs text-slate-700 placeholder:text-slate-400 focus:bg-white focus:border-blue-400 focus:outline-none transition-colors"
+          />
+        </div>
+
+        <DataTable
+          data={visibleMemberships}
+          columns={columns}
+          emptyMessage="Tidak ada data keanggotaan UKM yang sesuai dengan filter."
+        />
       </div>
 
-      <Modal isOpen={showJoinModal} onClose={() => setShowJoinModal(false)} title="Ajukan Keanggotaan UKM">
-        <form onSubmit={handleJoin} className="space-y-3 text-xs">
+      {/* MODAL: Daftar UKM */}
+      <Modal
+        isOpen={showJoinModal}
+        onClose={() => setShowJoinModal(false)}
+        title="Formulir Pendaftaran Keanggotaan UKM"
+      >
+        <div className="space-y-4 text-xs sm:text-sm">
+          <p className="text-slate-600 text-xs">
+            Pilih UKM berstatus aktif beserta posisi jabatan yang diajukan. Pengajuan akan diverifikasi oleh Dosen Pembina UKM.
+          </p>
+
           <div>
-            <label className="block font-bold text-slate-700 mb-1">Pilih UKM *</label>
-            <select value={selectedUkmId} onChange={(e) => setSelectedUkmId(e.target.value)} className="w-full rounded-lg border border-slate-300 p-2 bg-white">
-              {ukms.map((u) => (
-                <option key={u.id} value={u.id}>{u.nama_ukm}</option>
+            <label className="block text-xs font-bold text-slate-700 mb-1">Pilih UKM Berstatus Aktif *</label>
+            <select
+              value={selectedUkmId}
+              onChange={(e) => setSelectedUkmId(e.target.value)}
+              className="w-full rounded-lg border border-slate-300 p-2 text-xs"
+            >
+              {activeUkms.map((u) => (
+                <option key={u.id} value={u.id}>
+                  {u.nama_ukm} ({u.kategori})
+                </option>
               ))}
             </select>
           </div>
-          <div className="grid grid-cols-2 gap-3">
-            <div>
-              <label className="block font-bold text-slate-700 mb-1">Nama Mahasiswa *</label>
-              <input type="text" value={mhsNama} onChange={(e) => setMhsNama(e.target.value)} className="w-full rounded-lg border border-slate-300 p-2" required />
-            </div>
-            <div>
-              <label className="block font-bold text-slate-700 mb-1">NIM *</label>
-              <input type="text" value={mhsNim} onChange={(e) => setMhsNim(e.target.value)} className="w-full rounded-lg border border-slate-300 p-2" required />
-            </div>
-          </div>
+
           <div className="grid grid-cols-3 gap-3">
             <div>
-              <label className="block font-bold text-slate-700 mb-1">Angkatan</label>
-              <input type="number" value={angkatan} onChange={(e) => setAngkatan(e.target.value)} className="w-full rounded-lg border border-slate-300 p-2" />
+              <label className="block text-xs font-bold text-slate-700 mb-1">NIM Mahasiswa</label>
+              <input
+                type="text"
+                value={nim}
+                onChange={(e) => setNim(e.target.value)}
+                className="w-full rounded-lg border border-slate-300 p-2 text-xs"
+              />
             </div>
             <div>
-              <label className="block font-bold text-slate-700 mb-1">Jabatan</label>
-              <select value={jabatan} onChange={(e) => setJabatan(e.target.value as UkmPosition)} className="w-full rounded-lg border border-slate-300 p-2 bg-white">
-                {POSITIONS.map((p) => (
-                  <option key={p} value={p}>{p.replace('_', ' ')}</option>
-                ))}
+              <label className="block text-xs font-bold text-slate-700 mb-1">Nama Mahasiswa</label>
+              <input
+                type="text"
+                value={nama}
+                onChange={(e) => setNama(e.target.value)}
+                className="w-full rounded-lg border border-slate-300 p-2 text-xs"
+              />
+            </div>
+            <div>
+              <label className="block text-xs font-bold text-slate-700 mb-1">Angkatan</label>
+              <input
+                type="number"
+                value={angkatan}
+                onChange={(e) => setAngkatan(e.target.value)}
+                className="w-full rounded-lg border border-slate-300 p-2 text-xs"
+              />
+            </div>
+          </div>
+
+          <div className="grid grid-cols-2 gap-3">
+            <div>
+              <label className="block text-xs font-bold text-slate-700 mb-1">Jabatan dalam UKM *</label>
+              <select
+                value={jabatan}
+                onChange={(e) => setJabatan(e.target.value as UkmPosition)}
+                className="w-full rounded-lg border border-slate-300 p-2 text-xs"
+              >
+                <option value="ANGGOTA">Anggota Biasa</option>
+                <option value="KORDINATOR_DIVISI">Koordinator Divisi</option>
+                <option value="SEKRETARIS">Sekretaris</option>
+                <option value="BENDAHARA">Bendahara</option>
+                <option value="WAKIL_KETUA">Wakil Ketua</option>
+                <option value="KETUA">Ketua UKM</option>
               </select>
             </div>
             <div>
-              <label className="block font-bold text-slate-700 mb-1">Periode</label>
-              <input type="text" value={periode} onChange={(e) => setPeriode(e.target.value)} className="w-full rounded-lg border border-slate-300 p-2" />
+              <label className="block text-xs font-bold text-slate-700 mb-1">Periode Kepengurusan</label>
+              <input
+                type="text"
+                value={periode}
+                onChange={(e) => setPeriode(e.target.value)}
+                className="w-full rounded-lg border border-slate-300 p-2 text-xs"
+              />
             </div>
           </div>
+
           <div className="flex justify-end gap-2 pt-3 border-t border-slate-100">
-            <button type="button" onClick={() => setShowJoinModal(false)} className="px-3 py-2 rounded-lg border border-slate-300 text-slate-700 font-semibold cursor-pointer">Batal</button>
-            <button type="submit" className="px-4 py-2 rounded-lg bg-blue-600 text-white font-semibold cursor-pointer">Kirim Pengajuan</button>
+            <button
+              onClick={() => setShowJoinModal(false)}
+              className="px-3 py-2 rounded-lg border border-slate-300 text-slate-700 text-xs font-semibold hover:bg-slate-50"
+            >
+              Batal
+            </button>
+            <button
+              onClick={handleJoinSubmit}
+              className="px-4 py-2 rounded-lg bg-blue-600 text-white text-xs font-semibold hover:bg-blue-700"
+            >
+              Kirim Pendaftaran
+            </button>
           </div>
-        </form>
+        </div>
       </Modal>
+
+      {/* MODAL: Tolak Keanggotaan dengan Catatan */}
+      {rejectModalItem && (
+        <Modal
+          isOpen={!!rejectModalItem}
+          onClose={() => setRejectModalItem(null)}
+          title={`Penolakan Keanggotaan — ${rejectModalItem.mahasiswa_nama}`}
+        >
+          <div className="space-y-4 text-xs sm:text-sm">
+            <p className="text-slate-600 text-xs">
+              Dosen Pembina wajib memberikan <strong>catatan alasan penolakan</strong> agar mahasiswa menerima penjelasan dan pengajuan tidak dihitung ke dalam rekapitulasi.
+            </p>
+
+            <div className="p-3 bg-slate-50 border border-slate-200 rounded-lg space-y-1 text-xs">
+              <p><strong>UKM:</strong> {rejectModalItem.ukm_nama}</p>
+              <p><strong>Mahasiswa:</strong> {rejectModalItem.mahasiswa_nama} ({rejectModalItem.mahasiswa_nim})</p>
+              <p><strong>Jabatan Diajukan:</strong> {rejectModalItem.jabatan.replace('_', ' ')}</p>
+            </div>
+
+            <div>
+              <label className="block text-xs font-bold text-slate-700 mb-1">Catatan Alasan Penolakan *</label>
+              <textarea
+                rows={3}
+                placeholder="Tuliskan alasan penolakan (misal: syarat IPK/kuota divisi belum terpenuhi, data kepengurusan tidak valid)..."
+                value={rejectionNotes}
+                onChange={(e) => setRejectionNotes(e.target.value)}
+                className="w-full rounded-lg border border-slate-300 p-2 text-xs"
+              />
+            </div>
+
+            <div className="flex justify-end gap-2 pt-3 border-t border-slate-100">
+              <button
+                onClick={() => setRejectModalItem(null)}
+                className="px-3 py-2 rounded-lg border border-slate-300 text-slate-700 text-xs font-semibold hover:bg-slate-50"
+              >
+                Batal
+              </button>
+              <button
+                onClick={handleConfirmReject}
+                className="px-4 py-2 rounded-lg bg-rose-600 text-white text-xs font-semibold hover:bg-rose-700"
+              >
+                Simpan Penolakan & Kirim Notifikasi
+              </button>
+            </div>
+          </div>
+        </Modal>
+      )}
     </div>
+  );
+}
+
+export default function KeanggotaanUkmPage() {
+  return (
+    <Suspense fallback={<div className="p-6 text-xs text-slate-500">Memuat data keanggotaan UKM...</div>}>
+      <KeanggotaanUkmContent />
+    </Suspense>
   );
 }

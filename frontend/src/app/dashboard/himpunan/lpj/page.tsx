@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import Link from 'next/link';
 import {
   FileSpreadsheet,
@@ -22,26 +22,28 @@ import {
   TrendingDown,
   TrendingUp,
 } from 'lucide-react';
-import { useUser } from '@/lib/context';
+import { useApp, useUser } from '@/lib/context';
+import { himpunanService } from '@/lib/api';
+import { getErrorMessage } from '@/lib/api/demo-mode';
 import { PageHeader } from '@/components/ui/PageHeader';
 import { StatusBadge } from '@/components/ui/StatusBadge';
 import { DataTable, DataTableColumn } from '@/components/ui/DataTable';
 import Modal from '@/components/ui/Modal';
+import InlineAlert from '@/components/ui/InlineAlert';
 import {
-  mockHimpunanProposals,
-  mockHimpunanLpjs,
-} from '@/lib/mock-data';
-import {
+  HimpunanProposal,
   HimpunanLpj,
   HimpunanBudgetLine,
   HimpunanFundingSource,
-  HimpunanAuditLog,
 } from '@/lib/types';
 import { formatRupiah, formatDateShort, formatDateTime } from '@/lib/utils';
 
 export default function HimpunanLpjPage() {
   const { currentRole, user } = useUser();
-  const [lpjs, setLpjs] = useState<HimpunanLpj[]>(mockHimpunanLpjs);
+  const { isAuthenticated } = useApp();
+  const [loadError, setLoadError] = useState<string | null>(null);
+  const [proposals, setProposals] = useState<HimpunanProposal[]>([]);
+  const [lpjs, setLpjs] = useState<HimpunanLpj[]>([]);
   const [searchQuery, setSearchQuery] = useState('');
   const [selectedStatus, setSelectedStatus] = useState('ALL');
 
@@ -67,24 +69,100 @@ export default function HimpunanLpjPage() {
   const [revisionNotePengurus, setRevisionNotePengurus] = useState('');
 
   // When Proposal is selected, populate budget lines
-  const handleSelectProposal = (propId: string) => {
+  const handleSelectProposal = (propId: string, sourceList: HimpunanProposal[] = proposals) => {
     setSelectedProposalId(propId);
-    const found = mockHimpunanProposals.find((p) => p.id === propId);
+    const found = sourceList.find((p) => p.id === propId);
     if (found) {
       setFormBudgetLines(
-        found.anggaran_per_pos.map((b) => ({
+        (found.anggaran_per_pos || []).map((b) => ({
           ...b,
           realisasi_lpj: b.anggaran_proposal || b.anggaran_rencana,
         }))
       );
       setFormFundingSources(
-        found.sumber_dana.map((s) => ({
+        (found.sumber_dana || []).map((s) => ({
           ...s,
           realisasi_nominal: s.rencana_nominal,
         }))
       );
+    } else {
+      setFormBudgetLines([]);
+      setFormFundingSources([]);
     }
   };
+
+  // Open Revision Modal
+  const handleOpenRevisionModal = (lpj: HimpunanLpj) => {
+    setRevisingLpj(lpj);
+    setFormBudgetLines(lpj.anggaran_per_pos || []);
+    setFormFundingSources(lpj.sumber_dana || []);
+    setKuitansiCount(lpj.bukti_kuitansi_count);
+    setBerkasFileName('');
+    setRevisionNotePengurus('');
+    setFormError(null);
+  };
+
+  useEffect(() => {
+    let active = true;
+    Promise.all([himpunanService.getProposals(), himpunanService.getLpjs()]).then(
+      ([propRes, lpjRes]) => {
+        if (!active) return;
+        setLoadError(null);
+        const nextProposals = propRes.data || [];
+        const nextLpjs = lpjRes.data || [];
+        setProposals(nextProposals);
+        setLpjs(nextLpjs);
+
+        if (typeof window !== 'undefined') {
+          const searchParams = new URLSearchParams(window.location.search);
+          const queryProposalId = searchParams.get('proposal_id');
+          const queryProkerId = searchParams.get('proker_id');
+          const activeLpjIds = new Set(
+            nextLpjs.filter((l) => l.status !== 'DITOLAK').map((l) => l.proposal_id)
+          );
+
+          if (queryProposalId) {
+            const prop = nextProposals.find((p) => p.id === queryProposalId);
+            if (prop?.status === 'DISETUJUI' && !activeLpjIds.has(prop.id)) {
+              handleSelectProposal(prop.id, nextProposals);
+              setIsSubmitModalOpen(true);
+            }
+          } else if (queryProkerId) {
+            const existingLpj = nextLpjs.find(
+              (l) => l.proker_id === queryProkerId && l.status !== 'DITOLAK'
+            );
+            if (existingLpj?.status === 'PERLU_REVISI') {
+              handleOpenRevisionModal(existingLpj);
+            } else if (existingLpj) {
+              setSelectedLpjDetail(existingLpj);
+            } else {
+              const approvedProp = nextProposals.find(
+                (p) => p.proker_id === queryProkerId && p.status === 'DISETUJUI'
+              );
+              if (approvedProp) {
+                handleSelectProposal(approvedProp.id, nextProposals);
+                setIsSubmitModalOpen(true);
+              }
+            }
+          }
+        }
+      }
+    ).catch((err) => {
+      if (active) setLoadError(`Gagal memuat data LPJ: ${getErrorMessage(err)}`);
+    });
+    return () => {
+      active = false;
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [isAuthenticated]);
+
+  // Hanya proposal yang DISETUJUI Kaprodi dan belum memiliki LPJ aktif yang dapat dipilih
+  const activeLpjProposalIds = new Set(
+    lpjs.filter((l) => l.status !== 'DITOLAK').map((l) => l.proposal_id)
+  );
+  const eligibleProposals = proposals.filter(
+    (p) => p.status === 'DISETUJUI' && !activeLpjProposalIds.has(p.id)
+  );
 
   const totalBiayaRealisasi = formBudgetLines.reduce(
     (acc, b) => acc + (b.realisasi_lpj || 0),
@@ -96,7 +174,7 @@ export default function HimpunanLpjPage() {
   );
 
   // Submit Handler: Pengajuan LPJ Baru (BPMN: Mengisi & mengunggah LPJ)
-  const handleSubmitLpj = (e: React.FormEvent) => {
+  const handleSubmitLpj = async (e: React.FormEvent) => {
     e.preventDefault();
     setFormError(null);
 
@@ -107,6 +185,10 @@ export default function HimpunanLpjPage() {
     }
     if (!tglMulai || !tglSelesai) {
       setFormError('Tanggal pelaksanaan mulai dan selesai wajib diisi.');
+      return;
+    }
+    if (tglSelesai < tglMulai) {
+      setFormError('Tanggal pelaksanaan selesai tidak boleh lebih awal dari tanggal mulai.');
       return;
     }
     if (jumlahPeserta <= 0) {
@@ -122,7 +204,7 @@ export default function HimpunanLpjPage() {
       return;
     }
 
-    const propObj = mockHimpunanProposals.find((p) => p.id === selectedProposalId);
+    const propObj = proposals.find((p) => p.id === selectedProposalId);
 
     // BPMN: Boundary Event "Tenggat LPJ terlampaui" (14 hari pasca selesai kegiatan)
     const endDate = new Date(tglSelesai);
@@ -136,7 +218,7 @@ export default function HimpunanLpjPage() {
 
     const nowIso = new Date().toISOString();
 
-    const newAuditLog: HimpunanAuditLog = {
+    const newAuditLog = {
       id: `aud-${Date.now()}`,
       waktu: nowIso,
       aktor: user.nama_lengkap || 'Pengurus Himpunan',
@@ -147,9 +229,8 @@ export default function HimpunanLpjPage() {
       catatan: lateDays > 0 ? `LPJ diunggah terlambat ${lateDays} hari dari tenggat.` : 'LPJ diunggah tepat waktu sebelum tenggat.',
     };
 
-    const newLpj: HimpunanLpj = {
-      id: `lpj-${Date.now()}`,
-      proker_id: propObj?.proker_id || 'proker-1',
+    const res = await himpunanService.createLpj({
+      proker_id: propObj?.proker_id || '',
       proposal_id: selectedProposalId,
       proker_nama: propObj?.proker_nama || 'Program Kerja',
       tanggal_pelaksanaan_mulai: tglMulai,
@@ -165,15 +246,22 @@ export default function HimpunanLpjPage() {
       tanggal_pengumpulan: todayStr,
       tenggat_pengumpulan: deadlineStr,
       hari_keterlambatan: lateDays,
-      status: 'DIAJUKAN',
-      nomor_revisi: 0,
       audit_trail: [newAuditLog],
-      created_at: nowIso,
-    };
+    }).catch((err) => {
+      setFormError(`Gagal mengunggah LPJ: ${getErrorMessage(err)}`);
+      return null;
+    });
+    if (!res) return;
 
-    setLpjs([newLpj, ...lpjs]);
+    const freshLpjs = await himpunanService.getLpjs().catch(() => null);
+    if (freshLpjs?.data) {
+      setLpjs(freshLpjs.data);
+    } else if (res.data) {
+      setLpjs((prev) => [res.data!, ...prev.filter((l) => l.id !== res.data!.id)]);
+    }
+
     setIsSubmitModalOpen(false);
-    setIsSuccessAlert('LPJ berhasil diunggah dan otomatis masuk ke antrean verifikasi Dosen Pembina (Tahap 1).');
+    setIsSuccessAlert('LPJ berhasil diunggah dan otomatis masuk ke antrean verifikasi Kaprodi.');
     setTimeout(() => setIsSuccessAlert(null), 5000);
 
     // Reset Form
@@ -189,7 +277,7 @@ export default function HimpunanLpjPage() {
   };
 
   // Submit Handler: Pengajuan Revisi LPJ (BPMN: Mengisi / merevisi LPJ setelah Perlu Revisi)
-  const handleSubmitRevisionLpj = (e: React.FormEvent) => {
+  const handleSubmitRevisionLpj = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!revisingLpj) return;
     setFormError(null);
@@ -199,53 +287,34 @@ export default function HimpunanLpjPage() {
       return;
     }
 
-    const nowIso = new Date().toISOString();
-    const nextRevNum = (revisingLpj.nomor_revisi || 0) + 1;
-
-    const revisionAuditLog: HimpunanAuditLog = {
-      id: `aud-${Date.now()}`,
-      waktu: nowIso,
-      aktor: user.nama_lengkap || 'Pengurus Himpunan',
-      peran: currentRole,
-      aksi: 'REVISI_PENGAJUAN',
-      status_sebelum: 'PERLU_REVISI',
-      status_sesudah: 'DIAJUKAN',
-      catatan: revisionNotePengurus || `Pengajuan perbaikan/revisi LPJ ke-${nextRevNum}.`,
-    };
-
-    const updated = lpjs.map((l) => {
-      if (l.id === revisingLpj.id) {
-        return {
-          ...l,
-          total_biaya_realisasi: totalBiayaRealisasi,
-          total_dana_diterima: totalDanaDiterima,
-          anggaran_per_pos: formBudgetLines,
-          sumber_dana: formFundingSources,
-          bukti_kuitansi_count: kuitansiCount,
-          berkas_lpj_url: berkasFileName ? `/uploads/${berkasFileName}` : l.berkas_lpj_url,
-          status: 'DIAJUKAN' as const,
-          nomor_revisi: nextRevNum,
-          audit_trail: [...(l.audit_trail || []), revisionAuditLog],
-        };
-      }
-      return l;
+    const res = await himpunanService.reviseLpj(revisingLpj.id, {
+      total_biaya_realisasi: totalBiayaRealisasi,
+      total_dana_diterima: totalDanaDiterima,
+      anggaran_per_pos: formBudgetLines,
+      sumber_dana: formFundingSources,
+      bukti_kuitansi_count: kuitansiCount,
+      berkas_lpj_url: berkasFileName ? `/uploads/${berkasFileName}` : undefined,
+      catatan_pengurus: revisionNotePengurus,
+      aktor_nama: user.nama_lengkap || 'Pengurus Himpunan',
+      aktor_peran: currentRole,
+    }).catch((err) => {
+      setFormError(`Gagal mengirim revisi LPJ: ${getErrorMessage(err)}`);
+      return null;
     });
+    if (!res) return;
 
-    setLpjs(updated);
+    const freshLpjs = await himpunanService.getLpjs().catch(() => null);
+    if (freshLpjs?.data) {
+      setLpjs(freshLpjs.data);
+    } else if (res.data) {
+      setLpjs((prev) => prev.map((l) => (l.id === revisingLpj.id ? res.data! : l)));
+    }
+
     setRevisingLpj(null);
-    setIsSuccessAlert(`Perbaikan LPJ (Revisi ke-${nextRevNum}) berhasil dikirim ulang ke Dosen Pembina.`);
+    setIsSuccessAlert(
+      res.message || `Perbaikan LPJ (Revisi ke-${(revisingLpj.nomor_revisi || 0) + 1}) berhasil dikirim ulang ke Kaprodi.`
+    );
     setTimeout(() => setIsSuccessAlert(null), 5000);
-  };
-
-  // Open Revision Modal
-  const handleOpenRevisionModal = (lpj: HimpunanLpj) => {
-    setRevisingLpj(lpj);
-    setFormBudgetLines(lpj.anggaran_per_pos);
-    setFormFundingSources(lpj.sumber_dana);
-    setKuitansiCount(lpj.bukti_kuitansi_count);
-    setBerkasFileName('');
-    setRevisionNotePengurus('');
-    setFormError(null);
   };
 
   // Filter
@@ -282,7 +351,7 @@ export default function HimpunanLpjPage() {
           {row.status === 'PERLU_REVISI' && (
             <div className="mt-1.5 rounded border border-amber-200 bg-amber-50/70 p-2 text-[11px] text-amber-900">
               <span className="font-bold block">Catatan Perlu Revisi LPJ:</span>
-              <span>{row.catatan_pembina || row.catatan_kaprodi || 'Harap perbaiki bukti pengeluaran.'}</span>
+              <span>{row.catatan_kaprodi || row.catatan_pembina || 'Harap perbaiki bukti pengeluaran.'}</span>
             </div>
           )}
         </div>
@@ -330,15 +399,15 @@ export default function HimpunanLpjPage() {
         <div className="text-center whitespace-nowrap">
           <StatusBadge status={row.status} size="sm" />
           <span className="block text-[10px] text-slate-400 mt-1">
-            {row.status === 'DIAJUKAN'
-              ? 'Menunggu Review Pembina'
-              : row.status === 'DISETUJUI_PEMBINA'
+            {row.status === 'DIAJUKAN' || row.status === 'DISETUJUI_PEMBINA'
               ? 'Menunggu Pengesahan Kaprodi'
               : row.status === 'DISETUJUI'
-              ? 'LPJ Disahkan'
+              ? 'LPJ Disahkan Kaprodi'
               : row.status === 'PERLU_REVISI'
               ? 'Menunggu Tindakan Pengurus'
-              : 'Ditolak'}
+              : row.status === 'DITOLAK'
+              ? 'Ditolak Kaprodi'
+              : 'Dalam Proses'}
           </span>
         </div>
       ),
@@ -381,6 +450,8 @@ export default function HimpunanLpjPage() {
 
   return (
     <div className="space-y-6">
+      <InlineAlert message={loadError} onDismiss={() => setLoadError(null)} />
+
       <PageHeader
         title="Pelaporan &amp; Revisi LPJ Kegiatan"
         description="Pengurus himpunan menyusun LPJ dengan rincian biaya aktual per pos, pelaporan dana riil per sumber, melampirkan kuitansi bernomor, memantau batas tenggat waktu otomatis, serta melakukan revisi bila diminta verifikator."
@@ -431,8 +502,7 @@ export default function HimpunanLpjPage() {
               className="w-full rounded-lg border border-slate-200 bg-white px-3 py-2 text-xs font-medium text-slate-700 focus:border-blue-500 focus:outline-none"
             >
               <option value="ALL">Semua Status LPJ</option>
-              <option value="DIAJUKAN">Diajukan (Menunggu Review Pembina)</option>
-              <option value="DISETUJUI_PEMBINA">Disetujui Pembina (Menunggu Kaprodi)</option>
+              <option value="DIAJUKAN">Diajukan (Menunggu Pengesahan Kaprodi)</option>
               <option value="PERLU_REVISI">Perlu Revisi (Loopback Pengurus)</option>
               <option value="DISETUJUI">Disetujui Kaprodi (Sah)</option>
               <option value="DITOLAK">Ditolak</option>
@@ -473,8 +543,12 @@ export default function HimpunanLpjPage() {
                 onChange={(e) => handleSelectProposal(e.target.value)}
                 className="w-full rounded-lg border border-slate-200 bg-white px-3 py-2 text-xs focus:border-blue-500 focus:outline-none"
               >
-                <option value="">-- Pilih Proposal Kegiatan --</option>
-                {mockHimpunanProposals.map((p) => (
+                <option value="">
+                  {eligibleProposals.length > 0
+                    ? '-- Pilih Proposal yang Sudah Disetujui Kaprodi --'
+                    : '-- Tidak ada proposal disetujui yang menunggu LPJ --'}
+                </option>
+                {eligibleProposals.map((p) => (
                   <option key={p.id} value={p.id}>
                     {p.proker_nama} ({p.nomor_surat}) - Pagu Disetujui: {formatRupiah(p.total_anggaran_proposal)}
                   </option>
@@ -639,7 +713,7 @@ export default function HimpunanLpjPage() {
               type="submit"
               className="rounded-lg bg-blue-600 px-5 py-2 font-semibold text-white hover:bg-blue-700 transition-colors shadow-xs"
             >
-              Validasi &amp; Kirim LPJ ke Pembina
+              Validasi &amp; Kirim LPJ ke Kaprodi
             </button>
           </div>
         </form>
@@ -657,10 +731,10 @@ export default function HimpunanLpjPage() {
             <div className="rounded-lg border border-amber-300 bg-amber-50 p-3.5 text-amber-900 space-y-1">
               <span className="font-bold flex items-center gap-1.5 text-xs">
                 <AlertTriangle className="h-4 w-4 text-amber-600 shrink-0" />
-                Catatan Verifikator yang Harus Diperbaiki pada LPJ:
+                Catatan Kaprodi yang Harus Diperbaiki pada LPJ:
               </span>
               <p className="text-xs italic pl-5.5">
-                &quot;{revisingLpj.catatan_pembina || revisingLpj.catatan_kaprodi}&quot;
+                &quot;{revisingLpj.catatan_kaprodi || revisingLpj.catatan_pembina || 'Harap perbaiki bukti pengeluaran.'}&quot;
               </p>
             </div>
 
@@ -785,7 +859,7 @@ export default function HimpunanLpjPage() {
                 type="submit"
                 className="rounded-lg bg-amber-600 px-5 py-2 font-semibold text-white hover:bg-amber-700 transition-colors shadow-xs"
               >
-                Kirim Ulang Revisi LPJ ke Pembina
+                Kirim Ulang Revisi LPJ ke Kaprodi
               </button>
             </div>
           </form>

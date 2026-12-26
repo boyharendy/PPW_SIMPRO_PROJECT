@@ -27,7 +27,7 @@ export const ROLE_CATALOG: RoleCatalogGroup[] = [
       { role: 'MAHASISWA', label: 'Mahasiswa', hint: 'Publikasi mahasiswa & kirim aduan anonim', authority: 'OPERASIONAL' },
       { role: 'DOSEN', label: 'Dosen', hint: 'Publikasi, perjalanan dinas, RPS, evaluasi', authority: 'OPERASIONAL' },
       { role: 'DOSEN_WALI', label: 'Dosen Wali', hint: 'Perwalian mahasiswa', authority: 'OPERASIONAL' },
-      { role: 'DOSEN_PEMBINA', label: 'Dosen Pembina', hint: 'Pembina himpunan / UKM', authority: 'OPERASIONAL' },
+      { role: 'DOSEN_PEMBINA', label: 'Dosen Pembina', hint: 'Pembina UKM', authority: 'OPERASIONAL' },
       { role: 'KETUA_KELAS', label: 'Ketua Kelas', hint: 'Perwakilan kelas', authority: 'OPERASIONAL' },
       { role: 'PENGURUS_HIMPUNAN', label: 'Pengurus Himpunan', hint: 'Pengurus organisasi mahasiswa', authority: 'OPERASIONAL' },
     ],

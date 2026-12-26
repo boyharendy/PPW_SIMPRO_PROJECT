@@ -22,6 +22,9 @@ export type Role =
   | 'KOORD_TA'
   | 'KOORD_MAGANG'
   | 'MITRA_EKSTERNAL'
+  // Sub-peran penugasan fitur kemahasiswaan
+  | 'DOSEN_PENCATAT_PELANGGARAN'
+  | 'DOSEN_PEMBINA_UKM'
   | 'HIMPUNAN';
 
 const ALIAS_ROLES: readonly Role[] = [
@@ -1103,6 +1106,7 @@ export interface HimpunanDeviationReport {
   proker_id: string;
   nama_kegiatan: string;
   anggaran_rencana: number;
+  anggaran_proposal?: number;
   realisasi_biaya: number;
   deviasi_anggaran_nominal: number;
   deviasi_anggaran_persen: number;
@@ -1137,11 +1141,26 @@ export interface StudentCertificate {
   tanggal_kedaluwarsa?: string;
   is_seumur_hidup: boolean;
   berkas_url: string;
-  status: 'MENUNGGU' | 'TERVERIFIKASI' | 'DITOLAK';
+  berkas_nama?: string;
+  berkas_ukuran?: number;
+  status: 'DRAF' | 'MENUNGGU' | 'TERVERIFIKASI' | 'DITOLAK';
   alasan_penolakan?: string;
+  catatan_perbaikan?: string;
   diverifikasi_oleh?: string;
   diverifikasi_at?: string;
   is_kedaluwarsa: boolean;
   is_segera_kedaluwarsa: boolean;
+  notifikasi_kedaluwarsa_terkirim?: boolean;
   created_at: string;
+  updated_at?: string;
+}
+
+export interface CertificateBatchStat {
+  angkatan: number;
+  total_mahasiswa: number;
+  mahasiswa_memiliki_sertifikat: number;
+  total_sertifikat_terverifikasi: number;
+  sertifikat_bahasa: number;
+  sertifikat_profesi: number;
+  persentase_kepemilikan: number;
 }

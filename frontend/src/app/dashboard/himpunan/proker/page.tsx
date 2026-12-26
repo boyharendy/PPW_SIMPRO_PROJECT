@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import Link from 'next/link';
 import {
   Calendar,
@@ -19,14 +19,14 @@ import {
   Download,
   Building,
 } from 'lucide-react';
-import { useUser } from '@/lib/context';
+import { useApp, useUser } from '@/lib/context';
+import { himpunanService } from '@/lib/api';
+import { getErrorMessage } from '@/lib/api/demo-mode';
+import InlineAlert from '@/components/ui/InlineAlert';
 import { PageHeader } from '@/components/ui/PageHeader';
 import { StatusBadge } from '@/components/ui/StatusBadge';
 import { DataTable, DataTableColumn } from '@/components/ui/DataTable';
 import Modal from '@/components/ui/Modal';
-import {
-  mockHimpunanProkers,
-} from '@/lib/mock-data';
 import {
   HimpunanProker,
   HimpunanBudgetLine,
@@ -55,7 +55,9 @@ const FUNDING_SOURCES: { value: HimpunanFundingType; label: string }[] = [
 
 export default function HimpunanProkerPage() {
   const { currentRole } = useUser();
-  const [prokers, setProkers] = useState<HimpunanProker[]>(mockHimpunanProkers);
+  const { isAuthenticated } = useApp();
+  const [loadError, setLoadError] = useState<string | null>(null);
+  const [prokers, setProkers] = useState<HimpunanProker[]>([]);
   const [searchQuery, setSearchQuery] = useState('');
   const [selectedPeriod, setSelectedPeriod] = useState('ALL');
   const [selectedStatus, setSelectedStatus] = useState('ALL');
@@ -85,6 +87,23 @@ export default function HimpunanProkerPage() {
   const [formError, setFormError] = useState<string | null>(null);
   const [isSuccessAlert, setIsSuccessAlert] = useState(false);
 
+  useEffect(() => {
+    let active = true;
+    himpunanService
+      .getProkers()
+      .then((res) => {
+        if (!active) return;
+        setProkers(Array.isArray(res.data) ? res.data : []);
+        setLoadError(null);
+      })
+      .catch((err) => {
+        if (active) setLoadError(`Gagal memuat program kerja: ${getErrorMessage(err)}`);
+      });
+    return () => {
+      active = false;
+    };
+  }, [isAuthenticated]);
+
   // Calculations
   const totalAnggaran = budgetLines.reduce((acc, curr) => acc + (Number(curr.nominal) || 0), 0);
   const totalSumberDana = fundingSources.reduce((acc, curr) => acc + (Number(curr.nominal) || 0), 0);
@@ -110,7 +129,7 @@ export default function HimpunanProkerPage() {
   };
 
   // Submit Handler with NF-07 Validation
-  const handleSubmitProker = (e: React.FormEvent) => {
+  const handleSubmitProker = async (e: React.FormEvent) => {
     e.preventDefault();
     setFormError(null);
 
@@ -130,6 +149,10 @@ export default function HimpunanProkerPage() {
       setFormError('Jadwal rencana tanggal mulai dan selesai wajib diisi.');
       return;
     }
+    if (formData.tanggal_rencana_selesai < formData.tanggal_rencana_mulai) {
+      setFormError('Tanggal rencana selesai tidak boleh lebih awal dari tanggal mulai.');
+      return;
+    }
 
     // NF-07: Rincian anggaran wajib diisi; program kerja tidak dapat dikirim tanpa anggaran
     const validBudgetLines = budgetLines.filter((b) => b.pos.trim() !== '' && b.nominal > 0);
@@ -144,8 +167,7 @@ export default function HimpunanProkerPage() {
       return;
     }
 
-    const newProker: HimpunanProker = {
-      id: `proker-${Date.now()}`,
+    const draftPayload: Partial<HimpunanProker> = {
       nama_kegiatan: formData.nama_kegiatan,
       tujuan: formData.tujuan,
       indikator_keberhasilan: formData.indikator_keberhasilan,
@@ -154,21 +176,27 @@ export default function HimpunanProkerPage() {
       tanggal_rencana_selesai: formData.tanggal_rencana_selesai,
       total_anggaran_rencana: totalAnggaran,
       anggaran_per_pos: validBudgetLines.map((b, idx) => ({
-        id: `pos-${idx + 1}`,
+        id: `pos-${Date.now()}-${idx + 1}`,
         pos_anggaran: b.pos,
         kategori: b.kategori,
         anggaran_rencana: b.nominal,
       })),
       sumber_dana: validFunding.map((f, idx) => ({
-        id: `src-${idx + 1}`,
+        id: `src-${Date.now()}-${idx + 1}`,
         sumber: f.sumber,
         rencana_nominal: f.nominal,
       })),
       status: 'TERDAFTAR',
-      created_at: new Date().toISOString(),
     };
 
-    setProkers([newProker, ...prokers]);
+    const res = await himpunanService.createProker(draftPayload).catch((err) => {
+      setFormError(`Gagal menyimpan program kerja: ${getErrorMessage(err)}`);
+      return null;
+    });
+    if (!res) return;
+    if (res.data) {
+      setProkers((prev) => [res.data!, ...prev.filter((p) => p.id !== res.data!.id)]);
+    }
     setIsCreateModalOpen(false);
     setIsSuccessAlert(true);
     setTimeout(() => setIsSuccessAlert(false), 5000);
@@ -202,9 +230,9 @@ export default function HimpunanProkerPage() {
       header: 'Program Kerja & Tujuan',
       render: (row) => (
         <div className="max-w-md py-1">
-          <p className="font-semibold text-slate-900 text-base leading-snug">{row.nama_kegiatan}</p>
-          <p className="text-sm text-slate-500 mt-1 line-clamp-2 leading-relaxed">{row.tujuan}</p>
-          <span className="inline-block mt-1.5 text-xs font-medium text-blue-700 bg-blue-50 px-2.5 py-0.5 rounded border border-blue-200">
+          <p className="font-semibold text-slate-900 text-sm leading-snug">{row.nama_kegiatan}</p>
+          <p className="text-xs text-slate-500 mt-1 line-clamp-2 leading-relaxed">{row.tujuan}</p>
+          <span className="inline-block mt-1.5 text-[10px] font-medium text-blue-700 bg-blue-50 px-2 py-0.5 rounded border border-blue-200">
             Target: {row.indikator_keberhasilan}
           </span>
         </div>
@@ -214,9 +242,9 @@ export default function HimpunanProkerPage() {
       key: 'periode_kepengurusan',
       header: 'Periode & Jadwal',
       render: (row) => (
-        <div className="whitespace-nowrap text-sm">
+        <div className="whitespace-nowrap text-xs">
           <span className="font-semibold text-slate-800">{row.periode_kepengurusan}</span>
-          <p className="text-slate-500 text-xs mt-0.5">
+          <p className="text-slate-500 text-[11px] mt-0.5">
             {formatDateShort(row.tanggal_rencana_mulai)} s.d. {formatDateShort(row.tanggal_rencana_selesai)}
           </p>
         </div>
@@ -226,9 +254,9 @@ export default function HimpunanProkerPage() {
       key: 'total_anggaran_rencana',
       header: 'Pagu Rencana & Pos',
       render: (row) => (
-        <div className="text-right whitespace-nowrap text-sm">
+        <div className="text-right whitespace-nowrap text-xs">
           <p className="font-bold text-slate-900">{formatRupiah(row.total_anggaran_rencana)}</p>
-          <p className="text-xs text-slate-500 mt-0.5">{row.anggaran_per_pos.length} Pos Terinci</p>
+          <p className="text-[11px] text-slate-500 mt-0.5">{row.anggaran_per_pos?.length || 0} Pos Terinci</p>
         </div>
       ),
     },
@@ -272,6 +300,15 @@ export default function HimpunanProkerPage() {
               <ArrowRight className="h-3 w-3" />
             </Link>
           )}
+          {row.status === 'SELESAI' && (
+            <Link
+              href={`/dashboard/himpunan/analisis?proker_id=${row.id}`}
+              className="rounded-lg bg-slate-100 px-2.5 py-1 text-xs font-semibold text-slate-700 hover:bg-slate-200 border border-slate-200 transition-colors inline-flex items-center gap-1"
+            >
+              Lihat Deviasi
+              <ArrowRight className="h-3 w-3" />
+            </Link>
+          )}
         </div>
       ),
     },
@@ -279,6 +316,8 @@ export default function HimpunanProkerPage() {
 
   return (
     <div className="space-y-6">
+      <InlineAlert message={loadError} onDismiss={() => setLoadError(null)} />
+
       <PageHeader
         title="Input & Manajemen Program Kerja"
         description="Pengelolaan program kerja himpunan per periode kepengurusan lengkap dengan nama kegiatan, tujuan, indikator capaian, linimasa pelaksanaan, serta rincian pos anggaran dan alokasi sumber dana wajib."
@@ -330,6 +369,7 @@ export default function HimpunanProkerPage() {
             >
               <option value="ALL">Semua Periode Kepengurusan</option>
               <option value="2024/2025">Periode 2024/2025</option>
+              <option value="2025/2026">Periode 2025/2026</option>
               <option value="2023/2024">Periode 2023/2024</option>
             </select>
           </div>
@@ -399,6 +439,7 @@ export default function HimpunanProkerPage() {
               >
                 <option value="2024/2025">2024/2025</option>
                 <option value="2025/2026">2025/2026</option>
+                <option value="2026/2027">2026/2027</option>
               </select>
             </div>
 

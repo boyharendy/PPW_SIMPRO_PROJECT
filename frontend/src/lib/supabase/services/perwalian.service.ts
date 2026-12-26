@@ -127,73 +127,25 @@ export const supabasePerwalian = {
     return mapLaporan(data);
   },
 
-  async updateLaporan(
-    id: string,
-    payload: {
-      kelas: string;
-      angkatan: number;
-      semester?: Semester;
-      tahun_akademik?: string;
-      kondisi_umum: string;
-      kendala_akademik: string;
-      kendala_non_akademik: string;
-      aspirasi_mahasiswa: string;
-      mahasiswa_perhatian: AttentionStudent[];
-      status: PerwalianStatus;
-    }
-  ): Promise<ClassPerwalianReport> {
-    const { data: existing, error: fetchErr } = await supabase
-      .from('laporan_perwalian_kelas')
-      .select('id, status')
-      .eq('id', id)
-      .single();
-    if (fetchErr || !existing) {
-      throw new Error('Laporan perwalian tidak ditemukan.');
-    }
-    if (existing.status === 'TERVERIFIKASI') {
-      throw new Error('Laporan perwalian yang sudah terverifikasi tidak dapat diubah.');
-    }
-    if (payload.status === 'TERVERIFIKASI') {
-      throw new Error('Status TERVERIFIKASI hanya dapat ditetapkan melalui proses verifikasi Dosen Wali.');
-    }
-
+  async updateLaporan(id: string, updates: {
+    kelas: string;
+    angkatan: number;
+    kondisi_umum: string;
+    kendala_akademik: string;
+    kendala_non_akademik: string;
+    aspirasi_mahasiswa: string;
+    mahasiswa_perhatian: AttentionStudent[];
+    status: PerwalianStatus;
+  }): Promise<ClassPerwalianReport> {
     const { data, error } = await supabase
       .from('laporan_perwalian_kelas')
-      .update({
-        ...payload,
-        updated_at: new Date().toISOString(),
-      })
+      .update(updates)
       .eq('id', id)
-      .in('status', ['DRAF', 'TERKIRIM'])
+      .neq('status', 'TERVERIFIKASI')
       .select()
       .single();
     if (error) throw error;
     return mapLaporan(data);
-  },
-
-  async deleteLaporan(id: string): Promise<void> {
-    const { data: existing, error: fetchErr } = await supabase
-      .from('laporan_perwalian_kelas')
-      .select('id, status')
-      .eq('id', id)
-      .single();
-    if (fetchErr || !existing) {
-      throw new Error('Laporan perwalian tidak ditemukan.');
-    }
-    if (existing.status === 'TERVERIFIKASI') {
-      throw new Error('Laporan perwalian yang sudah terverifikasi tidak dapat dihapus.');
-    }
-
-    const { data, error } = await supabase
-      .from('laporan_perwalian_kelas')
-      .delete()
-      .eq('id', id)
-      .in('status', ['DRAF', 'TERKIRIM'])
-      .select('id');
-    if (error) throw error;
-    if (!data || data.length === 0) {
-      throw new Error('Gagal menghapus laporan perwalian. Pastikan status masih DRAF atau TERKIRIM.');
-    }
   },
 
   // --- Sesi Bimbingan Dosen Wali ---

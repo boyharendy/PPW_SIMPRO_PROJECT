@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import Link from 'next/link';
 import {
   FileCheck,
@@ -19,29 +19,30 @@ import {
   FileText,
   FileSpreadsheet,
 } from 'lucide-react';
-import { useUser } from '@/lib/context';
+import { useApp, useUser } from '@/lib/context';
+import { himpunanService } from '@/lib/api';
+import { getErrorMessage } from '@/lib/api/demo-mode';
+import InlineAlert from '@/components/ui/InlineAlert';
 import { PageHeader } from '@/components/ui/PageHeader';
 import { StatusBadge } from '@/components/ui/StatusBadge';
 import { DataTable, DataTableColumn } from '@/components/ui/DataTable';
 import Modal from '@/components/ui/Modal';
 import {
-  mockHimpunanProposals,
-  mockHimpunanLpjs,
-  mockHimpunanProkers,
-} from '@/lib/mock-data';
-import {
+  HimpunanProker,
   HimpunanProposal,
   HimpunanLpj,
-  HimpunanAuditLog,
 } from '@/lib/types';
 import { formatRupiah, formatDateShort, formatDateTime } from '@/lib/utils';
 
 export default function HimpunanVerifikasiPage() {
-  const { currentRole } = useUser();
+  const { currentRole, user } = useUser();
   const [activeTab, setActiveTab] = useState<'PROPOSAL' | 'LPJ'>('PROPOSAL');
 
-  const [proposals, setProposals] = useState<HimpunanProposal[]>(mockHimpunanProposals);
-  const [lpjs, setLpjs] = useState<HimpunanLpj[]>(mockHimpunanLpjs);
+  const { isAuthenticated } = useApp();
+  const [loadError, setLoadError] = useState<string | null>(null);
+  const [prokers, setProkers] = useState<HimpunanProker[]>([]);
+  const [proposals, setProposals] = useState<HimpunanProposal[]>([]);
+  const [lpjs, setLpjs] = useState<HimpunanLpj[]>([]);
 
   // Modal State for Review
   const [selectedProposalForReview, setSelectedProposalForReview] = useState<HimpunanProposal | null>(null);
@@ -53,10 +54,31 @@ export default function HimpunanVerifikasiPage() {
 
   // Role detection
   const isKaprodi = currentRole === 'KAPRODI';
-  const isPembina = currentRole === 'DOSEN_PEMBINA';
+
+  useEffect(() => {
+    let active = true;
+    Promise.all([
+      himpunanService.getProkers(),
+      himpunanService.getProposals(),
+      himpunanService.getLpjs(),
+    ])
+      .then(([prRes, pRes, lRes]) => {
+        if (!active) return;
+        setProkers(Array.isArray(prRes.data) ? prRes.data : []);
+        setProposals(Array.isArray(pRes.data) ? pRes.data : []);
+        setLpjs(Array.isArray(lRes.data) ? lRes.data : []);
+        setLoadError(null);
+      })
+      .catch((err) => {
+        if (active) setLoadError(`Gagal memuat antrean verifikasi: ${getErrorMessage(err)}`);
+      });
+    return () => {
+      active = false;
+    };
+  }, [isAuthenticated]);
 
   // Handle Proposal Review Action
-  const handleReviewProposal = (action: 'APPROVE' | 'REVISE' | 'REJECT') => {
+  const handleReviewProposal = async (action: 'APPROVE' | 'REVISE' | 'REJECT') => {
     if (!selectedProposalForReview) return;
     setReviewError(null);
 
@@ -65,60 +87,37 @@ export default function HimpunanVerifikasiPage() {
       return;
     }
 
-    const currentStatus = selectedProposalForReview.status;
-    let newStatus: HimpunanProposal['status'] = currentStatus;
+    const actorName = user.nama_lengkap ? `${user.nama_lengkap} (Kaprodi)` : 'Dr. Ahmad Fauzi, M.T. (Kaprodi)';
+    const res = await himpunanService.verifyProposalByKaprodi(selectedProposalForReview.id, {
+      action,
+      catatan: reviewNote,
+      kaprodi_nama: actorName,
+    }).catch((err) => {
+      setReviewError(`Gagal menyimpan keputusan: ${getErrorMessage(err)}`);
+      return null;
+    });
+    if (!res) return;
 
-    if (action === 'APPROVE') {
-      if (currentStatus === 'DIAJUKAN') {
-        newStatus = 'DISETUJUI_PEMBINA';
-      } else if (currentStatus === 'DISETUJUI_PEMBINA') {
-        newStatus = 'DISETUJUI';
-      }
-    } else if (action === 'REVISE') {
-      newStatus = 'PERLU_REVISI';
-    } else if (action === 'REJECT') {
-      newStatus = 'DITOLAK';
+    const [freshProkers, freshProposals] = await Promise.all([
+      himpunanService.getProkers(),
+      himpunanService.getProposals(),
+    ]).catch(() => [null, null] as const);
+    if (freshProkers?.data) setProkers(freshProkers.data);
+    if (freshProposals?.data) {
+      setProposals(freshProposals.data);
+    } else if (res.data) {
+      setProposals((prev) => prev.map((p) => (p.id === selectedProposalForReview.id ? res.data! : p)));
     }
 
-    const nowIso = new Date().toISOString();
-    const actorName = isKaprodi ? 'Prof. Budi Santoso (Kaprodi)' : 'Dr. Eng. Ir. Hendra (Dosen Pembina)';
-    const actorRole = isKaprodi ? 'KAPRODI' : 'DOSEN_PEMBINA';
-
-    const newAuditLog: HimpunanAuditLog = {
-      id: `audit-${Date.now()}`,
-      waktu: nowIso,
-      aktor: actorName,
-      peran: actorRole,
-      aksi: action === 'APPROVE' ? 'PENGESAHAN_VERIFIKASI' : action === 'REVISE' ? 'PERMINTAAN_REVISI' : 'PENOLAKAN',
-      status_sebelum: currentStatus,
-      status_sesudah: newStatus,
-      catatan: reviewNote || (action === 'APPROVE' ? 'Disetujui tanpa catatan khusus.' : '-'),
-    };
-
-    const updated = proposals.map((p) => {
-      if (p.id === selectedProposalForReview.id) {
-        return {
-          ...p,
-          status: newStatus,
-          nomor_revisi: action === 'REVISE' ? (p.nomor_revisi || 0) + 1 : p.nomor_revisi,
-          audit_trail: [...(p.audit_trail || []), newAuditLog],
-          ...(currentStatus === 'DIAJUKAN'
-            ? { catatan_pembina: reviewNote || p.catatan_pembina, diverifikasi_pembina_at: nowIso }
-            : { catatan_kaprodi: reviewNote || p.catatan_kaprodi, disetujui_kaprodi_at: nowIso }),
-        };
-      }
-      return p;
-    });
-
-    setProposals(updated);
+    const nextStatus = res.data?.status || (action === 'APPROVE' ? 'DISETUJUI' : action === 'REVISE' ? 'PERLU_REVISI' : 'DITOLAK');
     setSelectedProposalForReview(null);
     setReviewNote('');
-    setIsSuccessToast(`Proposal "${selectedProposalForReview.proker_nama}" berhasil diperbarui ke status: ${newStatus}`);
+    setIsSuccessToast(`Proposal "${selectedProposalForReview.proker_nama}" berhasil diperbarui ke status: ${nextStatus}`);
     setTimeout(() => setIsSuccessToast(null), 5000);
   };
 
   // Handle LPJ Review Action
-  const handleReviewLpj = (action: 'APPROVE' | 'REVISE' | 'REJECT') => {
+  const handleReviewLpj = async (action: 'APPROVE' | 'REVISE' | 'REJECT') => {
     if (!selectedLpjForReview) return;
     setReviewError(null);
 
@@ -127,55 +126,32 @@ export default function HimpunanVerifikasiPage() {
       return;
     }
 
-    const currentStatus = selectedLpjForReview.status;
-    let newStatus: HimpunanLpj['status'] = currentStatus;
+    const actorName = user.nama_lengkap ? `${user.nama_lengkap} (Kaprodi)` : 'Dr. Ahmad Fauzi, M.T. (Kaprodi)';
+    const res = await himpunanService.verifyLpjByKaprodi(selectedLpjForReview.id, {
+      action,
+      catatan: reviewNote,
+      kaprodi_nama: actorName,
+    }).catch((err) => {
+      setReviewError(`Gagal menyimpan keputusan: ${getErrorMessage(err)}`);
+      return null;
+    });
+    if (!res) return;
 
-    if (action === 'APPROVE') {
-      if (currentStatus === 'DIAJUKAN') {
-        newStatus = 'DISETUJUI_PEMBINA';
-      } else if (currentStatus === 'DISETUJUI_PEMBINA') {
-        newStatus = 'DISETUJUI';
-      }
-    } else if (action === 'REVISE') {
-      newStatus = 'PERLU_REVISI';
-    } else if (action === 'REJECT') {
-      newStatus = 'DITOLAK';
+    const [freshProkers, freshLpjs] = await Promise.all([
+      himpunanService.getProkers(),
+      himpunanService.getLpjs(),
+    ]).catch(() => [null, null] as const);
+    if (freshProkers?.data) setProkers(freshProkers.data);
+    if (freshLpjs?.data) {
+      setLpjs(freshLpjs.data);
+    } else if (res.data) {
+      setLpjs((prev) => prev.map((l) => (l.id === selectedLpjForReview.id ? res.data! : l)));
     }
 
-    const nowIso = new Date().toISOString();
-    const actorName = isKaprodi ? 'Prof. Budi Santoso (Kaprodi)' : 'Dr. Eng. Ir. Hendra (Dosen Pembina)';
-    const actorRole = isKaprodi ? 'KAPRODI' : 'DOSEN_PEMBINA';
-
-    const newAuditLog: HimpunanAuditLog = {
-      id: `audit-${Date.now()}`,
-      waktu: nowIso,
-      aktor: actorName,
-      peran: actorRole,
-      aksi: action === 'APPROVE' ? 'PENGESAHAN_LPJ' : action === 'REVISE' ? 'PERMINTAAN_REVISI_LPJ' : 'PENOLAKAN_LPJ',
-      status_sebelum: currentStatus,
-      status_sesudah: newStatus,
-      catatan: reviewNote || (action === 'APPROVE' ? 'LPJ telah diperiksa dan disetujui sah.' : '-'),
-    };
-
-    const updated = lpjs.map((l) => {
-      if (l.id === selectedLpjForReview.id) {
-        return {
-          ...l,
-          status: newStatus,
-          nomor_revisi: action === 'REVISE' ? (l.nomor_revisi || 0) + 1 : l.nomor_revisi,
-          audit_trail: [...(l.audit_trail || []), newAuditLog],
-          ...(currentStatus === 'DIAJUKAN'
-            ? { catatan_pembina: reviewNote || l.catatan_pembina, diverifikasi_pembina_at: nowIso }
-            : { catatan_kaprodi: reviewNote || l.catatan_kaprodi, disetujui_kaprodi_at: nowIso }),
-        };
-      }
-      return l;
-    });
-
-    setLpjs(updated);
+    const nextStatus = res.data?.status || (action === 'APPROVE' ? 'DISETUJUI' : action === 'REVISE' ? 'PERLU_REVISI' : 'DITOLAK');
     setSelectedLpjForReview(null);
     setReviewNote('');
-    setIsSuccessToast(`LPJ "${selectedLpjForReview.proker_nama}" berhasil diperbarui ke status: ${newStatus}`);
+    setIsSuccessToast(`LPJ "${selectedLpjForReview.proker_nama}" berhasil diperbarui ke status: ${nextStatus}`);
     setTimeout(() => setIsSuccessToast(null), 5000);
   };
 
@@ -202,7 +178,7 @@ export default function HimpunanVerifikasiPage() {
       render: (row) => (
         <div className="text-right whitespace-nowrap text-xs">
           <p className="font-bold text-slate-900">{formatRupiah(row.total_anggaran_proposal)}</p>
-          <p className="text-[11px] text-slate-500 mt-0.5">{row.anggaran_per_pos.length} Pos Anggaran</p>
+          <p className="text-[11px] text-slate-500 mt-0.5">{row.anggaran_per_pos?.length || 0} Pos Anggaran</p>
         </div>
       ),
     },
@@ -214,11 +190,9 @@ export default function HimpunanVerifikasiPage() {
           <StatusBadge status={row.status} size="sm" />
           <span className="block text-[10px] text-slate-400 mt-1">
             {row.status === 'DIAJUKAN'
-              ? 'Menunggu Tahap 1 (Pembina)'
-              : row.status === 'DISETUJUI_PEMBINA'
-              ? 'Menunggu Tahap 2 (Kaprodi)'
+              ? 'Menunggu Persetujuan Kaprodi'
               : row.status === 'DISETUJUI'
-              ? 'Sah oleh Kaprodi'
+              ? 'Disahkan oleh Kaprodi'
               : 'Perlu Revisi / Ditolak'}
           </span>
         </div>
@@ -233,7 +207,7 @@ export default function HimpunanVerifikasiPage() {
           <button
             onClick={() => {
               setSelectedProposalForReview(row);
-              setReviewNote(row.status === 'DIAJUKAN' ? row.catatan_pembina || '' : row.catatan_kaprodi || '');
+              setReviewNote(row.catatan_kaprodi || row.catatan_pembina || '');
             }}
             className="rounded-lg bg-blue-50 px-3 py-1.5 text-xs font-semibold text-blue-700 hover:bg-blue-100 border border-blue-200 transition-colors inline-flex items-center gap-1.5 shadow-xs"
           >
@@ -281,11 +255,9 @@ export default function HimpunanVerifikasiPage() {
           <StatusBadge status={row.status} size="sm" />
           <span className="block text-[10px] text-slate-400 mt-1">
             {row.status === 'DIAJUKAN'
-              ? 'Menunggu Tahap 1 (Pembina)'
-              : row.status === 'DISETUJUI_PEMBINA'
-              ? 'Menunggu Tahap 2 (Kaprodi)'
+              ? 'Menunggu Pengesahan Kaprodi'
               : row.status === 'DISETUJUI'
-              ? 'LPJ Disahkan'
+              ? 'LPJ Disahkan Kaprodi'
               : 'Perlu Revisi / Ditolak'}
           </span>
         </div>
@@ -300,7 +272,7 @@ export default function HimpunanVerifikasiPage() {
           <button
             onClick={() => {
               setSelectedLpjForReview(row);
-              setReviewNote(row.status === 'DIAJUKAN' ? row.catatan_pembina || '' : row.catatan_kaprodi || '');
+              setReviewNote(row.catatan_kaprodi || row.catatan_pembina || '');
             }}
             className="rounded-lg bg-blue-50 px-3 py-1.5 text-xs font-semibold text-blue-700 hover:bg-blue-100 border border-blue-200 transition-colors inline-flex items-center gap-1.5 shadow-xs"
           >
@@ -314,9 +286,11 @@ export default function HimpunanVerifikasiPage() {
 
   return (
     <div className="space-y-6">
+      <InlineAlert message={loadError} onDismiss={() => setLoadError(null)} />
+
       <PageHeader
-        title="Verifikasi Bertingkat Proposal &amp; LPJ"
-        description="Alur verifikasi dua tahap: Tahap 1 oleh Dosen Pembina Himpunan, dilanjutkan Tahap 2 persetujuan akhir oleh Ketua Program Studi (Kaprodi). Status verifikasi mencakup Diajukan, Disetujui Pembina, Perlu Revisi, Disetujui, dan Ditolak dengan catatan riwayat audit tersimpan."
+        title="Verifikasi &amp; Pengesahan Proposal &amp; LPJ"
+        description="Alur verifikasi dan pengesahan langsung oleh Ketua Program Studi (Kaprodi). Status mencakup Diajukan, Disetujui (Sah), Perlu Revisi, dan Ditolak dengan riwayat audit transparan."
         badge={
           <span className="rounded-full bg-slate-100 px-3 py-1 text-xs font-semibold text-slate-700 border border-slate-200">
             Peran Aktif: {currentRole.replace('_', ' ')}
@@ -339,31 +313,25 @@ export default function HimpunanVerifikasiPage() {
       {/* Two-Stage Workflow Explanation Banner */}
       <div className="rounded-xl border border-slate-200 bg-white p-5 shadow-xs">
         <h4 className="text-xs font-bold text-slate-900 uppercase tracking-wider mb-3">
-          Siklus Otorisasi Bertingkat Program Kerja Himpunan:
+          Siklus Otorisasi Program Kerja Himpunan:
         </h4>
-        <div className="grid grid-cols-1 md:grid-cols-4 gap-4 text-xs">
+        <div className="grid grid-cols-1 md:grid-cols-3 gap-4 text-xs">
           <div className="rounded-lg border border-slate-200 bg-slate-50/60 p-3">
             <span className="font-bold text-slate-800 block text-xs">1. Pengurus Himpunan</span>
             <p className="text-[11px] text-slate-500 mt-1">
               Mengisi proposal terstruktur atau mengunggah LPJ &amp; kuitansi sah.
             </p>
           </div>
-          <div className="rounded-lg border border-blue-200 bg-blue-50/50 p-3">
-            <span className="font-bold text-blue-900 block text-xs">2. Dosen Pembina (Tahap 1)</span>
-            <p className="text-[11px] text-blue-700 mt-1">
-              Memvalidasi substansi, keselarasan rincian anggaran, dan kelayakan kegiatan.
-            </p>
-          </div>
           <div className="rounded-lg border border-emerald-200 bg-emerald-50/50 p-3">
-            <span className="font-bold text-emerald-900 block text-xs">3. Kaprodi (Tahap 2)</span>
+            <span className="font-bold text-emerald-900 block text-xs">2. Ketua Program Studi (Kaprodi)</span>
             <p className="text-[11px] text-emerald-700 mt-1">
-              Persetujuan final, alokasi pagu dana prodi, dan pengesahan LPJ resmi.
+              Verifikasi kelayakan substansi, keselarasan rincian anggaran, alokasi dana prodi, dan pengesahan sah.
             </p>
           </div>
           <div className="rounded-lg border border-slate-200 bg-slate-50/60 p-3">
-            <span className="font-bold text-slate-800 block text-xs">4. Rekap &amp; Analisis</span>
+            <span className="font-bold text-slate-800 block text-xs">3. Rekap &amp; Analisis Deviasi</span>
             <p className="text-[11px] text-slate-500 mt-1">
-              Otomatis terhitung ke dalam evaluasi capaian IKU dan analisis deviasi prodi.
+              Otomatis terhitung ke dalam analisis deviasi biaya/jadwal proker dan evaluasi akreditasi prodi.
             </p>
           </div>
         </div>
@@ -492,10 +460,10 @@ export default function HimpunanVerifikasiPage() {
             </div>
 
             {/* Previous Notes */}
-            {selectedProposalForReview.catatan_pembina && (
+            {(selectedProposalForReview.catatan_kaprodi || selectedProposalForReview.catatan_pembina) && (
               <div className="rounded-lg bg-blue-50/60 p-3 border border-blue-200 text-xs">
-                <span className="font-semibold text-blue-900">Catatan Dosen Pembina:</span>
-                <p className="mt-1 text-blue-800 italic">&quot;{selectedProposalForReview.catatan_pembina}&quot;</p>
+                <span className="font-semibold text-blue-900">Catatan Kaprodi:</span>
+                <p className="mt-1 text-blue-800 italic">&quot;{selectedProposalForReview.catatan_kaprodi || selectedProposalForReview.catatan_pembina}&quot;</p>
               </div>
             )}
 
@@ -525,7 +493,7 @@ export default function HimpunanVerifikasiPage() {
             {/* Review Decision Form */}
             <div className="border-t border-slate-200 pt-4 space-y-3">
               <label className="block font-semibold text-slate-800">
-                Catatan Verifikasi {selectedProposalForReview.status === 'DIAJUKAN' ? 'Dosen Pembina' : 'Kaprodi'}:
+                Catatan Verifikasi Kaprodi:
               </label>
               <textarea
                 rows={3}
@@ -562,9 +530,7 @@ export default function HimpunanVerifikasiPage() {
                   onClick={() => handleReviewProposal('APPROVE')}
                   className="rounded-lg bg-emerald-600 px-4 py-2 font-semibold text-white hover:bg-emerald-700 transition-colors shadow-xs"
                 >
-                  {selectedProposalForReview.status === 'DIAJUKAN'
-                    ? 'Setujui Tahap 1 (Lanjut ke Kaprodi)'
-                    : 'Sahkan Proposal (Kaprodi Final)'}
+                  Setujui &amp; Sahkan Proposal (Kaprodi)
                 </button>
               </div>
             </div>
@@ -629,7 +595,7 @@ export default function HimpunanVerifikasiPage() {
             {/* Hasil Analisis Kesesuaian Terintegrasi (UC-09 «include» UC-07 & BPMN) */}
             {(() => {
               const matchingProposal = proposals.find((p) => p.id === selectedLpjForReview.proposal_id || p.proker_id === selectedLpjForReview.proker_id);
-              const matchingProker = mockHimpunanProkers.find((p) => p.id === selectedLpjForReview.proker_id);
+              const matchingProker = prokers.find((p) => p.id === selectedLpjForReview.proker_id);
               const totalRencana = matchingProposal?.total_anggaran_proposal || matchingProker?.total_anggaran_rencana || selectedLpjForReview.total_biaya_realisasi;
               const diffNominal = selectedLpjForReview.total_biaya_realisasi - totalRencana;
               const diffPercent = totalRencana > 0 ? Number(((diffNominal / totalRencana) * 100).toFixed(1)) : 0;
@@ -742,7 +708,7 @@ export default function HimpunanVerifikasiPage() {
             {/* Review Decision Form */}
             <div className="border-t border-slate-200 pt-4 space-y-3">
               <label className="block font-semibold text-slate-800">
-                Catatan Verifikasi {selectedLpjForReview.status === 'DIAJUKAN' ? 'Dosen Pembina' : 'Kaprodi'}:
+                Catatan Verifikasi Kaprodi:
               </label>
               <textarea
                 rows={3}
@@ -779,9 +745,7 @@ export default function HimpunanVerifikasiPage() {
                   onClick={() => handleReviewLpj('APPROVE')}
                   className="rounded-lg bg-emerald-600 px-4 py-2 font-semibold text-white hover:bg-emerald-700 transition-colors shadow-xs"
                 >
-                  {selectedLpjForReview.status === 'DIAJUKAN'
-                    ? 'Setujui Tahap 1 (Lanjut ke Kaprodi)'
-                    : 'Sahkan LPJ Resmi (Kaprodi Final)'}
+                  Sahkan LPJ Resmi (Kaprodi)
                 </button>
               </div>
             </div>

@@ -25,7 +25,7 @@ export const CANONICAL_ROLE_LABELS = {
   DOSEN: 'Dosen',
   DOSEN_VERIFIKATOR: 'Dosen Verifikator',
   DOSEN_WALI: 'Dosen Wali',
-  DOSEN_PEMBINA: 'Dosen Pembina Himpunan / UKM',
+  DOSEN_PEMBINA: 'Dosen Pembina UKM',
   KETUA_KELAS: 'Ketua Kelas',
   MAHASISWA: 'Mahasiswa',
   PENGURUS_HIMPUNAN: 'Pengurus Himpunan',
@@ -81,7 +81,7 @@ test('Label masing-masing aktor sesuai persis dengan permintaan pengguna', () =>
   assert.equal(CANONICAL_ROLE_LABELS.DOSEN, 'Dosen');
   assert.equal(CANONICAL_ROLE_LABELS.DOSEN_VERIFIKATOR, 'Dosen Verifikator');
   assert.equal(CANONICAL_ROLE_LABELS.DOSEN_WALI, 'Dosen Wali');
-  assert.equal(CANONICAL_ROLE_LABELS.DOSEN_PEMBINA, 'Dosen Pembina Himpunan / UKM');
+  assert.equal(CANONICAL_ROLE_LABELS.DOSEN_PEMBINA, 'Dosen Pembina UKM');
   assert.equal(CANONICAL_ROLE_LABELS.KETUA_KELAS, 'Ketua Kelas');
   assert.equal(CANONICAL_ROLE_LABELS.MAHASISWA, 'Mahasiswa');
   assert.equal(CANONICAL_ROLE_LABELS.PENGURUS_HIMPUNAN, 'Pengurus Himpunan');

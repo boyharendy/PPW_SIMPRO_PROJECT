@@ -178,6 +178,29 @@ export const supabaseBeasiswa = {
     return mapLog(data);
   },
 
+  async updateLog(id: string, payload: {
+    tanggal_kegiatan: string;
+    kategori: WorkLogCategory;
+    deskripsi_kegiatan: string;
+    jumlah_jam: number;
+    bukti_nama_berkas?: string;
+  }): Promise<ScholarshipWorkLog> {
+    const { data, error } = await supabase
+      .from('jam_karya_logs')
+      .update({
+        ...payload,
+        status: 'MENUNGGU',
+        catatan_verifikator: null,
+        diverifikasi_at: null,
+      })
+      .eq('id', id)
+      .neq('status', 'TERVERIFIKASI')
+      .select()
+      .single();
+    if (error) throw error;
+    return mapLog(data);
+  },
+
   async verifikasiLog(id: string, action: {
     status: 'TERVERIFIKASI' | 'DITOLAK';
     dosen_verifikator_nama: string;
@@ -213,14 +236,14 @@ export const supabaseBeasiswa = {
 
     const { data, error } = await q;
     if (error) throw error;
-    const rows = data ?? [];
+    const rows = (data ?? []) as any[];
     const total = rows.length;
-    const terpenuhi = rows.filter(r => r.status === 'SELESAI').length;
-    const berisiko = rows.filter(r => r.is_berisiko).length;
-    const aktif = rows.filter(r => r.status === 'AKTIF').length;
+    const terpenuhi = rows.filter((r: any) => r.status === 'SELESAI').length;
+    const berisiko = rows.filter((r: any) => r.is_berisiko).length;
+    const aktif = rows.filter((r: any) => r.status === 'AKTIF').length;
     const avgPemenuhan = total > 0
       ? Math.round(
-          rows.reduce((acc, r) => acc + Math.min(100, Math.round((r.jam_terverifikasi / r.kewajiban_jam) * 100)), 0)
+          rows.reduce((acc: number, r: any) => acc + Math.min(100, Math.round((r.jam_terverifikasi / r.kewajiban_jam) * 100)), 0)
           / total
         )
       : 0;

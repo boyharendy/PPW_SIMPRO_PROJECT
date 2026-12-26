@@ -151,7 +151,7 @@ export function dashboardSubtitle(role: Role): string {
     DOSEN: 'Kelola publikasi, perjalanan dinas, RPS, dan evaluasi kelas yang Anda ampu.',
     DOSEN_VERIFIKATOR: 'Periksa dan sahkan karya serta kegiatan mahasiswa yang ditugaskan kepada Anda.',
     DOSEN_WALI: 'Dampingi kelas perwalian Anda dan tindak lanjuti laporannya.',
-    DOSEN_PEMBINA: 'Dampingi kegiatan UKM dan himpunan yang Anda bina.',
+    DOSEN_PEMBINA: 'Dampingi UKM yang Anda bina dan verifikasi pendaftaran anggotanya.',
     PENGELOLA_ADUAN: 'Tindak lanjuti aduan mahasiswa dan jaga penyelesaiannya tepat waktu.',
     PETUGAS_KEKERASAN: 'Tangani aduan sensitif secara rahasia dan teruskan ke Satgas bila diperlukan.',
     MAHASISWA: 'Catat publikasi ilmiah Anda, pantau verifikasinya, dan sampaikan aduan secara anonim.',

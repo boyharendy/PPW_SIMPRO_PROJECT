@@ -7,8 +7,10 @@ import DataTable from '@/components/ui/DataTable';
 import StatusBadge from '@/components/ui/StatusBadge';
 import StatCard from '@/components/ui/StatCard';
 import Modal from '@/components/ui/Modal';
-import { useUser } from '@/lib/context';
-import { supabaseBeasiswa } from '@/lib/supabase';
+import InlineAlert from '@/components/ui/InlineAlert';
+import { useApp, useUser } from '@/lib/context';
+import { beasiswaService } from '@/lib/api/services/beasiswa.service';
+import { getErrorMessage } from '@/lib/api/demo-mode';
 import type { ScholarshipRecipient, ScholarshipStatus } from '@/lib/types';
 import {
   Award,
@@ -27,10 +29,20 @@ import {
   User,
   ShieldCheck,
   ExternalLink,
+  Lock,
+  ArrowLeft,
 } from 'lucide-react';
 
 export default function BeasiswaListPage() {
   const { currentRole } = useUser();
+  const { isAuthenticated } = useApp();
+  const [loadError, setLoadError] = useState<string | null>(null);
+  const canAccessPage =
+    currentRole === 'ADMIN_PRODI' ||
+    currentRole === 'KAPRODI' ||
+    currentRole === 'DOSEN_VERIFIKATOR';
+  const canVerify = currentRole === 'DOSEN_VERIFIKATOR' || currentRole === 'KAPRODI';
+  const canManageRecipients = currentRole === 'ADMIN_PRODI' || currentRole === 'KAPRODI';
   const [recipients, setRecipients] = useState<ScholarshipRecipient[]>([]);
   const [loading, setLoading] = useState(true);
   const [selectedRecipient, setSelectedRecipient] = useState<ScholarshipRecipient | null>(null);
@@ -54,15 +66,24 @@ export default function BeasiswaListPage() {
   const [editingStatus, setEditingStatus] = useState<ScholarshipStatus>('AKTIF');
 
   useEffect(() => {
-    setLoading(true);
-    supabaseBeasiswa.getPenerimaAll().then((data) => {
-      setRecipients(data);
-      setLoading(false);
-    }).catch((err) => {
-      console.error('Gagal memuat data penerima:', err);
-      setLoading(false);
-    });
-  }, []);
+    let active = true;
+    beasiswaService
+      .getRecipients()
+      .then((res) => {
+        if (!active) return;
+        setRecipients(res.data);
+        setLoadError(null);
+      })
+      .catch((err) => {
+        if (active) setLoadError(`Gagal memuat data penerima beasiswa: ${getErrorMessage(err)}`);
+      })
+      .finally(() => {
+        if (active) setLoading(false);
+      });
+    return () => {
+      active = false;
+    };
+  }, [isAuthenticated]);
 
   const filteredRecipients = recipients.filter((r) => {
     const matchStatus = selectedStatus === 'ALL' || r.status === selectedStatus;
@@ -73,7 +94,7 @@ export default function BeasiswaListPage() {
   const handleAddRecipient = async () => {
     if (!nim || !nama) return;
     try {
-      const saved = await supabaseBeasiswa.createPenerima({
+      const { data: saved } = await beasiswaService.createRecipient({
         mahasiswa_nim: nim,
         mahasiswa_nama: nama,
         angkatan: parseInt(angkatan) || 2023,
@@ -91,20 +112,20 @@ export default function BeasiswaListPage() {
       setNotification(`Mahasiswa ${nama} (${nim}) berhasil ditambahkan sebagai penerima ${jenisBeasiswa}.`);
       setTimeout(() => setNotification(null), 5000);
     } catch (err) {
-      console.error('Gagal menambah penerima:', err);
+      alert(`Gagal menambah penerima: ${getErrorMessage(err)}`);
     }
   };
 
   const handleUpdateStatus = async () => {
     if (!selectedRecipient) return;
     try {
-      const updated = await supabaseBeasiswa.updatePenerimaStatus(selectedRecipient.id, editingStatus);
+      const { data: updated } = await beasiswaService.updateRecipientStatus(selectedRecipient.id, editingStatus);
       setRecipients((prev) => prev.map((r) => r.id === updated.id ? updated : r));
       setSelectedRecipient(updated);
       setNotification(`Status beasiswa mahasiswa ${selectedRecipient.mahasiswa_nama} berhasil diperbarui menjadi ${editingStatus}.`);
       setTimeout(() => setNotification(null), 5000);
     } catch (err) {
-      console.error('Gagal update status:', err);
+      alert(`Gagal memperbarui status: ${getErrorMessage(err)}`);
     }
   };
 
@@ -126,8 +147,8 @@ export default function BeasiswaListPage() {
       header: 'Jenis & Pemberi Beasiswa',
       render: (row: ScholarshipRecipient) => (
         <div className="space-y-0.5">
-          <span className="font-semibold text-blue-700 text-sm">{row.jenis_beasiswa}</span>
-          <p className="text-xs text-slate-500">{row.pemberi_beasiswa}</p>
+          <span className="font-semibold text-blue-700 text-xs">{row.jenis_beasiswa}</span>
+          <p className="text-[11px] text-slate-500">{row.pemberi_beasiswa}</p>
         </div>
       ),
     },
@@ -136,8 +157,8 @@ export default function BeasiswaListPage() {
       header: 'Periode & Dosen Verifikator',
       render: (row: ScholarshipRecipient) => (
         <div className="space-y-0.5">
-          <span className="text-sm font-medium text-slate-700">{row.periode}</span>
-          <p className="text-xs text-slate-500">Verifikator: {row.dosen_verifikator_nama}</p>
+          <span className="text-xs font-medium text-slate-700">{row.periode}</span>
+          <p className="text-[11px] text-slate-500">Verifikator: {row.dosen_verifikator_nama}</p>
         </div>
       ),
     },
@@ -165,7 +186,7 @@ export default function BeasiswaListPage() {
               />
             </div>
             {row.is_berisiko && (
-              <span className="inline-flex items-center gap-1 text-xs font-bold text-rose-700 bg-rose-50 border border-rose-200 px-2 py-0.5 rounded-full">
+              <span className="inline-flex items-center gap-1 text-[10px] font-bold text-rose-700 bg-rose-50 border border-rose-200 px-2 py-0.5 rounded-full">
                 <AlertTriangle className="h-3 w-3" />
                 Risiko Tidak Terpenuhi
               </span>
@@ -197,6 +218,37 @@ export default function BeasiswaListPage() {
     },
   ];
 
+  if (!canAccessPage) {
+    return (
+      <div className="p-8 rounded-xl border border-rose-200 bg-rose-50 text-center max-w-2xl mx-auto my-12 space-y-4">
+        <Lock className="h-12 w-12 text-rose-500 mx-auto" />
+        <h3 className="text-lg font-bold text-rose-900">Akses Dibatasi — Khusus Pengelola &amp; Verifikator Beasiswa</h3>
+        <p className="text-xs sm:text-sm text-rose-700 leading-relaxed">
+          Daftar seluruh mahasiswa penerima beasiswa hanya dapat diakses oleh <strong>Admin Prodi</strong>,{' '}
+          <strong>Kaprodi</strong>, dan <strong>Dosen Verifikator</strong>.
+        </p>
+        <div className="pt-2 flex items-center justify-center gap-2.5 flex-wrap">
+          {currentRole === 'MAHASISWA' && (
+            <Link
+              href="/dashboard/beasiswa/jam-karya"
+              className="inline-flex items-center gap-2 rounded-lg bg-blue-600 px-4 py-2 text-xs font-semibold text-white hover:bg-blue-700 transition-colors"
+            >
+              <Clock className="h-4 w-4" />
+              <span>Buka Pencatatan Jam Karya Saya</span>
+            </Link>
+          )}
+          <Link
+            href="/dashboard"
+            className="inline-flex items-center gap-2 rounded-lg border border-slate-300 bg-white px-4 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-50 transition-colors"
+          >
+            <ArrowLeft className="h-4 w-4" />
+            <span>Kembali ke Dashboard Utama</span>
+          </Link>
+        </div>
+      </div>
+    );
+  }
+
   return (
     <div className="space-y-6">
       <PageHeader
@@ -211,23 +263,16 @@ export default function BeasiswaListPage() {
               <PieChart className="h-4 w-4 text-blue-600" />
               <span>Rekap Pemenuhan Jam</span>
             </Link>
-            <Link
-              href="/dashboard/beasiswa/verifikasi"
-              className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-3.5 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-50 shadow-xs transition-colors"
-            >
-              <FileCheck className="h-4 w-4 text-emerald-600" />
-              <span>Verifikasi Jam Karya</span>
-            </Link>
-            {currentRole === 'MAHASISWA' && (
+            {canVerify && (
               <Link
-                href="/dashboard/beasiswa/jam-karya"
-                className="inline-flex items-center gap-1.5 rounded-lg border border-blue-200 bg-blue-50 px-3.5 py-2 text-xs font-semibold text-blue-700 hover:bg-blue-100 shadow-xs transition-colors"
+                href="/dashboard/beasiswa/verifikasi"
+                className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-3.5 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-50 shadow-xs transition-colors"
               >
-                <Clock className="h-4 w-4 text-blue-600" />
-                <span>Pencatatan Mandiri</span>
+                <FileCheck className="h-4 w-4 text-emerald-600" />
+                <span>Verifikasi Jam Karya</span>
               </Link>
             )}
-            {(currentRole === 'ADMIN_PRODI' || currentRole === 'KAPRODI') && (
+            {canManageRecipients && (
               <button
                 onClick={() => setShowAddModal(true)}
                 className="inline-flex items-center gap-1.5 rounded-lg bg-blue-600 px-4 py-2 text-xs font-semibold text-white hover:bg-blue-700 shadow-xs transition-colors"
@@ -241,6 +286,8 @@ export default function BeasiswaListPage() {
       />
 
       {/* Notification Toast */}
+      <InlineAlert message={loadError} onDismiss={() => setLoadError(null)} />
+
       {notification && (
         <div className="p-3.5 rounded-xl bg-emerald-50 border border-emerald-200 text-emerald-900 text-xs sm:text-sm flex items-center justify-between shadow-xs">
           <div className="flex items-center gap-2">

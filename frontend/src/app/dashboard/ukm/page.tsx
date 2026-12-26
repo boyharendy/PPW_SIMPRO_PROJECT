@@ -1,281 +1,615 @@
 'use client';
 
-import React, { useState, useEffect, useMemo } from 'react';
+import React, { useState, useEffect } from 'react';
 import Link from 'next/link';
 import PageHeader from '@/components/ui/PageHeader';
-import DataTable, { type DataTableColumn } from '@/components/ui/DataTable';
+import DataTable from '@/components/ui/DataTable';
 import StatusBadge from '@/components/ui/StatusBadge';
 import StatCard from '@/components/ui/StatCard';
 import Modal from '@/components/ui/Modal';
-import { useUser } from '@/lib/context';
-import { mockUkmDirectories } from '@/lib/mock-data';
-import { storageSync, STORAGE_KEYS } from '@/lib/storage-sync';
-import { getStatusLabel } from '@/lib/utils';
+import { useApp, useUser } from '@/lib/context';
+import { ukmService } from '@/lib/api';
+import { getErrorMessage } from '@/lib/api/demo-mode';
+import InlineAlert from '@/components/ui/InlineAlert';
 import type { UkmDirectory, UkmCategory } from '@/lib/types';
-import { Plus, Eye, Users, Compass, PieChart, Search, Mail, Phone, Calendar } from 'lucide-react';
+import {
+  Users,
+  Plus,
+  Mail,
+  Phone,
+  Globe,
+  Calendar,
+  PieChart,
+  UserCheck,
+  Eye,
+  Pencil,
+  Search,
+} from 'lucide-react';
 
-const CATEGORIES: Array<'ALL' | UkmCategory> = ['ALL', 'PENALARAN', 'OLAHRAGA', 'SENI', 'KEAGAMAAN', 'SOSIAL', 'KHUSUS'];
-
-export default function DirektoriUkmPage() {
+export default function UkmListPage() {
   const { currentRole } = useUser();
-  const [ukms, setUkms] = useState<UkmDirectory[]>(mockUkmDirectories);
-  const [category, setCategory] = useState<'ALL' | UkmCategory>('ALL');
-  const [search, setSearch] = useState('');
+  const { isAuthenticated } = useApp();
+  const [ukms, setUkms] = useState<UkmDirectory[]>([]);
+  const [pageError, setPageError] = useState<string | null>(null);
+  const [showAddModal, setShowAddModal] = useState(false);
+  const [editingUkm, setEditingUkm] = useState<UkmDirectory | null>(null);
   const [selectedUkm, setSelectedUkm] = useState<UkmDirectory | null>(null);
-  const [showAdd, setShowAdd] = useState(false);
+  const [selectedCategory, setSelectedCategory] = useState<string>('ALL');
+  const [searchQuery, setSearchQuery] = useState('');
 
-  const [kode, setKode] = useState('');
+  // Form states: Input atau ubah data direktori UKM
   const [nama, setNama] = useState('');
-  const [formKat, setFormKat] = useState<UkmCategory>('PENALARAN');
+  const [kode, setKode] = useState('');
+  const [kategori, setKategori] = useState<UkmCategory>('PENALARAN');
   const [pembina, setPembina] = useState('Dr. Ahmad Fauzi, M.T.');
-  const [ketua, setKetua] = useState('');
+  const [ketuaNim, setKetuaNim] = useState('');
+  const [ketuaNama, setKetuaNama] = useState('');
+  const [email, setEmail] = useState('');
+  const [telepon, setTelepon] = useState('');
+  const [instagram, setInstagram] = useState('');
   const [jadwal, setJadwal] = useState('');
   const [deskripsi, setDeskripsi] = useState('');
+  const [statusAktif, setStatusAktif] = useState<'AKTIF' | 'NONAKTIF'>('AKTIF');
 
   useEffect(() => {
-    const sync = () => setUkms(storageSync.get<UkmDirectory[]>(STORAGE_KEYS.UKM_DIRECTORIES, mockUkmDirectories));
-    sync();
-    window.addEventListener('simpro_storage_change', sync);
-    return () => window.removeEventListener('simpro_storage_change', sync);
-  }, []);
-
-  const filtered = useMemo(() => {
-    const q = search.trim().toLowerCase();
-    return ukms.filter((u) => {
-      const matchCat = category === 'ALL' || u.kategori === category;
-      const matchQ = !q || u.nama_ukm.toLowerCase().includes(q) || u.kode_ukm.toLowerCase().includes(q);
-      return matchCat && matchQ;
-    });
-  }, [ukms, category, search]);
-
-  const handleAdd = (e: React.FormEvent) => {
-    e.preventDefault();
-    if (!kode.trim() || !nama.trim() || !ketua.trim()) return;
-    const item: UkmDirectory = {
-      id: `ukm-dir-${Date.now()}`,
-      kode_ukm: kode.trim().toUpperCase(),
-      nama_ukm: nama.trim(),
-      kategori: formKat,
-      dosen_pembina_id: 'u-kaprodi',
-      dosen_pembina_nama: pembina,
-      ketua_nim: '220101000',
-      ketua_nama: ketua.trim(),
-      kontak_email: `${kode.trim().toLowerCase()}@univ.ac.id`,
-      kontak_telepon: '081200000000',
-      deskripsi: deskripsi.trim() || 'Unit Kegiatan Mahasiswa Program Studi.',
-      jadwal_rutin: jadwal.trim() || 'Jadwal menyusul',
-      status_aktif: 'AKTIF',
-      jumlah_anggota_aktif: 1,
-      created_at: new Date().toISOString().split('T')[0],
+    let active = true;
+    ukmService
+      .getDirectories()
+      .then((res) => {
+        if (!active) return;
+        setUkms(res.data);
+        setPageError(null);
+      })
+      .catch((err) => {
+        if (active) setPageError(`Gagal memuat direktori UKM: ${getErrorMessage(err)}`);
+      });
+    return () => {
+      active = false;
     };
-    setUkms(storageSync.prepend(STORAGE_KEYS.UKM_DIRECTORIES, item, mockUkmDirectories));
-    setShowAdd(false);
-    setKode('');
+  }, [isAuthenticated]);
+
+  const filteredUkms = ukms.filter((u) => {
+    const matchesCategory = selectedCategory === 'ALL' || u.kategori === selectedCategory;
+    const q = searchQuery.trim().toLowerCase();
+    const matchesSearch =
+      !q ||
+      u.nama_ukm.toLowerCase().includes(q) ||
+      u.kode_ukm.toLowerCase().includes(q) ||
+      u.dosen_pembina_nama.toLowerCase().includes(q) ||
+      u.ketua_nama.toLowerCase().includes(q);
+    return matchesCategory && matchesSearch;
+  });
+
+  const handleOpenAdd = () => {
+    setEditingUkm(null);
     setNama('');
-    setKetua('');
+    setKode('');
+    setKategori('PENALARAN');
+    setPembina('Dr. Ahmad Fauzi, M.T.');
+    setKetuaNim('');
+    setKetuaNama('');
+    setEmail('');
+    setTelepon('');
+    setInstagram('');
     setJadwal('');
     setDeskripsi('');
+    setStatusAktif('AKTIF');
+    setShowAddModal(true);
   };
 
-  const columns: DataTableColumn<UkmDirectory>[] = [
+  const handleOpenEdit = (ukm: UkmDirectory) => {
+    setEditingUkm(ukm);
+    setNama(ukm.nama_ukm);
+    setKode(ukm.kode_ukm);
+    setKategori(ukm.kategori);
+    setPembina(ukm.dosen_pembina_nama);
+    setKetuaNim(ukm.ketua_nim);
+    setKetuaNama(ukm.ketua_nama);
+    setEmail(ukm.kontak_email);
+    setTelepon(ukm.kontak_telepon);
+    setInstagram(ukm.kontak_instagram || '');
+    setJadwal(ukm.jadwal_rutin);
+    setDeskripsi(ukm.deskripsi);
+    setStatusAktif(ukm.status_aktif);
+    setShowAddModal(true);
+  };
+
+  const handleSaveUkm = async () => {
+    if (!nama || !ketuaNama) return;
+
+    if (editingUkm) {
+      // Ubah data direktori UKM
+      const patch: Partial<UkmDirectory> = {
+        nama_ukm: nama,
+        kode_ukm: kode || editingUkm.kode_ukm,
+        kategori,
+        dosen_pembina_nama: pembina,
+        ketua_nim: ketuaNim,
+        ketua_nama: ketuaNama,
+        kontak_email: email,
+        kontak_telepon: telepon,
+        kontak_instagram: instagram,
+        deskripsi,
+        jadwal_rutin: jadwal,
+        status_aktif: statusAktif,
+      };
+      try {
+        const { data: updated } = await ukmService.updateDirectory(editingUkm.id, patch);
+        setUkms((prev) => prev.map((u) => (u.id === editingUkm.id ? { ...u, ...updated } : u)));
+      } catch (err) {
+        alert(`Gagal memperbarui direktori UKM: ${getErrorMessage(err)}`);
+        return;
+      }
+    } else {
+      // Input data direktori UKM baru (id ditetapkan server saat login)
+      const newUkm: Partial<UkmDirectory> = {
+        kode_ukm: kode || `UKM-${kategori.substring(0, 3)}-${Date.now().toString().slice(-2)}`,
+        nama_ukm: nama,
+        kategori,
+        dosen_pembina_id: 'u-kaprodi',
+        dosen_pembina_nama: pembina,
+        ketua_nim: ketuaNim || (isAuthenticated ? '' : '220101001'),
+        ketua_nama: ketuaNama,
+        kontak_email: email || `${nama.toLowerCase().replace(/\s+/g, '')}@univ.ac.id`,
+        kontak_telepon: telepon || '081234567890',
+        kontak_instagram: instagram || `@${nama.toLowerCase().replace(/\s+/g, '')}`,
+        deskripsi: deskripsi || 'Unit kegiatan mahasiswa aktif binaan program studi.',
+        jadwal_rutin: jadwal || 'Setiap akhir pekan di kampus',
+        status_aktif: statusAktif,
+      };
+      try {
+        const { data: saved } = await ukmService.createDirectory(newUkm);
+        setUkms((prev) => [saved, ...prev.filter((u) => u.id !== saved.id)]);
+      } catch (err) {
+        alert(`Gagal menambah direktori UKM: ${getErrorMessage(err)}`);
+        return;
+      }
+    }
+
+    setShowAddModal(false);
+  };
+
+  const canAddDirectory = currentRole === 'ADMIN_PRODI' || currentRole === 'KAPRODI';
+  const canManageUkm =
+    canAddDirectory ||
+    currentRole === 'DOSEN_PEMBINA' ||
+    currentRole === 'DOSEN_PEMBINA_UKM';
+
+  const columns = [
     {
-      key: 'nama_ukm',
-      header: 'Nama & Kode UKM',
-      render: (r) => (
-        <div>
-          <p className="font-bold text-slate-800 text-xs sm:text-sm">{r.nama_ukm}</p>
-          <p className="text-[11px] font-mono text-slate-500">{r.kode_ukm}</p>
+      key: 'nama',
+      header: 'Nama UKM & Kode',
+      render: (row: UkmDirectory) => (
+        <div className="space-y-0.5">
+          <span className="font-bold text-slate-900 text-xs sm:text-sm">{row.nama_ukm}</span>
+          <p className="text-[11px] text-slate-500 font-mono">{row.kode_ukm}</p>
         </div>
       ),
     },
     {
       key: 'kategori',
       header: 'Kategori',
-      render: (r) => (
-        <span className="text-xs font-semibold bg-blue-50 text-blue-700 border border-blue-200 px-2 py-0.5 rounded">
-          {getStatusLabel(r.kategori)}
+      render: (row: UkmDirectory) => (
+        <span className="text-[11px] font-bold bg-blue-50 text-blue-700 border border-blue-200 px-2.5 py-0.5 rounded-full">
+          {row.kategori}
         </span>
       ),
     },
     {
       key: 'pembina',
-      header: 'Pembina & Ketua',
-      render: (r) => (
-        <div className="text-xs">
-          <p className="font-semibold text-slate-800">{r.dosen_pembina_nama}</p>
-          <p className="text-slate-500">Ketua: {r.ketua_nama}</p>
+      header: 'Dosen Pembina & Ketua',
+      render: (row: UkmDirectory) => (
+        <div className="space-y-0.5">
+          <p className="text-xs font-semibold text-slate-800">Pembina: {row.dosen_pembina_nama}</p>
+          <p className="text-[11px] text-slate-500">Ketua: {row.ketua_nama} ({row.ketua_nim})</p>
         </div>
       ),
     },
     {
       key: 'anggota',
       header: 'Anggota Aktif',
-      render: (r) => <span className="text-xs font-bold text-slate-800">{r.jumlah_anggota_aktif} Mahasiswa</span>,
+      render: (row: UkmDirectory) => (
+        <span className="font-extrabold text-blue-700 text-xs sm:text-sm">
+          {row.jumlah_anggota_aktif} Mahasiswa
+        </span>
+      ),
     },
     {
-      key: 'status_aktif',
+      key: 'jadwal',
+      header: 'Jadwal Rutin',
+      render: (row: UkmDirectory) => (
+        <span className="text-xs text-slate-600 line-clamp-1">{row.jadwal_rutin}</span>
+      ),
+    },
+    {
+      key: 'status',
       header: 'Status',
-      render: (r) => <StatusBadge status={r.status_aktif} size="sm" />,
+      render: (row: UkmDirectory) => <StatusBadge status={row.status_aktif} size="sm" />,
     },
     {
       key: 'aksi',
       header: 'Aksi',
-      render: (r) => (
-        <button
-          type="button"
-          onClick={() => setSelectedUkm(r)}
-          className="p-1.5 rounded-lg border border-slate-200 text-slate-600 hover:bg-slate-50 text-xs font-semibold inline-flex items-center gap-1 cursor-pointer"
-        >
-          <Eye className="h-3.5 w-3.5" /> Detail
-        </button>
+      render: (row: UkmDirectory) => (
+        <div className="flex items-center gap-1.5">
+          <button
+            onClick={() => setSelectedUkm(row)}
+            className="p-1.5 rounded-lg border border-slate-200 text-slate-600 hover:bg-slate-50 text-xs font-semibold flex items-center gap-1"
+          >
+            <Eye className="h-3.5 w-3.5" />
+            <span>Profil</span>
+          </button>
+          {canManageUkm && (
+            <button
+              onClick={() => handleOpenEdit(row)}
+              className="p-1.5 rounded-lg border border-amber-200 bg-amber-50 text-amber-800 hover:bg-amber-100 text-xs font-semibold flex items-center gap-1"
+              title="Ubah Data Direktori UKM"
+            >
+              <Pencil className="h-3.5 w-3.5" />
+              <span>Ubah</span>
+            </button>
+          )}
+        </div>
       ),
     },
   ];
 
-  const totalMembers = ukms.reduce((sum, u) => sum + u.jumlah_anggota_aktif, 0);
+  const activeCount = ukms.filter((u) => u.status_aktif === 'AKTIF').length;
+  const activePercent = ukms.length > 0 ? Math.round((activeCount / ukms.length) * 100) : 0;
+  const totalCategories = new Set(ukms.map((u) => u.kategori)).size;
 
   return (
     <div className="space-y-6">
+      <InlineAlert message={pageError} onDismiss={() => setPageError(null)} />
+
       <PageHeader
-        title="Direktori Unit Kegiatan Mahasiswa (UKM)"
-        description="Daftar resmi UKM di lingkungan Program Studi beserta dosen pembina, pengurus, jadwal kegiatan rutin, dan informasi kontak."
+        title="Direktori UKM"
+        description="Daftar resmi Unit Kegiatan Mahasiswa beserta pembina, pengurus, dan status keaktifannya."
         actions={
           <div className="flex items-center gap-2 flex-wrap">
-            {(currentRole === 'MAHASISWA' || currentRole === 'DOSEN_PEMBINA') && (
-              <Link
-                href="/dashboard/ukm/keanggotaan"
-                className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-3.5 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-50 shadow-xs"
-              >
-                <Users className="h-4 w-4 text-blue-600" /> Keanggotaan UKM
-              </Link>
-            )}
-            {(currentRole === 'ADMIN_PRODI' || currentRole === 'DOSEN_PEMBINA' || currentRole === 'KAPRODI') && (
+            <Link
+              href="/dashboard/ukm/keanggotaan"
+              className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-3.5 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-50 shadow-xs transition-colors"
+            >
+              <Users className="h-4 w-4 text-blue-600" />
+              <span>Keanggotaan UKM</span>
+            </Link>
+            {canManageUkm && (
               <Link
                 href="/dashboard/ukm/rekap"
-                className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-3.5 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-50 shadow-xs"
+                className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-3.5 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-50 shadow-xs transition-colors"
               >
-                <PieChart className="h-4 w-4 text-emerald-600" /> Rekap Partisipasi
+                <PieChart className="h-4 w-4 text-emerald-600" />
+                <span>Rekap Partisipasi</span>
               </Link>
             )}
-            {(currentRole === 'ADMIN_PRODI' || currentRole === 'KAPRODI') && (
+            {canAddDirectory && (
               <button
-                type="button"
-                onClick={() => setShowAdd(true)}
-                className="inline-flex items-center gap-1.5 rounded-lg bg-blue-600 px-4 py-2 text-xs font-semibold text-white hover:bg-blue-700 shadow-xs cursor-pointer"
+                onClick={handleOpenAdd}
+                className="inline-flex items-center gap-1.5 rounded-lg bg-blue-600 px-4 py-2 text-xs font-semibold text-white hover:bg-blue-700 shadow-xs transition-colors"
               >
-                <Plus className="h-4 w-4" /> Tambah UKM
+                <Plus className="h-4 w-4" />
+                <span>Tambah UKM Baru</span>
               </button>
             )}
           </div>
         }
       />
 
-      <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
-        <StatCard title="Total UKM Terdaftar" value={ukms.length} subtitle="Organisasi kemahasiswaan" icon={<Compass size={16} />} badgeTone="blue" />
-        <StatCard title="UKM Aktif" value={ukms.filter((u) => u.status_aktif === 'AKTIF').length} subtitle="Berjalan pada periode ini" icon="CheckCircle2" badgeTone="emerald" />
-        <StatCard title="Total Anggota Aktif" value={totalMembers} subtitle="Akumulasi seluruh UKM" icon={<Users size={16} />} badgeTone="indigo" />
+      {/* Stat Cards */}
+      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+        <StatCard
+          title="Total UKM Terdaftar"
+          value={ukms.length.toString()}
+          description="Direktori organisasi prodi"
+          color="blue"
+          icon="Compass"
+        />
+        <StatCard
+          title="Total Anggota Aktif"
+          value={ukms.reduce((acc, u) => acc + u.jumlah_anggota_aktif, 0).toString()}
+          description="Mahasiswa terlibat kegiatan"
+          color="emerald"
+          icon="Users"
+        />
+        <StatCard
+          title="Kategori UKM"
+          value={totalCategories.toString()}
+          description="Bidang minat dan bakat"
+          color="amber"
+          icon="Trophy"
+        />
+        <StatCard
+          title="Status Keaktifan"
+          value={`${activePercent}% Aktif`}
+          description={`${activeCount} dari ${ukms.length} unit aktif`}
+          color="slate"
+          icon="CheckCircle2"
+        />
       </div>
 
+      {/* Filter and Table */}
       <div className="rounded-xl border border-slate-200 bg-white p-6 shadow-xs space-y-4">
         <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-3 border-b border-slate-100 pb-4">
-          <div className="flex items-center gap-1 bg-slate-100 p-1 rounded-lg flex-wrap">
-            {CATEGORIES.map((cat) => (
-              <button
-                key={cat}
-                type="button"
-                onClick={() => setCategory(cat)}
-                className={`px-2.5 py-1 rounded text-xs font-semibold cursor-pointer ${
-                  category === cat ? 'bg-white text-blue-700 shadow-xs' : 'text-slate-600 hover:text-slate-900'
-                }`}
-              >
-                {cat === 'ALL' ? 'Semua' : getStatusLabel(cat)}
-              </button>
-            ))}
+          <div className="flex items-center gap-2 flex-wrap">
+            <span className="text-xs font-semibold text-slate-500">Kategori:</span>
+            <div className="flex flex-wrap items-center gap-1 bg-slate-100 p-1 rounded-lg">
+              {['ALL', 'PENALARAN', 'OLAHRAGA', 'SENI', 'KEAGAMAAN', 'SOSIAL'].map((kat) => (
+                <button
+                  key={kat}
+                  onClick={() => setSelectedCategory(kat)}
+                  className={`px-3 py-1 rounded text-xs font-semibold transition-colors ${
+                    selectedCategory === kat
+                      ? 'bg-white text-blue-700 shadow-xs'
+                      : 'text-slate-600 hover:text-slate-900'
+                  }`}
+                >
+                  {kat === 'ALL' ? 'Semua' : kat.charAt(0) + kat.slice(1).toLowerCase()}
+                </button>
+              ))}
+            </div>
           </div>
 
-          <div className="relative">
+          <div className="relative w-full lg:w-72">
             <Search className="h-3.5 w-3.5 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
             <input
               type="text"
-              value={search}
-              onChange={(e) => setSearch(e.target.value)}
-              placeholder="Cari nama atau kode UKM..."
-              className="pl-8 pr-3 py-1.5 rounded-lg border border-slate-200 bg-slate-50 text-xs focus:bg-white focus:border-blue-500 focus:outline-none w-full sm:w-56"
+              value={searchQuery}
+              onChange={(e) => setSearchQuery(e.target.value)}
+              placeholder="Cari UKM, kode, pembina, atau ketua..."
+              className="w-full rounded-lg border border-slate-200 bg-slate-50/60 pl-8 pr-3 py-1.5 text-xs text-slate-700 placeholder:text-slate-400 focus:bg-white focus:border-blue-400 focus:outline-none transition-colors"
             />
           </div>
         </div>
 
-        <DataTable data={filtered} columns={columns} emptyMessage="Belum ada UKM untuk filter yang dipilih." />
+        <DataTable
+          data={filteredUkms}
+          columns={columns}
+          emptyMessage="Tidak ada direktori UKM yang sesuai dengan pencarian atau filter."
+        />
       </div>
 
+      {/* MODAL: Tambah / Ubah UKM */}
+      <Modal
+        isOpen={showAddModal}
+        onClose={() => setShowAddModal(false)}
+        title={editingUkm ? 'Ubah Data Direktori UKM' : 'Registrasi Direktori UKM Baru'}
+      >
+        <div className="space-y-4 text-xs sm:text-sm">
+          <p className="text-slate-600 text-xs">
+            Admin Prodi atau Dosen Pembina menginput atau memperbarui data direktori UKM, pembina, ketua, kontak, dan status keaktifan resmi di program studi.
+          </p>
+
+          <div className="grid grid-cols-2 gap-3">
+            <div>
+              <label className="block text-xs font-bold text-slate-700 mb-1">Nama UKM *</label>
+              <input
+                type="text"
+                placeholder="Contoh: Mobile App Developer Club"
+                value={nama}
+                onChange={(e) => setNama(e.target.value)}
+                className="w-full rounded-lg border border-slate-300 p-2 text-xs"
+              />
+            </div>
+            <div>
+              <label className="block text-xs font-bold text-slate-700 mb-1">Kode UKM</label>
+              <input
+                type="text"
+                placeholder="UKM-PEN-05"
+                value={kode}
+                onChange={(e) => setKode(e.target.value)}
+                className="w-full rounded-lg border border-slate-300 p-2 text-xs"
+              />
+            </div>
+          </div>
+
+          <div className="grid grid-cols-3 gap-3">
+            <div>
+              <label className="block text-xs font-bold text-slate-700 mb-1">Kategori UKM *</label>
+              <select
+                value={kategori}
+                onChange={(e) => setKategori(e.target.value as UkmCategory)}
+                className="w-full rounded-lg border border-slate-300 p-2 text-xs"
+              >
+                <option value="PENALARAN">Penalaran & Riset</option>
+                <option value="OLAHRAGA">Olahraga</option>
+                <option value="SENI">Seni & Kreativitas</option>
+                <option value="KEAGAMAAN">Keagamaan</option>
+                <option value="SOSIAL">Sosial & Lingkungan</option>
+              </select>
+            </div>
+            <div>
+              <label className="block text-xs font-bold text-slate-700 mb-1">Dosen Pembina UKM *</label>
+              <input
+                type="text"
+                value={pembina}
+                onChange={(e) => setPembina(e.target.value)}
+                className="w-full rounded-lg border border-slate-300 p-2 text-xs"
+              />
+            </div>
+            <div>
+              <label className="block text-xs font-bold text-slate-700 mb-1">Status Keaktifan *</label>
+              <select
+                value={statusAktif}
+                onChange={(e) => setStatusAktif(e.target.value as 'AKTIF' | 'NONAKTIF')}
+                className="w-full rounded-lg border border-slate-300 p-2 text-xs"
+              >
+                <option value="AKTIF">AKTIF (Terbuka Pendaftaran)</option>
+                <option value="NONAKTIF">NONAKTIF (Tidak Menerima)</option>
+              </select>
+            </div>
+          </div>
+
+          <div className="grid grid-cols-2 gap-3">
+            <div>
+              <label className="block text-xs font-bold text-slate-700 mb-1">NIM Ketua UKM</label>
+              <input
+                type="text"
+                placeholder="2201010..."
+                value={ketuaNim}
+                onChange={(e) => setKetuaNim(e.target.value)}
+                className="w-full rounded-lg border border-slate-300 p-2 text-xs"
+              />
+            </div>
+            <div>
+              <label className="block text-xs font-bold text-slate-700 mb-1">Nama Ketua UKM *</label>
+              <input
+                type="text"
+                placeholder="Nama Mahasiswa"
+                value={ketuaNama}
+                onChange={(e) => setKetuaNama(e.target.value)}
+                className="w-full rounded-lg border border-slate-300 p-2 text-xs"
+              />
+            </div>
+          </div>
+
+          <div className="grid grid-cols-3 gap-3">
+            <div>
+              <label className="block text-xs font-bold text-slate-700 mb-1">Email Resmi</label>
+              <input
+                type="email"
+                placeholder="ukm@univ.ac.id"
+                value={email}
+                onChange={(e) => setEmail(e.target.value)}
+                className="w-full rounded-lg border border-slate-300 p-2 text-xs"
+              />
+            </div>
+            <div>
+              <label className="block text-xs font-bold text-slate-700 mb-1">Telepon / WhatsApp</label>
+              <input
+                type="text"
+                placeholder="0812..."
+                value={telepon}
+                onChange={(e) => setTelepon(e.target.value)}
+                className="w-full rounded-lg border border-slate-300 p-2 text-xs"
+              />
+            </div>
+            <div>
+              <label className="block text-xs font-bold text-slate-700 mb-1">Instagram</label>
+              <input
+                type="text"
+                placeholder="@nama_ukm"
+                value={instagram}
+                onChange={(e) => setInstagram(e.target.value)}
+                className="w-full rounded-lg border border-slate-300 p-2 text-xs"
+              />
+            </div>
+          </div>
+
+          <div>
+            <label className="block text-xs font-bold text-slate-700 mb-1">Jadwal Rutin Kegiatan</label>
+            <input
+              type="text"
+              placeholder="Contoh: Setiap Sabtu pukul 13.00 WIB di Ruang Diskusi"
+              value={jadwal}
+              onChange={(e) => setJadwal(e.target.value)}
+              className="w-full rounded-lg border border-slate-300 p-2 text-xs"
+            />
+          </div>
+
+          <div>
+            <label className="block text-xs font-bold text-slate-700 mb-1">Deskripsi Singkat UKM</label>
+            <textarea
+              rows={2}
+              placeholder="Jelaskan tujuan dan fokus kegiatan UKM..."
+              value={deskripsi}
+              onChange={(e) => setDeskripsi(e.target.value)}
+              className="w-full rounded-lg border border-slate-300 p-2 text-xs"
+            />
+          </div>
+
+          <div className="flex justify-end gap-2 pt-3 border-t border-slate-100">
+            <button
+              onClick={() => setShowAddModal(false)}
+              className="px-3 py-2 rounded-lg border border-slate-300 text-slate-700 text-xs font-semibold hover:bg-slate-50"
+            >
+              Batal
+            </button>
+            <button
+              onClick={handleSaveUkm}
+              className="px-4 py-2 rounded-lg bg-blue-600 text-white text-xs font-semibold hover:bg-blue-700"
+            >
+              {editingUkm ? 'Simpan Perubahan' : 'Simpan UKM Baru'}
+            </button>
+          </div>
+        </div>
+      </Modal>
+
+      {/* MODAL: Profil Detail UKM */}
       {selectedUkm && (
-        <Modal isOpen={!!selectedUkm} onClose={() => setSelectedUkm(null)} title={selectedUkm.nama_ukm}>
-          <div className="space-y-3 text-xs sm:text-sm">
-            <div className="flex items-center justify-between">
-              <span className="font-mono text-xs text-slate-500">{selectedUkm.kode_ukm}</span>
-              <StatusBadge status={selectedUkm.status_aktif} size="sm" />
+        <Modal
+          isOpen={!!selectedUkm}
+          onClose={() => setSelectedUkm(null)}
+          title={`Profil UKM: ${selectedUkm.nama_ukm}`}
+        >
+          <div className="space-y-4 text-xs sm:text-sm">
+            <div className="flex items-center justify-between pb-3 border-b border-slate-100">
+              <div>
+                <p className="font-mono text-xs text-blue-600 font-bold">{selectedUkm.kode_ukm}</p>
+                <h4 className="font-bold text-slate-900 text-base">{selectedUkm.nama_ukm}</h4>
+              </div>
+              <StatusBadge status={selectedUkm.status_aktif} size="md" />
             </div>
-            <p className="text-slate-700 bg-slate-50 p-3 rounded-lg border border-slate-200 text-xs leading-relaxed">{selectedUkm.deskripsi}</p>
-            <div className="space-y-1.5 text-xs text-slate-700">
-              <p className="flex items-center gap-2"><Calendar className="h-3.5 w-3.5 text-blue-600" /> <strong>Jadwal:</strong> {selectedUkm.jadwal_rutin}</p>
-              <p className="flex items-center gap-2"><Mail className="h-3.5 w-3.5 text-blue-600" /> <strong>Email:</strong> {selectedUkm.kontak_email}</p>
-              <p className="flex items-center gap-2"><Phone className="h-3.5 w-3.5 text-blue-600" /> <strong>Telepon:</strong> {selectedUkm.kontak_telepon}</p>
-              <p><strong>Dosen Pembina:</strong> {selectedUkm.dosen_pembina_nama}</p>
-              <p><strong>Ketua UKM:</strong> {selectedUkm.ketua_nama} ({selectedUkm.ketua_nim})</p>
+
+            <p className="text-slate-600 text-xs bg-slate-50 p-3 rounded-lg border border-slate-200">
+              {selectedUkm.deskripsi}
+            </p>
+
+            <div className="grid grid-cols-2 gap-3 text-xs">
+              <div className="p-3 bg-white border border-slate-200 rounded-lg space-y-1">
+                <span className="font-bold text-slate-500 block">Dosen Pembina:</span>
+                <p className="font-bold text-slate-800">{selectedUkm.dosen_pembina_nama}</p>
+              </div>
+              <div className="p-3 bg-white border border-slate-200 rounded-lg space-y-1">
+                <span className="font-bold text-slate-500 block">Ketua Pengurus:</span>
+                <p className="font-bold text-slate-800">{selectedUkm.ketua_nama} ({selectedUkm.ketua_nim})</p>
+              </div>
             </div>
-            <div className="flex justify-end pt-3 border-t border-slate-100">
-              <button type="button" onClick={() => setSelectedUkm(null)} className="px-4 py-2 rounded-lg bg-slate-800 text-white text-xs font-semibold cursor-pointer">
+
+            <div className="p-3 bg-blue-50 border border-blue-200 rounded-lg space-y-1 text-xs">
+              <span className="font-bold text-blue-900 block flex items-center gap-1.5">
+                <Calendar className="h-4 w-4 text-blue-700" />
+                Jadwal Latihan / Pertemuan Rutin:
+              </span>
+              <p className="text-blue-800">{selectedUkm.jadwal_rutin}</p>
+            </div>
+
+            <div className="border-t border-slate-100 pt-3 flex flex-wrap items-center gap-4 text-xs text-slate-600">
+              <span className="flex items-center gap-1">
+                <Mail className="h-3.5 w-3.5 text-slate-400" />
+                {selectedUkm.kontak_email}
+              </span>
+              <span className="flex items-center gap-1">
+                <Phone className="h-3.5 w-3.5 text-slate-400" />
+                {selectedUkm.kontak_telepon}
+              </span>
+              {selectedUkm.kontak_instagram && (
+                <span className="flex items-center gap-1">
+                  <Globe className="h-3.5 w-3.5 text-slate-400" />
+                  {selectedUkm.kontak_instagram}
+                </span>
+              )}
+            </div>
+
+            <div className="flex items-center justify-between pt-3 border-t border-slate-100">
+              {selectedUkm.status_aktif === 'AKTIF' && (
+                <Link
+                  href={`/dashboard/ukm/keanggotaan?ukm_id=${selectedUkm.id}`}
+                  className="px-3.5 py-2 rounded-lg bg-blue-600 text-white text-xs font-semibold hover:bg-blue-700 flex items-center gap-1.5 shadow-xs"
+                >
+                  <UserCheck className="h-4 w-4" />
+                  <span>Daftar Jadi Anggota</span>
+                </Link>
+              )}
+              <button
+                onClick={() => setSelectedUkm(null)}
+                className="px-4 py-2 rounded-lg bg-slate-800 text-white text-xs font-semibold hover:bg-slate-900 ml-auto"
+              >
                 Tutup
               </button>
             </div>
           </div>
         </Modal>
       )}
-
-      <Modal isOpen={showAdd} onClose={() => setShowAdd(false)} title="Tambah UKM Baru">
-        <form onSubmit={handleAdd} className="space-y-3 text-xs">
-          <div className="grid grid-cols-2 gap-3">
-            <div>
-              <label className="block font-bold text-slate-700 mb-1">Kode UKM *</label>
-              <input type="text" value={kode} onChange={(e) => setKode(e.target.value)} placeholder="UKM-PEN-05" className="w-full rounded-lg border border-slate-300 p-2" required />
-            </div>
-            <div>
-              <label className="block font-bold text-slate-700 mb-1">Kategori</label>
-              <select value={formKat} onChange={(e) => setFormKat(e.target.value as UkmCategory)} className="w-full rounded-lg border border-slate-300 p-2 bg-white">
-                {CATEGORIES.filter((c) => c !== 'ALL').map((c) => (
-                  <option key={c} value={c}>{getStatusLabel(c)}</option>
-                ))}
-              </select>
-            </div>
-          </div>
-          <div>
-            <label className="block font-bold text-slate-700 mb-1">Nama UKM *</label>
-            <input type="text" value={nama} onChange={(e) => setNama(e.target.value)} className="w-full rounded-lg border border-slate-300 p-2" required />
-          </div>
-          <div className="grid grid-cols-2 gap-3">
-            <div>
-              <label className="block font-bold text-slate-700 mb-1">Ketua UKM *</label>
-              <input type="text" value={ketua} onChange={(e) => setKetua(e.target.value)} className="w-full rounded-lg border border-slate-300 p-2" required />
-            </div>
-            <div>
-              <label className="block font-bold text-slate-700 mb-1">Dosen Pembina</label>
-              <input type="text" value={pembina} onChange={(e) => setPembina(e.target.value)} className="w-full rounded-lg border border-slate-300 p-2" />
-            </div>
-          </div>
-          <div>
-            <label className="block font-bold text-slate-700 mb-1">Jadwal Rutin</label>
-            <input type="text" value={jadwal} onChange={(e) => setJadwal(e.target.value)} placeholder="Setiap Jumat 15:00 WIB" className="w-full rounded-lg border border-slate-300 p-2" />
-          </div>
-          <div>
-            <label className="block font-bold text-slate-700 mb-1">Deskripsi</label>
-            <textarea rows={2} value={deskripsi} onChange={(e) => setDeskripsi(e.target.value)} className="w-full rounded-lg border border-slate-300 p-2" />
-          </div>
-          <div className="flex justify-end gap-2 pt-3 border-t border-slate-100">
-            <button type="button" onClick={() => setShowAdd(false)} className="px-3 py-2 rounded-lg border border-slate-300 text-slate-700 font-semibold cursor-pointer">Batal</button>
-            <button type="submit" className="px-4 py-2 rounded-lg bg-blue-600 text-white font-semibold cursor-pointer">Simpan</button>
-          </div>
-        </form>
-      </Modal>
     </div>
   );
 }

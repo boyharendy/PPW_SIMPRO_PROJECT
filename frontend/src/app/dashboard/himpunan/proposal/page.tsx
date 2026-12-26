@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import Link from 'next/link';
 import {
   FileText,
@@ -22,26 +22,28 @@ import {
   ShieldCheck,
   RotateCcw,
 } from 'lucide-react';
-import { useUser } from '@/lib/context';
+import { useApp, useUser } from '@/lib/context';
+import { himpunanService } from '@/lib/api';
+import { getErrorMessage } from '@/lib/api/demo-mode';
+import InlineAlert from '@/components/ui/InlineAlert';
 import { PageHeader } from '@/components/ui/PageHeader';
 import { StatusBadge } from '@/components/ui/StatusBadge';
 import { DataTable, DataTableColumn } from '@/components/ui/DataTable';
 import Modal from '@/components/ui/Modal';
 import {
-  mockHimpunanProkers,
-  mockHimpunanProposals,
-} from '@/lib/mock-data';
-import {
+  HimpunanProker,
   HimpunanProposal,
   HimpunanBudgetLine,
   HimpunanFundingSource,
-  HimpunanAuditLog,
 } from '@/lib/types';
 import { formatRupiah, formatDateShort, formatDateTime } from '@/lib/utils';
 
 export default function HimpunanProposalPage() {
   const { currentRole, user } = useUser();
-  const [proposals, setProposals] = useState<HimpunanProposal[]>(mockHimpunanProposals);
+  const { isAuthenticated } = useApp();
+  const [loadError, setLoadError] = useState<string | null>(null);
+  const [prokers, setProkers] = useState<HimpunanProker[]>([]);
+  const [proposals, setProposals] = useState<HimpunanProposal[]>([]);
   const [searchQuery, setSearchQuery] = useState('');
   const [selectedStatus, setSelectedStatus] = useState('ALL');
 
@@ -63,23 +65,82 @@ export default function HimpunanProposalPage() {
   const [revisionNotePengurus, setRevisionNotePengurus] = useState('');
 
   // Handle Proker Selection in Form
-  const handleSelectProker = (prokerId: string) => {
+  const handleSelectProker = (prokerId: string, sourceList: HimpunanProker[] = prokers) => {
     setSelectedProkerId(prokerId);
-    const found = mockHimpunanProkers.find((p) => p.id === prokerId);
+    const found = sourceList.find((p) => p.id === prokerId);
     if (found) {
       setFormBudgetLines(
-        found.anggaran_per_pos.map((b) => ({
+        (found.anggaran_per_pos || []).map((b) => ({
           ...b,
           anggaran_proposal: b.anggaran_proposal || b.anggaran_rencana,
         }))
       );
       setFormFundingSources(
-        found.sumber_dana.map((s) => ({
+        (found.sumber_dana || []).map((s) => ({
           ...s,
         }))
       );
+    } else {
+      setFormBudgetLines([]);
+      setFormFundingSources([]);
     }
   };
+
+  // Open Revision Modal
+  const handleOpenRevisionModal = (proposal: HimpunanProposal) => {
+    setRevisingProposal(proposal);
+    setFormBudgetLines(proposal.anggaran_per_pos || []);
+    setFormFundingSources(proposal.sumber_dana || []);
+    setBerkasFileName('');
+    setRevisionNotePengurus('');
+    setFormError(null);
+  };
+
+  useEffect(() => {
+    let active = true;
+    Promise.all([himpunanService.getProkers(), himpunanService.getProposals()]).then(
+      ([prokerRes, propRes]) => {
+        if (!active) return;
+        setLoadError(null);
+        const nextProkers = prokerRes.data || [];
+        const nextProposals = propRes.data || [];
+        setProkers(nextProkers);
+        setProposals(nextProposals);
+
+        if (typeof window !== 'undefined') {
+          const queryProkerId = new URLSearchParams(window.location.search).get('proker_id');
+          if (queryProkerId) {
+            const targetProker = nextProkers.find((p) => p.id === queryProkerId);
+            const activeProp = nextProposals.find(
+              (p) => p.proker_id === queryProkerId && p.status !== 'DITOLAK'
+            );
+            if (!activeProp && targetProker) {
+              handleSelectProker(queryProkerId, nextProkers);
+              setIsSubmitModalOpen(true);
+            } else if (activeProp?.status === 'PERLU_REVISI') {
+              handleOpenRevisionModal(activeProp);
+            } else if (activeProp) {
+              setSelectedProposalDetail(activeProp);
+            }
+          }
+        }
+      }
+    ).catch((err) => {
+      if (active) setLoadError(`Gagal memuat data proposal: ${getErrorMessage(err)}`);
+    });
+    return () => {
+      active = false;
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [isAuthenticated]);
+
+  // Program kerja yang masih dapat diajukan proposalnya
+  const activeProposalProkerIds = new Set(
+    proposals.filter((p) => p.status !== 'DITOLAK').map((p) => p.proker_id)
+  );
+  const eligibleProkers = prokers.filter(
+    (p) => p.status === 'TERDAFTAR' || !activeProposalProkerIds.has(p.id)
+  );
 
   const totalAnggaranProposal = formBudgetLines.reduce(
     (acc, b) => acc + (b.anggaran_proposal || 0),
@@ -91,7 +152,7 @@ export default function HimpunanProposalPage() {
   );
 
   // Submit Handler: Pengajuan Awal (BPMN: Mengunggah proposal terstruktur)
-  const handleSubmitProposal = (e: React.FormEvent) => {
+  const handleSubmitProposal = async (e: React.FormEvent) => {
     e.preventDefault();
     setFormError(null);
 
@@ -109,10 +170,10 @@ export default function HimpunanProposalPage() {
       return;
     }
 
-    const prokerObj = mockHimpunanProkers.find((p) => p.id === selectedProkerId);
+    const prokerObj = prokers.find((p) => p.id === selectedProkerId);
     const nowIso = new Date().toISOString();
 
-    const newAuditLog: HimpunanAuditLog = {
+    const newAuditLog = {
       id: `aud-${Date.now()}`,
       waktu: nowIso,
       aktor: user.nama_lengkap || 'Pengurus Himpunan',
@@ -123,8 +184,7 @@ export default function HimpunanProposalPage() {
       catatan: 'Pengajuan proposal baru terstruktur oleh Pengurus Himpunan.',
     };
 
-    const newProposal: HimpunanProposal = {
-      id: `prop-${Date.now()}`,
+    const res = await himpunanService.createProposal({
       proker_id: selectedProkerId,
       proker_nama: prokerObj?.nama_kegiatan || 'Program Kerja',
       nomor_surat: nomorSurat,
@@ -133,15 +193,26 @@ export default function HimpunanProposalPage() {
       anggaran_per_pos: formBudgetLines,
       sumber_dana: formFundingSources,
       berkas_proposal_url: berkasFileName ? `/uploads/${berkasFileName}` : '/docs/proposal-kegiatan.pdf',
-      status: 'DIAJUKAN',
-      nomor_revisi: 0,
       audit_trail: [newAuditLog],
-      created_at: nowIso,
-    };
+    }).catch((err) => {
+      setFormError(`Gagal mengajukan proposal: ${getErrorMessage(err)}`);
+      return null;
+    });
+    if (!res) return;
 
-    setProposals([newProposal, ...proposals]);
+    const [freshProkers, freshProposals] = await Promise.all([
+      himpunanService.getProkers(),
+      himpunanService.getProposals(),
+    ]).catch(() => [null, null] as const);
+    if (freshProkers?.data) setProkers(freshProkers.data);
+    if (freshProposals?.data) {
+      setProposals(freshProposals.data);
+    } else if (res.data) {
+      setProposals((prev) => [res.data!, ...prev.filter((p) => p.id !== res.data!.id)]);
+    }
+
     setIsSubmitModalOpen(false);
-    setIsSuccessAlert('Proposal berhasil diajukan dan diteruskan ke Dosen Pembina (Tahap 1).');
+    setIsSuccessAlert('Proposal berhasil diajukan dan diteruskan ke Kaprodi.');
     setTimeout(() => setIsSuccessAlert(null), 5000);
 
     // Reset Form
@@ -153,7 +224,7 @@ export default function HimpunanProposalPage() {
   };
 
   // Submit Handler: Pengajuan Revisi Proposal (BPMN: Mengunggah/merevisi proposal setelah Perlu Revisi)
-  const handleSubmitRevision = (e: React.FormEvent) => {
+  const handleSubmitRevision = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!revisingProposal) return;
     setFormError(null);
@@ -163,50 +234,36 @@ export default function HimpunanProposalPage() {
       return;
     }
 
-    const nowIso = new Date().toISOString();
-    const nextRevNum = (revisingProposal.nomor_revisi || 0) + 1;
-
-    const revisionAuditLog: HimpunanAuditLog = {
-      id: `aud-${Date.now()}`,
-      waktu: nowIso,
-      aktor: user.nama_lengkap || 'Pengurus Himpunan',
-      peran: currentRole,
-      aksi: 'REVISI_PENGAJUAN',
-      status_sebelum: 'PERLU_REVISI',
-      status_sesudah: 'DIAJUKAN',
-      catatan: revisionNotePengurus || `Pengajuan perbaikan/revisi proposal ke-${nextRevNum}.`,
-    };
-
-    const updated = proposals.map((p) => {
-      if (p.id === revisingProposal.id) {
-        return {
-          ...p,
-          total_anggaran_proposal: totalAnggaranProposal,
-          anggaran_per_pos: formBudgetLines,
-          sumber_dana: formFundingSources,
-          berkas_proposal_url: berkasFileName ? `/uploads/${berkasFileName}` : p.berkas_proposal_url,
-          status: 'DIAJUKAN' as const,
-          nomor_revisi: nextRevNum,
-          audit_trail: [...(p.audit_trail || []), revisionAuditLog],
-        };
-      }
-      return p;
+    const res = await himpunanService.reviseProposal(revisingProposal.id, {
+      total_anggaran_proposal: totalAnggaranProposal,
+      anggaran_per_pos: formBudgetLines,
+      sumber_dana: formFundingSources,
+      berkas_proposal_url: berkasFileName ? `/uploads/${berkasFileName}` : undefined,
+      catatan_pengurus: revisionNotePengurus,
+      aktor_nama: user.nama_lengkap || 'Pengurus Himpunan',
+      aktor_peran: currentRole,
+    }).catch((err) => {
+      setFormError(`Gagal mengirim revisi proposal: ${getErrorMessage(err)}`);
+      return null;
     });
+    if (!res) return;
 
-    setProposals(updated);
+    const [freshProkers, freshProposals] = await Promise.all([
+      himpunanService.getProkers(),
+      himpunanService.getProposals(),
+    ]).catch(() => [null, null] as const);
+    if (freshProkers?.data) setProkers(freshProkers.data);
+    if (freshProposals?.data) {
+      setProposals(freshProposals.data);
+    } else if (res.data) {
+      setProposals((prev) => prev.map((p) => (p.id === revisingProposal.id ? res.data! : p)));
+    }
+
     setRevisingProposal(null);
-    setIsSuccessAlert(`Perbaikan proposal (Revisi ke-${nextRevNum}) berhasil dikirim ulang ke Dosen Pembina.`);
+    setIsSuccessAlert(
+      res.message || `Perbaikan proposal (Revisi ke-${(revisingProposal.nomor_revisi || 0) + 1}) berhasil dikirim ulang ke Kaprodi.`
+    );
     setTimeout(() => setIsSuccessAlert(null), 5000);
-  };
-
-  // Open Revision Modal
-  const handleOpenRevisionModal = (proposal: HimpunanProposal) => {
-    setRevisingProposal(proposal);
-    setFormBudgetLines(proposal.anggaran_per_pos);
-    setFormFundingSources(proposal.sumber_dana);
-    setBerkasFileName('');
-    setRevisionNotePengurus('');
-    setFormError(null);
   };
 
   // Filter
@@ -239,7 +296,7 @@ export default function HimpunanProposalPage() {
           {row.status === 'PERLU_REVISI' && (
             <div className="mt-1.5 rounded border border-amber-200 bg-amber-50/70 p-2 text-[11px] text-amber-900">
               <span className="font-bold block">Catatan Perlu Revisi:</span>
-              <span>{row.catatan_pembina || row.catatan_kaprodi || 'Harap lakukan perbaikan sesuai arahan.'}</span>
+              <span>{row.catatan_kaprodi || row.catatan_pembina || 'Harap lakukan perbaikan sesuai arahan.'}</span>
             </div>
           )}
         </div>
@@ -251,7 +308,7 @@ export default function HimpunanProposalPage() {
       render: (row) => (
         <div className="text-right whitespace-nowrap text-xs">
           <p className="font-bold text-slate-900">{formatRupiah(row.total_anggaran_proposal)}</p>
-          <p className="text-[11px] text-slate-500 mt-0.5">{row.anggaran_per_pos.length} Pos Terinci</p>
+          <p className="text-[11px] text-slate-500 mt-0.5">{row.anggaran_per_pos?.length || 0} Pos Terinci</p>
         </div>
       ),
     },
@@ -262,15 +319,15 @@ export default function HimpunanProposalPage() {
         <div className="text-center whitespace-nowrap">
           <StatusBadge status={row.status} size="sm" />
           <span className="block text-[10px] text-slate-400 mt-1">
-            {row.status === 'DIAJUKAN'
-              ? 'Menunggu Review Pembina'
-              : row.status === 'DISETUJUI_PEMBINA'
-              ? 'Menunggu Pengesahan Kaprodi'
+            {row.status === 'DIAJUKAN' || row.status === 'DISETUJUI_PEMBINA'
+              ? 'Menunggu Persetujuan Kaprodi'
               : row.status === 'DISETUJUI'
-              ? 'Sah oleh Kaprodi'
+              ? 'Disahkan oleh Kaprodi'
               : row.status === 'PERLU_REVISI'
               ? 'Menunggu Tindakan Pengurus'
-              : 'Ditolak'}
+              : row.status === 'DITOLAK'
+              ? 'Ditolak Kaprodi'
+              : 'Dalam Proses'}
           </span>
         </div>
       ),
@@ -315,9 +372,11 @@ export default function HimpunanProposalPage() {
 
   return (
     <div className="space-y-6">
+      <InlineAlert message={loadError} onDismiss={() => setLoadError(null)} />
+
       <PageHeader
         title="Pengajuan &amp; Revisi Proposal Kegiatan"
-        description="Pengurus himpunan mengajukan proposal terstruktur, menerima catatan verifikasi, dan melakukan perbaikan revisi bila diminta oleh Dosen Pembina atau Kaprodi sebelum kegiatan disahkan."
+        description="Pengurus himpunan mengajukan proposal terstruktur, menerima catatan verifikasi, dan melakukan perbaikan revisi bila diminta oleh Kaprodi sebelum kegiatan disahkan."
         actions={
           <button
             onClick={() => {
@@ -365,8 +424,7 @@ export default function HimpunanProposalPage() {
               className="w-full rounded-lg border border-slate-200 bg-white px-3 py-2 text-xs font-medium text-slate-700 focus:border-blue-500 focus:outline-none"
             >
               <option value="ALL">Semua Status Verifikasi</option>
-              <option value="DIAJUKAN">Diajukan (Menunggu Dosen Pembina)</option>
-              <option value="DISETUJUI_PEMBINA">Disetujui Pembina (Menunggu Kaprodi)</option>
+              <option value="DIAJUKAN">Diajukan (Menunggu Persetujuan Kaprodi)</option>
               <option value="PERLU_REVISI">Perlu Revisi (Loopback Pengurus)</option>
               <option value="DISETUJUI">Disetujui Kaprodi (Sah)</option>
               <option value="DITOLAK">Ditolak</option>
@@ -407,8 +465,12 @@ export default function HimpunanProposalPage() {
                 onChange={(e) => handleSelectProker(e.target.value)}
                 className="w-full rounded-lg border border-slate-200 bg-white px-3 py-2 text-xs focus:border-blue-500 focus:outline-none"
               >
-                <option value="">-- Pilih Program Kerja yang Terdaftar --</option>
-                {mockHimpunanProkers.map((p) => (
+                <option value="">
+                  {eligibleProkers.length > 0
+                    ? '-- Pilih Program Kerja yang Belum Diajukan Proposalnya --'
+                    : '-- Semua program kerja sudah memiliki proposal aktif --'}
+                </option>
+                {eligibleProkers.map((p) => (
                   <option key={p.id} value={p.id}>
                     {p.nama_kegiatan} (Pagu Baseline: {formatRupiah(p.total_anggaran_rencana)})
                   </option>
@@ -423,7 +485,7 @@ export default function HimpunanProposalPage() {
               <input
                 type="text"
                 required
-                placeholder="Contoh: 025/HMSI/PROP/X/2024"
+                placeholder="Contoh: 025/HIMSI/PROP/X/2024"
                 value={nomorSurat}
                 onChange={(e) => setNomorSurat(e.target.value)}
                 className="w-full rounded-lg border border-slate-200 px-3 py-2 text-xs focus:border-blue-500 focus:outline-none"
@@ -583,10 +645,10 @@ export default function HimpunanProposalPage() {
             <div className="rounded-lg border border-amber-300 bg-amber-50 p-3.5 text-amber-900 space-y-1">
               <span className="font-bold flex items-center gap-1.5 text-xs">
                 <AlertTriangle className="h-4 w-4 text-amber-600 shrink-0" />
-                Catatan Evaluasi Verifikator yang Harus Diperbaiki:
+                Catatan Kaprodi yang Harus Diperbaiki:
               </span>
               <p className="text-xs italic pl-5.5">
-                &quot;{revisingProposal.catatan_pembina || revisingProposal.catatan_kaprodi}&quot;
+                &quot;{revisingProposal.catatan_kaprodi || revisingProposal.catatan_pembina || 'Harap lakukan perbaikan sesuai arahan.'}&quot;
               </p>
             </div>
 
@@ -695,7 +757,7 @@ export default function HimpunanProposalPage() {
                 type="submit"
                 className="rounded-lg bg-amber-600 px-5 py-2 font-semibold text-white hover:bg-amber-700 transition-colors shadow-xs"
               >
-                Kirim Ulang Revisi Proposal ke Pembina
+                Kirim Ulang Revisi Proposal ke Kaprodi
               </button>
             </div>
           </form>

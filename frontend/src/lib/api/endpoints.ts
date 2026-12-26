@@ -45,6 +45,76 @@ export const API_ENDPOINTS = {
     SURVEY_SUBMIT: (token: string) => `/public/surveys/${token}/submit`,
   },
 
+  // Laporan Perwalian
+  PERWALIAN: {
+    CLASS_LIST: '/perwalian/kelas',
+    CLASS_CREATE: '/perwalian/kelas',
+    CLASS_UPDATE: (id: string) => `/perwalian/kelas/${id}`,
+    CLASS_VERIFY: (id: string) => `/perwalian/kelas/${id}/verify`,
+    SESSION_LIST: '/perwalian/sesi',
+    SESSION_CREATE: '/perwalian/sesi',
+    RECAP: '/perwalian/recap',
+  },
+
+  // Beasiswa & Jam Karya Mahasiswa
+  BEASISWA: {
+    RECIPIENTS: '/beasiswa/recipients',
+    RECIPIENT_CREATE: '/beasiswa/recipients',
+    RECIPIENT_STATUS: (id: string) => `/beasiswa/recipients/${id}/status`,
+    LOGS: '/beasiswa/logs',
+    LOG_CREATE: '/beasiswa/logs',
+    LOG_UPDATE: (id: string) => `/beasiswa/logs/${id}`,
+    LOG_VERIFY: (id: string) => `/beasiswa/logs/${id}/verify`,
+    RECAP: '/beasiswa/recap',
+  },
+
+  // Pelanggaran & Jam Sanksi Sosial
+  PELANGGARAN: {
+    LIST: '/pelanggaran',
+    CREATE: '/pelanggaran',
+    SANCTIONS: '/pelanggaran/sanctions',
+    SANCTION_CREATE: '/pelanggaran/sanctions',
+    SANCTION_VERIFY: (id: string) => `/pelanggaran/sanctions/${id}/verify`,
+    RETENTION_LOGS: '/pelanggaran/retention-logs',
+    RETENTION_PURGE: '/pelanggaran/retention-purge',
+  },
+
+  // Unit Kegiatan Mahasiswa (UKM)
+  UKM: {
+    DIRECTORIES: '/ukm/directories',
+    DIRECTORY_CREATE: '/ukm/directories',
+    DIRECTORY_UPDATE: (id: string) => `/ukm/directories/${id}`,
+    MEMBERSHIPS: '/ukm/memberships',
+    MEMBERSHIP_CREATE: '/ukm/memberships',
+    MEMBERSHIP_VERIFY: (id: string) => `/ukm/memberships/${id}/verify`,
+    RECAP: '/ukm/recap',
+  },
+
+  // Program Kerja Himpunan
+  HIMPUNAN: {
+    PROKERS: '/himpunan/prokers',
+    PROKER_CREATE: '/himpunan/prokers',
+    PROPOSALS: '/himpunan/proposals',
+    PROPOSAL_CREATE: '/himpunan/proposals',
+    PROPOSAL_REVISE: (id: string) => `/himpunan/proposals/${id}/revise`,
+    PROPOSAL_VERIFY: (id: string) => `/himpunan/proposals/${id}/verify`,
+    LPJS: '/himpunan/lpjs',
+    LPJ_CREATE: '/himpunan/lpjs',
+    LPJ_REVISE: (id: string) => `/himpunan/lpjs/${id}/revise`,
+    LPJ_VERIFY: (id: string) => `/himpunan/lpjs/${id}/verify`,
+    ANALYSIS: '/himpunan/analysis',
+  },
+
+  // Sertifikat Bahasa & Profesi
+  SERTIFIKAT: {
+    LIST: '/sertifikat',
+    CREATE: '/sertifikat',
+    UPDATE: (id: string) => `/sertifikat/${id}`,
+    DELETE: (id: string) => `/sertifikat/${id}`,
+    VERIFY: (id: string) => `/sertifikat/${id}/verify`,
+    RECAP: '/sertifikat/recap',
+  },
+
   // Kepuasan Mitra
   SURVEYS: {
     LIST: '/surveys',

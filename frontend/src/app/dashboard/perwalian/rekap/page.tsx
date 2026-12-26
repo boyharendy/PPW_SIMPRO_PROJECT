@@ -7,7 +7,10 @@ import DataTable from '@/components/ui/DataTable';
 import StatusBadge from '@/components/ui/StatusBadge';
 import StatCard from '@/components/ui/StatCard';
 import Modal from '@/components/ui/Modal';
-import { supabasePerwalian } from '@/lib/supabase';
+import InlineAlert from '@/components/ui/InlineAlert';
+import { useApp, useUser } from '@/lib/context';
+import { perwalianService } from '@/lib/api/services/perwalian.service';
+import { getErrorMessage } from '@/lib/api/demo-mode';
 import { mockPerwalianRecurringIssues } from '@/lib/mock-data';
 import type { PerwalianRecurringIssue, ClassPerwalianReport, DosenWaliSessionReport } from '@/lib/types';
 import { formatDate } from '@/lib/utils';
@@ -25,6 +28,7 @@ import {
   Clock,
   Sparkles,
   ExternalLink,
+  Lock,
 } from 'lucide-react';
 
 interface ExtendedIssue extends PerwalianRecurringIssue {
@@ -33,6 +37,12 @@ interface ExtendedIssue extends PerwalianRecurringIssue {
 }
 
 export default function RekapPerwalianPage() {
+  const { currentRole } = useUser();
+  const { isAuthenticated } = useApp();
+  const canAccessRecap =
+    currentRole === 'KAPRODI' || currentRole === 'DOSEN_WALI' || currentRole === 'ADMIN_PRODI';
+  const isKaprodi = currentRole === 'KAPRODI';
+
   const [selectedSemester, setSelectedSemester] = useState('2024/2025 GANJIL');
   const [filterKategori, setFilterKategori] = useState<string>('ALL');
   const [filterAngkatan, setFilterAngkatan] = useState<string>('ALL');
@@ -58,20 +68,27 @@ export default function RekapPerwalianPage() {
   const [dosenSessions, setDosenSessions] = useState<DosenWaliSessionReport[]>([]);
   const [loading, setLoading] = useState(true);
 
+  const [loadError, setLoadError] = useState<string | null>(null);
+
   useEffect(() => {
-    setLoading(true);
-    Promise.all([
-      supabasePerwalian.getLaporanAll(),
-      supabasePerwalian.getSesiAll()
-    ]).then(([reports, sessions]) => {
-      setClassReports(reports);
-      setDosenSessions(sessions);
-      setLoading(false);
-    }).catch((err) => {
-      console.error('Gagal memuat data rekap perwalian:', err);
-      setLoading(false);
-    });
-  }, []);
+    let active = true;
+    Promise.all([perwalianService.getClassReports(), perwalianService.getAdvisorSessions()])
+      .then(([reportsRes, sessionsRes]) => {
+        if (!active) return;
+        setClassReports(reportsRes.data);
+        setDosenSessions(sessionsRes.data);
+        setLoadError(null);
+      })
+      .catch((err) => {
+        if (active) setLoadError(`Gagal memuat data rekap perwalian: ${getErrorMessage(err)}`);
+      })
+      .finally(() => {
+        if (active) setLoading(false);
+      });
+    return () => {
+      active = false;
+    };
+  }, [isAuthenticated]);
 
   const verifiedReports = classReports.filter((r) => r.status === 'TERVERIFIKASI');
 
@@ -174,18 +191,44 @@ export default function RekapPerwalianPage() {
       key: 'aksi',
       header: 'Tindak Lanjut Kaprodi',
       render: (row: ExtendedIssue) => (
-        <button
-          onClick={() => {
-            setSelectedIssue(row);
-            setActionInput(row.rencana_aksi || '');
-          }}
-          className="px-2.5 py-1 rounded-lg border border-blue-200 bg-blue-50 text-blue-700 hover:bg-blue-100 text-xs font-semibold transition-colors"
-        >
-          Atur Tindakan
-        </button>
+        isKaprodi ? (
+          <button
+            onClick={() => {
+              setSelectedIssue(row);
+              setActionInput(row.rencana_aksi || '');
+            }}
+            className="px-2.5 py-1 rounded-lg border border-blue-200 bg-blue-50 text-blue-700 hover:bg-blue-100 text-xs font-semibold transition-colors"
+          >
+            Atur Tindakan
+          </button>
+        ) : (
+          <span className="text-[11px] text-slate-500 italic">Khusus Kaprodi</span>
+        )
       ),
     },
   ];
+
+  if (!canAccessRecap) {
+    return (
+      <div className="p-8 rounded-xl border border-rose-200 bg-rose-50 text-center max-w-2xl mx-auto my-12 space-y-4">
+        <Lock className="h-12 w-12 text-rose-500 mx-auto" />
+        <h3 className="text-lg font-bold text-rose-900">Akses Dibatasi — Khusus Pimpinan &amp; Dosen Wali</h3>
+        <p className="text-xs sm:text-sm text-rose-700 leading-relaxed">
+          Halaman <strong>Rekapitulasi &amp; Analisis Isu Perwalian</strong> hanya dapat diakses oleh <strong>Kaprodi</strong>,{' '}
+          <strong>Dosen Wali</strong>, dan <strong>Admin Prodi</strong>.
+        </p>
+        <div className="pt-2">
+          <Link
+            href={currentRole === 'KETUA_KELAS' ? '/dashboard/perwalian' : '/dashboard'}
+            className="inline-flex items-center gap-2 rounded-lg bg-blue-600 px-4 py-2 text-xs font-semibold text-white hover:bg-blue-700 transition-colors"
+          >
+            <ArrowLeft className="h-4 w-4" />
+            <span>{currentRole === 'KETUA_KELAS' ? 'Kembali ke Laporan Perwalian' : 'Kembali ke Dashboard Utama'}</span>
+          </Link>
+        </div>
+      </div>
+    );
+  }
 
   return (
     <div className="space-y-6">
@@ -195,6 +238,8 @@ export default function RekapPerwalianPage() {
           <span>Kembali ke Laporan Perwalian</span>
         </Link>
       </div>
+
+      <InlineAlert message={loadError} onDismiss={() => setLoadError(null)} />
 
       <PageHeader
         title="Rekapitulasi Laporan & Analisis Isu Perwalian"

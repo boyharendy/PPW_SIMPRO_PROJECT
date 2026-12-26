@@ -1,5 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import path from 'node:path';
 
 // Helper to determine the single active nav item href
 function getActiveNavItemHref(items, currentPath) {
@@ -82,4 +84,36 @@ test('groupNavItemsByCategory groups items and filters by role', () => {
   const dosenNav = groupNavItemsByCategory(sampleItems, 'DOSEN');
   assert.deepEqual(dosenNav.categories, ['Utama', 'Publikasi']);
   assert.equal(dosenNav.itemsByCategory['Publikasi'].length, 1);
+});
+
+test('navigation.ts enforces Perwalian and Beasiswa role boundaries', () => {
+  const navPath = path.resolve('src/lib/navigation.ts');
+  const content = fs.readFileSync(navPath, 'utf8');
+
+  const extractRoles = (href) => {
+    const escaped = href.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+    const blockMatch = content.match(new RegExp(`href:\\s*'${escaped}'[\\s\\S]*?roles:\\s*\\[([^\\]]+)\\]`));
+    assert.ok(blockMatch, `Missing nav item for ${href}`);
+    return Array.from(blockMatch[1].matchAll(/'([^']+)'/g)).map((m) => m[1]);
+  };
+
+  const perwalianRoles = extractRoles('/dashboard/perwalian');
+  assert.equal(perwalianRoles.includes('MAHASISWA'), false, 'MAHASISWA must not see Laporan Perwalian');
+  assert.equal(perwalianRoles.includes('KETUA_KELAS'), true);
+  assert.equal(perwalianRoles.includes('DOSEN_WALI'), true);
+
+  const perwalianRekapRoles = extractRoles('/dashboard/perwalian/rekap');
+  assert.equal(perwalianRekapRoles.includes('MAHASISWA'), false);
+  assert.equal(perwalianRekapRoles.includes('KETUA_KELAS'), false);
+
+  const beasiswaListRoles = extractRoles('/dashboard/beasiswa');
+  assert.equal(beasiswaListRoles.includes('MAHASISWA'), false);
+
+  const jamKaryaRoles = extractRoles('/dashboard/beasiswa/jam-karya');
+  assert.deepEqual(jamKaryaRoles, ['MAHASISWA']);
+
+  const verifikasiBeasiswaRoles = extractRoles('/dashboard/beasiswa/verifikasi');
+  assert.equal(verifikasiBeasiswaRoles.includes('DOSEN_VERIFIKATOR'), true);
+  assert.equal(verifikasiBeasiswaRoles.includes('DOSEN_WALI'), false);
+  assert.equal(verifikasiBeasiswaRoles.includes('MAHASISWA'), false);
 });
