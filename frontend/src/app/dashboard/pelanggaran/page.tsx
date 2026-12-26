@@ -7,9 +7,10 @@ import DataTable from '@/components/ui/DataTable';
 import StatusBadge from '@/components/ui/StatusBadge';
 import StatCard from '@/components/ui/StatCard';
 import Modal from '@/components/ui/Modal';
-import { useUser } from '@/lib/context';
+import { useApp, useUser } from '@/lib/context';
 import { pelanggaranService } from '@/lib/api';
-import { mockStudentViolations, mockSanctionActivityLogs } from '@/lib/mock-data';
+import { getErrorMessage } from '@/lib/api/demo-mode';
+import InlineAlert from '@/components/ui/InlineAlert';
 import type { StudentViolation, ViolationType, ViolationLevel, SanctionActivityLog } from '@/lib/types';
 import { formatDate } from '@/lib/utils';
 import SanctionDetailModal from '@/components/pelanggaran/SanctionDetailModal';
@@ -27,17 +28,20 @@ import {
 
 export default function PelanggaranListPage() {
   const { currentRole, user } = useUser();
-  const [violations, setViolations] = useState<StudentViolation[]>(mockStudentViolations);
-  const [sanctionLogs, setSanctionLogs] = useState<SanctionActivityLog[]>(mockSanctionActivityLogs);
+  const { isAuthenticated } = useApp();
+  const [violations, setViolations] = useState<StudentViolation[]>([]);
+  const [sanctionLogs, setSanctionLogs] = useState<SanctionActivityLog[]>([]);
+  const [pageError, setPageError] = useState<string | null>(null);
   const [showAddModal, setShowAddModal] = useState(false);
   const [selectedViolation, setSelectedViolation] = useState<StudentViolation | null>(null);
   const [previewSanctionLog, setPreviewSanctionLog] = useState<SanctionActivityLog | null>(null);
   const [searchQuery, setSearchQuery] = useState('');
   const [statusFilter, setStatusFilter] = useState<'ALL' | 'BELUM_DIMULAI' | 'DALAM_PROSES' | 'SELESAI'>('ALL');
 
-  // Mahasiswa hanya dapat melihat data pelanggaran miliknya sendiri
-  const roleScopedViolations = currentRole === 'MAHASISWA'
-    ? violations.filter((v) => v.mahasiswa_nim === '220101088') // Akun mahasiswa terkait (Budi Darmawan)
+  // Mahasiswa hanya dapat melihat data pelanggaran miliknya sendiri. Saat login,
+  // backend sudah membatasi data ke NIM akun; NIM contoh hanya untuk mode demo.
+  const roleScopedViolations = currentRole === 'MAHASISWA' && !isAuthenticated
+    ? violations.filter((v) => v.mahasiswa_nim === '220101088') // Akun demo mahasiswa (Budi Darmawan)
     : violations;
 
   const visibleViolations = roleScopedViolations.filter((v) => {
@@ -80,86 +84,66 @@ export default function PelanggaranListPage() {
 
   useEffect(() => {
     if (!isAuthorizedLecturer && currentRole !== 'MAHASISWA') return;
-    pelanggaranService
-      .getViolations()
-      .then((res) => {
-        if (res.data && Array.isArray(res.data) && res.data.length > 0) {
-          setViolations(res.data);
-        }
+    let active = true;
+    Promise.all([pelanggaranService.getViolations(), pelanggaranService.getSanctionLogs()])
+      .then(([violationRes, sanctionRes]) => {
+        if (!active) return;
+        setViolations(violationRes.data);
+        setSanctionLogs(sanctionRes.data);
+        setPageError(null);
       })
-      .catch(() => {
-        // Guardrail 403 atau mode offline ditangani state halaman
+      .catch((err) => {
+        if (active) setPageError(`Gagal memuat data pelanggaran: ${getErrorMessage(err)}`);
       });
-    pelanggaranService
-      .getSanctionLogs()
-      .then((res) => {
-        if (res.data && Array.isArray(res.data) && res.data.length > 0) {
-          setSanctionLogs(res.data);
-        }
-      })
-      .catch(() => {});
-  }, [isAuthorizedLecturer, currentRole]);
+    return () => {
+      active = false;
+    };
+  }, [isAuthorizedLecturer, currentRole, isAuthenticated]);
 
-  const handleQuickSanctionDecision = (log: SanctionActivityLog, decision: 'TERVERIFIKASI' | 'DITOLAK') => {
+  const reloadData = async () => {
+    const [violationRes, sanctionRes] = await Promise.all([
+      pelanggaranService.getViolations(),
+      pelanggaranService.getSanctionLogs(),
+    ]);
+    setViolations(violationRes.data);
+    setSanctionLogs(sanctionRes.data);
+    return { violations: violationRes.data, logs: sanctionRes.data };
+  };
+
+  const handleQuickSanctionDecision = async (log: SanctionActivityLog, decision: 'TERVERIFIKASI' | 'DITOLAK') => {
     const note =
       decision === 'TERVERIFIKASI'
         ? 'Kegiatan sanksi sosial telah diverifikasi sah.'
         : 'Bukti atau uraian pelaksanaan sanksi belum memenuhi ketentuan.';
     const verifierName = user?.nama_lengkap || 'Dosen Verifikator';
 
-    const nextLogs = sanctionLogs.map((item) =>
-      item.id === log.id
-        ? {
-            ...item,
-            status: decision,
-            catatan_verifikator: note,
-            diverifikasi_oleh: verifierName,
-            diverifikasi_at: new Date().toISOString(),
-          }
-        : item
-    );
-    setSanctionLogs(nextLogs);
-
-    const totalVerified = nextLogs
-      .filter((item) => item.violation_id === log.violation_id && item.status === 'TERVERIFIKASI')
-      .reduce((sum, item) => sum + item.durasi_jam, 0);
-
-    setViolations((prev) =>
-      prev.map((v) => {
-        if (v.id !== log.violation_id) return v;
-        const nextStatus: StudentViolation['status_sanksi'] =
-          totalVerified >= v.total_jam_sanksi && v.total_jam_sanksi > 0 ? 'SELESAI' : 'DALAM_PROSES';
-        const updatedViolation = { ...v, jam_sanksi_terpenuhi: totalVerified, status_sanksi: nextStatus };
-        if (selectedViolation?.id === v.id) {
-          setSelectedViolation(updatedViolation);
-        }
-        return updatedViolation;
-      })
-    );
-
-    if (previewSanctionLog?.id === log.id) {
-      setPreviewSanctionLog({
-        ...log,
+    try {
+      // Simpan dulu ke server; tampilan baru diperbarui setelah berhasil.
+      const { data: updatedLog } = await pelanggaranService.verifySanctionLog(log.id, {
         status: decision,
         catatan_verifikator: note,
-        diverifikasi_oleh: verifierName,
-        diverifikasi_at: new Date().toISOString(),
+        verifikator_nama: verifierName,
       });
+      // Jam sanksi terpenuhi & status pelanggaran dihitung ulang oleh server/trigger.
+      const fresh = await reloadData();
+      if (selectedViolation) {
+        setSelectedViolation(fresh.violations.find((v) => v.id === selectedViolation.id) || null);
+      }
+      if (previewSanctionLog?.id === log.id) {
+        setPreviewSanctionLog(updatedLog);
+      }
+      setPageError(null);
+    } catch (err) {
+      setPageError(`Gagal menyimpan verifikasi sanksi: ${getErrorMessage(err)}`);
     }
-
-    void pelanggaranService.verifySanctionLog(log.id, {
-      status: decision,
-      catatan_verifikator: note,
-      verifikator_nama: verifierName,
-    });
   };
 
-  const handleAddViolation = () => {
+  const handleAddViolation = async () => {
     if (!nim || !nama || !judul || !dasarKeputusan) return;
     const totalJam = parseInt(jamSanksi) || 10;
 
-    const newViolation: StudentViolation = {
-      id: `vio-${Date.now()}`,
+    // id, dosen pencatat, dan relasi dosen ditetapkan server saat login.
+    const newViolation: Partial<StudentViolation> = {
       mahasiswa_nim: nim,
       mahasiswa_nama: nama,
       angkatan: parseInt(angkatan) || 2023,
@@ -173,17 +157,18 @@ export default function PelanggaranListPage() {
       total_jam_sanksi: totalJam,
       jam_sanksi_terpenuhi: 0,
       status_sanksi: 'DALAM_PROSES',
-      dosen_pencatat_id: user?.id || 'u-dosen',
       dosen_pencatat_nama: user?.nama_lengkap || 'Dosen Pencatat Kasus',
-      dosen_wali_id: 'u-wali',
       dosen_wali_nama: 'Dr. Ahmad Fauzi, M.T.',
-      dosen_verifikator_id: 'u-verifikator',
       dosen_verifikator_nama: dosenVerifikator.replace(/\s*\(.*\)/, ''),
-      created_at: new Date().toISOString(),
     };
 
-    setViolations([newViolation, ...violations]);
-    void pelanggaranService.createViolation(newViolation);
+    try {
+      const { data: saved } = await pelanggaranService.createViolation(newViolation);
+      setViolations((prev) => [saved, ...prev.filter((v) => v.id !== saved.id)]);
+    } catch (err) {
+      alert(`Gagal mencatat pelanggaran: ${getErrorMessage(err)}`);
+      return;
+    }
     setShowAddModal(false);
     setNim('');
     setNama('');
@@ -302,6 +287,8 @@ export default function PelanggaranListPage() {
 
   return (
     <div className="space-y-6">
+      <InlineAlert message={pageError} onDismiss={() => setPageError(null)} />
+
       <PageHeader
         title="Pelanggaran & Sanksi Sosial"
         description="Pencatatan pelanggaran tata tertib dan pemantauan jam sanksi sosial mahasiswa."

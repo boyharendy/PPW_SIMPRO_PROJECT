@@ -34,7 +34,7 @@ func (h *HimpunanHandler) CreateProker(c *gin.Context) {
 	}
 	created, err := h.usecase.CreateProker(&req)
 	if err != nil {
-		response.BadRequest(c, err.Error(), nil)
+		writeUsecaseError(c, err)
 		return
 	}
 	response.Success(c, http.StatusCreated, "Program kerja himpunan berhasil didaftarkan", created)
@@ -57,7 +57,7 @@ func (h *HimpunanHandler) CreateProposal(c *gin.Context) {
 	}
 	created, err := h.usecase.CreateProposal(&req)
 	if err != nil {
-		response.BadRequest(c, err.Error(), nil)
+		writeUsecaseError(c, err)
 		return
 	}
 	response.Success(c, http.StatusCreated, "Proposal kegiatan berhasil diajukan ke Kaprodi", created)
@@ -72,7 +72,7 @@ func (h *HimpunanHandler) VerifyProposal(c *gin.Context) {
 	}
 	updated, err := h.usecase.VerifyProposalByKaprodi(id, &req)
 	if err != nil {
-		response.BadRequest(c, err.Error(), nil)
+		writeUsecaseError(c, err)
 		return
 	}
 	response.Success(c, http.StatusOK, "Keputusan Kaprodi terhadap proposal berhasil disimpan", updated)
@@ -95,7 +95,7 @@ func (h *HimpunanHandler) CreateLpj(c *gin.Context) {
 	}
 	created, err := h.usecase.CreateLpj(&req)
 	if err != nil {
-		response.BadRequest(c, err.Error(), nil)
+		writeUsecaseError(c, err)
 		return
 	}
 	response.Success(c, http.StatusCreated, "LPJ kegiatan berhasil diunggah untuk pengesahan Kaprodi", created)
@@ -110,7 +110,7 @@ func (h *HimpunanHandler) VerifyLpj(c *gin.Context) {
 	}
 	updated, err := h.usecase.VerifyLpjByKaprodi(id, &req)
 	if err != nil {
-		response.BadRequest(c, err.Error(), nil)
+		writeUsecaseError(c, err)
 		return
 	}
 	response.Success(c, http.StatusOK, "Pengesahan LPJ oleh Kaprodi berhasil disimpan", updated)
@@ -123,4 +123,34 @@ func (h *HimpunanHandler) GetAnalysis(c *gin.Context) {
 		return
 	}
 	response.Success(c, http.StatusOK, "Analisis kesesuaian Proker-Proposal-LPJ berhasil dihitung", reports)
+}
+
+// ReviseProposal: Pengurus Himpunan mengirim ulang proposal berstatus PERLU_REVISI.
+func (h *HimpunanHandler) ReviseProposal(c *gin.Context) {
+	var req model.ReviseHimpunanRequest
+	if err := c.ShouldBindJSON(&req); err != nil {
+		response.BadRequest(c, "Format revisi proposal tidak valid", err.Error())
+		return
+	}
+	updated, err := h.usecase.ReviseProposal(c.Param("id"), &req)
+	if err != nil {
+		writeUsecaseError(c, err)
+		return
+	}
+	response.Success(c, http.StatusOK, "Perbaikan proposal berhasil dikirim ulang ke Kaprodi", updated)
+}
+
+// ReviseLpj: Pengurus Himpunan mengirim ulang LPJ berstatus PERLU_REVISI.
+func (h *HimpunanHandler) ReviseLpj(c *gin.Context) {
+	var req model.ReviseHimpunanRequest
+	if err := c.ShouldBindJSON(&req); err != nil {
+		response.BadRequest(c, "Format revisi LPJ tidak valid", err.Error())
+		return
+	}
+	updated, err := h.usecase.ReviseLpj(c.Param("id"), &req)
+	if err != nil {
+		writeUsecaseError(c, err)
+		return
+	}
+	response.Success(c, http.StatusOK, "Perbaikan LPJ berhasil dikirim ulang ke Kaprodi", updated)
 }

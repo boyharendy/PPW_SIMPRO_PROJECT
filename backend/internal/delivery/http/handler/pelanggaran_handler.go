@@ -18,7 +18,15 @@ func NewPelanggaranHandler(uc usecase.PelanggaranUsecase) *PelanggaranHandler {
 }
 
 func (h *PelanggaranHandler) GetViolations(c *gin.Context) {
-	list, err := h.usecase.GetViolations(c.Query("nim"), c.Query("status"))
+	nim, scoped, ok := studentScope(c)
+	if !ok {
+		return
+	}
+	filterNIM := c.Query("nim")
+	if scoped {
+		filterNIM = nim
+	}
+	list, err := h.usecase.GetViolations(filterNIM, c.Query("status"))
 	if err != nil {
 		response.InternalServerError(c, "Gagal mengambil data pelanggaran: "+err.Error())
 		return
@@ -32,16 +40,29 @@ func (h *PelanggaranHandler) CreateViolation(c *gin.Context) {
 		response.BadRequest(c, "Format data pelanggaran tidak valid", err.Error())
 		return
 	}
+	req.ID = ""
+	optionalUUID(&req.DosenWaliID)
+	optionalUUID(&req.DosenVerifikatorID)
+	// Dosen pencatat adalah pengguna yang sedang login, bukan isian form.
+	req.DosenPencatatID = currentUserUUID(c)
 	created, err := h.usecase.CreateViolation(&req)
 	if err != nil {
-		response.BadRequest(c, err.Error(), nil)
+		writeUsecaseError(c, err)
 		return
 	}
 	response.Success(c, http.StatusCreated, "Pelanggaran mahasiswa berhasil dicatat", created)
 }
 
 func (h *PelanggaranHandler) GetSanctionLogs(c *gin.Context) {
-	list, err := h.usecase.GetSanctionLogs(c.Query("violation_id"), c.Query("nim"), c.Query("status"))
+	nim, scoped, ok := studentScope(c)
+	if !ok {
+		return
+	}
+	filterNIM := c.Query("nim")
+	if scoped {
+		filterNIM = nim
+	}
+	list, err := h.usecase.GetSanctionLogs(c.Query("violation_id"), filterNIM, c.Query("status"))
 	if err != nil {
 		response.InternalServerError(c, "Gagal mengambil log pelaksanaan sanksi: "+err.Error())
 		return
@@ -50,14 +71,19 @@ func (h *PelanggaranHandler) GetSanctionLogs(c *gin.Context) {
 }
 
 func (h *PelanggaranHandler) CreateSanctionLog(c *gin.Context) {
+	nim, _, ok := studentScope(c)
+	if !ok {
+		return
+	}
 	var req model.SanctionActivityLog
 	if err := c.ShouldBindJSON(&req); err != nil {
 		response.BadRequest(c, "Format log sanksi sosial tidak valid", err.Error())
 		return
 	}
-	created, err := h.usecase.CreateSanctionLog(&req)
+	req.ID = ""
+	created, err := h.usecase.CreateSanctionLog(&req, nim)
 	if err != nil {
-		response.BadRequest(c, err.Error(), nil)
+		writeUsecaseError(c, err)
 		return
 	}
 	response.Success(c, http.StatusCreated, "Pelaksanaan sanksi sosial berhasil dikirim untuk verifikasi", created)
@@ -72,7 +98,7 @@ func (h *PelanggaranHandler) VerifySanctionLog(c *gin.Context) {
 	}
 	updated, err := h.usecase.VerifySanctionLog(id, &req)
 	if err != nil {
-		response.BadRequest(c, err.Error(), nil)
+		writeUsecaseError(c, err)
 		return
 	}
 	response.Success(c, http.StatusOK, "Verifikasi sanksi sosial berhasil diperbarui", updated)

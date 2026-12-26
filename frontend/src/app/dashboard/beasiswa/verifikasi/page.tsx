@@ -7,8 +7,10 @@ import DataTable from '@/components/ui/DataTable';
 import StatusBadge from '@/components/ui/StatusBadge';
 import StatCard from '@/components/ui/StatCard';
 import Modal from '@/components/ui/Modal';
-import { useUser } from '@/lib/context';
-import { supabaseBeasiswa } from '@/lib/supabase';
+import InlineAlert from '@/components/ui/InlineAlert';
+import { useApp, useUser } from '@/lib/context';
+import { beasiswaService } from '@/lib/api/services/beasiswa.service';
+import { getErrorMessage } from '@/lib/api/demo-mode';
 import type { ScholarshipWorkLog, WorkLogStatus } from '@/lib/types';
 import { formatDate } from '@/lib/utils';
 import {
@@ -30,6 +32,8 @@ import {
 
 export default function VerifikasiJamKaryaPage() {
   const { user, currentRole } = useUser();
+  const { isAuthenticated } = useApp();
+  const [loadError, setLoadError] = useState<string | null>(null);
   const canVerify = currentRole === 'DOSEN_VERIFIKATOR' || currentRole === 'KAPRODI';
 
   const [logs, setLogs] = useState<ScholarshipWorkLog[]>([]);
@@ -43,15 +47,24 @@ export default function VerifikasiJamKaryaPage() {
   const [toastMessage, setToastMessage] = useState<string | null>(null);
 
   useEffect(() => {
-    setLoading(true);
-    supabaseBeasiswa.getLogsAll().then((data) => {
-      setLogs(data);
-      setLoading(false);
-    }).catch((err) => {
-      console.error('Gagal memuat log jam karya:', err);
-      setLoading(false);
-    });
-  }, []);
+    let active = true;
+    beasiswaService
+      .getWorkLogs()
+      .then((res) => {
+        if (!active) return;
+        setLogs(res.data);
+        setLoadError(null);
+      })
+      .catch((err) => {
+        if (active) setLoadError(`Gagal memuat log jam karya: ${getErrorMessage(err)}`);
+      })
+      .finally(() => {
+        if (active) setLoading(false);
+      });
+    return () => {
+      active = false;
+    };
+  }, [isAuthenticated]);
 
   const pendingLogs = logs.filter((l) => l.status === 'MENUNGGU');
   const verifiedLogs = logs.filter((l) => l.status === 'TERVERIFIKASI');
@@ -72,9 +85,9 @@ export default function VerifikasiJamKaryaPage() {
     const newStatus: WorkLogStatus = actionType === 'APPROVE' ? 'TERVERIFIKASI' : 'DITOLAK';
     const verifierName = user?.nama_lengkap || 'Dr. Eng. Hendra Wijaya, M.Sc.';
     try {
-      const updated = await supabaseBeasiswa.verifikasiLog(selectedLog.id, {
+      const { data: updated } = await beasiswaService.verifyWorkLog(selectedLog.id, {
         status: newStatus,
-        dosen_verifikator_nama: verifierName,
+        verifikator_nama: verifierName,
         catatan_verifikator:
           notes.trim() || 'Disetujui dosen verifikator resmi.',
       });
@@ -84,32 +97,44 @@ export default function VerifikasiJamKaryaPage() {
         : `Entri jam karya mahasiswa ${selectedLog.mahasiswa_nama} telah ditolak dengan catatan.`;
       setToastMessage(msg);
       setTimeout(() => setToastMessage(null), 5000);
+      setSelectedLog(null);
+      setNotes('');
     } catch (err) {
-      console.error('Gagal verifikasi log:', err);
+      // Modal tetap terbuka agar verifikator bisa mencoba lagi.
+      setDecisionError(`Gagal menyimpan keputusan verifikasi: ${getErrorMessage(err)}`);
     }
-    setSelectedLog(null);
-    setNotes('');
   };
 
   // Batch Approval
   const handleBatchApprove = async () => {
     if (selectedIds.length === 0 || !canVerify) return;
     const verifierName = user?.nama_lengkap || 'Dr. Eng. Hendra Wijaya, M.Sc.';
-    try {
-      await Promise.all(selectedIds.map((id) =>
-        supabaseBeasiswa.verifikasiLog(id, {
+    const results = await Promise.allSettled(
+      selectedIds.map((id) =>
+        beasiswaService.verifyWorkLog(id, {
           status: 'TERVERIFIKASI',
-          dosen_verifikator_nama: verifierName,
+          verifikator_nama: verifierName,
           catatan_verifikator: 'Disetujui secara kolektif oleh Dosen Verifikator.',
         })
-      ));
-      const refreshed = await supabaseBeasiswa.getLogsAll();
+      )
+    );
+    const failed = results.filter((r) => r.status === 'rejected') as PromiseRejectedResult[];
+    const succeeded = results.length - failed.length;
+    try {
+      const { data: refreshed } = await beasiswaService.getWorkLogs();
       setLogs(refreshed);
-      setToastMessage(`Berhasil menyetujui ${selectedIds.length} entri jam karya mahasiswa secara massal!`);
-      setSelectedIds([]);
-      setTimeout(() => setToastMessage(null), 5000);
     } catch (err) {
-      console.error('Gagal batch approve:', err);
+      setLoadError(`Gagal memuat ulang log jam karya: ${getErrorMessage(err)}`);
+    }
+    setSelectedIds([]);
+    if (failed.length > 0) {
+      setLoadError(
+        `${failed.length} dari ${results.length} entri gagal disetujui: ${getErrorMessage(failed[0].reason)}`
+      );
+    }
+    if (succeeded > 0) {
+      setToastMessage(`Berhasil menyetujui ${succeeded} entri jam karya mahasiswa secara massal!`);
+      setTimeout(() => setToastMessage(null), 5000);
     }
   };
 
@@ -316,6 +341,8 @@ export default function VerifikasiJamKaryaPage() {
       />
 
       {/* Toast Notification */}
+      <InlineAlert message={loadError} onDismiss={() => setLoadError(null)} />
+
       {toastMessage && (
         <div className="p-3.5 rounded-xl bg-emerald-50 border border-emerald-200 text-emerald-900 text-xs sm:text-sm flex items-center justify-between shadow-xs">
           <div className="flex items-center gap-2">

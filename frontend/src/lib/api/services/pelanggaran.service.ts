@@ -1,5 +1,6 @@
-import { apiRequest, ApiError } from '../client';
+import { apiRequest } from '../client';
 import { API_ENDPOINTS } from '../endpoints';
+import { isDemoMode, localResponse, toWholeHours } from '../demo-mode';
 import { storageSync, STORAGE_KEYS } from '@/lib/storage-sync';
 import {
   mockStudentViolations,
@@ -13,24 +14,42 @@ import type {
   ViolationRetentionLog,
 } from '@/lib/types';
 
+// Modul 3 - Pelanggaran & Jam Sanksi Sosial.
+// Mode demo (tanpa token): data di localStorage. Mode login: hanya backend;
+// error backend diteruskan ke pemanggil apa adanya.
+
+const localViolations = () => storageSync.get<StudentViolation[]>(STORAGE_KEYS.VIOLATIONS, mockStudentViolations);
+const localSanctions = () =>
+  storageSync.get<SanctionActivityLog[]>(STORAGE_KEYS.SANCTION_LOGS, mockSanctionActivityLogs);
+
+async function listFromApi<T>(endpoint: string, params?: Record<string, unknown>): Promise<ApiResponse<T[]>> {
+  const res = await apiRequest<T[]>(endpoint, { params });
+  return { ...res, data: Array.isArray(res.data) ? res.data : [] };
+}
+
 export const pelanggaranService = {
   getViolations: async (params?: { nim?: string; status?: string }): Promise<ApiResponse<StudentViolation[]>> => {
-    try {
-      const res = await apiRequest<StudentViolation[]>(API_ENDPOINTS.PELANGGARAN.LIST, { params });
-      if (res.data && Array.isArray(res.data)) {
-        storageSync.set(STORAGE_KEYS.VIOLATIONS, res.data);
-        return res;
-      }
-    } catch (err) {
-      if (err instanceof ApiError && err.status === 403) throw err;
-    }
-    const local = storageSync.get<StudentViolation[]>(STORAGE_KEYS.VIOLATIONS, mockStudentViolations);
-    return { success: true, message: 'OK', data: local };
+    if (!isDemoMode()) return listFromApi<StudentViolation>(API_ENDPOINTS.PELANGGARAN.LIST, params);
+    return localResponse(
+      localViolations().filter(
+        (v) => (!params?.nim || v.mahasiswa_nim === params.nim) && (!params?.status || v.status_sanksi === params.status)
+      )
+    );
   },
 
   createViolation: async (data: Partial<StudentViolation>): Promise<ApiResponse<StudentViolation>> => {
+    const totalJam = toWholeHours(data.total_jam_sanksi ?? 10);
+    if (!isDemoMode()) {
+      // id & dosen pencatat ditentukan server; jangan kirim id buatan klien.
+      // eslint-disable-next-line @typescript-eslint/no-unused-vars
+      const { id: _ignored, ...body } = data;
+      return apiRequest<StudentViolation>(API_ENDPOINTS.PELANGGARAN.CREATE, {
+        method: 'POST',
+        body: { ...body, total_jam_sanksi: totalJam, jam_sanksi_terpenuhi: 0, status_sanksi: 'DALAM_PROSES' },
+      });
+    }
     const newViolation: StudentViolation = {
-      id: data.id || `vio-${Date.now()}`,
+      id: `vio-${Date.now()}`,
       mahasiswa_nim: data.mahasiswa_nim || '',
       mahasiswa_nama: data.mahasiswa_nama || '',
       angkatan: data.angkatan || 2023,
@@ -41,7 +60,7 @@ export const pelanggaranService = {
       judul_kasus: data.judul_kasus || '',
       uraian: data.uraian || '',
       dasar_keputusan: data.dasar_keputusan || '',
-      total_jam_sanksi: data.total_jam_sanksi || 10,
+      total_jam_sanksi: totalJam,
       jam_sanksi_terpenuhi: 0,
       status_sanksi: 'DALAM_PROSES',
       dosen_pencatat_id: data.dosen_pencatat_id || 'u-kaprodi',
@@ -53,39 +72,51 @@ export const pelanggaranService = {
       created_at: new Date().toISOString(),
     };
     storageSync.prepend(STORAGE_KEYS.VIOLATIONS, newViolation, mockStudentViolations);
-    try {
-      return await apiRequest<StudentViolation>(API_ENDPOINTS.PELANGGARAN.CREATE, {
-        method: 'POST',
-        body: newViolation,
-      });
-    } catch (err) {
-      if (err instanceof ApiError && err.status === 403) throw err;
-      return { success: true, message: 'Pelanggaran dicatat secara lokal', data: newViolation };
-    }
+    return localResponse(newViolation, 'Mode demo: pelanggaran dicatat lokal');
   },
 
-  getSanctionLogs: async (params?: { violation_id?: string; nim?: string; status?: string }): Promise<ApiResponse<SanctionActivityLog[]>> => {
-    try {
-      const res = await apiRequest<SanctionActivityLog[]>(API_ENDPOINTS.PELANGGARAN.SANCTIONS, { params });
-      if (res.data && Array.isArray(res.data)) {
-        storageSync.set(STORAGE_KEYS.SANCTION_LOGS, res.data);
-        return res;
-      }
-    } catch (err) {
-      if (err instanceof ApiError && err.status === 403) throw err;
-    }
-    const local = storageSync.get<SanctionActivityLog[]>(STORAGE_KEYS.SANCTION_LOGS, mockSanctionActivityLogs);
-    return { success: true, message: 'OK', data: local };
+  getSanctionLogs: async (params?: {
+    violation_id?: string;
+    nim?: string;
+    status?: string;
+  }): Promise<ApiResponse<SanctionActivityLog[]>> => {
+    if (!isDemoMode()) return listFromApi<SanctionActivityLog>(API_ENDPOINTS.PELANGGARAN.SANCTIONS, params);
+    return localResponse(
+      localSanctions().filter(
+        (s) =>
+          (!params?.violation_id || s.violation_id === params.violation_id) &&
+          (!params?.nim || s.mahasiswa_nim === params.nim) &&
+          (!params?.status || s.status === params.status)
+      )
+    );
   },
 
   createSanctionLog: async (data: Partial<SanctionActivityLog>): Promise<ApiResponse<SanctionActivityLog>> => {
+    const durasi = toWholeHours(data.durasi_jam ?? 1);
+    if (!isDemoMode()) {
+      // NIM & nama mahasiswa disalin server dari data pelanggaran.
+      return apiRequest<SanctionActivityLog>(API_ENDPOINTS.PELANGGARAN.SANCTION_CREATE, {
+        method: 'POST',
+        body: {
+          violation_id: data.violation_id,
+          tanggal: data.tanggal || new Date().toISOString().split('T')[0],
+          durasi_jam: durasi,
+          lokasi: data.lokasi || '',
+          uraian_kegiatan: data.uraian_kegiatan || '',
+          bukti_url: data.bukti_url,
+        },
+      });
+    }
+    const violation = localViolations().find((v) => v.id === data.violation_id);
+    if (!violation) throw new Error('Data pelanggaran tidak ditemukan.');
+    if (violation.status_sanksi === 'SELESAI') throw new Error('Sanksi untuk pelanggaran ini sudah selesai.');
     const newLog: SanctionActivityLog = {
-      id: data.id || `sanc-${Date.now()}`,
-      violation_id: data.violation_id || '',
-      mahasiswa_nim: data.mahasiswa_nim || '',
-      mahasiswa_nama: data.mahasiswa_nama || '',
+      id: `sanc-${Date.now()}`,
+      violation_id: violation.id,
+      mahasiswa_nim: violation.mahasiswa_nim,
+      mahasiswa_nama: violation.mahasiswa_nama,
       tanggal: data.tanggal || new Date().toISOString().split('T')[0],
-      durasi_jam: data.durasi_jam || 1,
+      durasi_jam: durasi,
       lokasi: data.lokasi || '',
       uraian_kegiatan: data.uraian_kegiatan || '',
       bukti_url: data.bukti_url,
@@ -93,22 +124,24 @@ export const pelanggaranService = {
       created_at: new Date().toISOString(),
     };
     storageSync.prepend(STORAGE_KEYS.SANCTION_LOGS, newLog, mockSanctionActivityLogs);
-    try {
-      return await apiRequest<SanctionActivityLog>(API_ENDPOINTS.PELANGGARAN.SANCTION_CREATE, {
-        method: 'POST',
-        body: newLog,
-      });
-    } catch (err) {
-      if (err instanceof ApiError && err.status === 403) throw err;
-      return { success: true, message: 'Pelaksanaan sanksi sosial disimpan', data: newLog };
-    }
+    return localResponse(newLog, 'Mode demo: pelaksanaan sanksi disimpan lokal');
   },
 
   verifySanctionLog: async (
     id: string,
     payload: { status: 'TERVERIFIKASI' | 'DITOLAK'; catatan_verifikator?: string; verifikator_nama?: string }
   ): Promise<ApiResponse<SanctionActivityLog>> => {
-    const updated = storageSync.update(
+    if (!isDemoMode()) {
+      return apiRequest<SanctionActivityLog>(API_ENDPOINTS.PELANGGARAN.SANCTION_VERIFY(id), {
+        method: 'POST',
+        body: payload,
+      });
+    }
+    const current = localSanctions().find((s) => s.id === id);
+    if (!current) throw new Error('Log sanksi tidak ditemukan.');
+    if (current.status !== 'MENUNGGU') throw new Error('Hanya log berstatus MENUNGGU yang dapat diverifikasi.');
+
+    const updated = storageSync.update<SanctionActivityLog>(
       STORAGE_KEYS.SANCTION_LOGS,
       id,
       {
@@ -120,49 +153,25 @@ export const pelanggaranService = {
       mockSanctionActivityLogs
     );
 
-    const targetLog = updated.find((s) => s.id === id);
-    if (targetLog) {
-      const totalVerified = updated
-        .filter((s) => s.violation_id === targetLog.violation_id && s.status === 'TERVERIFIKASI')
-        .reduce((sum, s) => sum + s.durasi_jam, 0);
-      const violations = storageSync.get<StudentViolation[]>(STORAGE_KEYS.VIOLATIONS, mockStudentViolations);
-      const nextViolations = violations.map((v) => {
-        if (v.id !== targetLog.violation_id) return v;
-        const nextStatus: StudentViolation['status_sanksi'] =
-          totalVerified >= v.total_jam_sanksi && v.total_jam_sanksi > 0 ? 'SELESAI' : 'DALAM_PROSES';
-        return {
-          ...v,
-          jam_sanksi_terpenuhi: totalVerified,
-          status_sanksi: nextStatus,
-        };
-      });
-      storageSync.set(STORAGE_KEYS.VIOLATIONS, nextViolations);
-    }
-
-    try {
-      return await apiRequest<SanctionActivityLog>(API_ENDPOINTS.PELANGGARAN.SANCTION_VERIFY(id), {
-        method: 'POST',
-        body: payload,
-      });
-    } catch (err) {
-      if (err instanceof ApiError && err.status === 403) throw err;
-      const found = targetLog || updated[0];
-      return { success: true, message: 'Verifikasi sanksi diperbarui', data: found };
-    }
+    const targetLog = updated.find((s) => s.id === id) as SanctionActivityLog;
+    const totalVerified = updated
+      .filter((s) => s.violation_id === targetLog.violation_id && s.status === 'TERVERIFIKASI')
+      .reduce((sum, s) => sum + s.durasi_jam, 0);
+    const nextViolations = localViolations().map((v) => {
+      if (v.id !== targetLog.violation_id) return v;
+      const nextStatus: StudentViolation['status_sanksi'] =
+        totalVerified >= v.total_jam_sanksi && v.total_jam_sanksi > 0 ? 'SELESAI' : 'DALAM_PROSES';
+      return { ...v, jam_sanksi_terpenuhi: totalVerified, status_sanksi: nextStatus };
+    });
+    storageSync.set(STORAGE_KEYS.VIOLATIONS, nextViolations);
+    return localResponse(targetLog, 'Mode demo: verifikasi sanksi disimpan lokal');
   },
 
   getRetentionLogs: async (): Promise<ApiResponse<ViolationRetentionLog[]>> => {
-    try {
-      const res = await apiRequest<ViolationRetentionLog[]>(API_ENDPOINTS.PELANGGARAN.RETENTION_LOGS);
-      if (res.data && Array.isArray(res.data)) {
-        storageSync.set(STORAGE_KEYS.RETENTION_LOGS, res.data);
-        return res;
-      }
-    } catch (err) {
-      if (err instanceof ApiError && err.status === 403) throw err;
-    }
-    const local = storageSync.get<ViolationRetentionLog[]>(STORAGE_KEYS.RETENTION_LOGS, mockViolationRetentionLogs);
-    return { success: true, message: 'OK', data: local };
+    if (!isDemoMode()) return listFromApi<ViolationRetentionLog>(API_ENDPOINTS.PELANGGARAN.RETENTION_LOGS);
+    return localResponse(
+      storageSync.get<ViolationRetentionLog[]>(STORAGE_KEYS.RETENTION_LOGS, mockViolationRetentionLogs)
+    );
   },
 
   purgeInactiveStudent: async (payload: {
@@ -170,28 +179,25 @@ export const pelanggaranService = {
     alasan_status: 'LULUS' | 'KELUAR' | 'MENGUNDURKAN_DIRI';
     operator?: string;
   }): Promise<ApiResponse<ViolationRetentionLog>> => {
-    try {
-      return await apiRequest<ViolationRetentionLog>(API_ENDPOINTS.PELANGGARAN.RETENTION_PURGE, {
+    if (!isDemoMode()) {
+      return apiRequest<ViolationRetentionLog>(API_ENDPOINTS.PELANGGARAN.RETENTION_PURGE, {
         method: 'POST',
         body: payload,
       });
-    } catch (err) {
-      if (err instanceof ApiError && err.status === 403) throw err;
-      const violations = storageSync.get<StudentViolation[]>(STORAGE_KEYS.VIOLATIONS, mockStudentViolations);
-      storageSync.set(
-        STORAGE_KEYS.VIOLATIONS,
-        violations.filter((v) => v.mahasiswa_nim !== payload.mahasiswa_nim)
-      );
-      const entry: ViolationRetentionLog = {
-        id: `ret-${Date.now()}`,
-        tanggal_hapus: new Date().toISOString(),
-        alasan_status: payload.alasan_status,
-        mahasiswa_hash: `SHA256:LOCAL-${payload.mahasiswa_nim}`,
-        operator: payload.operator || 'Dr. Ahmad Fauzi, M.T. (Kaprodi)',
-        catatan_audit: `Penghapusan permanen data pelanggaran mahasiswa (${payload.alasan_status}) sesuai FR-13 & UU PDP.`,
-      };
-      storageSync.prepend(STORAGE_KEYS.RETENTION_LOGS, entry, mockViolationRetentionLogs);
-      return { success: true, message: 'Data pelanggaran dihapus permanen (UU PDP)', data: entry };
     }
+    storageSync.set(
+      STORAGE_KEYS.VIOLATIONS,
+      localViolations().filter((v) => v.mahasiswa_nim !== payload.mahasiswa_nim)
+    );
+    const entry: ViolationRetentionLog = {
+      id: `ret-${Date.now()}`,
+      tanggal_hapus: new Date().toISOString(),
+      alasan_status: payload.alasan_status,
+      mahasiswa_hash: `SHA256:LOCAL-${payload.mahasiswa_nim}`,
+      operator: payload.operator || 'Dr. Ahmad Fauzi, M.T. (Kaprodi)',
+      catatan_audit: `Penghapusan permanen data pelanggaran mahasiswa (${payload.alasan_status}) sesuai FR-13 & UU PDP.`,
+    };
+    storageSync.prepend(STORAGE_KEYS.RETENTION_LOGS, entry, mockViolationRetentionLogs);
+    return localResponse(entry, 'Mode demo: data pelanggaran dihapus (lokal)');
   },
 };

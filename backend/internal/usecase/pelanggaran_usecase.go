@@ -12,7 +12,9 @@ type PelanggaranUsecase interface {
 	GetViolations(nim, status string) ([]*model.StudentViolation, error)
 	CreateViolation(v *model.StudentViolation) (*model.StudentViolation, error)
 	GetSanctionLogs(violationID, nim, status string) ([]*model.SanctionActivityLog, error)
-	CreateSanctionLog(log *model.SanctionActivityLog) (*model.SanctionActivityLog, error)
+	// CreateSanctionLog menerima ownerNIM (NIM mahasiswa yang login, kosong
+	// untuk dosen) agar mahasiswa hanya bisa melapor untuk pelanggarannya sendiri.
+	CreateSanctionLog(log *model.SanctionActivityLog, ownerNIM string) (*model.SanctionActivityLog, error)
 	VerifySanctionLog(id string, req *model.VerifySanctionRequest) (*model.SanctionActivityLog, error)
 	GetRetentionLogs() ([]*model.ViolationRetentionLog, error)
 	PurgeInactiveStudent(req *model.RetentionPurgeRequest) (*model.ViolationRetentionLog, error)
@@ -44,10 +46,34 @@ func (u *pelanggaranUsecase) GetSanctionLogs(violationID, nim, status string) ([
 	return u.repo.FindAllSanctionLogs(violationID, nim, status)
 }
 
-func (u *pelanggaranUsecase) CreateSanctionLog(log *model.SanctionActivityLog) (*model.SanctionActivityLog, error) {
+func (u *pelanggaranUsecase) CreateSanctionLog(log *model.SanctionActivityLog, ownerNIM string) (*model.SanctionActivityLog, error) {
 	if strings.TrimSpace(log.ViolationID) == "" || log.DurasiJam <= 0 || strings.TrimSpace(log.Lokasi) == "" {
 		return nil, errors.New("violation_id, durasi jam (> 0), dan lokasi pelaksanaan wajib diisi")
 	}
+	violations, err := u.repo.FindAllViolations("", "")
+	if err != nil {
+		return nil, err
+	}
+	var violation *model.StudentViolation
+	for _, v := range violations {
+		if v.ID == log.ViolationID {
+			violation = v
+			break
+		}
+	}
+	if violation == nil {
+		return nil, notFound("data pelanggaran tidak ditemukan")
+	}
+	if ownerNIM != "" && violation.MahasiswaNIM != ownerNIM {
+		return nil, accessDenied("data pelanggaran ini bukan milik Anda")
+	}
+	if violation.StatusSanksi == "SELESAI" {
+		return nil, invalidState("jam sanksi untuk pelanggaran ini sudah terpenuhi")
+	}
+	// Identitas mahasiswa selalu diambil dari data pelanggaran, bukan dari isian form.
+	log.MahasiswaNIM = violation.MahasiswaNIM
+	log.MahasiswaNama = violation.MahasiswaNama
+	log.Status = "MENUNGGU"
 	return u.repo.CreateSanctionLog(log)
 }
 
@@ -58,6 +84,23 @@ func (u *pelanggaranUsecase) VerifySanctionLog(id string, req *model.VerifySanct
 	}
 	if status == "DITOLAK" && strings.TrimSpace(req.CatatanVerifikator) == "" {
 		return nil, errors.New("catatan penolakan wajib diisi")
+	}
+	logs, err := u.repo.FindAllSanctionLogs("", "", "")
+	if err != nil {
+		return nil, err
+	}
+	var existing *model.SanctionActivityLog
+	for _, l := range logs {
+		if l.ID == id {
+			existing = l
+			break
+		}
+	}
+	if existing == nil {
+		return nil, notFound("log pelaksanaan sanksi tidak ditemukan")
+	}
+	if existing.Status != "MENUNGGU" {
+		return nil, invalidState("hanya log berstatus MENUNGGU yang dapat diverifikasi")
 	}
 	return u.repo.VerifySanctionLog(id, status, req.CatatanVerifikator, req.VerifikatorNama)
 }

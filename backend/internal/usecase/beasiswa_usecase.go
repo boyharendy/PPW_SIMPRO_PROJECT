@@ -11,8 +11,12 @@ import (
 type BeasiswaUsecase interface {
 	GetRecipients(status string) ([]*model.ScholarshipRecipient, error)
 	CreateRecipient(rec *model.ScholarshipRecipient) (*model.ScholarshipRecipient, error)
+	UpdateRecipientStatus(id, status string) (*model.ScholarshipRecipient, error)
 	GetWorkLogs(penerimaID, nim, status string) ([]*model.WorkLog, error)
-	CreateWorkLog(log *model.WorkLog) (*model.WorkLog, error)
+	// CreateWorkLog dan UpdateWorkLog menerima ownerNIM (NIM mahasiswa yang
+	// login) agar log hanya bisa dibuat/diubah untuk beasiswa miliknya sendiri.
+	CreateWorkLog(log *model.WorkLog, ownerNIM string) (*model.WorkLog, error)
+	UpdateWorkLog(id string, log *model.WorkLog, ownerNIM string) (*model.WorkLog, error)
 	VerifyWorkLog(id string, req *model.VerifyWorkLogRequest) (*model.WorkLog, error)
 	GetRecap() (*model.BeasiswaRecap, error)
 }
@@ -40,11 +44,64 @@ func (u *beasiswaUsecase) GetWorkLogs(penerimaID, nim, status string) ([]*model.
 	return u.repo.FindAllWorkLogs(penerimaID, nim, status)
 }
 
-func (u *beasiswaUsecase) CreateWorkLog(log *model.WorkLog) (*model.WorkLog, error) {
+func (u *beasiswaUsecase) UpdateRecipientStatus(id, status string) (*model.ScholarshipRecipient, error) {
+	status = strings.ToUpper(strings.TrimSpace(status))
+	switch status {
+	case "AKTIF", "SELESAI", "DICABUT":
+	default:
+		return nil, errors.New("status penerima harus AKTIF, SELESAI, atau DICABUT")
+	}
+	existing, err := u.repo.FindRecipientByID(id)
+	if err != nil {
+		return nil, err
+	}
+	if existing == nil {
+		return nil, notFound("penerima beasiswa tidak ditemukan")
+	}
+	return u.repo.UpdateRecipientStatus(id, status)
+}
+
+func (u *beasiswaUsecase) CreateWorkLog(log *model.WorkLog, ownerNIM string) (*model.WorkLog, error) {
 	if strings.TrimSpace(log.PenerimaID) == "" || log.JumlahJam <= 0 {
 		return nil, errors.New("penerima_id dan jumlah jam (> 0) wajib diisi")
 	}
+	recipient, err := u.repo.FindRecipientByID(log.PenerimaID)
+	if err != nil {
+		return nil, err
+	}
+	if recipient == nil {
+		return nil, notFound("penerima beasiswa tidak ditemukan")
+	}
+	if ownerNIM != "" && recipient.MahasiswaNIM != ownerNIM {
+		return nil, accessDenied("data beasiswa ini bukan milik Anda")
+	}
+	if recipient.Status != "AKTIF" {
+		return nil, invalidState("jam karya hanya dapat dicatat untuk beasiswa berstatus AKTIF")
+	}
+	// Identitas mahasiswa selalu diambil dari data penerima, bukan dari isian form.
+	log.MahasiswaNIM = recipient.MahasiswaNIM
+	log.MahasiswaNama = recipient.MahasiswaNama
 	return u.repo.CreateWorkLog(log)
+}
+
+func (u *beasiswaUsecase) UpdateWorkLog(id string, log *model.WorkLog, ownerNIM string) (*model.WorkLog, error) {
+	if log.JumlahJam <= 0 {
+		return nil, errors.New("jumlah jam (> 0) wajib diisi")
+	}
+	existing, err := u.repo.FindWorkLogByID(id)
+	if err != nil {
+		return nil, err
+	}
+	if existing == nil {
+		return nil, notFound("log jam karya tidak ditemukan")
+	}
+	if ownerNIM != "" && existing.MahasiswaNIM != ownerNIM {
+		return nil, accessDenied("log jam karya ini bukan milik Anda")
+	}
+	if existing.Status == "TERVERIFIKASI" {
+		return nil, invalidState("log yang sudah diverifikasi tidak dapat diubah")
+	}
+	return u.repo.UpdateWorkLog(id, log)
 }
 
 func (u *beasiswaUsecase) VerifyWorkLog(id string, req *model.VerifyWorkLogRequest) (*model.WorkLog, error) {
@@ -54,6 +111,16 @@ func (u *beasiswaUsecase) VerifyWorkLog(id string, req *model.VerifyWorkLogReque
 	}
 	if status == "DITOLAK" && strings.TrimSpace(req.CatatanVerifikator) == "" {
 		return nil, errors.New("catatan verifikator wajib diisi saat menolak jam karya")
+	}
+	existing, err := u.repo.FindWorkLogByID(id)
+	if err != nil {
+		return nil, err
+	}
+	if existing == nil {
+		return nil, notFound("log jam karya tidak ditemukan")
+	}
+	if existing.Status != "MENUNGGU" {
+		return nil, invalidState("hanya log berstatus MENUNGGU yang dapat diverifikasi")
 	}
 	return u.repo.VerifyWorkLog(id, status, req.CatatanVerifikator, req.VerifikatorNama)
 }

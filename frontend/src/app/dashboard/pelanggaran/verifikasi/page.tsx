@@ -8,9 +8,10 @@ import StatusBadge from '@/components/ui/StatusBadge';
 import StatCard from '@/components/ui/StatCard';
 import Modal from '@/components/ui/Modal';
 import SanctionDetailModal from '@/components/pelanggaran/SanctionDetailModal';
-import { useUser } from '@/lib/context';
+import { useApp, useUser } from '@/lib/context';
 import { pelanggaranService } from '@/lib/api';
-import { mockSanctionActivityLogs, mockStudentViolations } from '@/lib/mock-data';
+import { getErrorMessage } from '@/lib/api/demo-mode';
+import InlineAlert from '@/components/ui/InlineAlert';
 import type { SanctionActivityLog, StudentViolation } from '@/lib/types';
 import { formatDate } from '@/lib/utils';
 import {
@@ -25,8 +26,10 @@ import {
 
 export default function VerifikasiSanksiPage() {
   const { currentRole, user } = useUser();
-  const [logs, setLogs] = useState<SanctionActivityLog[]>(mockSanctionActivityLogs);
-  const [violations, setViolations] = useState<StudentViolation[]>(mockStudentViolations);
+  const { isAuthenticated } = useApp();
+  const [logs, setLogs] = useState<SanctionActivityLog[]>([]);
+  const [violations, setViolations] = useState<StudentViolation[]>([]);
+  const [pageError, setPageError] = useState<string | null>(null);
   const [selectedLog, setSelectedLog] = useState<SanctionActivityLog | null>(null);
   const [detailLog, setDetailLog] = useState<SanctionActivityLog | null>(null);
   const [actionType, setActionType] = useState<'APPROVE' | 'REJECT'>('APPROVE');
@@ -43,19 +46,21 @@ export default function VerifikasiSanksiPage() {
 
   useEffect(() => {
     if (!isPageAllowed) return;
-    pelanggaranService
-      .getSanctionLogs()
-      .then((res) => {
-        if (res.data && Array.isArray(res.data) && res.data.length > 0) setLogs(res.data);
+    let active = true;
+    Promise.all([pelanggaranService.getSanctionLogs(), pelanggaranService.getViolations()])
+      .then(([sanctionRes, violationRes]) => {
+        if (!active) return;
+        setLogs(sanctionRes.data);
+        setViolations(violationRes.data);
+        setPageError(null);
       })
-      .catch(() => {});
-    pelanggaranService
-      .getViolations()
-      .then((res) => {
-        if (res.data && Array.isArray(res.data) && res.data.length > 0) setViolations(res.data);
-      })
-      .catch(() => {});
-  }, [isPageAllowed]);
+      .catch((err) => {
+        if (active) setPageError(`Gagal memuat antrean verifikasi sanksi: ${getErrorMessage(err)}`);
+      });
+    return () => {
+      active = false;
+    };
+  }, [isPageAllowed, isAuthenticated]);
 
   const pending = logs.filter((l) => l.status === 'MENUNGGU');
   const verified = logs.filter((l) => l.status === 'TERVERIFIKASI');
@@ -76,7 +81,7 @@ export default function VerifikasiSanksiPage() {
     );
   };
 
-  const handleDecision = () => {
+  const handleDecision = async () => {
     if (!selectedLog) return;
     const isApprove = actionType === 'APPROVE';
     if (!isApprove && !notes.trim()) {
@@ -88,39 +93,27 @@ export default function VerifikasiSanksiPage() {
     const decisionNote = notes.trim() || 'Kegiatan sanksi sosial telah diverifikasi sah.';
     const verifierName = user?.nama_lengkap || 'Dr. Eng. Hendra Wijaya, M.Sc.';
 
-    const nextLogs = logs.map((l) =>
-      l.id === selectedLog.id
-        ? {
-            ...l,
-            status: decisionStatus as SanctionActivityLog['status'],
-            catatan_verifikator: decisionNote,
-            diverifikasi_oleh: verifierName,
-            diverifikasi_at: new Date().toISOString(),
-          }
-        : l
-    );
-    setLogs(nextLogs);
-
-    const totalVerified = nextLogs
-      .filter((l) => l.violation_id === selectedLog.violation_id && l.status === 'TERVERIFIKASI')
-      .reduce((sum, l) => sum + l.durasi_jam, 0);
-    setViolations((prev) =>
-      prev.map((v) =>
-        v.id === selectedLog.violation_id
-          ? {
-              ...v,
-              jam_sanksi_terpenuhi: totalVerified,
-              status_sanksi: totalVerified >= v.total_jam_sanksi && v.total_jam_sanksi > 0 ? 'SELESAI' : 'DALAM_PROSES',
-            }
-          : v
-      )
-    );
-
-    void pelanggaranService.verifySanctionLog(selectedLog.id, {
-      status: decisionStatus,
-      catatan_verifikator: decisionNote,
-      verifikator_nama: verifierName,
-    });
+    try {
+      // Simpan ke server dulu; jam terpenuhi & status kasus dihitung ulang server.
+      await pelanggaranService.verifySanctionLog(selectedLog.id, {
+        status: decisionStatus,
+        catatan_verifikator: decisionNote,
+        verifikator_nama: verifierName,
+      });
+    } catch (err) {
+      setFormError(`Gagal menyimpan keputusan: ${getErrorMessage(err)}`);
+      return;
+    }
+    try {
+      const [sanctionRes, violationRes] = await Promise.all([
+        pelanggaranService.getSanctionLogs(),
+        pelanggaranService.getViolations(),
+      ]);
+      setLogs(sanctionRes.data);
+      setViolations(violationRes.data);
+    } catch (err) {
+      setPageError(`Keputusan tersimpan, tetapi gagal memuat ulang data: ${getErrorMessage(err)}`);
+    }
 
     if (isApprove) {
       setToastMessage(`Entri sanksi (${selectedLog.durasi_jam} jam) milik ${selectedLog.mahasiswa_nama} diverifikasi. Jam terpenuhi diperbarui otomatis.`);
@@ -269,6 +262,8 @@ export default function VerifikasiSanksiPage() {
 
   return (
     <div className="space-y-6">
+      <InlineAlert message={pageError} onDismiss={() => setPageError(null)} />
+
       <div className="flex items-center gap-2 text-xs font-semibold text-slate-500">
         <Link href="/dashboard/pelanggaran" className="hover:text-blue-600 flex items-center gap-1">
           <ArrowLeft className="h-3.5 w-3.5" />

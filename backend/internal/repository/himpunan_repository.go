@@ -23,6 +23,11 @@ type HimpunanRepository interface {
 	CreateLpj(l *model.HimpunanLpj) (*model.HimpunanLpj, error)
 	VerifyLpjByKaprodi(id, action, catatan, kaprodiNama string) (*model.HimpunanLpj, error)
 	GetDeviationAnalysis() ([]*model.HimpunanDeviationReport, error)
+	// Revisi oleh Pengurus Himpunan (lihat himpunan_revision_repository.go)
+	FindProposalByID(id string) (*model.HimpunanProposal, error)
+	ReviseProposal(id string, req *model.ReviseHimpunanRequest) (*model.HimpunanProposal, error)
+	FindLpjByID(id string) (*model.HimpunanLpj, error)
+	ReviseLpj(id string, req *model.ReviseHimpunanRequest) (*model.HimpunanLpj, error)
 }
 
 // ============================================================

@@ -18,7 +18,15 @@ func NewSertifikatHandler(uc usecase.SertifikatUsecase) *SertifikatHandler {
 }
 
 func (h *SertifikatHandler) GetCertificates(c *gin.Context) {
-	list, err := h.usecase.GetCertificates(c.Query("kategori"), c.Query("status"), c.Query("nim"))
+	nim, scoped, ok := studentScope(c)
+	if !ok {
+		return
+	}
+	filterNIM := c.Query("nim")
+	if scoped {
+		filterNIM = nim
+	}
+	list, err := h.usecase.GetCertificates(c.Query("kategori"), c.Query("status"), filterNIM)
 	if err != nil {
 		response.InternalServerError(c, "Gagal mengambil data sertifikat: "+err.Error())
 		return
@@ -27,17 +35,53 @@ func (h *SertifikatHandler) GetCertificates(c *gin.Context) {
 }
 
 func (h *SertifikatHandler) CreateCertificate(c *gin.Context) {
+	nim, _, ok := studentScope(c)
+	if !ok {
+		return
+	}
 	var req model.StudentCertificate
 	if err := c.ShouldBindJSON(&req); err != nil {
 		response.BadRequest(c, "Format data sertifikat tidak valid", err.Error())
 		return
 	}
-	created, err := h.usecase.CreateCertificate(&req)
+	req.ID = ""
+	optionalUUID(&req.MahasiswaID)
+	created, err := h.usecase.CreateCertificate(&req, nim)
 	if err != nil {
-		response.BadRequest(c, err.Error(), nil)
+		writeUsecaseError(c, err)
 		return
 	}
 	response.Success(c, http.StatusCreated, "Sertifikat mahasiswa berhasil diunggah", created)
+}
+
+func (h *SertifikatHandler) UpdateCertificate(c *gin.Context) {
+	nim, _, ok := studentScope(c)
+	if !ok {
+		return
+	}
+	var req model.StudentCertificate
+	if err := c.ShouldBindJSON(&req); err != nil {
+		response.BadRequest(c, "Format data sertifikat tidak valid", err.Error())
+		return
+	}
+	updated, err := h.usecase.UpdateCertificate(c.Param("id"), &req, nim)
+	if err != nil {
+		writeUsecaseError(c, err)
+		return
+	}
+	response.Success(c, http.StatusOK, "Sertifikat mahasiswa berhasil diperbarui", updated)
+}
+
+func (h *SertifikatHandler) DeleteCertificate(c *gin.Context) {
+	nim, _, ok := studentScope(c)
+	if !ok {
+		return
+	}
+	if err := h.usecase.DeleteCertificate(c.Param("id"), nim); err != nil {
+		writeUsecaseError(c, err)
+		return
+	}
+	response.Success(c, http.StatusOK, "Draf sertifikat berhasil dihapus", nil)
 }
 
 func (h *SertifikatHandler) VerifyCertificate(c *gin.Context) {
@@ -49,7 +93,7 @@ func (h *SertifikatHandler) VerifyCertificate(c *gin.Context) {
 	}
 	updated, err := h.usecase.VerifyCertificate(id, &req)
 	if err != nil {
-		response.BadRequest(c, err.Error(), nil)
+		writeUsecaseError(c, err)
 		return
 	}
 	response.Success(c, http.StatusOK, "Verifikasi sertifikat berhasil disimpan", updated)

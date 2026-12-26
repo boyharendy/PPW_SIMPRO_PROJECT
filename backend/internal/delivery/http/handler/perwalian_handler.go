@@ -18,26 +18,67 @@ func NewPerwalianHandler(uc usecase.PerwalianUsecase) *PerwalianHandler {
 }
 
 func (h *PerwalianHandler) GetClassReports(c *gin.Context) {
+	nim, scoped, ok := studentScope(c)
+	if !ok {
+		return
+	}
 	list, err := h.usecase.GetClassReports(c.Query("kelas"), c.Query("status"))
 	if err != nil {
 		response.InternalServerError(c, "Gagal mengambil laporan perwalian kelas: "+err.Error())
 		return
 	}
+	if scoped {
+		// Ketua Kelas hanya melihat laporan yang ia buat sendiri.
+		own := make([]*model.ClassPerwalianReport, 0, len(list))
+		for _, r := range list {
+			if r.KetuaKelasNIM == nim {
+				own = append(own, r)
+			}
+		}
+		list = own
+	}
 	response.Success(c, http.StatusOK, "Daftar laporan perwalian kelas berhasil diambil", list)
 }
 
 func (h *PerwalianHandler) CreateClassReport(c *gin.Context) {
+	nim, scoped, ok := studentScope(c)
+	if !ok {
+		return
+	}
 	var req model.ClassPerwalianReport
 	if err := c.ShouldBindJSON(&req); err != nil {
 		response.BadRequest(c, "Format laporan perwalian kelas tidak valid", err.Error())
 		return
 	}
+	req.ID = ""
+	optionalUUID(&req.DosenWaliID)
+	if scoped {
+		req.KetuaKelasNIM = nim
+	}
 	created, err := h.usecase.CreateClassReport(&req)
 	if err != nil {
-		response.BadRequest(c, err.Error(), nil)
+		writeUsecaseError(c, err)
 		return
 	}
 	response.Success(c, http.StatusCreated, "Laporan perwalian kelas berhasil disimpan", created)
+}
+
+func (h *PerwalianHandler) UpdateClassReport(c *gin.Context) {
+	nim, _, ok := studentScope(c)
+	if !ok {
+		return
+	}
+	var req model.ClassPerwalianReport
+	if err := c.ShouldBindJSON(&req); err != nil {
+		response.BadRequest(c, "Format laporan perwalian kelas tidak valid", err.Error())
+		return
+	}
+	updated, err := h.usecase.UpdateClassReport(c.Param("id"), &req, nim)
+	if err != nil {
+		writeUsecaseError(c, err)
+		return
+	}
+	response.Success(c, http.StatusOK, "Laporan perwalian kelas berhasil diperbarui", updated)
 }
 
 func (h *PerwalianHandler) VerifyClassReport(c *gin.Context) {
@@ -47,7 +88,7 @@ func (h *PerwalianHandler) VerifyClassReport(c *gin.Context) {
 
 	updated, err := h.usecase.VerifyClassReport(id, req.Catatan)
 	if err != nil {
-		response.NotFound(c, err.Error())
+		writeUsecaseError(c, err)
 		return
 	}
 	response.Success(c, http.StatusOK, "Laporan perwalian kelas berhasil diverifikasi", updated)
@@ -67,6 +108,11 @@ func (h *PerwalianHandler) CreateAdvisorSession(c *gin.Context) {
 	if err := c.ShouldBindJSON(&req); err != nil {
 		response.BadRequest(c, "Format sesi bimbingan perwalian tidak valid", err.Error())
 		return
+	}
+	req.ID = ""
+	optionalUUID(&req.DosenWaliID)
+	if req.DosenWaliID == nil {
+		req.DosenWaliID = currentUserUUID(c)
 	}
 	created, err := h.usecase.CreateAdvisorSession(&req)
 	if err != nil {

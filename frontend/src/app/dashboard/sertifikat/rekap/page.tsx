@@ -22,50 +22,51 @@ import PageHeader from '@/components/ui/PageHeader';
 import { DataTable, DataTableColumn } from '@/components/ui/DataTable';
 import { StatCard } from '@/components/ui/StatCard';
 import { ExportMenu } from '@/components/ui/ExportMenu';
+import InlineAlert from '@/components/ui/InlineAlert';
+import { useApp } from '@/lib/context';
 import { formatDateShort } from '@/lib/utils';
 import { sertifikatService } from '@/lib/api';
+import { getErrorMessage, isDemoMode } from '@/lib/api/demo-mode';
 import { storageSync, STORAGE_KEYS } from '@/lib/storage-sync';
-import { mockStudentCertificates, mockCertificateBatchStats } from '@/lib/mock-data';
+import { mockStudentCertificates } from '@/lib/mock-data';
 import type { StudentCertificate, CertificateBatchStat } from '@/lib/types';
 
 export default function RekapSertifikatPage() {
+  const { isAuthenticated } = useApp();
   const [certificates, setCertificates] = useState<StudentCertificate[]>([]);
+  const [batchStats, setBatchStats] = useState<CertificateBatchStat[]>([]);
   const [isLoading, setIsLoading] = useState(true);
+  const [loadError, setLoadError] = useState<string | null>(null);
   const [activeSection, setActiveSection] = useState<'MASA_BERLAKU' | 'ANGKATAN' | 'SKOR_BAHASA'>('MASA_BERLAKU');
   const [filterMasa, setFilterMasa] = useState<'ALL' | 'AKTIF' | 'SEGERA' | 'KEDALUWARSA'>('ALL');
   const [toastMessage, setToastMessage] = useState<string | null>(null);
 
-  const refreshData = () => {
-    const data = storageSync.get<StudentCertificate[]>(
-      STORAGE_KEYS.CERTIFICATES,
-      mockStudentCertificates
-    );
-    setCertificates(data);
-    void sertifikatService
-      .getCertificates()
-      .then((res) => {
-        if (res.data && Array.isArray(res.data) && res.data.length > 0) {
-          setCertificates(res.data);
-        }
-      })
-      .catch(() => {
-        // Fallback ke penyimpanan lokal
-      })
-      .finally(() => {
-        setIsLoading(false);
-      });
-  };
-
   useEffect(() => {
-    refreshData();
-    const handleSync = () => refreshData();
-    window.addEventListener('simpro_storage_change', handleSync);
-    window.addEventListener('focus', handleSync);
-    return () => {
-      window.removeEventListener('simpro_storage_change', handleSync);
-      window.removeEventListener('focus', handleSync);
+    let active = true;
+    const load = () => {
+      Promise.all([sertifikatService.getCertificates(), sertifikatService.getRecap()])
+        .then(([certRes, recapRes]) => {
+          if (!active) return;
+          setCertificates(certRes.data || []);
+          setBatchStats(recapRes.data?.batch_stats || []);
+          setLoadError(null);
+        })
+        .catch((err) => {
+          if (active) setLoadError(`Gagal memuat rekap sertifikat: ${getErrorMessage(err)}`);
+        })
+        .finally(() => {
+          if (active) setIsLoading(false);
+        });
     };
-  }, []);
+    load();
+    window.addEventListener('simpro_storage_change', load);
+    window.addEventListener('focus', load);
+    return () => {
+      active = false;
+      window.removeEventListener('simpro_storage_change', load);
+      window.removeEventListener('focus', load);
+    };
+  }, [isAuthenticated]);
 
   const verifiedCerts = useMemo(() => {
     return certificates.filter((c) => c.status === 'TERVERIFIKASI');
@@ -119,14 +120,24 @@ export default function RekapSertifikatPage() {
   }, [verifiedCerts, filterMasa]);
 
   const handleSendReminder = (cert: StudentCertificate) => {
-    const updated = storageSync.update(
-      STORAGE_KEYS.CERTIFICATES,
-      cert.id,
-      { notifikasi_kedaluwarsa_terkirim: true },
-      mockStudentCertificates
+    if (isDemoMode()) {
+      storageSync.update(
+        STORAGE_KEYS.CERTIFICATES,
+        cert.id,
+        { notifikasi_kedaluwarsa_terkirim: true },
+        mockStudentCertificates
+      );
+    }
+    setCertificates((prev) =>
+      prev.map((c) => (c.id === cert.id ? { ...c, notifikasi_kedaluwarsa_terkirim: true } : c))
     );
-    setCertificates(updated);
-    setToastMessage(`Pesan pengingat pembaruan sertifikat berhasil dikirimkan ke mahasiswa ${cert.mahasiswa_nama} (${cert.mahasiswa_nim}).`);
+    // Backend belum punya endpoint notifikasi pengingat: saat login, penanda
+    // hanya berlaku di tampilan ini dan tidak benar-benar terkirim.
+    setToastMessage(
+      isDemoMode()
+        ? `Pesan pengingat pembaruan sertifikat berhasil dikirimkan ke mahasiswa ${cert.mahasiswa_nama} (${cert.mahasiswa_nim}).`
+        : `Pengingat untuk ${cert.mahasiswa_nama} (${cert.mahasiswa_nim}) ditandai di tampilan ini. Pengiriman notifikasi otomatis belum tersedia di server.`
+    );
     setTimeout(() => {
       setToastMessage(null);
     }, 5000);
@@ -149,7 +160,7 @@ export default function RekapSertifikatPage() {
       fileName = 'rekapitulasi-sertifikat-per-angkatan.csv';
       csvRows = [
         'Angkatan,Total Mahasiswa,Mahasiswa Tersertifikasi,Sertifikat Bahasa,Sertifikat Profesi,Total Terverifikasi,Persentase Capaian',
-        ...mockCertificateBatchStats.map(
+        ...batchStats.map(
           (s) =>
             `${s.angkatan},${s.total_mahasiswa},${s.mahasiswa_memiliki_sertifikat},${s.sertifikat_bahasa},${s.sertifikat_profesi},${s.total_sertifikat_terverifikasi},${s.persentase_kepemilikan}%`
         ),
@@ -332,6 +343,7 @@ export default function RekapSertifikatPage() {
 
   return (
     <div className="space-y-6">
+      <InlineAlert message={loadError} onDismiss={() => setLoadError(null)} />
       <div className="flex items-center gap-2">
         <Link
           href="/dashboard/sertifikat"
@@ -478,7 +490,7 @@ export default function RekapSertifikatPage() {
       {activeSection === 'ANGKATAN' && (
         <div className="space-y-4">
           <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-4">
-            {mockCertificateBatchStats.map((stat) => (
+            {batchStats.map((stat) => (
               <div key={stat.angkatan} className="card p-5 space-y-3">
                 <div className="flex items-center justify-between">
                   <span className="text-xs font-bold text-slate-500 uppercase tracking-wider">
@@ -537,7 +549,7 @@ export default function RekapSertifikatPage() {
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-slate-100">
-                  {mockCertificateBatchStats.map((s) => (
+                  {batchStats.map((s) => (
                     <tr key={s.angkatan} className="hover:bg-slate-50 transition-colors">
                       <td className="py-2.5 px-3 font-bold text-slate-800">Angkatan {s.angkatan}</td>
                       <td className="py-2.5 px-3 text-slate-600">{s.total_mahasiswa} Orang</td>

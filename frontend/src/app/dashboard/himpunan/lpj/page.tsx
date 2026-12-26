@@ -22,16 +22,14 @@ import {
   TrendingDown,
   TrendingUp,
 } from 'lucide-react';
-import { useUser } from '@/lib/context';
+import { useApp, useUser } from '@/lib/context';
 import { himpunanService } from '@/lib/api';
+import { getErrorMessage } from '@/lib/api/demo-mode';
 import { PageHeader } from '@/components/ui/PageHeader';
 import { StatusBadge } from '@/components/ui/StatusBadge';
 import { DataTable, DataTableColumn } from '@/components/ui/DataTable';
 import Modal from '@/components/ui/Modal';
-import {
-  mockHimpunanProposals,
-  mockHimpunanLpjs,
-} from '@/lib/mock-data';
+import InlineAlert from '@/components/ui/InlineAlert';
 import {
   HimpunanProposal,
   HimpunanLpj,
@@ -42,8 +40,10 @@ import { formatRupiah, formatDateShort, formatDateTime } from '@/lib/utils';
 
 export default function HimpunanLpjPage() {
   const { currentRole, user } = useUser();
-  const [proposals, setProposals] = useState<HimpunanProposal[]>(mockHimpunanProposals);
-  const [lpjs, setLpjs] = useState<HimpunanLpj[]>(mockHimpunanLpjs);
+  const { isAuthenticated } = useApp();
+  const [loadError, setLoadError] = useState<string | null>(null);
+  const [proposals, setProposals] = useState<HimpunanProposal[]>([]);
+  const [lpjs, setLpjs] = useState<HimpunanLpj[]>([]);
   const [searchQuery, setSearchQuery] = useState('');
   const [selectedStatus, setSelectedStatus] = useState('ALL');
 
@@ -103,10 +103,13 @@ export default function HimpunanLpjPage() {
   };
 
   useEffect(() => {
+    let active = true;
     Promise.all([himpunanService.getProposals(), himpunanService.getLpjs()]).then(
       ([propRes, lpjRes]) => {
-        const nextProposals = propRes.data && propRes.data.length > 0 ? propRes.data : mockHimpunanProposals;
-        const nextLpjs = lpjRes.data || mockHimpunanLpjs;
+        if (!active) return;
+        setLoadError(null);
+        const nextProposals = propRes.data || [];
+        const nextLpjs = lpjRes.data || [];
         setProposals(nextProposals);
         setLpjs(nextLpjs);
 
@@ -144,9 +147,14 @@ export default function HimpunanLpjPage() {
           }
         }
       }
-    );
+    ).catch((err) => {
+      if (active) setLoadError(`Gagal memuat data LPJ: ${getErrorMessage(err)}`);
+    });
+    return () => {
+      active = false;
+    };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
+  }, [isAuthenticated]);
 
   // Hanya proposal yang DISETUJUI Kaprodi dan belum memiliki LPJ aktif yang dapat dipilih
   const activeLpjProposalIds = new Set(
@@ -239,10 +247,14 @@ export default function HimpunanLpjPage() {
       tenggat_pengumpulan: deadlineStr,
       hari_keterlambatan: lateDays,
       audit_trail: [newAuditLog],
+    }).catch((err) => {
+      setFormError(`Gagal mengunggah LPJ: ${getErrorMessage(err)}`);
+      return null;
     });
+    if (!res) return;
 
-    const freshLpjs = await himpunanService.getLpjs();
-    if (freshLpjs.data) {
+    const freshLpjs = await himpunanService.getLpjs().catch(() => null);
+    if (freshLpjs?.data) {
       setLpjs(freshLpjs.data);
     } else if (res.data) {
       setLpjs((prev) => [res.data!, ...prev.filter((l) => l.id !== res.data!.id)]);
@@ -285,10 +297,14 @@ export default function HimpunanLpjPage() {
       catatan_pengurus: revisionNotePengurus,
       aktor_nama: user.nama_lengkap || 'Pengurus Himpunan',
       aktor_peran: currentRole,
+    }).catch((err) => {
+      setFormError(`Gagal mengirim revisi LPJ: ${getErrorMessage(err)}`);
+      return null;
     });
+    if (!res) return;
 
-    const freshLpjs = await himpunanService.getLpjs();
-    if (freshLpjs.data) {
+    const freshLpjs = await himpunanService.getLpjs().catch(() => null);
+    if (freshLpjs?.data) {
       setLpjs(freshLpjs.data);
     } else if (res.data) {
       setLpjs((prev) => prev.map((l) => (l.id === revisingLpj.id ? res.data! : l)));
@@ -434,6 +450,8 @@ export default function HimpunanLpjPage() {
 
   return (
     <div className="space-y-6">
+      <InlineAlert message={loadError} onDismiss={() => setLoadError(null)} />
+
       <PageHeader
         title="Pelaporan &amp; Revisi LPJ Kegiatan"
         description="Pengurus himpunan menyusun LPJ dengan rincian biaya aktual per pos, pelaporan dana riil per sumber, melampirkan kuitansi bernomor, memantau batas tenggat waktu otomatis, serta melakukan revisi bila diminta verifikator."

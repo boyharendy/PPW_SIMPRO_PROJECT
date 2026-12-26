@@ -5,9 +5,10 @@ import Link from 'next/link';
 import PageHeader from '@/components/ui/PageHeader';
 import DataTable from '@/components/ui/DataTable';
 import Modal from '@/components/ui/Modal';
-import { useUser } from '@/lib/context';
+import { useApp, useUser } from '@/lib/context';
 import { pelanggaranService } from '@/lib/api';
-import { mockViolationRetentionLogs, mockStudentViolations } from '@/lib/mock-data';
+import { getErrorMessage } from '@/lib/api/demo-mode';
+import InlineAlert from '@/components/ui/InlineAlert';
 import type { ViolationRetentionLog, StudentViolation } from '@/lib/types';
 import {
   ArrowLeft,
@@ -23,11 +24,13 @@ import {
 
 export default function RetensiPelanggaranPage() {
   const { currentRole, user } = useUser();
-  const [logs, setLogs] = useState<ViolationRetentionLog[]>(mockViolationRetentionLogs);
-  const [violations, setViolations] = useState<StudentViolation[]>(mockStudentViolations);
+  const { isAuthenticated } = useApp();
+  const [logs, setLogs] = useState<ViolationRetentionLog[]>([]);
+  const [violations, setViolations] = useState<StudentViolation[]>([]);
+  const [pageError, setPageError] = useState<string | null>(null);
   const [isProcessing, setIsProcessing] = useState(false);
   const [showPurgeModal, setShowPurgeModal] = useState(false);
-  const [purgeNim, setPurgeNim] = useState(mockStudentViolations[0]?.mahasiswa_nim || '');
+  const [purgeNim, setPurgeNim] = useState('');
   const [purgeStatus, setPurgeStatus] = useState<'LULUS' | 'MENGUNDURKAN_DIRI' | 'KELUAR'>('LULUS');
   const [toastMsg, setToastMsg] = useState<string | null>(null);
 
@@ -35,19 +38,22 @@ export default function RetensiPelanggaranPage() {
 
   useEffect(() => {
     if (!isAllowed) return;
-    pelanggaranService
-      .getRetentionLogs()
-      .then((res) => {
-        if (res.data && Array.isArray(res.data) && res.data.length > 0) setLogs(res.data);
+    let active = true;
+    Promise.all([pelanggaranService.getRetentionLogs(), pelanggaranService.getViolations()])
+      .then(([retentionRes, violationRes]) => {
+        if (!active) return;
+        setLogs(retentionRes.data);
+        setViolations(violationRes.data);
+        setPurgeNim((current) => current || violationRes.data[0]?.mahasiswa_nim || '');
+        setPageError(null);
       })
-      .catch(() => {});
-    pelanggaranService
-      .getViolations()
-      .then((res) => {
-        if (res.data && Array.isArray(res.data) && res.data.length > 0) setViolations(res.data);
-      })
-      .catch(() => {});
-  }, [isAllowed]);
+      .catch((err) => {
+        if (active) setPageError(`Gagal memuat data retensi: ${getErrorMessage(err)}`);
+      });
+    return () => {
+      active = false;
+    };
+  }, [isAllowed, isAuthenticated]);
 
   const handleRunRetentionSync = () => {
     setIsProcessing(true);
@@ -67,14 +73,15 @@ export default function RetensiPelanggaranPage() {
         operator: `${user?.nama_lengkap || 'Dr. Ahmad Fauzi, M.T.'} (Kaprodi)`,
       });
       if (res.data) {
-        setLogs([res.data, ...logs]);
+        setLogs((prev) => [res.data, ...prev]);
       }
       setViolations((prev) => prev.filter((v) => v.mahasiswa_nim !== purgeNim.trim()));
       setShowPurgeModal(false);
       setToastMsg(`Data pelanggaran NIM ${purgeNim.trim()} (${purgeStatus}) dihapus permanen dan tercatat di log anonim.`);
       setTimeout(() => setToastMsg(null), 5000);
-    } catch {
-      setToastMsg('Gagal menjalankan penghapusan data retensi.');
+    } catch (err) {
+      setShowPurgeModal(false);
+      setPageError(`Gagal menjalankan penghapusan data retensi: ${getErrorMessage(err)}`);
     }
   };
 
@@ -141,6 +148,8 @@ export default function RetensiPelanggaranPage() {
 
   return (
     <div className="space-y-6">
+      <InlineAlert message={pageError} onDismiss={() => setPageError(null)} />
+
       <div className="flex items-center gap-2 text-xs font-semibold text-slate-500">
         <Link href="/dashboard/pelanggaran" className="hover:text-blue-600 flex items-center gap-1">
           <ArrowLeft className="h-3.5 w-3.5" />

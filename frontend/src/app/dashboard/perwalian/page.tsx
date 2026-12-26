@@ -7,8 +7,10 @@ import DataTable from '@/components/ui/DataTable';
 import StatusBadge from '@/components/ui/StatusBadge';
 import StatCard from '@/components/ui/StatCard';
 import Modal from '@/components/ui/Modal';
-import { useUser } from '@/lib/context';
-import { supabasePerwalian } from '@/lib/supabase';
+import InlineAlert from '@/components/ui/InlineAlert';
+import { useApp, useUser } from '@/lib/context';
+import { perwalianService } from '@/lib/api/services/perwalian.service';
+import { getErrorMessage } from '@/lib/api/demo-mode';
 import type {
   ClassPerwalianReport,
   DosenWaliSessionReport,
@@ -53,6 +55,7 @@ interface ReminderLog {
 
 export default function LaporanPerwalianPage() {
   const { user, currentRole } = useUser();
+  const { isAuthenticated } = useApp();
   const [activeTab, setActiveTab] = useState<'KELAS' | 'SESI_DOSEN' | 'STATUS_MONITORING'>('KELAS');
 
   const canAccessPage =
@@ -76,26 +79,27 @@ export default function LaporanPerwalianPage() {
   const [classReports, setClassReports] = useState<ClassPerwalianReport[]>([]);
   const [dosenSessions, setDosenSessions] = useState<DosenWaliSessionReport[]>([]);
   const [loading, setLoading] = useState(true);
-
-  const fetchData = async () => {
-    try {
-      setLoading(true);
-      const [reports, sessions] = await Promise.all([
-        supabasePerwalian.getLaporanAll(),
-        supabasePerwalian.getSesiAll()
-      ]);
-      setClassReports(reports);
-      setDosenSessions(sessions);
-    } catch (err) {
-      console.error('Gagal memuat data perwalian:', err);
-    } finally {
-      setLoading(false);
-    }
-  };
+  const [loadError, setLoadError] = useState<string | null>(null);
 
   useEffect(() => {
-    fetchData();
-  }, []);
+    let active = true;
+    Promise.all([perwalianService.getClassReports(), perwalianService.getAdvisorSessions()])
+      .then(([reportsRes, sessionsRes]) => {
+        if (!active) return;
+        setClassReports(reportsRes.data);
+        setDosenSessions(sessionsRes.data);
+        setLoadError(null);
+      })
+      .catch((err) => {
+        if (active) setLoadError(`Gagal memuat data perwalian: ${getErrorMessage(err)}`);
+      })
+      .finally(() => {
+        if (active) setLoading(false);
+      });
+    return () => {
+      active = false;
+    };
+  }, [isAuthenticated]);
   const [selectedReport, setSelectedReport] = useState<ClassPerwalianReport | null>(null);
   const [selectedSession, setSelectedSession] = useState<DosenWaliSessionReport | null>(null);
 
@@ -254,14 +258,15 @@ export default function LaporanPerwalianPage() {
 
     try {
       if (editingReportId) {
-        const updated = await supabasePerwalian.updateLaporan(editingReportId, payload);
+        const { data: updated } = await perwalianService.updateClassReport(editingReportId, payload);
         setClassReports((prev) => prev.map((r) => (r.id === updated.id ? updated : r)));
       } else {
-        const saved = await supabasePerwalian.createLaporan({
+        // Saat login, NIM ketua kelas diisi server dari profil akun (bukan dari klien).
+        const { data: saved } = await perwalianService.createClassReport({
           ...payload,
           semester: 'GANJIL',
           tahun_akademik: '2024/2025',
-          ketua_kelas_nim: '220101001',
+          ketua_kelas_nim: isAuthenticated ? undefined : '220101001',
           ketua_kelas_nama: user?.nama_lengkap || 'Muhammad Rizky Pratama',
           dosen_wali_nama: 'Dr. Eng. Hendra Wijaya, M.Sc.',
         });
@@ -283,9 +288,9 @@ export default function LaporanPerwalianPage() {
         : `Draf laporan perwalian kelas ${formKelas} berhasil disimpan.`;
       setReminderToast(message);
       setTimeout(() => setReminderToast(null), 6000);
-    } catch (err: any) {
+    } catch (err) {
       console.error('Gagal menyimpan laporan perwalian:', err);
-      alert(`Gagal menyimpan ke database: ${err?.message || err}`);
+      alert(`Gagal menyimpan: ${getErrorMessage(err)}`);
     }
   };
 
@@ -295,7 +300,7 @@ export default function LaporanPerwalianPage() {
     const validNotes = sessionStudentNotes.filter((s) => s.nim.trim() !== '');
 
     try {
-      const saved = await supabasePerwalian.createSesi({
+      const { data: saved } = await perwalianService.createAdvisorSession({
         dosen_wali_nama: user?.nama_lengkap || 'Dr. Eng. Hendra Wijaya, M.Sc.',
         kelas: formSessKelas,
         angkatan: 2022,
@@ -321,9 +326,9 @@ export default function LaporanPerwalianPage() {
 
       setReminderToast(`Notulen sesi perwalian ${formSessType.replace('_', ' ')} kelas ${formSessKelas} berhasil disimpan.`);
       setTimeout(() => setReminderToast(null), 6000);
-    } catch (err: any) {
+    } catch (err) {
       console.error('Gagal menyimpan sesi bimbingan:', err);
-      alert(`Gagal menyimpan ke database: ${err?.message || err}`);
+      alert(`Gagal menyimpan: ${getErrorMessage(err)}`);
     }
   };
 
@@ -331,20 +336,19 @@ export default function LaporanPerwalianPage() {
   const handleVerify = async () => {
     if (!selectedReport) return;
     try {
-      const updated = await supabasePerwalian.updateLaporanStatus(selectedReport.id, {
-        status: 'TERVERIFIKASI',
-        catatan_verifikasi_dosen: verifyNotes || 'Laporan telah ditinjau dan disetujui Dosen Wali. Rekomendasi diteruskan ke program studi.',
-        diverifikasi_at: new Date().toISOString(),
-      });
+      const { data: updated } = await perwalianService.verifyClassReport(
+        selectedReport.id,
+        verifyNotes || 'Laporan telah ditinjau dan disetujui Dosen Wali. Rekomendasi diteruskan ke program studi.'
+      );
 
       setClassReports((prev) => prev.map((r) => (r.id === updated.id ? updated : r)));
       setShowVerifyModal(false);
       setVerifyNotes('');
       setReminderToast(`Laporan perwalian kelas ${selectedReport.kelas} telah diverifikasi dan disetujui secara resmi.`);
       setTimeout(() => setReminderToast(null), 6000);
-    } catch (err: any) {
+    } catch (err) {
       console.error('Gagal memverifikasi laporan:', err);
-      alert(`Gagal memverifikasi di database: ${err?.message || err}`);
+      alert(`Gagal memverifikasi: ${getErrorMessage(err)}`);
     }
   };
   // Kirim Pengingat Pengisian Individual
@@ -612,6 +616,8 @@ export default function LaporanPerwalianPage() {
       />
 
       {/* Reminder Toast */}
+      <InlineAlert message={loadError} onDismiss={() => setLoadError(null)} />
+
       {reminderToast && (
         <div className="p-3.5 rounded-xl bg-blue-50 border border-blue-200 text-blue-900 text-xs sm:text-sm flex items-center justify-between shadow-xs">
           <div className="flex items-center gap-2.5">

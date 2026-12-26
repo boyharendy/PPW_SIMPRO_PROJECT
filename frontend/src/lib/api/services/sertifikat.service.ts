@@ -1,5 +1,6 @@
 import { apiRequest, ApiError } from '../client';
 import { API_ENDPOINTS } from '../endpoints';
+import { isDemoMode, localResponse } from '../demo-mode';
 import { storageSync, STORAGE_KEYS } from '@/lib/storage-sync';
 import {
   mockStudentCertificates,
@@ -7,6 +8,10 @@ import {
 } from '@/lib/mock-data';
 import type { ApiResponse } from '@/lib/types/api';
 import type { StudentCertificate, CertificateBatchStat } from '@/lib/types';
+
+// Modul 6 - Sertifikat Bahasa & Profesi.
+// Mode demo (tanpa token): data di localStorage. Mode login: hanya backend;
+// error backend diteruskan ke pemanggil apa adanya (tidak disamarkan).
 
 export interface SertifikatRecapData {
   total_sertifikat: number;
@@ -18,24 +23,71 @@ export interface SertifikatRecapData {
   batch_stats: CertificateBatchStat[];
 }
 
+export interface VerifyCertificateInput {
+  status: 'TERVERIFIKASI' | 'DITOLAK';
+  alasan_penolakan?: string;
+  catatan_perbaikan?: string;
+  verifikator_nama?: string;
+}
+
+const localCertificates = () =>
+  storageSync.get<StudentCertificate[]>(STORAGE_KEYS.CERTIFICATES, mockStudentCertificates);
+
+/** Hanya isian milik mahasiswa yang dikirim; status verifikasi diatur server. */
+function toCertificateBody(data: Partial<StudentCertificate>) {
+  return {
+    mahasiswa_nim: data.mahasiswa_nim,
+    mahasiswa_nama: data.mahasiswa_nama,
+    angkatan: data.angkatan,
+    kategori: data.kategori,
+    jenis_sertifikasi: data.jenis_sertifikasi,
+    lembaga_penerbit: data.lembaga_penerbit,
+    nomor_sertifikat: data.nomor_sertifikat,
+    skor_level: data.skor_level,
+    nilai_numerik: data.nilai_numerik,
+    tanggal_terbit: data.tanggal_terbit,
+    tanggal_kedaluwarsa: data.tanggal_kedaluwarsa,
+    is_seumur_hidup: Boolean(data.is_seumur_hidup),
+    berkas_url: data.berkas_url,
+    berkas_nama: data.berkas_nama,
+    berkas_ukuran: data.berkas_ukuran,
+    status: data.status === 'DRAF' ? 'DRAF' : 'MENUNGGU',
+  };
+}
+
+function findLocal(id: string): StudentCertificate {
+  const found = localCertificates().find((c) => c.id === id);
+  if (!found) throw new ApiError(404, 'Sertifikat tidak ditemukan.');
+  return found;
+}
+
 export const sertifikatService = {
   getCertificates: async (params?: { kategori?: string; status?: string; nim?: string }): Promise<ApiResponse<StudentCertificate[]>> => {
-    try {
+    if (!isDemoMode()) {
       const res = await apiRequest<StudentCertificate[]>(API_ENDPOINTS.SERTIFIKAT.LIST, { params });
-      if (res.data && Array.isArray(res.data)) {
-        storageSync.set(STORAGE_KEYS.CERTIFICATES, res.data);
-        return res;
-      }
-    } catch (err) {
-      if (err instanceof ApiError && err.status === 403) throw err;
+      return { ...res, data: Array.isArray(res.data) ? res.data : [] };
     }
-    const local = storageSync.get<StudentCertificate[]>(STORAGE_KEYS.CERTIFICATES, mockStudentCertificates);
-    return { success: true, message: 'OK', data: local };
+    return localResponse(
+      localCertificates().filter(
+        (c) =>
+          (!params?.kategori || c.kategori === params.kategori) &&
+          (!params?.status || c.status === params.status) &&
+          (!params?.nim || c.mahasiswa_nim === params.nim)
+      )
+    );
   },
 
   createCertificate: async (data: Partial<StudentCertificate>): Promise<ApiResponse<StudentCertificate>> => {
+    if (!isDemoMode()) {
+      return apiRequest<StudentCertificate>(API_ENDPOINTS.SERTIFIKAT.CREATE, {
+        method: 'POST',
+        body: toCertificateBody(data),
+      });
+    }
+    const now = new Date().toISOString();
     const newCert: StudentCertificate = {
-      id: data.id || `cert-${Date.now()}`,
+      ...(toCertificateBody(data) as Omit<StudentCertificate, 'id' | 'created_at'>),
+      id: `cert-${Date.now()}`,
       mahasiswa_nim: data.mahasiswa_nim || '',
       mahasiswa_nama: data.mahasiswa_nama || '',
       angkatan: data.angkatan || 2023,
@@ -44,78 +96,100 @@ export const sertifikatService = {
       lembaga_penerbit: data.lembaga_penerbit || '',
       nomor_sertifikat: data.nomor_sertifikat || '',
       skor_level: data.skor_level || '',
-      nilai_numerik: data.nilai_numerik,
-      tanggal_terbit: data.tanggal_terbit || new Date().toISOString().split('T')[0],
-      tanggal_kedaluwarsa: data.tanggal_kedaluwarsa,
-      is_seumur_hidup: Boolean(data.is_seumur_hidup),
+      tanggal_terbit: data.tanggal_terbit || now.split('T')[0],
       berkas_url: data.berkas_url || '/docs/sertifikat.pdf',
-      berkas_nama: data.berkas_nama,
-      berkas_ukuran: data.berkas_ukuran,
-      status: data.status || 'MENUNGGU',
       is_kedaluwarsa: false,
       is_segera_kedaluwarsa: false,
-      created_at: new Date().toISOString(),
+      created_at: now,
+      updated_at: now,
     };
     storageSync.prepend(STORAGE_KEYS.CERTIFICATES, newCert, mockStudentCertificates);
-    try {
-      return await apiRequest<StudentCertificate>(API_ENDPOINTS.SERTIFIKAT.CREATE, {
-        method: 'POST',
-        body: newCert,
-      });
-    } catch (err) {
-      if (err instanceof ApiError && err.status === 403) throw err;
-      return { success: true, message: 'Sertifikat berhasil disimpan', data: newCert };
-    }
+    return localResponse(newCert, 'Sertifikat berhasil disimpan (mode demo)');
   },
 
-  verifyCertificate: async (
-    id: string,
-    payload: { status: 'TERVERIFIKASI' | 'DITOLAK'; alasan_penolakan?: string; catatan_perbaikan?: string; verifikator_nama?: string }
-  ): Promise<ApiResponse<StudentCertificate>> => {
+  updateCertificate: async (id: string, data: Partial<StudentCertificate>): Promise<ApiResponse<StudentCertificate>> => {
+    if (!isDemoMode()) {
+      return apiRequest<StudentCertificate>(API_ENDPOINTS.SERTIFIKAT.UPDATE(id), {
+        method: 'PUT',
+        body: toCertificateBody(data),
+      });
+    }
+    const existing = findLocal(id);
+    if (existing.status !== 'DRAF' && existing.status !== 'DITOLAK') {
+      throw new ApiError(409, 'Hanya sertifikat berstatus DRAF atau DITOLAK yang dapat diubah.');
+    }
+    const patch: Partial<StudentCertificate> = {
+      ...toCertificateBody(data),
+      mahasiswa_nim: existing.mahasiswa_nim,
+      alasan_penolakan: undefined,
+      catatan_perbaikan: undefined,
+      diverifikasi_oleh: undefined,
+      diverifikasi_at: undefined,
+      updated_at: new Date().toISOString(),
+    } as Partial<StudentCertificate>;
+    const updated = storageSync.update(STORAGE_KEYS.CERTIFICATES, id, patch, mockStudentCertificates);
+    return localResponse(updated.find((c) => c.id === id) || { ...existing, ...patch }, 'Sertifikat diperbarui (mode demo)');
+  },
+
+  deleteCertificate: async (id: string): Promise<ApiResponse<null>> => {
+    if (!isDemoMode()) {
+      return apiRequest<null>(API_ENDPOINTS.SERTIFIKAT.DELETE(id), { method: 'DELETE' });
+    }
+    const existing = findLocal(id);
+    if (existing.status !== 'DRAF') {
+      throw new ApiError(409, 'Hanya draf sertifikat yang dapat dihapus.');
+    }
+    storageSync.remove<StudentCertificate>(STORAGE_KEYS.CERTIFICATES, id, mockStudentCertificates);
+    return localResponse(null, 'Draf sertifikat dihapus (mode demo)');
+  },
+
+  verifyCertificate: async (id: string, payload: VerifyCertificateInput): Promise<ApiResponse<StudentCertificate>> => {
+    if (!isDemoMode()) {
+      return apiRequest<StudentCertificate>(API_ENDPOINTS.SERTIFIKAT.VERIFY(id), {
+        method: 'POST',
+        body: payload,
+      });
+    }
+    if (payload.status === 'DITOLAK' && !payload.alasan_penolakan?.trim()) {
+      throw new ApiError(400, 'Alasan penolakan wajib diisi saat menolak sertifikat.');
+    }
+    const existing = findLocal(id);
+    if (existing.status !== 'MENUNGGU') {
+      throw new ApiError(409, 'Hanya sertifikat berstatus MENUNGGU yang dapat diverifikasi.');
+    }
+    const isApprove = payload.status === 'TERVERIFIKASI';
+    const now = new Date().toISOString();
     const updated = storageSync.update(
       STORAGE_KEYS.CERTIFICATES,
       id,
       {
         status: payload.status,
-        alasan_penolakan: payload.alasan_penolakan,
-        catatan_perbaikan: payload.catatan_perbaikan,
+        alasan_penolakan: isApprove ? undefined : payload.alasan_penolakan,
+        catatan_perbaikan: isApprove ? undefined : payload.catatan_perbaikan,
         diverifikasi_oleh: payload.verifikator_nama,
-        diverifikasi_at: new Date().toISOString(),
+        diverifikasi_at: now,
+        updated_at: now,
       },
       mockStudentCertificates
     );
-    try {
-      return await apiRequest<StudentCertificate>(API_ENDPOINTS.SERTIFIKAT.VERIFY(id), {
-        method: 'POST',
-        body: payload,
-      });
-    } catch (err) {
-      if (err instanceof ApiError && err.status === 403) throw err;
-      const found = updated.find((c) => c.id === id) || updated[0];
-      return { success: true, message: 'Verifikasi sertifikat disimpan', data: found };
-    }
+    return localResponse(updated.find((c) => c.id === id) || existing, 'Verifikasi sertifikat disimpan (mode demo)');
   },
 
   getRecap: async (): Promise<ApiResponse<SertifikatRecapData>> => {
-    try {
+    if (!isDemoMode()) {
       const res = await apiRequest<SertifikatRecapData>(API_ENDPOINTS.SERTIFIKAT.RECAP);
-      if (res.data) return res;
-    } catch (err) {
-      if (err instanceof ApiError && err.status === 403) throw err;
+      if (!res.data) throw new ApiError(500, 'Server tidak mengembalikan rekap sertifikat.');
+      return { ...res, data: { ...res.data, batch_stats: res.data.batch_stats || [] } };
     }
-    const certs = storageSync.get<StudentCertificate[]>(STORAGE_KEYS.CERTIFICATES, mockStudentCertificates);
-    return {
-      success: true,
-      message: 'OK',
-      data: {
-        total_sertifikat: certs.length,
-        terverifikasi: certs.filter((c) => c.status === 'TERVERIFIKASI').length,
-        menunggu: certs.filter((c) => c.status === 'MENUNGGU').length,
-        ditolak: certs.filter((c) => c.status === 'DITOLAK').length,
-        segera_kedaluwarsa: certs.filter((c) => c.is_segera_kedaluwarsa).length,
-        sudah_kedaluwarsa: certs.filter((c) => c.is_kedaluwarsa).length,
-        batch_stats: mockCertificateBatchStats,
-      },
-    };
+    const certs = localCertificates();
+    return localResponse({
+      total_sertifikat: certs.length,
+      terverifikasi: certs.filter((c) => c.status === 'TERVERIFIKASI').length,
+      menunggu: certs.filter((c) => c.status === 'MENUNGGU').length,
+      ditolak: certs.filter((c) => c.status === 'DITOLAK').length,
+      segera_kedaluwarsa: certs.filter((c) => c.is_segera_kedaluwarsa).length,
+      sudah_kedaluwarsa: certs.filter((c) => c.is_kedaluwarsa).length,
+      batch_stats: mockCertificateBatchStats,
+    });
   },
 };

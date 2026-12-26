@@ -28,15 +28,27 @@ import { StatusBadge } from '@/components/ui/StatusBadge';
 import { StatCard } from '@/components/ui/StatCard';
 import { ExportMenu } from '@/components/ui/ExportMenu';
 import Modal from '@/components/ui/Modal';
-import { useUser } from '@/lib/context';
+import InlineAlert from '@/components/ui/InlineAlert';
+import { useApp, useUser } from '@/lib/context';
 import { formatDateShort } from '@/lib/utils';
 import { sertifikatService } from '@/lib/api';
-import { storageSync, STORAGE_KEYS } from '@/lib/storage-sync';
-import { mockStudentCertificates, mockCertificateBatchStats } from '@/lib/mock-data';
-import type { StudentCertificate, CertificateCategory } from '@/lib/types';
+import { getErrorMessage } from '@/lib/api/demo-mode';
+import type { StudentCertificate, CertificateCategory, CertificateBatchStat } from '@/lib/types';
+
+const DEMO_MAHASISWA_NIM = '220101001';
+
+/** Ambil daftar sertifikat dan statistik angkatan (mode demo: lokal, login: backend). */
+const fetchSertifikatData = () =>
+  Promise.all([sertifikatService.getCertificates(), sertifikatService.getRecap()]).then(
+    ([certRes, recapRes]) => ({
+      certificates: certRes.data || [],
+      batchStats: recapRes.data?.batch_stats || [],
+    })
+  );
 
 export default function SertifikatPage() {
   const { user, currentRole } = useUser();
+  const { isAuthenticated } = useApp();
   const isMahasiswa = currentRole === 'MAHASISWA';
   const canVerify =
     currentRole === 'DOSEN_VERIFIKATOR' ||
@@ -88,37 +100,45 @@ export default function SertifikatPage() {
 
   const verifierLabel = `${user?.name || 'Dr. Ahmad Fauzi, M.T.'} (Dosen Verifikator)`;
 
-  const refreshData = () => {
-    const data = storageSync.get<StudentCertificate[]>(
-      STORAGE_KEYS.CERTIFICATES,
-      mockStudentCertificates
-    );
-    setCertificates(data);
-    void sertifikatService
-      .getCertificates()
-      .then((res) => {
-        if (res.data && Array.isArray(res.data) && res.data.length > 0) {
-          setCertificates(res.data);
-        }
+  const [batchStats, setBatchStats] = useState<CertificateBatchStat[]>([]);
+  const [loadError, setLoadError] = useState<string | null>(null);
+  const [isSaving, setIsSaving] = useState(false);
+
+  const reloadData = () =>
+    fetchSertifikatData()
+      .then((data) => {
+        setCertificates(data.certificates);
+        setBatchStats(data.batchStats);
+        setLoadError(null);
       })
-      .catch(() => {
-        // Fallback ke penyimpanan lokal saat API tidak tersedia
-      })
-      .finally(() => {
-        setIsLoading(false);
-      });
-  };
+      .catch((err) => setLoadError(`Gagal memuat data sertifikat: ${getErrorMessage(err)}`));
 
   useEffect(() => {
-    refreshData();
-    const handleSync = () => refreshData();
-    window.addEventListener('simpro_storage_change', handleSync);
-    window.addEventListener('focus', handleSync);
-    return () => {
-      window.removeEventListener('simpro_storage_change', handleSync);
-      window.removeEventListener('focus', handleSync);
+    let active = true;
+    const load = () => {
+      fetchSertifikatData()
+        .then((data) => {
+          if (!active) return;
+          setCertificates(data.certificates);
+          setBatchStats(data.batchStats);
+          setLoadError(null);
+        })
+        .catch((err) => {
+          if (active) setLoadError(`Gagal memuat data sertifikat: ${getErrorMessage(err)}`);
+        })
+        .finally(() => {
+          if (active) setIsLoading(false);
+        });
     };
-  }, []);
+    load();
+    window.addEventListener('simpro_storage_change', load);
+    window.addEventListener('focus', load);
+    return () => {
+      active = false;
+      window.removeEventListener('simpro_storage_change', load);
+      window.removeEventListener('focus', load);
+    };
+  }, [isAuthenticated]);
 
   const resetForm = () => {
     setEditingCertId(null);
@@ -192,7 +212,8 @@ export default function SertifikatPage() {
     setFileObj({ name: file.name, size: file.size });
   };
 
-  const handleSave = (targetStatus: 'DRAF' | 'MENUNGGU') => {
+  const handleSave = async (targetStatus: 'DRAF' | 'MENUNGGU') => {
+    if (isSaving) return;
     setFormError(null);
 
     // Validasi dasar
@@ -254,26 +275,19 @@ export default function SertifikatPage() {
       updated_at: new Date().toISOString(),
     };
 
-    let updated: StudentCertificate[];
-    if (editingCertId) {
-      updated = storageSync.update(
-        STORAGE_KEYS.CERTIFICATES,
-        editingCertId,
-        payload,
-        mockStudentCertificates
-      );
-    } else {
-      updated = storageSync.prepend(
-        STORAGE_KEYS.CERTIFICATES,
-        payload,
-        mockStudentCertificates
-      );
-    }
+    setIsSaving(true);
+    const res = await (editingCertId
+      ? sertifikatService.updateCertificate(editingCertId, payload)
+      : sertifikatService.createCertificate(payload)
+    )
+      .catch((err) => {
+        setFormError(`Sertifikat gagal disimpan: ${getErrorMessage(err)}`);
+        return null;
+      })
+      .finally(() => setIsSaving(false));
+    if (!res) return;
 
-    setCertificates(updated);
-    if (!editingCertId) {
-      void sertifikatService.createCertificate(payload).catch(() => {});
-    }
+    await reloadData();
     setFormModalOpen(false);
     resetForm();
     showToast(
@@ -285,14 +299,21 @@ export default function SertifikatPage() {
   };
 
   // Delete draft certificate with confirmation modal
-  const confirmDeleteCertificate = () => {
-    if (!deleteTarget) return;
-    const updated = storageSync.remove<StudentCertificate>(
-      STORAGE_KEYS.CERTIFICATES,
-      deleteTarget.id,
-      mockStudentCertificates
-    );
-    setCertificates(updated);
+  const confirmDeleteCertificate = async () => {
+    if (!deleteTarget || isSaving) return;
+    setIsSaving(true);
+    const res = await sertifikatService
+      .deleteCertificate(deleteTarget.id)
+      .catch((err) => {
+        showToast('error', `Draf sertifikat gagal dihapus: ${getErrorMessage(err)}`);
+        return null;
+      })
+      .finally(() => setIsSaving(false));
+    if (!res) {
+      setDeleteTarget(null);
+      return;
+    }
+    setCertificates((prev) => prev.filter((c) => c.id !== deleteTarget.id));
     if (detailModal?.id === deleteTarget.id) {
       setDetailModal(null);
     }
@@ -301,8 +322,8 @@ export default function SertifikatPage() {
   };
 
   // Submit decision by Dosen Verifikator
-  const submitVerification = () => {
-    if (!verifyModal) return;
+  const submitVerification = async () => {
+    if (!verifyModal || isSaving) return;
     setVerifyError(null);
     if (verifyDecision === 'DITOLAK' && !catatanPenolakan.trim()) {
       setVerifyError('Alasan penolakan wajib diisi agar mahasiswa mengetahui bagian yang perlu diperbaiki.');
@@ -310,31 +331,21 @@ export default function SertifikatPage() {
     }
 
     const isApprove = verifyDecision === 'TERVERIFIKASI';
-    const patch: Partial<StudentCertificate> = {
-      status: verifyDecision,
-      diverifikasi_oleh: verifierLabel,
-      diverifikasi_at: new Date().toISOString(),
-      alasan_penolakan: isApprove ? undefined : catatanPenolakan.trim(),
-      catatan_perbaikan: isApprove ? undefined : (catatanPerbaikan.trim() || undefined),
-      updated_at: new Date().toISOString(),
-    };
-
-    const updated = storageSync.update(
-      STORAGE_KEYS.CERTIFICATES,
-      verifyModal.id,
-      patch,
-      mockStudentCertificates
-    );
-
-    setCertificates(updated);
-    void sertifikatService
+    setIsSaving(true);
+    const res = await sertifikatService
       .verifyCertificate(verifyModal.id, {
         status: verifyDecision,
         alasan_penolakan: isApprove ? undefined : catatanPenolakan.trim(),
         catatan_perbaikan: isApprove ? undefined : (catatanPerbaikan.trim() || undefined),
         verifikator_nama: verifierLabel,
       })
-      .catch(() => {});
+      .catch((err) => {
+        setVerifyError(`Keputusan verifikasi gagal disimpan: ${getErrorMessage(err)}`);
+        return null;
+      })
+      .finally(() => setIsSaving(false));
+    if (!res) return;
+    await reloadData();
 
     showToast(
       isApprove ? 'success' : 'error',
@@ -349,38 +360,62 @@ export default function SertifikatPage() {
   };
 
   // Batch approve all pending (confirmed via modal)
-  const confirmBatchApprove = () => {
+  const confirmBatchApprove = async () => {
     const pendings = certificates.filter((c) => c.status === 'MENUNGGU');
-    if (pendings.length === 0) {
+    if (pendings.length === 0 || isSaving) {
       setBatchApproveModalOpen(false);
       return;
     }
 
-    let updatedList = [...certificates];
-    pendings.forEach((p) => {
-      updatedList = storageSync.update(
-        STORAGE_KEYS.CERTIFICATES,
-        p.id,
-        {
-          status: 'TERVERIFIKASI',
-          diverifikasi_oleh: verifierLabel,
-          diverifikasi_at: new Date().toISOString(),
-          updated_at: new Date().toISOString(),
-        },
-        mockStudentCertificates
-      );
-      void sertifikatService
-        .verifyCertificate(p.id, {
+    setIsSaving(true);
+    const results = await Promise.allSettled(
+      pendings.map((p) =>
+        sertifikatService.verifyCertificate(p.id, {
           status: 'TERVERIFIKASI',
           verifikator_nama: verifierLabel,
         })
-        .catch(() => {});
-    });
-
-    setCertificates(updatedList);
+      )
+    );
+    setIsSaving(false);
+    await reloadData();
     setBatchApproveModalOpen(false);
-    showToast('success', `Berhasil menyetujui sekaligus ${pendings.length} sertifikat mahasiswa.`);
+
+    const failures = results.filter((r): r is PromiseRejectedResult => r.status === 'rejected');
+    const successCount = results.length - failures.length;
+    if (failures.length === 0) {
+      showToast('success', `Berhasil menyetujui sekaligus ${successCount} sertifikat mahasiswa.`);
+    } else {
+      showToast(
+        'error',
+        `${successCount} sertifikat disetujui, ${failures.length} gagal: ${getErrorMessage(failures[0].reason)}`
+      );
+    }
   };
+
+  // RBAC tingkat baris data (NF-02): Mahasiswa hanya melihat datanya sendiri.
+  // Saat login, backend sudah membatasi data ke NIM mahasiswa yang login;
+  // filter NIM demo hanya dipakai pada mode demo.
+  const roleScopedCertificates = useMemo(() => {
+    if (isMahasiswa && !isAuthenticated) {
+      return certificates.filter((c) => c.mahasiswa_nim === DEMO_MAHASISWA_NIM);
+    }
+    return certificates;
+  }, [certificates, isMahasiswa, isAuthenticated]);
+
+  // Filtered certificates for Tab Daftar
+  const filteredCertificates = useMemo(() => {
+    return roleScopedCertificates.filter((c) => {
+      const matchCat = selectedCategory === 'ALL' || c.kategori === selectedCategory;
+      const matchStatus = selectedStatus === 'ALL' || c.status === selectedStatus;
+      const matchSearch =
+        c.mahasiswa_nama.toLowerCase().includes(search.toLowerCase()) ||
+        c.mahasiswa_nim.includes(search) ||
+        c.jenis_sertifikasi.toLowerCase().includes(search.toLowerCase()) ||
+        c.nomor_sertifikat.toLowerCase().includes(search.toLowerCase()) ||
+        c.lembaga_penerbit.toLowerCase().includes(search.toLowerCase());
+      return matchCat && matchStatus && matchSearch;
+    });
+  }, [roleScopedCertificates, selectedCategory, selectedStatus, search]);
 
   // Export handler (CSV for Excel / Print dialog for PDF)
   const handleExport = (format: 'xlsx' | 'pdf', scope: 'daftar' | 'rekap' = 'daftar') => {
@@ -398,7 +433,7 @@ export default function SertifikatPage() {
       fileName = 'rekapitulasi-sertifikat-per-angkatan.csv';
       csvRows = [
         'Angkatan,Total Mahasiswa,Mahasiswa Tersertifikasi,Sertifikat Bahasa,Sertifikat Profesi,Total Terverifikasi,Persentase Capaian',
-        ...mockCertificateBatchStats.map(
+        ...batchStats.map(
           (s) =>
             `${s.angkatan},${s.total_mahasiswa},${s.mahasiswa_memiliki_sertifikat},${s.sertifikat_bahasa},${s.sertifikat_profesi},${s.total_sertifikat_terverifikasi},${s.persentase_kepemilikan}%`
         ),
@@ -443,28 +478,6 @@ export default function SertifikatPage() {
     setSearch('');
   };
 
-  // RBAC tingkat baris data (NF-02): Mahasiswa hanya melihat datanya sendiri
-  const roleScopedCertificates = useMemo(() => {
-    if (isMahasiswa) {
-      return certificates.filter((c) => c.mahasiswa_nim === '220101001');
-    }
-    return certificates;
-  }, [certificates, isMahasiswa]);
-
-  // Filtered certificates for Tab Daftar
-  const filteredCertificates = useMemo(() => {
-    return roleScopedCertificates.filter((c) => {
-      const matchCat = selectedCategory === 'ALL' || c.kategori === selectedCategory;
-      const matchStatus = selectedStatus === 'ALL' || c.status === selectedStatus;
-      const matchSearch =
-        c.mahasiswa_nama.toLowerCase().includes(search.toLowerCase()) ||
-        c.mahasiswa_nim.includes(search) ||
-        c.jenis_sertifikasi.toLowerCase().includes(search.toLowerCase()) ||
-        c.nomor_sertifikat.toLowerCase().includes(search.toLowerCase()) ||
-        c.lembaga_penerbit.toLowerCase().includes(search.toLowerCase());
-      return matchCat && matchStatus && matchSearch;
-    });
-  }, [roleScopedCertificates, selectedCategory, selectedStatus, search]);
 
   // Statistics
   const verifiedCount = roleScopedCertificates.filter((c) => c.status === 'TERVERIFIKASI').length;
@@ -627,6 +640,7 @@ export default function SertifikatPage() {
 
   return (
     <div className="space-y-6">
+      <InlineAlert message={loadError} onDismiss={() => setLoadError(null)} />
       {/* Page Header */}
       <PageHeader
         title="Sertifikat Bahasa & Profesi"
@@ -1137,7 +1151,7 @@ export default function SertifikatPage() {
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-slate-100">
-                  {mockCertificateBatchStats.map((stat) => (
+                  {batchStats.map((stat) => (
                     <tr key={stat.angkatan} className="hover:bg-slate-50/70 transition-colors">
                       <td className="px-4 py-3 font-bold text-slate-900">Angkatan {stat.angkatan}</td>
                       <td className="px-4 py-3 text-slate-700">{stat.total_mahasiswa} Orang</td>
@@ -1423,6 +1437,7 @@ export default function SertifikatPage() {
               <button
                 type="button"
                 onClick={submitVerification}
+                disabled={isSaving}
                 className={`rounded-lg px-4 py-2 text-xs font-semibold text-white shadow-xs transition-colors ${
                   verifyDecision === 'TERVERIFIKASI'
                     ? 'bg-emerald-600 hover:bg-emerald-700'
@@ -1649,6 +1664,7 @@ export default function SertifikatPage() {
             <button
               type="button"
               onClick={() => handleSave('DRAF')}
+              disabled={isSaving}
               className="rounded-lg border border-slate-200 bg-white px-3.5 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-50 transition-colors shadow-2xs"
             >
               Simpan sebagai Draf
@@ -1664,6 +1680,7 @@ export default function SertifikatPage() {
               <button
                 type="button"
                 onClick={() => handleSave('MENUNGGU')}
+                disabled={isSaving}
                 className="rounded-lg bg-blue-600 px-4 py-2 text-xs font-semibold text-white hover:bg-blue-700 transition-colors shadow-xs"
               >
                 {editingCertId ? 'Simpan & Ajukan Ulang' : 'Ajukan untuk Verifikasi'}
@@ -1706,6 +1723,7 @@ export default function SertifikatPage() {
               <button
                 type="button"
                 onClick={confirmDeleteCertificate}
+                disabled={isSaving}
                 className="rounded-lg bg-rose-600 px-4 py-2 text-xs font-semibold text-white hover:bg-rose-700 transition-colors inline-flex items-center gap-1.5 shadow-xs"
               >
                 <Trash2 size={13} /> Hapus Draf
@@ -1745,6 +1763,7 @@ export default function SertifikatPage() {
             <button
               type="button"
               onClick={confirmBatchApprove}
+              disabled={isSaving}
               className="rounded-lg bg-emerald-600 px-4 py-2 text-xs font-semibold text-white hover:bg-emerald-700 transition-colors inline-flex items-center gap-1.5 shadow-xs"
             >
               <CheckCircle2 size={13} /> Ya, Setujui Semua

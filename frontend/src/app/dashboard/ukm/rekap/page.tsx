@@ -6,12 +6,10 @@ import PageHeader from '@/components/ui/PageHeader';
 import DataTable from '@/components/ui/DataTable';
 import StatusBadge from '@/components/ui/StatusBadge';
 import StatCard from '@/components/ui/StatCard';
-import { useUser } from '@/lib/context';
+import InlineAlert from '@/components/ui/InlineAlert';
+import { useApp, useUser } from '@/lib/context';
 import { ukmService } from '@/lib/api';
-import {
-  mockUkmParticipationStats,
-  mockUkmDirectories,
-} from '@/lib/mock-data';
+import { getErrorMessage } from '@/lib/api/demo-mode';
 import type { UkmDirectory, UkmParticipationStats } from '@/lib/types';
 import {
   ArrowLeft,
@@ -25,11 +23,13 @@ import {
 
 export default function RekapUkmPage() {
   const { currentRole } = useUser();
+  const { isAuthenticated } = useApp();
+  const [pageError, setPageError] = useState<string | null>(null);
   const [exportMessage, setExportMessage] = useState<string | null>(null);
   const [academicYear, setAcademicYear] = useState('2024/2025 - Ganjil');
   const [searchQuery, setSearchQuery] = useState('');
-  const [stats, setStats] = useState<UkmParticipationStats[]>(mockUkmParticipationStats);
-  const [ukms, setUkms] = useState<UkmDirectory[]>(mockUkmDirectories);
+  const [stats, setStats] = useState<UkmParticipationStats[]>([]);
+  const [ukms, setUkms] = useState<UkmDirectory[]>([]);
 
   const isAllowed =
     currentRole === 'ADMIN_PRODI' ||
@@ -39,13 +39,21 @@ export default function RekapUkmPage() {
 
   useEffect(() => {
     if (!isAllowed) return;
-    ukmService.getDirectories().then((res) => {
-      if (res.data && Array.isArray(res.data) && res.data.length > 0) setUkms(res.data);
-    });
-    ukmService.getRecap().then((res) => {
-      if (res.data && Array.isArray(res.data) && res.data.length > 0) setStats(res.data);
-    });
-  }, [isAllowed]);
+    let active = true;
+    Promise.all([ukmService.getDirectories(), ukmService.getRecap()])
+      .then(([dirRes, recapRes]) => {
+        if (!active) return;
+        setUkms(dirRes.data);
+        setStats(recapRes.data);
+        setPageError(null);
+      })
+      .catch((err) => {
+        if (active) setPageError(`Gagal memuat rekap UKM: ${getErrorMessage(err)}`);
+      });
+    return () => {
+      active = false;
+    };
+  }, [isAllowed, isAuthenticated]);
 
   const filteredUkms = ukms.filter((u) => {
     const q = searchQuery.trim().toLowerCase();
@@ -161,6 +169,8 @@ export default function RekapUkmPage() {
 
   return (
     <div className="space-y-6">
+      <InlineAlert message={pageError} onDismiss={() => setPageError(null)} />
+
       <div className="flex items-center gap-2 text-xs font-semibold text-slate-500">
         <Link href="/dashboard/ukm" className="hover:text-blue-600 flex items-center gap-1">
           <ArrowLeft className="h-3.5 w-3.5" />

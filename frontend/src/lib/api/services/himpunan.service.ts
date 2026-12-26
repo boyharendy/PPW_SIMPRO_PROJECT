@@ -1,5 +1,6 @@
-import { apiRequest, ApiError } from '../client';
+import { apiRequest } from '../client';
 import { API_ENDPOINTS } from '../endpoints';
+import { isDemoMode, localResponse } from '../demo-mode';
 import { storageSync, STORAGE_KEYS } from '@/lib/storage-sync';
 import {
   mockHimpunanProkers,
@@ -219,25 +220,15 @@ function diffDays(dateA?: string, dateB?: string): number {
 }
 
 export const himpunanService = {
+  // Mode demo (tanpa token): data di localStorage. Mode login: hanya backend;
+  // error backend diteruskan ke pemanggil (tidak dicampur data lokal).
   getProkers: async (params?: { periode?: string; status?: string }): Promise<ApiResponse<HimpunanProker[]>> => {
-    const local = getLocalProkers();
-    try {
+    if (!isDemoMode()) {
       const res = await apiRequest<HimpunanProker[]>(API_ENDPOINTS.HIMPUNAN.PROKERS, { params });
-      if (res.data && Array.isArray(res.data) && res.data.length > 0) {
-        const normalizedRemote = res.data.map((item) => normalizeProker(item, local));
-        const seenIds = new Set(normalizedRemote.map((p) => p.id));
-        const seenNames = new Set(normalizedRemote.map((p) => p.nama_kegiatan.toLowerCase()));
-        const extrasFromLocal = local.filter(
-          (l) => !seenIds.has(l.id) && !seenNames.has(l.nama_kegiatan.toLowerCase())
-        );
-        const merged = [...extrasFromLocal, ...normalizedRemote];
-        storageSync.set(STORAGE_KEYS.HIMPUNAN_PROKERS, merged);
-        return { ...res, data: merged };
-      }
-    } catch (err) {
-      if (err instanceof ApiError && err.status === 403) throw err;
+      const list = Array.isArray(res.data) ? res.data : [];
+      return { ...res, data: list.map((item) => normalizeProker(item, [])) };
     }
-
+    const local = getLocalProkers();
     const filtered = local.filter((p) => {
       if (params?.periode && params.periode !== 'ALL' && p.periode_kepengurusan !== params.periode) return false;
       if (params?.status && params.status !== 'ALL' && p.status !== params.status) return false;
@@ -261,41 +252,28 @@ export const himpunanService = {
       status: data.status || 'TERDAFTAR',
       created_at: new Date().toISOString(),
     };
-    storageSync.prepend(STORAGE_KEYS.HIMPUNAN_PROKERS, newProker, mockHimpunanProkers);
-    try {
+    if (!isDemoMode()) {
       const res = await apiRequest<HimpunanProker>(API_ENDPOINTS.HIMPUNAN.PROKER_CREATE, {
         method: 'POST',
         body: newProker,
       });
-      if (res.data) {
-        const synced = normalizeProker(res.data, [newProker]);
-        storageSync.update(STORAGE_KEYS.HIMPUNAN_PROKERS, newProker.id, synced, mockHimpunanProkers);
-        return { ...res, data: synced };
-      }
-      return res;
-    } catch (err) {
-      if (err instanceof ApiError && err.status === 403) throw err;
-      return { success: true, message: 'Proker himpunan disimpan', data: newProker };
+      return { ...res, data: normalizeProker(res.data ?? newProker, [newProker]) };
     }
+    storageSync.prepend(STORAGE_KEYS.HIMPUNAN_PROKERS, newProker, mockHimpunanProkers);
+    return localResponse(newProker, 'Mode demo: proker disimpan lokal');
   },
 
   getProposals: async (params?: { proker_id?: string; status?: string }): Promise<ApiResponse<HimpunanProposal[]>> => {
+    if (!isDemoMode()) {
+      const [res, prokerRes] = await Promise.all([
+        apiRequest<HimpunanProposal[]>(API_ENDPOINTS.HIMPUNAN.PROPOSALS, { params }),
+        himpunanService.getProkers(),
+      ]);
+      const list = Array.isArray(res.data) ? res.data : [];
+      return { ...res, data: list.map((item) => normalizeProposal(item, prokerRes.data, [])) };
+    }
     const prokers = getLocalProkers();
     const local = getLocalProposals(prokers);
-    try {
-      const res = await apiRequest<HimpunanProposal[]>(API_ENDPOINTS.HIMPUNAN.PROPOSALS, { params });
-      if (res.data && Array.isArray(res.data) && res.data.length > 0) {
-        const normalizedRemote = res.data.map((item) => normalizeProposal(item, prokers, local));
-        const seenIds = new Set(normalizedRemote.map((p) => p.id));
-        const extrasFromLocal = local.filter((l) => !seenIds.has(l.id));
-        const merged = [...extrasFromLocal, ...normalizedRemote];
-        storageSync.set(STORAGE_KEYS.HIMPUNAN_PROPOSALS, merged);
-        return { ...res, data: merged };
-      }
-    } catch (err) {
-      if (err instanceof ApiError && err.status === 403) throw err;
-    }
-
     const filtered = local.filter((p) => {
       if (params?.proker_id && p.proker_id !== params.proker_id) return false;
       if (params?.status && params.status !== 'ALL' && p.status !== params.status) return false;
@@ -305,7 +283,7 @@ export const himpunanService = {
   },
 
   createProposal: async (data: Partial<HimpunanProposal>): Promise<ApiResponse<HimpunanProposal>> => {
-    const prokers = getLocalProkers();
+    const prokers = isDemoMode() ? getLocalProkers() : [];
     const linkedProker = prokers.find((p) => p.id === data.proker_id);
     const nowIso = new Date().toISOString();
 
@@ -338,6 +316,14 @@ export const himpunanService = {
       created_at: nowIso,
     };
 
+    if (!isDemoMode()) {
+      const res = await apiRequest<HimpunanProposal>(API_ENDPOINTS.HIMPUNAN.PROPOSAL_CREATE, {
+        method: 'POST',
+        body: newProposal,
+      });
+      return { ...res, data: normalizeProposal(res.data ?? newProposal, [], [newProposal]) };
+    }
+
     storageSync.prepend(STORAGE_KEYS.HIMPUNAN_PROPOSALS, newProposal, mockHimpunanProposals);
     syncProkerAfterProposalChange(
       newProposal.proker_id,
@@ -345,16 +331,7 @@ export const himpunanService = {
       newProposal.anggaran_per_pos,
       newProposal.sumber_dana
     );
-
-    try {
-      return await apiRequest<HimpunanProposal>(API_ENDPOINTS.HIMPUNAN.PROPOSAL_CREATE, {
-        method: 'POST',
-        body: newProposal,
-      });
-    } catch (err) {
-      if (err instanceof ApiError && err.status === 403) throw err;
-      return { success: true, message: 'Proposal diajukan ke Kaprodi', data: newProposal };
-    }
+    return localResponse(newProposal, 'Mode demo: proposal disimpan lokal');
   },
 
   reviseProposal: async (
@@ -369,11 +346,18 @@ export const himpunanService = {
       aktor_peran?: string;
     }
   ): Promise<ApiResponse<HimpunanProposal>> => {
+    if (!isDemoMode()) {
+      const res = await apiRequest<HimpunanProposal>(API_ENDPOINTS.HIMPUNAN.PROPOSAL_REVISE(id), {
+        method: 'PUT',
+        body: payload,
+      });
+      return { ...res, data: normalizeProposal(res.data, [], []) };
+    }
     const prokers = getLocalProkers();
     const proposals = getLocalProposals(prokers);
     const existing = proposals.find((p) => p.id === id);
     if (!existing) {
-      return { success: false, message: 'Proposal tidak ditemukan', data: existing as unknown as HimpunanProposal };
+      throw new Error('Proposal tidak ditemukan.');
     }
 
     const nowIso = new Date().toISOString();
@@ -427,9 +411,19 @@ export const himpunanService = {
       REJECT: 'TERDAFTAR',
     } as const;
 
+    if (!isDemoMode()) {
+      const res = await apiRequest<HimpunanProposal>(API_ENDPOINTS.HIMPUNAN.PROPOSAL_VERIFY(id), {
+        method: 'POST',
+        body: payload,
+      });
+      return { ...res, data: normalizeProposal(res.data, [], []) };
+    }
+
     const prokers = getLocalProkers();
     const proposals = getLocalProposals(prokers);
     const existing = proposals.find((p) => p.id === id);
+    if (!existing) throw new Error('Proposal tidak ditemukan.');
+    if (existing.status !== 'DIAJUKAN') throw new Error('Proposal ini sudah diputus Kaprodi.');
     const nowIso = new Date().toISOString();
     const newStatus = statusMap[payload.action];
     const actorName = payload.kaprodi_nama || 'Dr. Ahmad Fauzi, M.T. (Kaprodi)';
@@ -461,7 +455,7 @@ export const himpunanService = {
       mockHimpunanProposals
     );
 
-    if (existing?.proker_id) {
+    if (existing.proker_id) {
       syncProkerAfterProposalChange(
         existing.proker_id,
         prokerStatusMap[payload.action],
@@ -470,35 +464,21 @@ export const himpunanService = {
       );
     }
 
-    try {
-      return await apiRequest<HimpunanProposal>(API_ENDPOINTS.HIMPUNAN.PROPOSAL_VERIFY(id), {
-        method: 'POST',
-        body: payload,
-      });
-    } catch (err) {
-      if (err instanceof ApiError && err.status === 403) throw err;
-      const found = updated.find((p) => p.id === id) || updated[0];
-      return { success: true, message: 'Keputusan Kaprodi disimpan', data: normalizeProposal(found, prokers, mockHimpunanProposals) };
-    }
+    const found = updated.find((p) => p.id === id) as HimpunanProposal;
+    return localResponse(normalizeProposal(found, prokers, mockHimpunanProposals), 'Mode demo: keputusan Kaprodi disimpan lokal');
   },
 
   getLpjs: async (params?: { proker_id?: string; status?: string }): Promise<ApiResponse<HimpunanLpj[]>> => {
+    if (!isDemoMode()) {
+      const [res, prokerRes] = await Promise.all([
+        apiRequest<HimpunanLpj[]>(API_ENDPOINTS.HIMPUNAN.LPJS, { params }),
+        himpunanService.getProkers(),
+      ]);
+      const list = Array.isArray(res.data) ? res.data : [];
+      return { ...res, data: list.map((item) => normalizeLpj(item, prokerRes.data, [])) };
+    }
     const prokers = getLocalProkers();
     const local = getLocalLpjs(prokers);
-    try {
-      const res = await apiRequest<HimpunanLpj[]>(API_ENDPOINTS.HIMPUNAN.LPJS, { params });
-      if (res.data && Array.isArray(res.data) && res.data.length > 0) {
-        const normalizedRemote = res.data.map((item) => normalizeLpj(item, prokers, local));
-        const seenIds = new Set(normalizedRemote.map((l) => l.id));
-        const extrasFromLocal = local.filter((l) => !seenIds.has(l.id));
-        const merged = [...extrasFromLocal, ...normalizedRemote];
-        storageSync.set(STORAGE_KEYS.HIMPUNAN_LPJS, merged);
-        return { ...res, data: merged };
-      }
-    } catch (err) {
-      if (err instanceof ApiError && err.status === 403) throw err;
-    }
-
     const filtered = local.filter((l) => {
       if (params?.proker_id && l.proker_id !== params.proker_id) return false;
       if (params?.status && params.status !== 'ALL' && l.status !== params.status) return false;
@@ -508,7 +488,7 @@ export const himpunanService = {
   },
 
   createLpj: async (data: Partial<HimpunanLpj>): Promise<ApiResponse<HimpunanLpj>> => {
-    const prokers = getLocalProkers();
+    const prokers = isDemoMode() ? getLocalProkers() : [];
     const linkedProker = prokers.find((p) => p.id === data.proker_id);
     const nowIso = new Date().toISOString();
 
@@ -549,6 +529,14 @@ export const himpunanService = {
       created_at: nowIso,
     };
 
+    if (!isDemoMode()) {
+      const res = await apiRequest<HimpunanLpj>(API_ENDPOINTS.HIMPUNAN.LPJ_CREATE, {
+        method: 'POST',
+        body: newLpj,
+      });
+      return { ...res, data: normalizeLpj(res.data ?? newLpj, [], [newLpj]) };
+    }
+
     storageSync.prepend(STORAGE_KEYS.HIMPUNAN_LPJS, newLpj, mockHimpunanLpjs);
     syncProkerAfterLpjChange(
       newLpj.proker_id,
@@ -556,16 +544,7 @@ export const himpunanService = {
       newLpj.anggaran_per_pos,
       newLpj.sumber_dana
     );
-
-    try {
-      return await apiRequest<HimpunanLpj>(API_ENDPOINTS.HIMPUNAN.LPJ_CREATE, {
-        method: 'POST',
-        body: newLpj,
-      });
-    } catch (err) {
-      if (err instanceof ApiError && err.status === 403) throw err;
-      return { success: true, message: 'LPJ diajukan ke Kaprodi', data: newLpj };
-    }
+    return localResponse(newLpj, 'Mode demo: LPJ disimpan lokal');
   },
 
   reviseLpj: async (
@@ -582,11 +561,18 @@ export const himpunanService = {
       aktor_peran?: string;
     }
   ): Promise<ApiResponse<HimpunanLpj>> => {
+    if (!isDemoMode()) {
+      const res = await apiRequest<HimpunanLpj>(API_ENDPOINTS.HIMPUNAN.LPJ_REVISE(id), {
+        method: 'PUT',
+        body: payload,
+      });
+      return { ...res, data: normalizeLpj(res.data, [], []) };
+    }
     const prokers = getLocalProkers();
     const lpjs = getLocalLpjs(prokers);
     const existing = lpjs.find((l) => l.id === id);
     if (!existing) {
-      return { success: false, message: 'LPJ tidak ditemukan', data: existing as unknown as HimpunanLpj };
+      throw new Error('LPJ tidak ditemukan.');
     }
 
     const nowIso = new Date().toISOString();
@@ -642,9 +628,19 @@ export const himpunanService = {
       REJECT: 'PROPOSAL_DISETUJUI',
     } as const;
 
+    if (!isDemoMode()) {
+      const res = await apiRequest<HimpunanLpj>(API_ENDPOINTS.HIMPUNAN.LPJ_VERIFY(id), {
+        method: 'POST',
+        body: payload,
+      });
+      return { ...res, data: normalizeLpj(res.data, [], []) };
+    }
+
     const prokers = getLocalProkers();
     const lpjs = getLocalLpjs(prokers);
     const existing = lpjs.find((l) => l.id === id);
+    if (!existing) throw new Error('LPJ tidak ditemukan.');
+    if (existing.status !== 'DIAJUKAN') throw new Error('LPJ ini sudah diputus Kaprodi.');
     const nowIso = new Date().toISOString();
     const newStatus = statusMap[payload.action];
     const actorName = payload.kaprodi_nama || 'Dr. Ahmad Fauzi, M.T. (Kaprodi)';
@@ -676,7 +672,7 @@ export const himpunanService = {
       mockHimpunanLpjs
     );
 
-    if (existing?.proker_id) {
+    if (existing.proker_id) {
       syncProkerAfterLpjChange(
         existing.proker_id,
         prokerStatusMap[payload.action],
@@ -685,16 +681,8 @@ export const himpunanService = {
       );
     }
 
-    try {
-      return await apiRequest<HimpunanLpj>(API_ENDPOINTS.HIMPUNAN.LPJ_VERIFY(id), {
-        method: 'POST',
-        body: payload,
-      });
-    } catch (err) {
-      if (err instanceof ApiError && err.status === 403) throw err;
-      const found = updated.find((l) => l.id === id) || updated[0];
-      return { success: true, message: 'Pengesahan LPJ Kaprodi disimpan', data: normalizeLpj(found, prokers, mockHimpunanLpjs) };
-    }
+    const found = updated.find((l) => l.id === id) as HimpunanLpj;
+    return localResponse(normalizeLpj(found, prokers, mockHimpunanLpjs), 'Mode demo: pengesahan LPJ disimpan lokal');
   },
 
   getSavedReports: (): HimpunanDeviationReport[] => {
@@ -790,20 +778,23 @@ export const himpunanService = {
   },
 
   getAnalysis: async (thresholdPercent = 15): Promise<ApiResponse<HimpunanDeviationReport[]>> => {
+    const saved = himpunanService.getSavedReports();
+    if (!isDemoMode()) {
+      const [prokerRes, proposalRes, lpjRes] = await Promise.all([
+        himpunanService.getProkers(),
+        himpunanService.getProposals(),
+        himpunanService.getLpjs(),
+      ]);
+      return localResponse(
+        himpunanService.buildDeviationReports(prokerRes.data, proposalRes.data, lpjRes.data, saved, thresholdPercent),
+        'OK'
+      );
+    }
     const prokers = getLocalProkers();
     const proposals = getLocalProposals(prokers);
     const lpjs = getLocalLpjs(prokers);
-    const saved = himpunanService.getSavedReports();
-    const built = himpunanService.buildDeviationReports(prokers, proposals, lpjs, saved, thresholdPercent);
-
-    try {
-      const res = await apiRequest<HimpunanDeviationReport[]>(API_ENDPOINTS.HIMPUNAN.ANALYSIS);
-      if (res.data && Array.isArray(res.data) && res.data.length > 0) {
-        return { ...res, data: built.length > 0 ? built : res.data };
-      }
-    } catch (err) {
-      if (err instanceof ApiError && err.status === 403) throw err;
-    }
-    return { success: true, message: 'OK', data: built };
+    return localResponse(
+      himpunanService.buildDeviationReports(prokers, proposals, lpjs, saved, thresholdPercent)
+    );
   },
 };

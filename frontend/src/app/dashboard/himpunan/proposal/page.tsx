@@ -22,16 +22,14 @@ import {
   ShieldCheck,
   RotateCcw,
 } from 'lucide-react';
-import { useUser } from '@/lib/context';
+import { useApp, useUser } from '@/lib/context';
 import { himpunanService } from '@/lib/api';
+import { getErrorMessage } from '@/lib/api/demo-mode';
+import InlineAlert from '@/components/ui/InlineAlert';
 import { PageHeader } from '@/components/ui/PageHeader';
 import { StatusBadge } from '@/components/ui/StatusBadge';
 import { DataTable, DataTableColumn } from '@/components/ui/DataTable';
 import Modal from '@/components/ui/Modal';
-import {
-  mockHimpunanProkers,
-  mockHimpunanProposals,
-} from '@/lib/mock-data';
 import {
   HimpunanProker,
   HimpunanProposal,
@@ -42,8 +40,10 @@ import { formatRupiah, formatDateShort, formatDateTime } from '@/lib/utils';
 
 export default function HimpunanProposalPage() {
   const { currentRole, user } = useUser();
-  const [prokers, setProkers] = useState<HimpunanProker[]>(mockHimpunanProkers);
-  const [proposals, setProposals] = useState<HimpunanProposal[]>(mockHimpunanProposals);
+  const { isAuthenticated } = useApp();
+  const [loadError, setLoadError] = useState<string | null>(null);
+  const [prokers, setProkers] = useState<HimpunanProker[]>([]);
+  const [proposals, setProposals] = useState<HimpunanProposal[]>([]);
   const [searchQuery, setSearchQuery] = useState('');
   const [selectedStatus, setSelectedStatus] = useState('ALL');
 
@@ -97,10 +97,13 @@ export default function HimpunanProposalPage() {
   };
 
   useEffect(() => {
+    let active = true;
     Promise.all([himpunanService.getProkers(), himpunanService.getProposals()]).then(
       ([prokerRes, propRes]) => {
-        const nextProkers = prokerRes.data && prokerRes.data.length > 0 ? prokerRes.data : mockHimpunanProkers;
-        const nextProposals = propRes.data || mockHimpunanProposals;
+        if (!active) return;
+        setLoadError(null);
+        const nextProkers = prokerRes.data || [];
+        const nextProposals = propRes.data || [];
         setProkers(nextProkers);
         setProposals(nextProposals);
 
@@ -122,9 +125,14 @@ export default function HimpunanProposalPage() {
           }
         }
       }
-    );
+    ).catch((err) => {
+      if (active) setLoadError(`Gagal memuat data proposal: ${getErrorMessage(err)}`);
+    });
+    return () => {
+      active = false;
+    };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
+  }, [isAuthenticated]);
 
   // Program kerja yang masih dapat diajukan proposalnya
   const activeProposalProkerIds = new Set(
@@ -186,14 +194,18 @@ export default function HimpunanProposalPage() {
       sumber_dana: formFundingSources,
       berkas_proposal_url: berkasFileName ? `/uploads/${berkasFileName}` : '/docs/proposal-kegiatan.pdf',
       audit_trail: [newAuditLog],
+    }).catch((err) => {
+      setFormError(`Gagal mengajukan proposal: ${getErrorMessage(err)}`);
+      return null;
     });
+    if (!res) return;
 
     const [freshProkers, freshProposals] = await Promise.all([
       himpunanService.getProkers(),
       himpunanService.getProposals(),
-    ]);
-    if (freshProkers.data) setProkers(freshProkers.data);
-    if (freshProposals.data) {
+    ]).catch(() => [null, null] as const);
+    if (freshProkers?.data) setProkers(freshProkers.data);
+    if (freshProposals?.data) {
       setProposals(freshProposals.data);
     } else if (res.data) {
       setProposals((prev) => [res.data!, ...prev.filter((p) => p.id !== res.data!.id)]);
@@ -230,14 +242,18 @@ export default function HimpunanProposalPage() {
       catatan_pengurus: revisionNotePengurus,
       aktor_nama: user.nama_lengkap || 'Pengurus Himpunan',
       aktor_peran: currentRole,
+    }).catch((err) => {
+      setFormError(`Gagal mengirim revisi proposal: ${getErrorMessage(err)}`);
+      return null;
     });
+    if (!res) return;
 
     const [freshProkers, freshProposals] = await Promise.all([
       himpunanService.getProkers(),
       himpunanService.getProposals(),
-    ]);
-    if (freshProkers.data) setProkers(freshProkers.data);
-    if (freshProposals.data) {
+    ]).catch(() => [null, null] as const);
+    if (freshProkers?.data) setProkers(freshProkers.data);
+    if (freshProposals?.data) {
       setProposals(freshProposals.data);
     } else if (res.data) {
       setProposals((prev) => prev.map((p) => (p.id === revisingProposal.id ? res.data! : p)));
@@ -356,6 +372,8 @@ export default function HimpunanProposalPage() {
 
   return (
     <div className="space-y-6">
+      <InlineAlert message={loadError} onDismiss={() => setLoadError(null)} />
+
       <PageHeader
         title="Pengajuan &amp; Revisi Proposal Kegiatan"
         description="Pengurus himpunan mengajukan proposal terstruktur, menerima catatan verifikasi, dan melakukan perbaikan revisi bila diminta oleh Kaprodi sebelum kegiatan disahkan."

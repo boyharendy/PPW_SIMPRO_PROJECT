@@ -7,8 +7,10 @@ import DataTable from '@/components/ui/DataTable';
 import StatusBadge from '@/components/ui/StatusBadge';
 import StatCard from '@/components/ui/StatCard';
 import Modal from '@/components/ui/Modal';
-import { useUser } from '@/lib/context';
-import { supabaseBeasiswa } from '@/lib/supabase';
+import InlineAlert from '@/components/ui/InlineAlert';
+import { useApp, useUser } from '@/lib/context';
+import { beasiswaService } from '@/lib/api/services/beasiswa.service';
+import { getErrorMessage } from '@/lib/api/demo-mode';
 import type { ScholarshipRecipient, ScholarshipStatus } from '@/lib/types';
 import {
   Award,
@@ -33,6 +35,8 @@ import {
 
 export default function BeasiswaListPage() {
   const { currentRole } = useUser();
+  const { isAuthenticated } = useApp();
+  const [loadError, setLoadError] = useState<string | null>(null);
   const canAccessPage =
     currentRole === 'ADMIN_PRODI' ||
     currentRole === 'KAPRODI' ||
@@ -62,15 +66,24 @@ export default function BeasiswaListPage() {
   const [editingStatus, setEditingStatus] = useState<ScholarshipStatus>('AKTIF');
 
   useEffect(() => {
-    setLoading(true);
-    supabaseBeasiswa.getPenerimaAll().then((data) => {
-      setRecipients(data);
-      setLoading(false);
-    }).catch((err) => {
-      console.error('Gagal memuat data penerima:', err);
-      setLoading(false);
-    });
-  }, []);
+    let active = true;
+    beasiswaService
+      .getRecipients()
+      .then((res) => {
+        if (!active) return;
+        setRecipients(res.data);
+        setLoadError(null);
+      })
+      .catch((err) => {
+        if (active) setLoadError(`Gagal memuat data penerima beasiswa: ${getErrorMessage(err)}`);
+      })
+      .finally(() => {
+        if (active) setLoading(false);
+      });
+    return () => {
+      active = false;
+    };
+  }, [isAuthenticated]);
 
   const filteredRecipients = recipients.filter((r) => {
     const matchStatus = selectedStatus === 'ALL' || r.status === selectedStatus;
@@ -81,7 +94,7 @@ export default function BeasiswaListPage() {
   const handleAddRecipient = async () => {
     if (!nim || !nama) return;
     try {
-      const saved = await supabaseBeasiswa.createPenerima({
+      const { data: saved } = await beasiswaService.createRecipient({
         mahasiswa_nim: nim,
         mahasiswa_nama: nama,
         angkatan: parseInt(angkatan) || 2023,
@@ -99,20 +112,20 @@ export default function BeasiswaListPage() {
       setNotification(`Mahasiswa ${nama} (${nim}) berhasil ditambahkan sebagai penerima ${jenisBeasiswa}.`);
       setTimeout(() => setNotification(null), 5000);
     } catch (err) {
-      console.error('Gagal menambah penerima:', err);
+      alert(`Gagal menambah penerima: ${getErrorMessage(err)}`);
     }
   };
 
   const handleUpdateStatus = async () => {
     if (!selectedRecipient) return;
     try {
-      const updated = await supabaseBeasiswa.updatePenerimaStatus(selectedRecipient.id, editingStatus);
+      const { data: updated } = await beasiswaService.updateRecipientStatus(selectedRecipient.id, editingStatus);
       setRecipients((prev) => prev.map((r) => r.id === updated.id ? updated : r));
       setSelectedRecipient(updated);
       setNotification(`Status beasiswa mahasiswa ${selectedRecipient.mahasiswa_nama} berhasil diperbarui menjadi ${editingStatus}.`);
       setTimeout(() => setNotification(null), 5000);
     } catch (err) {
-      console.error('Gagal update status:', err);
+      alert(`Gagal memperbarui status: ${getErrorMessage(err)}`);
     }
   };
 
@@ -273,6 +286,8 @@ export default function BeasiswaListPage() {
       />
 
       {/* Notification Toast */}
+      <InlineAlert message={loadError} onDismiss={() => setLoadError(null)} />
+
       {notification && (
         <div className="p-3.5 rounded-xl bg-emerald-50 border border-emerald-200 text-emerald-900 text-xs sm:text-sm flex items-center justify-between shadow-xs">
           <div className="flex items-center gap-2">

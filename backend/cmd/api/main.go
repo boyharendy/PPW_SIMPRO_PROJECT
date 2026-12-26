@@ -32,6 +32,7 @@ func main() {
 	var rkaRepo repository.RkaRepository
 	var rpsRepo repository.RpsRepository
 	var evalRepo repository.EvaluationRepository
+	var studentDir repository.StudentDirectory
 
 	if cfg.SupabaseURL != "" && cfg.SupabaseServiceKey != "" {
 		log.Println("🔌 Menghubungkan ke Supabase Database...")
@@ -51,6 +52,7 @@ func main() {
 		rkaRepo = repository.NewSupabaseRkaRepository(supabaseClient)
 		rpsRepo = repository.NewSupabaseRpsRepository(supabaseClient)
 		evalRepo = repository.NewSupabaseEvaluationRepository(supabaseClient)
+		studentDir = repository.NewSupabaseStudentDirectory(supabaseClient)
 		log.Println("✅ Supabase Repositories aktif")
 	} else {
 		log.Println("⚠️ Kredensial Supabase tidak lengkap, menggunakan Memory Repositories (Mock)")
@@ -69,6 +71,9 @@ func main() {
 		rkaRepo = repository.NewMemoryRkaRepository()
 		rpsRepo = repository.NewMemoryRpsRepository()
 		evalRepo = repository.NewMemoryEvaluationRepository()
+		// Akun memory tidak memiliki NIM, sehingga peran mahasiswa pada Modul 1–6
+		// ditolak sampai data NIM tersedia (lebih aman daripada membuka semua data).
+		studentDir = repository.NewMemoryStudentDirectory(nil)
 	}
 
 	// 3. Initialize Usecases
@@ -129,6 +134,7 @@ func main() {
 		RpsHandler:         rpsHandler,
 		EvaluationHandler:  evalHandler,
 		DashboardHandler:   dashboardHandler,
+		StudentDirectory:   studentDir,
 	})
 
 	// 6. Start Server

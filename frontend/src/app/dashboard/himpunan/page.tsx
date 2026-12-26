@@ -21,17 +21,13 @@ import {
   Layers,
   Coins,
 } from 'lucide-react';
-import { useUser } from '@/lib/context';
+import { useApp, useUser } from '@/lib/context';
 import { himpunanService } from '@/lib/api';
+import { getErrorMessage } from '@/lib/api/demo-mode';
 import { PageHeader } from '@/components/ui/PageHeader';
 import { StatCard } from '@/components/ui/StatCard';
 import { StatusBadge } from '@/components/ui/StatusBadge';
-import {
-  mockHimpunanProkers,
-  mockHimpunanProposals,
-  mockHimpunanLpjs,
-  mockHimpunanDeviationReports,
-} from '@/lib/mock-data';
+import InlineAlert from '@/components/ui/InlineAlert';
 import {
   HimpunanProker,
   HimpunanProposal,
@@ -42,32 +38,43 @@ import { formatRupiah, formatDateShort } from '@/lib/utils';
 
 export default function HimpunanDashboardPage() {
   const { currentRole } = useUser();
+  const { isAuthenticated } = useApp();
   const [selectedPeriod, setSelectedPeriod] = useState('2024/2025');
-  const [allProkers, setAllProkers] = useState<HimpunanProker[]>(mockHimpunanProkers);
-  const [allProposals, setAllProposals] = useState<HimpunanProposal[]>(mockHimpunanProposals);
-  const [allLpjs, setAllLpjs] = useState<HimpunanLpj[]>(mockHimpunanLpjs);
-  const [deviationReports, setDeviationReports] = useState<HimpunanDeviationReport[]>(
-    mockHimpunanDeviationReports
-  );
+  // Mode demo: service mengembalikan data contoh; mode login: data backend apa adanya.
+  const [allProkers, setAllProkers] = useState<HimpunanProker[]>([]);
+  const [allProposals, setAllProposals] = useState<HimpunanProposal[]>([]);
+  const [allLpjs, setAllLpjs] = useState<HimpunanLpj[]>([]);
+  const [deviationReports, setDeviationReports] = useState<HimpunanDeviationReport[]>([]);
+  const [loadError, setLoadError] = useState<string | null>(null);
 
   useEffect(() => {
+    let active = true;
     Promise.all([
       himpunanService.getProkers(),
       himpunanService.getProposals(),
       himpunanService.getLpjs(),
-    ]).then(([prRes, propRes, lpjRes]) => {
-      const nextProkers = prRes.data && prRes.data.length > 0 ? prRes.data : mockHimpunanProkers;
-      const nextProposals = propRes.data || [];
-      const nextLpjs = lpjRes.data || [];
-      setAllProkers(nextProkers);
-      setAllProposals(nextProposals);
-      setAllLpjs(nextLpjs);
-      const savedReports = himpunanService.getSavedReports();
-      setDeviationReports(
-        himpunanService.buildDeviationReports(nextProkers, nextProposals, nextLpjs, savedReports)
-      );
-    });
-  }, []);
+    ])
+      .then(([prRes, propRes, lpjRes]) => {
+        if (!active) return;
+        const nextProkers = prRes.data || [];
+        const nextProposals = propRes.data || [];
+        const nextLpjs = lpjRes.data || [];
+        setAllProkers(nextProkers);
+        setAllProposals(nextProposals);
+        setAllLpjs(nextLpjs);
+        const savedReports = himpunanService.getSavedReports();
+        setDeviationReports(
+          himpunanService.buildDeviationReports(nextProkers, nextProposals, nextLpjs, savedReports)
+        );
+        setLoadError(null);
+      })
+      .catch((err) => {
+        if (active) setLoadError(`Gagal memuat data himpunan: ${getErrorMessage(err)}`);
+      });
+    return () => {
+      active = false;
+    };
+  }, [isAuthenticated]);
 
   const periodOptions = Array.from(
     new Set(['2024/2025', '2025/2026', '2023/2024', ...allProkers.map((p) => p.periode_kepengurusan)])
@@ -90,6 +97,8 @@ export default function HimpunanDashboardPage() {
 
   return (
     <div className="space-y-6">
+      <InlineAlert message={loadError} onDismiss={() => setLoadError(null)} />
+
       <PageHeader
         title="Program Kerja Himpunan"
         description="Pengelolaan terpadu siklus program kerja: penginputan rencana anggaran, pengajuan proposal terstruktur, pelaporan LPJ & kuitansi sah, verifikasi dan pengesahan Kaprodi, serta analisis deviasi otomatis dan laporan evaluasi."

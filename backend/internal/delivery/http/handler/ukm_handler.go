@@ -32,6 +32,8 @@ func (h *UkmHandler) CreateDirectory(c *gin.Context) {
 		response.BadRequest(c, "Format data UKM tidak valid", err.Error())
 		return
 	}
+	req.ID = ""
+	optionalUUID(&req.DosenPembinaID)
 	created, err := h.usecase.CreateDirectory(&req)
 	if err != nil {
 		response.BadRequest(c, err.Error(), nil)
@@ -47,6 +49,7 @@ func (h *UkmHandler) UpdateDirectory(c *gin.Context) {
 		response.BadRequest(c, "Format pembaruan data UKM tidak valid", err.Error())
 		return
 	}
+	optionalUUID(&req.DosenPembinaID)
 	updated, err := h.usecase.UpdateDirectory(id, &req)
 	if err != nil {
 		response.NotFound(c, err.Error())
@@ -56,7 +59,15 @@ func (h *UkmHandler) UpdateDirectory(c *gin.Context) {
 }
 
 func (h *UkmHandler) GetMemberships(c *gin.Context) {
-	list, err := h.usecase.GetMemberships(c.Query("ukm_id"), c.Query("nim"), c.Query("status"))
+	nim, scoped, ok := studentScope(c)
+	if !ok {
+		return
+	}
+	filterNIM := c.Query("nim")
+	if scoped {
+		filterNIM = nim
+	}
+	list, err := h.usecase.GetMemberships(c.Query("ukm_id"), filterNIM, c.Query("status"))
 	if err != nil {
 		response.InternalServerError(c, "Gagal mengambil keanggotaan UKM: "+err.Error())
 		return
@@ -65,14 +76,27 @@ func (h *UkmHandler) GetMemberships(c *gin.Context) {
 }
 
 func (h *UkmHandler) CreateMembership(c *gin.Context) {
+	nim, scoped, ok := studentScope(c)
+	if !ok {
+		return
+	}
 	var req model.UkmMembership
 	if err := c.ShouldBindJSON(&req); err != nil {
 		response.BadRequest(c, "Format pendaftaran UKM tidak valid", err.Error())
 		return
 	}
+	req.ID = ""
+	if scoped {
+		// Mahasiswa hanya dapat mendaftarkan dirinya sendiri dan tidak dapat
+		// memverifikasi pendaftarannya.
+		req.MahasiswaNIM = nim
+		req.Status = "MENUNGGU"
+		req.DiverifikasiOleh = nil
+		req.DiverifikasiAt = nil
+	}
 	created, err := h.usecase.CreateMembership(&req)
 	if err != nil {
-		response.BadRequest(c, err.Error(), nil)
+		writeUsecaseError(c, err)
 		return
 	}
 	response.Success(c, http.StatusCreated, "Pendaftaran keanggotaan UKM berhasil diajukan", created)

@@ -23,15 +23,16 @@ import { DataTable, DataTableColumn } from '@/components/ui/DataTable';
 import { StatusBadge } from '@/components/ui/StatusBadge';
 import { StatCard } from '@/components/ui/StatCard';
 import Modal from '@/components/ui/Modal';
-import { useUser } from '@/lib/context';
+import InlineAlert from '@/components/ui/InlineAlert';
+import { useApp, useUser } from '@/lib/context';
 import { formatDateShort } from '@/lib/utils';
 import { sertifikatService } from '@/lib/api';
-import { storageSync, STORAGE_KEYS } from '@/lib/storage-sync';
-import { mockStudentCertificates } from '@/lib/mock-data';
+import { getErrorMessage } from '@/lib/api/demo-mode';
 import type { StudentCertificate, CertificateCategory } from '@/lib/types';
 
 export default function VerifikasiSertifikatPage() {
   const { user, currentRole } = useUser();
+  const { isAuthenticated } = useApp();
   const canVerify =
     currentRole === 'DOSEN_VERIFIKATOR' ||
     currentRole === 'DOSEN_WALI' ||
@@ -50,40 +51,38 @@ export default function VerifikasiSertifikatPage() {
 
   const verifierLabel = `${user?.name || 'Dr. Ahmad Fauzi, M.T.'} (Dosen Verifikator)`;
 
-  const refreshData = () => {
-    const data = storageSync.get<StudentCertificate[]>(
-      STORAGE_KEYS.CERTIFICATES,
-      mockStudentCertificates
-    );
-    setCertificates(data);
-    void sertifikatService
-      .getCertificates()
-      .then((res) => {
-        if (res.data && Array.isArray(res.data) && res.data.length > 0) {
-          setCertificates(res.data);
-        }
-      })
-      .catch(() => {
-        // Fallback ke penyimpanan lokal
-      })
-      .finally(() => {
-        setIsLoading(false);
-      });
-  };
+  const [loadError, setLoadError] = useState<string | null>(null);
+  const [isSaving, setIsSaving] = useState(false);
 
   useEffect(() => {
-    refreshData();
-    const handleSync = () => refreshData();
-    window.addEventListener('simpro_storage_change', handleSync);
-    window.addEventListener('focus', handleSync);
-    return () => {
-      window.removeEventListener('simpro_storage_change', handleSync);
-      window.removeEventListener('focus', handleSync);
+    let active = true;
+    const load = () => {
+      sertifikatService
+        .getCertificates()
+        .then((res) => {
+          if (!active) return;
+          setCertificates(res.data || []);
+          setLoadError(null);
+        })
+        .catch((err) => {
+          if (active) setLoadError(`Gagal memuat daftar sertifikat: ${getErrorMessage(err)}`);
+        })
+        .finally(() => {
+          if (active) setIsLoading(false);
+        });
     };
-  }, []);
+    load();
+    window.addEventListener('simpro_storage_change', load);
+    window.addEventListener('focus', load);
+    return () => {
+      active = false;
+      window.removeEventListener('simpro_storage_change', load);
+      window.removeEventListener('focus', load);
+    };
+  }, [isAuthenticated]);
 
-  const handleDecision = (decision: 'TERVERIFIKASI' | 'DITOLAK') => {
-    if (!verifyModal) return;
+  const handleDecision = async (decision: 'TERVERIFIKASI' | 'DITOLAK') => {
+    if (!verifyModal || isSaving) return;
     setActionError(null);
 
     if (decision === 'DITOLAK' && !catatan.trim()) {
@@ -92,30 +91,29 @@ export default function VerifikasiSertifikatPage() {
     }
 
     const isApprove = decision === 'TERVERIFIKASI';
-    const patch: Partial<StudentCertificate> = {
-      status: decision,
-      diverifikasi_oleh: verifierLabel,
-      diverifikasi_at: new Date().toISOString(),
-      alasan_penolakan: isApprove ? undefined : catatan.trim(),
-      catatan_perbaikan: isApprove ? undefined : (catatanPerbaikan.trim() || undefined),
-      updated_at: new Date().toISOString(),
-    };
-
-    const updated = storageSync.update(
-      STORAGE_KEYS.CERTIFICATES,
-      verifyModal.id,
-      patch,
-      mockStudentCertificates
-    );
-    setCertificates(updated);
-    void sertifikatService
+    setIsSaving(true);
+    const res = await sertifikatService
       .verifyCertificate(verifyModal.id, {
         status: decision,
         alasan_penolakan: isApprove ? undefined : catatan.trim(),
         catatan_perbaikan: isApprove ? undefined : (catatanPerbaikan.trim() || undefined),
         verifikator_nama: verifierLabel,
       })
-      .catch(() => {});
+      .catch((err) => {
+        setActionError(`Keputusan verifikasi gagal disimpan: ${getErrorMessage(err)}`);
+        return null;
+      })
+      .finally(() => setIsSaving(false));
+    if (!res) return;
+
+    // Muat ulang dari sumber data agar status mengikuti hasil server.
+    const refreshed = await sertifikatService.getCertificates().catch(() => null);
+    if (refreshed) {
+      setCertificates(refreshed.data || []);
+    } else if (res.data) {
+      const saved = res.data;
+      setCertificates((prev) => prev.map((c) => (c.id === saved.id ? saved : c)));
+    }
     setFeedbackToast({
       type: isApprove ? 'success' : 'danger',
       message: `Sertifikat ${verifyModal.jenis_sertifikasi} milik ${verifyModal.mahasiswa_nama} berhasil ${isApprove ? 'disetujui dan diverifikasi' : 'ditolak dengan catatan perbaikan'}.`,
@@ -249,6 +247,7 @@ export default function VerifikasiSertifikatPage() {
 
   return (
     <div className="space-y-6">
+      <InlineAlert message={loadError} onDismiss={() => setLoadError(null)} />
       <div className="flex items-center gap-2">
         <Link
           href="/dashboard/sertifikat"
@@ -560,6 +559,7 @@ export default function VerifikasiSertifikatPage() {
                   <button
                     type="button"
                     onClick={() => handleDecision('DITOLAK')}
+                    disabled={isSaving}
                     className="btn-danger text-xs px-3.5 py-2 inline-flex items-center gap-1.5"
                   >
                     <XCircle size={14} /> Tolak Berkas
@@ -567,6 +567,7 @@ export default function VerifikasiSertifikatPage() {
                   <button
                     type="button"
                     onClick={() => handleDecision('TERVERIFIKASI')}
+                    disabled={isSaving}
                     className="btn-success text-xs px-3.5 py-2 inline-flex items-center gap-1.5"
                   >
                     <CheckCircle2 size={14} /> Setujui &amp; Kunci Sertifikat

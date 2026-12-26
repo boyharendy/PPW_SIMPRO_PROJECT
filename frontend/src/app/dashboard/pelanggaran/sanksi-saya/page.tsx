@@ -8,9 +8,10 @@ import DataTable from '@/components/ui/DataTable';
 import StatusBadge from '@/components/ui/StatusBadge';
 import Modal from '@/components/ui/Modal';
 import SanctionDetailModal from '@/components/pelanggaran/SanctionDetailModal';
-import { useUser } from '@/lib/context';
+import { useApp, useUser } from '@/lib/context';
 import { pelanggaranService } from '@/lib/api';
-import { mockStudentViolations, mockSanctionActivityLogs } from '@/lib/mock-data';
+import { getErrorMessage } from '@/lib/api/demo-mode';
+import InlineAlert from '@/components/ui/InlineAlert';
 import type { SanctionActivityLog, StudentViolation } from '@/lib/types';
 import { formatDate } from '@/lib/utils';
 import {
@@ -27,8 +28,11 @@ import {
 export default function SanksiSayaPage() {
   const router = useRouter();
   const { currentRole } = useUser();
-  const [logs, setLogs] = useState<SanctionActivityLog[]>(mockSanctionActivityLogs);
-  const [violations, setViolations] = useState<StudentViolation[]>(mockStudentViolations);
+  const { isAuthenticated } = useApp();
+  const [logs, setLogs] = useState<SanctionActivityLog[]>([]);
+  const [violations, setViolations] = useState<StudentViolation[]>([]);
+  const [loaded, setLoaded] = useState(false);
+  const [pageError, setPageError] = useState<string | null>(null);
   const [showModal, setShowModal] = useState(false);
   const [detailLog, setDetailLog] = useState<SanctionActivityLog | null>(null);
 
@@ -44,28 +48,34 @@ export default function SanksiSayaPage() {
     }
     if (currentRole !== 'MAHASISWA') return;
 
-    pelanggaranService
-      .getViolations()
-      .then((res) => {
-        if (res.data && Array.isArray(res.data) && res.data.length > 0) setViolations(res.data);
+    let active = true;
+    Promise.all([pelanggaranService.getViolations(), pelanggaranService.getSanctionLogs()])
+      .then(([violationRes, sanctionRes]) => {
+        if (!active) return;
+        setViolations(violationRes.data);
+        setLogs(sanctionRes.data);
+        setPageError(null);
       })
-      .catch(() => {});
-
-    pelanggaranService
-      .getSanctionLogs()
-      .then((res) => {
-        if (res.data && Array.isArray(res.data) && res.data.length > 0) setLogs(res.data);
+      .catch((err) => {
+        if (active) setPageError(`Gagal memuat data sanksi: ${getErrorMessage(err)}`);
       })
-      .catch(() => {});
-  }, [currentRole, isVerifier, router]);
+      .finally(() => {
+        if (active) setLoaded(true);
+      });
+    return () => {
+      active = false;
+    };
+  }, [currentRole, isVerifier, router, isAuthenticated]);
 
-  // Kasus aktif mahasiswa bersangkutan
-  const activeViolation =
-    violations.find((v) => v.mahasiswa_nim === '220101088') ||
-    violations[0] ||
-    mockStudentViolations[0];
+  // Kasus aktif mahasiswa bersangkutan. Saat login, backend hanya mengirim kasus
+  // milik akun ini; NIM contoh hanya dipakai di mode demo.
+  const activeViolation: StudentViolation | null = isAuthenticated
+    ? violations.find((v) => v.status_sanksi !== 'SELESAI') || violations[0] || null
+    : violations.find((v) => v.mahasiswa_nim === '220101088') || violations[0] || null;
 
-  const myLogs = logs.filter((l) => l.violation_id === activeViolation.id || l.mahasiswa_nim === activeViolation.mahasiswa_nim);
+  const myLogs = activeViolation
+    ? logs.filter((l) => l.violation_id === activeViolation.id || l.mahasiswa_nim === activeViolation.mahasiswa_nim)
+    : [];
 
   // Form states
   const [tanggal, setTanggal] = useState('2024-11-03');
@@ -83,7 +93,7 @@ export default function SanksiSayaPage() {
     .filter((l) => l.status === 'MENUNGGU')
     .reduce((acc, l) => acc + l.durasi_jam, 0);
 
-  const remaining = Math.max(0, activeViolation.total_jam_sanksi - totalVerified);
+  const remaining = activeViolation ? Math.max(0, activeViolation.total_jam_sanksi - totalVerified) : 0;
 
   const handleFileSelect = (file: File) => {
     setFileName(file.name);
@@ -100,12 +110,11 @@ export default function SanksiSayaPage() {
     }
   };
 
-  const handleSaveActivity = () => {
-    if (!lokasi || !uraian) return;
+  const handleSaveActivity = async () => {
+    if (!activeViolation || !lokasi || !uraian) return;
     const durasi = parseInt(durasiJam) || 2;
 
-    const newLog: SanctionActivityLog = {
-      id: `sact-${Date.now()}`,
+    const newLog: Partial<SanctionActivityLog> = {
       violation_id: activeViolation.id,
       mahasiswa_nim: activeViolation.mahasiswa_nim,
       mahasiswa_nama: activeViolation.mahasiswa_nama,
@@ -114,12 +123,15 @@ export default function SanksiSayaPage() {
       lokasi,
       uraian_kegiatan: uraian,
       bukti_url: fileDataUrl || (fileName ? `/uploads/${fileName}` : '/docs/bukti-sanksi-default.pdf'),
-      status: 'MENUNGGU',
-      created_at: new Date().toISOString(),
     };
 
-    setLogs([newLog, ...logs]);
-    void pelanggaranService.createSanctionLog(newLog);
+    try {
+      const { data: saved } = await pelanggaranService.createSanctionLog(newLog);
+      setLogs((prev) => [saved, ...prev.filter((l) => l.id !== saved.id)]);
+    } catch (err) {
+      alert(`Gagal menyimpan kegiatan sanksi: ${getErrorMessage(err)}`);
+      return;
+    }
     setShowModal(false);
     setLokasi('');
     setUraian('');
@@ -239,8 +251,27 @@ export default function SanksiSayaPage() {
     },
   ];
 
+  if (!activeViolation) {
+    return (
+      <div className="space-y-6">
+        <InlineAlert message={pageError} onDismiss={() => setPageError(null)} />
+        <div className="p-8 rounded-xl border border-slate-200 bg-white text-center max-w-xl mx-auto my-12 space-y-3">
+          <CheckCircle2 className="h-10 w-10 text-emerald-500 mx-auto" />
+          <h3 className="text-base font-bold text-slate-900">
+            {loaded ? 'Tidak ada kasus pelanggaran tercatat' : 'Memuat data sanksi...'}
+          </h3>
+          {loaded && (
+            <p className="text-xs text-slate-600">Anda tidak memiliki kewajiban jam sanksi sosial saat ini.</p>
+          )}
+        </div>
+      </div>
+    );
+  }
+
   return (
     <div className="space-y-6">
+      <InlineAlert message={pageError} onDismiss={() => setPageError(null)} />
+
       <div className="flex items-center gap-2 text-xs font-semibold text-slate-500">
         <Link href="/dashboard/pelanggaran" className="hover:text-blue-600 flex items-center gap-1">
           <ArrowLeft className="h-3.5 w-3.5" />

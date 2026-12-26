@@ -7,8 +7,10 @@ import DataTable from '@/components/ui/DataTable';
 import StatusBadge from '@/components/ui/StatusBadge';
 import StatCard from '@/components/ui/StatCard';
 import Modal from '@/components/ui/Modal';
-import { useUser } from '@/lib/context';
-import { supabasePerwalian } from '@/lib/supabase';
+import InlineAlert from '@/components/ui/InlineAlert';
+import { useApp, useUser } from '@/lib/context';
+import { perwalianService } from '@/lib/api/services/perwalian.service';
+import { getErrorMessage } from '@/lib/api/demo-mode';
 import { mockPerwalianRecurringIssues } from '@/lib/mock-data';
 import type { PerwalianRecurringIssue, ClassPerwalianReport, DosenWaliSessionReport } from '@/lib/types';
 import { formatDate } from '@/lib/utils';
@@ -36,6 +38,7 @@ interface ExtendedIssue extends PerwalianRecurringIssue {
 
 export default function RekapPerwalianPage() {
   const { currentRole } = useUser();
+  const { isAuthenticated } = useApp();
   const canAccessRecap =
     currentRole === 'KAPRODI' || currentRole === 'DOSEN_WALI' || currentRole === 'ADMIN_PRODI';
   const isKaprodi = currentRole === 'KAPRODI';
@@ -65,20 +68,27 @@ export default function RekapPerwalianPage() {
   const [dosenSessions, setDosenSessions] = useState<DosenWaliSessionReport[]>([]);
   const [loading, setLoading] = useState(true);
 
+  const [loadError, setLoadError] = useState<string | null>(null);
+
   useEffect(() => {
-    setLoading(true);
-    Promise.all([
-      supabasePerwalian.getLaporanAll(),
-      supabasePerwalian.getSesiAll()
-    ]).then(([reports, sessions]) => {
-      setClassReports(reports);
-      setDosenSessions(sessions);
-      setLoading(false);
-    }).catch((err) => {
-      console.error('Gagal memuat data rekap perwalian:', err);
-      setLoading(false);
-    });
-  }, []);
+    let active = true;
+    Promise.all([perwalianService.getClassReports(), perwalianService.getAdvisorSessions()])
+      .then(([reportsRes, sessionsRes]) => {
+        if (!active) return;
+        setClassReports(reportsRes.data);
+        setDosenSessions(sessionsRes.data);
+        setLoadError(null);
+      })
+      .catch((err) => {
+        if (active) setLoadError(`Gagal memuat data rekap perwalian: ${getErrorMessage(err)}`);
+      })
+      .finally(() => {
+        if (active) setLoading(false);
+      });
+    return () => {
+      active = false;
+    };
+  }, [isAuthenticated]);
 
   const verifiedReports = classReports.filter((r) => r.status === 'TERVERIFIKASI');
 
@@ -228,6 +238,8 @@ export default function RekapPerwalianPage() {
           <span>Kembali ke Laporan Perwalian</span>
         </Link>
       </div>
+
+      <InlineAlert message={loadError} onDismiss={() => setLoadError(null)} />
 
       <PageHeader
         title="Rekapitulasi Laporan & Analisis Isu Perwalian"

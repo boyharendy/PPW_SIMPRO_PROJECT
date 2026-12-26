@@ -6,6 +6,7 @@ import (
 	"simpro-backend/internal/delivery/http/handler"
 	"simpro-backend/internal/delivery/http/middleware"
 	"simpro-backend/internal/model"
+	"simpro-backend/internal/repository"
 )
 
 type RouterParams struct {
@@ -28,6 +29,17 @@ type RouterParams struct {
 	RpsHandler         *handler.RpsHandler
 	EvaluationHandler  *handler.EvaluationHandler
 	DashboardHandler   *handler.DashboardHandler
+	// StudentDirectory memetakan akun login ke NIM untuk membatasi peran
+	// mahasiswa ke datanya sendiri (Modul 1–6). Bila nil, permintaan dari
+	// peran mahasiswa ditolak (fail closed).
+	StudentDirectory repository.StudentDirectory
+}
+
+func studentLookup(dir repository.StudentDirectory) func(string) (string, error) {
+	if dir == nil {
+		return nil
+	}
+	return dir.FindNomorIndukByUserID
 }
 
 func SetupRouter(params RouterParams) *gin.Engine {
@@ -39,6 +51,8 @@ func SetupRouter(params RouterParams) *gin.Engine {
 
 	// Apply CORS
 	r.Use(middleware.CORSMiddleware(params.Config.FrontendURL))
+
+	resolveStudent := middleware.ResolveStudentIdentity(studentLookup(params.StudentDirectory))
 
 	// API Group
 	api := r.Group(params.Config.APIPrefix)
@@ -85,12 +99,14 @@ func SetupRouter(params RouterParams) *gin.Engine {
 		users := api.Group("/users")
 		users.Use(middleware.AuthMiddleware(params.Config.JWTSecret))
 		{
-			users.GET("", params.UserHandler.GetUsers)
-			users.POST("", params.UserHandler.CreateUser)
+			// Pengelolaan akun hanya untuk Kaprodi & Admin Prodi (halaman Pengaturan Peran).
+			userAdmins := middleware.RequireRole(model.RoleKaprodi, model.RoleAdminProdi)
+			users.GET("", userAdmins, params.UserHandler.GetUsers)
+			users.POST("", userAdmins, params.UserHandler.CreateUser)
 			users.GET("/roles", params.UserHandler.GetRoles)
-			users.GET("/:id", params.UserHandler.GetUserByID)
-			users.PUT("/:id", params.UserHandler.UpdateUser)
-			users.DELETE("/:id", params.UserHandler.DeleteUser)
+			users.GET("/:id", userAdmins, params.UserHandler.GetUserByID)
+			users.PUT("/:id", userAdmins, params.UserHandler.UpdateUser)
+			users.DELETE("/:id", userAdmins, params.UserHandler.DeleteUser)
 		}
 
 		// Reference Data Routes (Protected)
@@ -108,10 +124,11 @@ func SetupRouter(params RouterParams) *gin.Engine {
 		// Modul 1: Laporan Perwalian (Protected)
 		if params.PerwalianHandler != nil {
 			perwalian := api.Group("/perwalian")
-			perwalian.Use(middleware.AuthMiddleware(params.Config.JWTSecret))
+			perwalian.Use(middleware.AuthMiddleware(params.Config.JWTSecret), resolveStudent)
 			{
 				perwalian.GET("/kelas", middleware.RequireRole(model.RoleKetuaKelas, model.RoleDosenWali, model.RoleKaprodi, model.RoleAdminProdi), params.PerwalianHandler.GetClassReports)
 				perwalian.POST("/kelas", middleware.RequireRole(model.RoleKetuaKelas), params.PerwalianHandler.CreateClassReport)
+				perwalian.PUT("/kelas/:id", middleware.RequireRole(model.RoleKetuaKelas), params.PerwalianHandler.UpdateClassReport)
 				perwalian.PATCH("/kelas/:id/verify", middleware.RequireRole(model.RoleDosenWali), params.PerwalianHandler.VerifyClassReport)
 				perwalian.GET("/sesi", middleware.RequireRole(model.RoleDosenWali, model.RoleKaprodi, model.RoleAdminProdi), params.PerwalianHandler.GetAdvisorSessions)
 				perwalian.POST("/sesi", middleware.RequireRole(model.RoleDosenWali), params.PerwalianHandler.CreateAdvisorSession)
@@ -122,12 +139,14 @@ func SetupRouter(params RouterParams) *gin.Engine {
 		// Modul 2: Beasiswa & Jam Karya Mahasiswa (Protected)
 		if params.BeasiswaHandler != nil {
 			beasiswa := api.Group("/beasiswa")
-			beasiswa.Use(middleware.AuthMiddleware(params.Config.JWTSecret))
+			beasiswa.Use(middleware.AuthMiddleware(params.Config.JWTSecret), resolveStudent)
 			{
 				beasiswa.GET("/recipients", middleware.RequireRole(model.RoleMahasiswa, model.RoleAdminProdi, model.RoleKaprodi, model.RoleDosenVerifikator), params.BeasiswaHandler.GetRecipients)
 				beasiswa.POST("/recipients", middleware.RequireRole(model.RoleAdminProdi, model.RoleKaprodi), params.BeasiswaHandler.CreateRecipient)
+				beasiswa.PATCH("/recipients/:id/status", middleware.RequireRole(model.RoleAdminProdi, model.RoleKaprodi), params.BeasiswaHandler.UpdateRecipientStatus)
 				beasiswa.GET("/logs", middleware.RequireRole(model.RoleMahasiswa, model.RoleAdminProdi, model.RoleKaprodi, model.RoleDosenVerifikator), params.BeasiswaHandler.GetWorkLogs)
 				beasiswa.POST("/logs", middleware.RequireRole(model.RoleMahasiswa), params.BeasiswaHandler.CreateWorkLog)
+				beasiswa.PUT("/logs/:id", middleware.RequireRole(model.RoleMahasiswa), params.BeasiswaHandler.UpdateWorkLog)
 				beasiswa.POST("/logs/:id/verify", middleware.RequireRole(model.RoleDosenVerifikator, model.RoleKaprodi), params.BeasiswaHandler.VerifyWorkLog)
 				beasiswa.GET("/recap", middleware.RequireRole(model.RoleAdminProdi, model.RoleKaprodi, model.RoleDosenVerifikator), params.BeasiswaHandler.GetRecap)
 			}
@@ -139,6 +158,7 @@ func SetupRouter(params RouterParams) *gin.Engine {
 			pelanggaran.Use(
 				middleware.AuthMiddleware(params.Config.JWTSecret),
 				middleware.DenyRoleWithMessage(model.RoleAdminProdi, "Akses ditolak: Admin Prodi tidak diperbolehkan mengakses data pelanggaran mahasiswa"),
+				resolveStudent,
 			)
 			{
 				pelanggaran.GET("", middleware.RequireRole(model.RoleKaprodi, model.RoleDosen, model.RoleDosenWali, model.RoleDosenVerifikator, model.RoleMahasiswa), params.PelanggaranHandler.GetViolations)
@@ -159,8 +179,9 @@ func SetupRouter(params RouterParams) *gin.Engine {
 				ukm.GET("/directories", params.UkmHandler.GetDirectories)
 				ukm.POST("/directories", middleware.RequireRole(model.RoleAdminProdi, model.RoleKaprodi), params.UkmHandler.CreateDirectory)
 				ukm.PUT("/directories/:id", middleware.RequireRole(model.RoleAdminProdi, model.RoleDosenPembina, model.RoleKaprodi), params.UkmHandler.UpdateDirectory)
-				ukm.GET("/memberships", params.UkmHandler.GetMemberships)
-				ukm.POST("/memberships", middleware.RequireRole(model.RoleMahasiswa, model.RoleAdminProdi, model.RoleDosenPembina, model.RoleKaprodi), params.UkmHandler.CreateMembership)
+				// Data keanggotaan bersifat pribadi: mahasiswa hanya melihat/mendaftarkan dirinya sendiri.
+				ukm.GET("/memberships", resolveStudent, params.UkmHandler.GetMemberships)
+				ukm.POST("/memberships", middleware.RequireRole(model.RoleMahasiswa, model.RoleAdminProdi, model.RoleDosenPembina, model.RoleKaprodi), resolveStudent, params.UkmHandler.CreateMembership)
 				ukm.POST("/memberships/:id/verify", middleware.RequireRole(model.RoleDosenPembina, model.RoleKaprodi), params.UkmHandler.VerifyMembership)
 				ukm.GET("/recap", params.UkmHandler.GetRecap)
 			}
@@ -175,9 +196,11 @@ func SetupRouter(params RouterParams) *gin.Engine {
 				himpunan.POST("/prokers", middleware.RequireRole(model.RolePengurusHimpunan, model.RoleHimpunan, model.RoleKaprodi), params.HimpunanHandler.CreateProker)
 				himpunan.GET("/proposals", params.HimpunanHandler.GetProposals)
 				himpunan.POST("/proposals", middleware.RequireRole(model.RolePengurusHimpunan, model.RoleHimpunan, model.RoleKaprodi), params.HimpunanHandler.CreateProposal)
+				himpunan.PUT("/proposals/:id/revise", middleware.RequireRole(model.RolePengurusHimpunan, model.RoleHimpunan, model.RoleKaprodi), params.HimpunanHandler.ReviseProposal)
 				himpunan.POST("/proposals/:id/verify", middleware.RequireRole(model.RoleKaprodi), params.HimpunanHandler.VerifyProposal)
 				himpunan.GET("/lpjs", params.HimpunanHandler.GetLpjs)
 				himpunan.POST("/lpjs", middleware.RequireRole(model.RolePengurusHimpunan, model.RoleHimpunan, model.RoleKaprodi), params.HimpunanHandler.CreateLpj)
+				himpunan.PUT("/lpjs/:id/revise", middleware.RequireRole(model.RolePengurusHimpunan, model.RoleHimpunan, model.RoleKaprodi), params.HimpunanHandler.ReviseLpj)
 				himpunan.POST("/lpjs/:id/verify", middleware.RequireRole(model.RoleKaprodi), params.HimpunanHandler.VerifyLpj)
 				himpunan.GET("/analysis", params.HimpunanHandler.GetAnalysis)
 			}
@@ -186,12 +209,17 @@ func SetupRouter(params RouterParams) *gin.Engine {
 		// Modul 6: Sertifikat Bahasa & Profesi (Protected)
 		if params.SertifikatHandler != nil {
 			sertifikat := api.Group("/sertifikat")
-			sertifikat.Use(middleware.AuthMiddleware(params.Config.JWTSecret))
+			sertifikat.Use(middleware.AuthMiddleware(params.Config.JWTSecret), resolveStudent)
 			{
+				certificateWriters := middleware.RequireRole(model.RoleMahasiswa, model.RoleDosenVerifikator, model.RoleKaprodi)
+				// Verifikator selaras SKPL FR-23 s.d. FR-25 (lihat halaman Sertifikat).
+				certificateVerifiers := middleware.RequireRole(model.RoleDosenVerifikator, model.RoleDosenWali, model.RoleDosen, model.RoleKaprodi)
 				sertifikat.GET("", params.SertifikatHandler.GetCertificates)
-				sertifikat.POST("", middleware.RequireRole(model.RoleMahasiswa, model.RoleDosenVerifikator, model.RoleKaprodi), params.SertifikatHandler.CreateCertificate)
-				sertifikat.POST("/:id/verify", middleware.RequireRole(model.RoleDosenVerifikator, model.RoleKaprodi), params.SertifikatHandler.VerifyCertificate)
+				sertifikat.POST("", certificateWriters, params.SertifikatHandler.CreateCertificate)
 				sertifikat.GET("/recap", params.SertifikatHandler.GetRecap)
+				sertifikat.PUT("/:id", certificateWriters, params.SertifikatHandler.UpdateCertificate)
+				sertifikat.DELETE("/:id", certificateWriters, params.SertifikatHandler.DeleteCertificate)
+				sertifikat.POST("/:id/verify", certificateVerifiers, params.SertifikatHandler.VerifyCertificate)
 			}
 		}
 

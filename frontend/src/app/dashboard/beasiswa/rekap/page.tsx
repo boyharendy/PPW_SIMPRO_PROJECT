@@ -7,8 +7,10 @@ import DataTable from '@/components/ui/DataTable';
 import StatusBadge from '@/components/ui/StatusBadge';
 import StatCard from '@/components/ui/StatCard';
 import Modal from '@/components/ui/Modal';
-import { useUser } from '@/lib/context';
-import { supabaseBeasiswa } from '@/lib/supabase';
+import InlineAlert from '@/components/ui/InlineAlert';
+import { useApp, useUser } from '@/lib/context';
+import { beasiswaService } from '@/lib/api/services/beasiswa.service';
+import { getErrorMessage } from '@/lib/api/demo-mode';
 import type { ScholarshipRecipient } from '@/lib/types';
 import {
   ArrowLeft,
@@ -29,6 +31,8 @@ import {
 
 export default function RekapBeasiswaPage() {
   const { currentRole } = useUser();
+  const { isAuthenticated } = useApp();
+  const [loadError, setLoadError] = useState<string | null>(null);
   const canAccessRecap =
     currentRole === 'ADMIN_PRODI' ||
     currentRole === 'KAPRODI' ||
@@ -41,15 +45,24 @@ export default function RekapBeasiswaPage() {
   const [selectedSemester, setSelectedSemester] = useState<string>('2024/2025 Ganjil');
 
   useEffect(() => {
-    setLoading(true);
-    supabaseBeasiswa.getPenerimaAll().then((data) => {
-      setRecipients(data);
-      setLoading(false);
-    }).catch((err) => {
-      console.error('Gagal memuat data penerima beasiswa:', err);
-      setLoading(false);
-    });
-  }, []);
+    let active = true;
+    beasiswaService
+      .getRecipients()
+      .then((res) => {
+        if (!active) return;
+        setRecipients(res.data);
+        setLoadError(null);
+      })
+      .catch((err) => {
+        if (active) setLoadError(`Gagal memuat data penerima beasiswa: ${getErrorMessage(err)}`);
+      })
+      .finally(() => {
+        if (active) setLoading(false);
+      });
+    return () => {
+      active = false;
+    };
+  }, [isAuthenticated]);
 
   const [selectedAtRiskStudent, setSelectedAtRiskStudent] = useState<ScholarshipRecipient | null>(null);
   const [warningMessage, setWarningMessage] = useState('');
@@ -232,6 +245,8 @@ export default function RekapBeasiswaPage() {
           <span>Kembali ke Daftar Beasiswa</span>
         </Link>
       </div>
+
+      <InlineAlert message={loadError} onDismiss={() => setLoadError(null)} />
 
       <PageHeader
         title="Rekapitulasi Pemenuhan Jam Karya Beasiswa"

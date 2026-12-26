@@ -23,17 +23,13 @@ import {
   Filter,
   Coins,
 } from 'lucide-react';
-import { useUser } from '@/lib/context';
+import { useApp, useUser } from '@/lib/context';
 import { himpunanService } from '@/lib/api';
+import { getErrorMessage } from '@/lib/api/demo-mode';
 import { PageHeader } from '@/components/ui/PageHeader';
 import { StatCard } from '@/components/ui/StatCard';
 import { StatusBadge } from '@/components/ui/StatusBadge';
-import {
-  mockHimpunanProkers,
-  mockHimpunanProposals,
-  mockHimpunanLpjs,
-  mockHimpunanDeviationReports,
-} from '@/lib/mock-data';
+import InlineAlert from '@/components/ui/InlineAlert';
 import {
   HimpunanProker,
   HimpunanProposal,
@@ -44,16 +40,18 @@ import { formatRupiah } from '@/lib/utils';
 
 export default function HimpunanAnalisisPage() {
   const { currentRole } = useUser();
+  const { isAuthenticated } = useApp();
   const [viewTab, setViewTab] = useState<'KEGIATAN' | 'PERIODE'>('KEGIATAN');
+  const [loadError, setLoadError] = useState<string | null>(null);
 
-  // Dynamic Modul 5 Data State
-  const [prokers, setProkers] = useState<HimpunanProker[]>(mockHimpunanProkers);
-  const [proposals, setProposals] = useState<HimpunanProposal[]>(mockHimpunanProposals);
-  const [lpjs, setLpjs] = useState<HimpunanLpj[]>(mockHimpunanLpjs);
-  const [savedReports, setSavedReports] = useState<HimpunanDeviationReport[]>(mockHimpunanDeviationReports);
+  // Dynamic Modul 5 Data State (mode demo: data contoh dari service; mode login: data backend)
+  const [prokers, setProkers] = useState<HimpunanProker[]>([]);
+  const [proposals, setProposals] = useState<HimpunanProposal[]>([]);
+  const [lpjs, setLpjs] = useState<HimpunanLpj[]>([]);
+  const [savedReports, setSavedReports] = useState<HimpunanDeviationReport[]>([]);
 
   // Activity-Level & Period State
-  const [selectedProkerId, setSelectedProkerId] = useState<string>(mockHimpunanProkers[0]?.id || 'proker-1');
+  const [selectedProkerId, setSelectedProkerId] = useState<string>('');
   const [selectedPeriod, setSelectedPeriod] = useState<string>('2024/2025');
   const [thresholdPercent, setThresholdPercent] = useState<number>(15);
 
@@ -87,14 +85,17 @@ export default function HimpunanAnalisisPage() {
   const isKaprodi = currentRole === 'KAPRODI';
 
   useEffect(() => {
+    let active = true;
     Promise.all([
       himpunanService.getProkers(),
       himpunanService.getProposals(),
       himpunanService.getLpjs(),
     ]).then(([prRes, propRes, lpjRes]) => {
-      const nextProkers = prRes.data && prRes.data.length > 0 ? prRes.data : mockHimpunanProkers;
-      const nextProposals = propRes.data || mockHimpunanProposals;
-      const nextLpjs = lpjRes.data || mockHimpunanLpjs;
+      if (!active) return;
+      setLoadError(null);
+      const nextProkers = prRes.data || [];
+      const nextProposals = propRes.data || [];
+      const nextLpjs = lpjRes.data || [];
       const nextSaved = himpunanService.getSavedReports();
       setProkers(nextProkers);
       setProposals(nextProposals);
@@ -115,15 +116,20 @@ export default function HimpunanAnalisisPage() {
       const targetId =
         queryProkerId && nextProkers.some((p) => p.id === queryProkerId)
           ? queryProkerId
-          : nextProkers[0]?.id || 'proker-1';
+          : nextProkers[0]?.id || '';
       setSelectedProkerId(targetId);
       const targetRep = built.find((r) => r.proker_id === targetId) || built[0];
       if (targetRep) {
         setEditableNarrative(targetRep.ringkasan_evaluasi_disunting || targetRep.ringkasan_evaluasi_draf || '');
       }
+    }).catch((err) => {
+      if (active) setLoadError(`Gagal memuat data analisis himpunan: ${getErrorMessage(err)}`);
     });
+    return () => {
+      active = false;
+    };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
+  }, [isAuthenticated]);
 
   // When selected proker changes, update single activity narrative
   const handleSelectProker = (id: string) => {
@@ -200,6 +206,8 @@ export default function HimpunanAnalisisPage() {
 
   return (
     <div className="space-y-6">
+      <InlineAlert message={loadError} onDismiss={() => setLoadError(null)} />
+
       <PageHeader
         title="Pusat Analisis Deviasi &amp; Pelaporan Mutu Himpunan"
         description="Sistem secara otomatis mengolah Laporan per Kegiatan setelah LPJ disahkan Kaprodi, dan Laporan Periode pada akhir masa kepengurusan. Kaprodi dapat menyunting serta menerbitkan ringkasan naratif resmi serta memantau kepatuhan deviasi proker."

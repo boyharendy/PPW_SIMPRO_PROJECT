@@ -18,6 +18,8 @@ type HimpunanUsecase interface {
 	CreateLpj(l *model.HimpunanLpj) (*model.HimpunanLpj, error)
 	VerifyLpjByKaprodi(id string, req *model.VerifyHimpunanRequest) (*model.HimpunanLpj, error)
 	GetDeviationAnalysis() ([]*model.HimpunanDeviationReport, error)
+	ReviseProposal(id string, req *model.ReviseHimpunanRequest) (*model.HimpunanProposal, error)
+	ReviseLpj(id string, req *model.ReviseHimpunanRequest) (*model.HimpunanLpj, error)
 }
 
 type himpunanUsecase struct {
@@ -58,6 +60,18 @@ func (u *himpunanUsecase) VerifyProposalByKaprodi(id string, req *model.VerifyHi
 	if (act == "REVISE" || act == "REJECT") && strings.TrimSpace(req.Catatan) == "" {
 		return nil, errors.New("catatan Kaprodi wajib diisi saat meminta revisi atau menolak")
 	}
+	existing, err := u.repo.FindProposalByID(id)
+	if err != nil {
+		return nil, err
+	}
+	if existing == nil {
+		err = ensureAwaitingDecision(false, "", "proposal")
+	} else {
+		err = ensureAwaitingDecision(true, existing.Status, "proposal")
+	}
+	if err != nil {
+		return nil, err
+	}
 	return u.repo.VerifyProposalByKaprodi(id, act, req.Catatan, req.KaprodiNama)
 }
 
@@ -79,6 +93,18 @@ func (u *himpunanUsecase) VerifyLpjByKaprodi(id string, req *model.VerifyHimpuna
 	}
 	if (act == "REVISE" || act == "REJECT") && strings.TrimSpace(req.Catatan) == "" {
 		return nil, errors.New("catatan Kaprodi wajib diisi saat meminta revisi atau menolak LPJ")
+	}
+	existing, err := u.repo.FindLpjByID(id)
+	if err != nil {
+		return nil, err
+	}
+	if existing == nil {
+		err = ensureAwaitingDecision(false, "", "LPJ")
+	} else {
+		err = ensureAwaitingDecision(true, existing.Status, "LPJ")
+	}
+	if err != nil {
+		return nil, err
 	}
 	return u.repo.VerifyLpjByKaprodi(id, act, req.Catatan, req.KaprodiNama)
 }

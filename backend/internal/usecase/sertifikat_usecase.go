@@ -11,7 +11,11 @@ import (
 
 type SertifikatUsecase interface {
 	GetCertificates(kategori, status, nim string) ([]*model.StudentCertificate, error)
-	CreateCertificate(cert *model.StudentCertificate) (*model.StudentCertificate, error)
+	// ownerNIM diisi untuk mahasiswa agar hanya sertifikat miliknya yang bisa
+	// dibuat, diubah, atau dihapus. Kosong untuk dosen/kaprodi.
+	CreateCertificate(cert *model.StudentCertificate, ownerNIM string) (*model.StudentCertificate, error)
+	UpdateCertificate(id string, cert *model.StudentCertificate, ownerNIM string) (*model.StudentCertificate, error)
+	DeleteCertificate(id string, ownerNIM string) error
 	VerifyCertificate(id string, req *model.VerifyCertificateRequest) (*model.StudentCertificate, error)
 	GetRecap() (*model.CertificateRecap, error)
 }
@@ -28,11 +32,76 @@ func (u *sertifikatUsecase) GetCertificates(kategori, status, nim string) ([]*mo
 	return u.repo.FindAll(kategori, status, nim)
 }
 
-func (u *sertifikatUsecase) CreateCertificate(cert *model.StudentCertificate) (*model.StudentCertificate, error) {
-	if strings.TrimSpace(cert.MahasiswaNIM) == "" || strings.TrimSpace(cert.JenisSertifikasi) == "" || strings.TrimSpace(cert.NomorSertifikat) == "" {
-		return nil, errors.New("NIM mahasiswa, jenis sertifikasi, dan nomor sertifikat wajib diisi")
+func (u *sertifikatUsecase) CreateCertificate(cert *model.StudentCertificate, ownerNIM string) (*model.StudentCertificate, error) {
+	if ownerNIM != "" {
+		cert.MahasiswaNIM = ownerNIM
+	}
+	if err := validateCertificateInput(cert); err != nil {
+		return nil, err
 	}
 	return u.repo.Create(cert)
+}
+
+func (u *sertifikatUsecase) UpdateCertificate(id string, cert *model.StudentCertificate, ownerNIM string) (*model.StudentCertificate, error) {
+	existing, err := u.repo.FindByID(id)
+	if err != nil {
+		return nil, err
+	}
+	if existing == nil {
+		return nil, notFound("sertifikat tidak ditemukan")
+	}
+	if ownerNIM != "" && existing.MahasiswaNIM != ownerNIM {
+		return nil, accessDenied("sertifikat ini bukan milik Anda")
+	}
+	if existing.Status != "DRAF" && existing.Status != "DITOLAK" {
+		return nil, invalidState("hanya sertifikat berstatus DRAF atau DITOLAK yang dapat diubah")
+	}
+	// NIM pemilik tidak boleh dipindahkan lewat edit.
+	cert.MahasiswaNIM = existing.MahasiswaNIM
+	if err := validateCertificateInput(cert); err != nil {
+		return nil, err
+	}
+	return u.repo.Update(id, cert)
+}
+
+func (u *sertifikatUsecase) DeleteCertificate(id string, ownerNIM string) error {
+	existing, err := u.repo.FindByID(id)
+	if err != nil {
+		return err
+	}
+	if existing == nil {
+		return notFound("sertifikat tidak ditemukan")
+	}
+	if ownerNIM != "" && existing.MahasiswaNIM != ownerNIM {
+		return accessDenied("sertifikat ini bukan milik Anda")
+	}
+	if existing.Status != "DRAF" {
+		return invalidState("hanya draf sertifikat yang dapat dihapus")
+	}
+	return u.repo.Delete(id)
+}
+
+// validateCertificateInput menormalkan status masukan (hanya DRAF atau
+// MENUNGGU; status verifikasi hanya lewat endpoint verifikasi) dan memeriksa
+// isian wajib.
+func validateCertificateInput(cert *model.StudentCertificate) error {
+	switch strings.ToUpper(strings.TrimSpace(cert.Status)) {
+	case "", "MENUNGGU":
+		cert.Status = "MENUNGGU"
+	case "DRAF":
+		cert.Status = "DRAF"
+	default:
+		return errors.New("status sertifikat hanya boleh DRAF atau MENUNGGU")
+	}
+	cert.AlasanPenolakan = nil
+	cert.CatatanPerbaikan = nil
+	cert.DiverifikasiOleh = nil
+	cert.DiverifikasiOlehID = nil
+	cert.DiverifikasiAt = nil
+	if strings.TrimSpace(cert.MahasiswaNIM) == "" || strings.TrimSpace(cert.JenisSertifikasi) == "" || strings.TrimSpace(cert.NomorSertifikat) == "" {
+		return errors.New("NIM mahasiswa, jenis sertifikasi, dan nomor sertifikat wajib diisi")
+	}
+	return nil
 }
 
 func (u *sertifikatUsecase) VerifyCertificate(id string, req *model.VerifyCertificateRequest) (*model.StudentCertificate, error) {
@@ -42,6 +111,16 @@ func (u *sertifikatUsecase) VerifyCertificate(id string, req *model.VerifyCertif
 	}
 	if status == "DITOLAK" && strings.TrimSpace(req.AlasanPenolakan) == "" {
 		return nil, errors.New("alasan penolakan wajib diisi saat menolak sertifikat")
+	}
+	existing, err := u.repo.FindByID(id)
+	if err != nil {
+		return nil, err
+	}
+	if existing == nil {
+		return nil, notFound("sertifikat tidak ditemukan")
+	}
+	if existing.Status != "MENUNGGU" {
+		return nil, invalidState("hanya sertifikat berstatus MENUNGGU yang dapat diverifikasi")
 	}
 	return u.repo.Verify(id, status, req.AlasanPenolakan, req.CatatanPerbaikan, req.VerifikatorNama)
 }

@@ -16,6 +16,8 @@ type PerwalianRepository interface {
 	FindAllClassReports(kelas, status string) ([]*model.ClassPerwalianReport, error)
 	CreateClassReport(report *model.ClassPerwalianReport) (*model.ClassPerwalianReport, error)
 	VerifyClassReport(id, catatan string) (*model.ClassPerwalianReport, error)
+	FindClassReportByID(id string) (*model.ClassPerwalianReport, error)
+	UpdateClassReport(id string, report *model.ClassPerwalianReport) (*model.ClassPerwalianReport, error)
 	FindAllAdvisorSessions(kelas, status string) ([]*model.AdvisorSessionNote, error)
 	CreateAdvisorSession(session *model.AdvisorSessionNote) (*model.AdvisorSessionNote, error)
 }
@@ -97,6 +99,48 @@ func (r *supabasePerwalianRepository) VerifyClassReport(id, catatan string) (*mo
 	}
 	if len(updated) == 0 {
 		return nil, errors.New("laporan perwalian kelas tidak ditemukan")
+	}
+	return updated[0], nil
+}
+
+func (r *supabasePerwalianRepository) FindClassReportByID(id string) (*model.ClassPerwalianReport, error) {
+	var list []*model.ClassPerwalianReport
+	params := map[string]string{"id": fmt.Sprintf("eq.%s", id), "limit": "1"}
+	if err := r.client.Select("laporan_perwalian_kelas", params, &list); err != nil {
+		return nil, fmt.Errorf("gagal mengambil laporan perwalian kelas: %w", err)
+	}
+	if len(list) == 0 {
+		return nil, nil
+	}
+	return list[0], nil
+}
+
+// UpdateClassReport memperbarui isi laporan. Filter status=neq.TERVERIFIKASI
+// menjaga laporan yang sudah diverifikasi agar tidak bisa diubah.
+func (r *supabasePerwalianRepository) UpdateClassReport(id string, report *model.ClassPerwalianReport) (*model.ClassPerwalianReport, error) {
+	if report.MahasiswaPerhatian == nil {
+		report.MahasiswaPerhatian = []model.PerwalianAttentionStudent{}
+	}
+	payload := map[string]interface{}{
+		"kelas":                report.Kelas,
+		"angkatan":             report.Angkatan,
+		"kondisi_umum":         report.KondisiUmum,
+		"kendala_akademik":     report.KendalaAkademik,
+		"kendala_non_akademik": report.KendalaNonAkademik,
+		"aspirasi_mahasiswa":   report.AspirasiMahasiswa,
+		"mahasiswa_perhatian":  report.MahasiswaPerhatian,
+		"status":               report.Status,
+	}
+	match := map[string]string{
+		"id":     fmt.Sprintf("eq.%s", id),
+		"status": "neq.TERVERIFIKASI",
+	}
+	var updated []*model.ClassPerwalianReport
+	if err := r.client.Update("laporan_perwalian_kelas", match, payload, &updated); err != nil {
+		return nil, fmt.Errorf("gagal memperbarui laporan perwalian kelas: %w", err)
+	}
+	if len(updated) == 0 {
+		return nil, errors.New("laporan perwalian kelas tidak ditemukan atau sudah diverifikasi")
 	}
 	return updated[0], nil
 }
@@ -277,6 +321,42 @@ func (r *memoryPerwalianRepository) VerifyClassReport(id, catatan string) (*mode
 		}
 	}
 	return nil, errors.New("laporan perwalian kelas tidak ditemukan")
+}
+
+func (r *memoryPerwalianRepository) FindClassReportByID(id string) (*model.ClassPerwalianReport, error) {
+	r.mu.RLock()
+	defer r.mu.RUnlock()
+	for _, rep := range r.reports {
+		if rep.ID == id {
+			copied := *rep
+			return &copied, nil
+		}
+	}
+	return nil, nil
+}
+
+func (r *memoryPerwalianRepository) UpdateClassReport(id string, report *model.ClassPerwalianReport) (*model.ClassPerwalianReport, error) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	for _, rep := range r.reports {
+		if rep.ID != id {
+			continue
+		}
+		if rep.Status == "TERVERIFIKASI" {
+			break
+		}
+		rep.Kelas = report.Kelas
+		rep.Angkatan = report.Angkatan
+		rep.KondisiUmum = report.KondisiUmum
+		rep.KendalaAkademik = report.KendalaAkademik
+		rep.KendalaNonAkademik = report.KendalaNonAkademik
+		rep.AspirasiMahasiswa = report.AspirasiMahasiswa
+		rep.MahasiswaPerhatian = report.MahasiswaPerhatian
+		rep.Status = report.Status
+		rep.UpdatedAt = time.Now()
+		return rep, nil
+	}
+	return nil, errors.New("laporan perwalian kelas tidak ditemukan atau sudah diverifikasi")
 }
 
 func (r *memoryPerwalianRepository) FindAllAdvisorSessions(kelas, status string) ([]*model.AdvisorSessionNote, error) {

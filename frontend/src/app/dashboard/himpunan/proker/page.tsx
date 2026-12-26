@@ -19,15 +19,14 @@ import {
   Download,
   Building,
 } from 'lucide-react';
-import { useUser } from '@/lib/context';
+import { useApp, useUser } from '@/lib/context';
 import { himpunanService } from '@/lib/api';
+import { getErrorMessage } from '@/lib/api/demo-mode';
+import InlineAlert from '@/components/ui/InlineAlert';
 import { PageHeader } from '@/components/ui/PageHeader';
 import { StatusBadge } from '@/components/ui/StatusBadge';
 import { DataTable, DataTableColumn } from '@/components/ui/DataTable';
 import Modal from '@/components/ui/Modal';
-import {
-  mockHimpunanProkers,
-} from '@/lib/mock-data';
 import {
   HimpunanProker,
   HimpunanBudgetLine,
@@ -56,7 +55,9 @@ const FUNDING_SOURCES: { value: HimpunanFundingType; label: string }[] = [
 
 export default function HimpunanProkerPage() {
   const { currentRole } = useUser();
-  const [prokers, setProkers] = useState<HimpunanProker[]>(mockHimpunanProkers);
+  const { isAuthenticated } = useApp();
+  const [loadError, setLoadError] = useState<string | null>(null);
+  const [prokers, setProkers] = useState<HimpunanProker[]>([]);
   const [searchQuery, setSearchQuery] = useState('');
   const [selectedPeriod, setSelectedPeriod] = useState('ALL');
   const [selectedStatus, setSelectedStatus] = useState('ALL');
@@ -87,12 +88,21 @@ export default function HimpunanProkerPage() {
   const [isSuccessAlert, setIsSuccessAlert] = useState(false);
 
   useEffect(() => {
-    himpunanService.getProkers().then((res) => {
-      if (res.data && Array.isArray(res.data) && res.data.length > 0) {
-        setProkers(res.data);
-      }
-    });
-  }, []);
+    let active = true;
+    himpunanService
+      .getProkers()
+      .then((res) => {
+        if (!active) return;
+        setProkers(Array.isArray(res.data) ? res.data : []);
+        setLoadError(null);
+      })
+      .catch((err) => {
+        if (active) setLoadError(`Gagal memuat program kerja: ${getErrorMessage(err)}`);
+      });
+    return () => {
+      active = false;
+    };
+  }, [isAuthenticated]);
 
   // Calculations
   const totalAnggaran = budgetLines.reduce((acc, curr) => acc + (Number(curr.nominal) || 0), 0);
@@ -179,7 +189,11 @@ export default function HimpunanProkerPage() {
       status: 'TERDAFTAR',
     };
 
-    const res = await himpunanService.createProker(draftPayload);
+    const res = await himpunanService.createProker(draftPayload).catch((err) => {
+      setFormError(`Gagal menyimpan program kerja: ${getErrorMessage(err)}`);
+      return null;
+    });
+    if (!res) return;
     if (res.data) {
       setProkers((prev) => [res.data!, ...prev.filter((p) => p.id !== res.data!.id)]);
     }
@@ -302,6 +316,8 @@ export default function HimpunanProkerPage() {
 
   return (
     <div className="space-y-6">
+      <InlineAlert message={loadError} onDismiss={() => setLoadError(null)} />
+
       <PageHeader
         title="Input & Manajemen Program Kerja"
         description="Pengelolaan program kerja himpunan per periode kepengurusan lengkap dengan nama kegiatan, tujuan, indikator capaian, linimasa pelaksanaan, serta rincian pos anggaran dan alokasi sumber dana wajib."

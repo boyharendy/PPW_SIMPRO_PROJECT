@@ -19,17 +19,14 @@ import {
   FileText,
   FileSpreadsheet,
 } from 'lucide-react';
-import { useUser } from '@/lib/context';
+import { useApp, useUser } from '@/lib/context';
 import { himpunanService } from '@/lib/api';
+import { getErrorMessage } from '@/lib/api/demo-mode';
+import InlineAlert from '@/components/ui/InlineAlert';
 import { PageHeader } from '@/components/ui/PageHeader';
 import { StatusBadge } from '@/components/ui/StatusBadge';
 import { DataTable, DataTableColumn } from '@/components/ui/DataTable';
 import Modal from '@/components/ui/Modal';
-import {
-  mockHimpunanProposals,
-  mockHimpunanLpjs,
-  mockHimpunanProkers,
-} from '@/lib/mock-data';
 import {
   HimpunanProker,
   HimpunanProposal,
@@ -41,9 +38,11 @@ export default function HimpunanVerifikasiPage() {
   const { currentRole, user } = useUser();
   const [activeTab, setActiveTab] = useState<'PROPOSAL' | 'LPJ'>('PROPOSAL');
 
-  const [prokers, setProkers] = useState<HimpunanProker[]>(mockHimpunanProkers);
-  const [proposals, setProposals] = useState<HimpunanProposal[]>(mockHimpunanProposals);
-  const [lpjs, setLpjs] = useState<HimpunanLpj[]>(mockHimpunanLpjs);
+  const { isAuthenticated } = useApp();
+  const [loadError, setLoadError] = useState<string | null>(null);
+  const [prokers, setProkers] = useState<HimpunanProker[]>([]);
+  const [proposals, setProposals] = useState<HimpunanProposal[]>([]);
+  const [lpjs, setLpjs] = useState<HimpunanLpj[]>([]);
 
   // Modal State for Review
   const [selectedProposalForReview, setSelectedProposalForReview] = useState<HimpunanProposal | null>(null);
@@ -57,16 +56,26 @@ export default function HimpunanVerifikasiPage() {
   const isKaprodi = currentRole === 'KAPRODI';
 
   useEffect(() => {
+    let active = true;
     Promise.all([
       himpunanService.getProkers(),
       himpunanService.getProposals(),
       himpunanService.getLpjs(),
-    ]).then(([prRes, pRes, lRes]) => {
-      if (prRes.data && Array.isArray(prRes.data) && prRes.data.length > 0) setProkers(prRes.data);
-      if (pRes.data && Array.isArray(pRes.data) && pRes.data.length > 0) setProposals(pRes.data);
-      if (lRes.data && Array.isArray(lRes.data) && lRes.data.length > 0) setLpjs(lRes.data);
-    });
-  }, []);
+    ])
+      .then(([prRes, pRes, lRes]) => {
+        if (!active) return;
+        setProkers(Array.isArray(prRes.data) ? prRes.data : []);
+        setProposals(Array.isArray(pRes.data) ? pRes.data : []);
+        setLpjs(Array.isArray(lRes.data) ? lRes.data : []);
+        setLoadError(null);
+      })
+      .catch((err) => {
+        if (active) setLoadError(`Gagal memuat antrean verifikasi: ${getErrorMessage(err)}`);
+      });
+    return () => {
+      active = false;
+    };
+  }, [isAuthenticated]);
 
   // Handle Proposal Review Action
   const handleReviewProposal = async (action: 'APPROVE' | 'REVISE' | 'REJECT') => {
@@ -83,14 +92,18 @@ export default function HimpunanVerifikasiPage() {
       action,
       catatan: reviewNote,
       kaprodi_nama: actorName,
+    }).catch((err) => {
+      setReviewError(`Gagal menyimpan keputusan: ${getErrorMessage(err)}`);
+      return null;
     });
+    if (!res) return;
 
     const [freshProkers, freshProposals] = await Promise.all([
       himpunanService.getProkers(),
       himpunanService.getProposals(),
-    ]);
-    if (freshProkers.data) setProkers(freshProkers.data);
-    if (freshProposals.data) {
+    ]).catch(() => [null, null] as const);
+    if (freshProkers?.data) setProkers(freshProkers.data);
+    if (freshProposals?.data) {
       setProposals(freshProposals.data);
     } else if (res.data) {
       setProposals((prev) => prev.map((p) => (p.id === selectedProposalForReview.id ? res.data! : p)));
@@ -118,14 +131,18 @@ export default function HimpunanVerifikasiPage() {
       action,
       catatan: reviewNote,
       kaprodi_nama: actorName,
+    }).catch((err) => {
+      setReviewError(`Gagal menyimpan keputusan: ${getErrorMessage(err)}`);
+      return null;
     });
+    if (!res) return;
 
     const [freshProkers, freshLpjs] = await Promise.all([
       himpunanService.getProkers(),
       himpunanService.getLpjs(),
-    ]);
-    if (freshProkers.data) setProkers(freshProkers.data);
-    if (freshLpjs.data) {
+    ]).catch(() => [null, null] as const);
+    if (freshProkers?.data) setProkers(freshProkers.data);
+    if (freshLpjs?.data) {
       setLpjs(freshLpjs.data);
     } else if (res.data) {
       setLpjs((prev) => prev.map((l) => (l.id === selectedLpjForReview.id ? res.data! : l)));
@@ -269,6 +286,8 @@ export default function HimpunanVerifikasiPage() {
 
   return (
     <div className="space-y-6">
+      <InlineAlert message={loadError} onDismiss={() => setLoadError(null)} />
+
       <PageHeader
         title="Verifikasi &amp; Pengesahan Proposal &amp; LPJ"
         description="Alur verifikasi dan pengesahan langsung oleh Ketua Program Studi (Kaprodi). Status mencakup Diajukan, Disetujui (Sah), Perlu Revisi, dan Ditolak dengan riwayat audit transparan."

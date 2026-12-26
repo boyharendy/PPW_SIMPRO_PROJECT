@@ -8,9 +8,10 @@ import DataTable from '@/components/ui/DataTable';
 import StatusBadge from '@/components/ui/StatusBadge';
 import StatCard from '@/components/ui/StatCard';
 import Modal from '@/components/ui/Modal';
-import { useUser } from '@/lib/context';
+import { useApp, useUser } from '@/lib/context';
 import { ukmService } from '@/lib/api';
-import { mockUkmMemberships, mockUkmDirectories } from '@/lib/mock-data';
+import { getErrorMessage } from '@/lib/api/demo-mode';
+import InlineAlert from '@/components/ui/InlineAlert';
 import type { UkmMembership, UkmPosition, UkmDirectory } from '@/lib/types';
 import {
   ArrowLeft,
@@ -22,8 +23,10 @@ import {
 
 function KeanggotaanUkmContent() {
   const { currentRole, user } = useUser();
+  const { isAuthenticated } = useApp();
   const searchParams = useSearchParams();
-  const [directories, setDirectories] = useState<UkmDirectory[]>(mockUkmDirectories);
+  const [directories, setDirectories] = useState<UkmDirectory[]>([]);
+  const [pageError, setPageError] = useState<string | null>(null);
   const activeUkms = directories.filter((u) => u.status_aktif === 'AKTIF');
   const ukmIdParam = searchParams.get('ukm_id');
   const initialUkmId =
@@ -31,7 +34,7 @@ function KeanggotaanUkmContent() {
       ? ukmIdParam
       : null;
 
-  const [memberships, setMemberships] = useState<UkmMembership[]>(mockUkmMemberships);
+  const [memberships, setMemberships] = useState<UkmMembership[]>([]);
   const [showJoinModal, setShowJoinModal] = useState(Boolean(initialUkmId));
   const [rejectModalItem, setRejectModalItem] = useState<UkmMembership | null>(null);
   const [rejectionNotes, setRejectionNotes] = useState('');
@@ -40,7 +43,7 @@ function KeanggotaanUkmContent() {
   const [searchQuery, setSearchQuery] = useState('');
 
   // Form states
-  const [selectedUkmId, setSelectedUkmId] = useState(initialUkmId || activeUkms[0]?.id || mockUkmDirectories[0].id);
+  const [selectedUkmId, setSelectedUkmId] = useState(initialUkmId || '');
   const [nim, setNim] = useState('220101001');
   const [nama, setNama] = useState('Muhammad Farel');
   const [angkatan, setAngkatan] = useState('2022');
@@ -48,17 +51,27 @@ function KeanggotaanUkmContent() {
   const [periode, setPeriode] = useState('2024/2025');
 
   useEffect(() => {
-    ukmService.getDirectories().then((res) => {
-      if (res.data && Array.isArray(res.data) && res.data.length > 0) {
-        setDirectories(res.data);
-      }
-    });
-    ukmService.getMemberships().then((res) => {
-      if (res.data && Array.isArray(res.data) && res.data.length > 0) {
-        setMemberships(res.data);
-      }
-    });
-  }, []);
+    let active = true;
+    Promise.all([ukmService.getDirectories(), ukmService.getMemberships()])
+      .then(([dirRes, memRes]) => {
+        if (!active) return;
+        setDirectories(dirRes.data);
+        setMemberships(memRes.data);
+        const firstActive = dirRes.data.find((u) => u.status_aktif === 'AKTIF');
+        setSelectedUkmId((current) => current || firstActive?.id || '');
+        if (ukmIdParam && dirRes.data.some((u) => u.id === ukmIdParam && u.status_aktif === 'AKTIF')) {
+          setSelectedUkmId(ukmIdParam);
+          setShowJoinModal(true);
+        }
+        setPageError(null);
+      })
+      .catch((err) => {
+        if (active) setPageError(`Gagal memuat data keanggotaan UKM: ${getErrorMessage(err)}`);
+      });
+    return () => {
+      active = false;
+    };
+  }, [isAuthenticated, ukmIdParam]);
 
   // Sesuai BPMN & UCD UKM: Verifikasi hanya oleh Dosen Pembina UKM (dan Kaprodi)
   const isVerifier =
@@ -66,7 +79,9 @@ function KeanggotaanUkmContent() {
     currentRole === 'DOSEN_PEMBINA_UKM' ||
     currentRole === 'KAPRODI';
 
-  const scopedMemberships = currentRole === 'MAHASISWA'
+  // Saat login, backend sudah membatasi keanggotaan ke NIM akun mahasiswa;
+  // NIM contoh hanya dipakai di mode demo.
+  const scopedMemberships = currentRole === 'MAHASISWA' && !isAuthenticated
     ? memberships.filter((m) => m.mahasiswa_nim === '220101001')
     : memberships;
 
@@ -84,12 +99,12 @@ function KeanggotaanUkmContent() {
   const pendingMembers = scopedMemberships.filter((m) => m.status === 'MENUNGGU');
   const verifiedMembers = scopedMemberships.filter((m) => m.status === 'TERVERIFIKASI');
 
-  const handleJoinSubmit = () => {
+  const handleJoinSubmit = async () => {
     const targetUkm = directories.find((u) => u.id === selectedUkmId);
     if (!targetUkm || targetUkm.status_aktif !== 'AKTIF') return;
 
-    const newMembership: UkmMembership = {
-      id: `ukm-mem-${Date.now()}`,
+    // Saat login sebagai mahasiswa, NIM & status ditetapkan server dari akun.
+    const newMembership: Partial<UkmMembership> = {
       ukm_id: targetUkm.id,
       ukm_nama: targetUkm.nama_ukm,
       mahasiswa_nim: nim,
@@ -97,64 +112,53 @@ function KeanggotaanUkmContent() {
       angkatan: parseInt(angkatan) || 2022,
       jabatan,
       periode_kepengurusan: periode,
-      status: 'MENUNGGU',
-      created_at: new Date().toISOString(),
     };
 
-    setMemberships([newMembership, ...memberships]);
-    void ukmService.createMembership(newMembership);
+    try {
+      const { data: saved } = await ukmService.createMembership(newMembership);
+      setMemberships((prev) => [saved, ...prev.filter((m) => m.id !== saved.id)]);
+    } catch (err) {
+      alert(`Gagal mengirim pendaftaran keanggotaan: ${getErrorMessage(err)}`);
+      return;
+    }
     setShowJoinModal(false);
     setToastMessage(`Pendaftaran keanggotaan di ${targetUkm.nama_ukm} berhasil dikirim dengan status Menunggu dan diteruskan ke Dosen Pembina UKM.`);
     setTimeout(() => setToastMessage(null), 6000);
   };
 
-  const handleApprove = (row: UkmMembership) => {
+  const handleApprove = async (row: UkmMembership) => {
     const verifierName = user?.nama_lengkap || 'Dosen Pembina UKM';
-    setMemberships(
-      memberships.map((m) =>
-        m.id === row.id
-          ? {
-              ...m,
-              status: 'TERVERIFIKASI',
-              diverifikasi_oleh: verifierName,
-              diverifikasi_at: new Date().toISOString(),
-              catatan: 'Keanggotaan disahkan resmi.',
-            }
-          : m
-      )
-    );
-    void ukmService.verifyMembership(row.id, {
-      status: 'TERVERIFIKASI',
-      catatan: 'Keanggotaan disahkan resmi.',
-      diverifikasi_oleh: verifierName,
-    });
+    try {
+      const { data: updated } = await ukmService.verifyMembership(row.id, {
+        status: 'TERVERIFIKASI',
+        catatan: 'Keanggotaan disahkan resmi.',
+        diverifikasi_oleh: verifierName,
+      });
+      setMemberships((prev) => prev.map((m) => (m.id === row.id ? { ...m, ...updated } : m)));
+    } catch (err) {
+      setPageError(`Gagal menyetujui keanggotaan: ${getErrorMessage(err)}`);
+      return;
+    }
     setToastMessage(`Keanggotaan ${row.mahasiswa_nama} di ${row.ukm_nama} disetujui. Rekap partisipasi diperbarui otomatis.`);
     setTimeout(() => setToastMessage(null), 6000);
   };
 
-  const handleConfirmReject = () => {
+  const handleConfirmReject = async () => {
     if (!rejectModalItem) return;
     const notes = rejectionNotes.trim() || 'Ditolak: data kepengurusan atau prasyarat keanggotaan tidak memenuhi kualifikasi.';
     const verifierName = user?.nama_lengkap || 'Dosen Pembina UKM';
 
-    setMemberships(
-      memberships.map((m) =>
-        m.id === rejectModalItem.id
-          ? {
-              ...m,
-              status: 'DITOLAK',
-              diverifikasi_oleh: verifierName,
-              diverifikasi_at: new Date().toISOString(),
-              catatan: notes,
-            }
-          : m
-      )
-    );
-    void ukmService.verifyMembership(rejectModalItem.id, {
-      status: 'DITOLAK',
-      catatan: notes,
-      diverifikasi_oleh: verifierName,
-    });
+    try {
+      const { data: updated } = await ukmService.verifyMembership(rejectModalItem.id, {
+        status: 'DITOLAK',
+        catatan: notes,
+        diverifikasi_oleh: verifierName,
+      });
+      setMemberships((prev) => prev.map((m) => (m.id === rejectModalItem.id ? { ...m, ...updated } : m)));
+    } catch (err) {
+      alert(`Gagal menolak keanggotaan: ${getErrorMessage(err)}`);
+      return;
+    }
 
     setToastMessage(`Keanggotaan ${rejectModalItem.mahasiswa_nama} ditolak dengan catatan dan tidak masuk ke rekap.`);
     setTimeout(() => setToastMessage(null), 6000);
@@ -248,6 +252,8 @@ function KeanggotaanUkmContent() {
 
   return (
     <div className="space-y-6">
+      <InlineAlert message={pageError} onDismiss={() => setPageError(null)} />
+
       <div className="flex items-center gap-2 text-xs font-semibold text-slate-500">
         <Link href="/dashboard/ukm" className="hover:text-blue-600 flex items-center gap-1">
           <ArrowLeft className="h-3.5 w-3.5" />

@@ -17,6 +17,11 @@ type SertifikatRepository interface {
 	Create(cert *model.StudentCertificate) (*model.StudentCertificate, error)
 	Verify(id, status, alasanPenolakan, catatanPerbaikan, verifikatorNama string) (*model.StudentCertificate, error)
 	GetBatchStats() ([]*model.CertificateBatchStat, error)
+	FindByID(id string) (*model.StudentCertificate, error)
+	// Update hanya berlaku untuk sertifikat berstatus DRAF atau DITOLAK.
+	Update(id string, cert *model.StudentCertificate) (*model.StudentCertificate, error)
+	// Delete hanya berlaku untuk sertifikat berstatus DRAF.
+	Delete(id string) error
 }
 
 // ============================================================
@@ -120,6 +125,71 @@ func (r *supabaseSertifikatRepository) Verify(id, status, alasanPenolakan, catat
 		"catatan":        defaultStr(catatanPerbaikan, alasanPenolakan),
 	}, nil)
 	return updated[0], nil
+}
+
+func (r *supabaseSertifikatRepository) FindByID(id string) (*model.StudentCertificate, error) {
+	var list []*model.StudentCertificate
+	params := map[string]string{"id": fmt.Sprintf("eq.%s", id), "limit": "1"}
+	if err := r.client.Select("student_certificates", params, &list); err != nil {
+		return nil, fmt.Errorf("gagal mengambil sertifikat mahasiswa: %w", err)
+	}
+	if len(list) == 0 {
+		return nil, nil
+	}
+	return list[0], nil
+}
+
+func (r *supabaseSertifikatRepository) Update(id string, cert *model.StudentCertificate) (*model.StudentCertificate, error) {
+	payload := map[string]interface{}{
+		"mahasiswa_nama":      cert.MahasiswaNama,
+		"angkatan":            cert.Angkatan,
+		"kategori":            defaultStr(cert.Kategori, "BAHASA"),
+		"jenis_sertifikasi":   cert.JenisSertifikasi,
+		"lembaga_penerbit":    cert.LembagaPenerbit,
+		"nomor_sertifikat":    cert.NomorSertifikat,
+		"skor_level":          cert.SkorLevel,
+		"nilai_numerik":       cert.NilaiNumerik,
+		"tanggal_terbit":      cert.TanggalTerbit,
+		"tanggal_kedaluwarsa": cert.TanggalKedaluwarsa,
+		"is_seumur_hidup":     cert.IsSeumurHidup,
+		"berkas_url":          cert.BerkasURL,
+		"berkas_nama":         cert.BerkasNama,
+		"berkas_ukuran":       cert.BerkasUkuran,
+		"status":              cert.Status,
+		"alasan_penolakan":    nil,
+		"catatan_perbaikan":   nil,
+	}
+	match := map[string]string{
+		"id":     fmt.Sprintf("eq.%s", id),
+		"status": "in.(DRAF,DITOLAK)",
+	}
+	var updated []*model.StudentCertificate
+	if err := r.client.Update("student_certificates", match, payload, &updated); err != nil {
+		return nil, fmt.Errorf("gagal memperbarui sertifikat: %w", err)
+	}
+	if len(updated) == 0 {
+		return nil, errors.New("sertifikat tidak ditemukan atau tidak dapat diubah")
+	}
+	_ = r.client.Insert("certificate_audit_logs", map[string]interface{}{
+		"id":             uuid.New().String(),
+		"certificate_id": id,
+		"aksi":           "PERBARUI",
+		"aktor_nama":     cert.MahasiswaNama,
+		"aktor_role":     "MAHASISWA",
+		"status_baru":    cert.Status,
+	}, nil)
+	return updated[0], nil
+}
+
+func (r *supabaseSertifikatRepository) Delete(id string) error {
+	match := map[string]string{
+		"id":     fmt.Sprintf("eq.%s", id),
+		"status": "eq.DRAF",
+	}
+	if err := r.client.Delete("student_certificates", match); err != nil {
+		return fmt.Errorf("gagal menghapus draf sertifikat: %w", err)
+	}
+	return nil
 }
 
 func (r *supabaseSertifikatRepository) GetBatchStats() ([]*model.CertificateBatchStat, error) {
@@ -229,6 +299,63 @@ func (r *memorySertifikatRepository) Verify(id, status, alasanPenolakan, catatan
 		}
 	}
 	return nil, errors.New("sertifikat mahasiswa tidak ditemukan")
+}
+
+func (r *memorySertifikatRepository) FindByID(id string) (*model.StudentCertificate, error) {
+	r.mu.RLock()
+	defer r.mu.RUnlock()
+	for _, c := range r.certs {
+		if c.ID == id {
+			copied := *c
+			return &copied, nil
+		}
+	}
+	return nil, nil
+}
+
+func (r *memorySertifikatRepository) Update(id string, cert *model.StudentCertificate) (*model.StudentCertificate, error) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	for _, c := range r.certs {
+		if c.ID != id {
+			continue
+		}
+		if c.Status != "DRAF" && c.Status != "DITOLAK" {
+			break
+		}
+		c.MahasiswaNama = cert.MahasiswaNama
+		c.Angkatan = cert.Angkatan
+		c.Kategori = cert.Kategori
+		c.JenisSertifikasi = cert.JenisSertifikasi
+		c.LembagaPenerbit = cert.LembagaPenerbit
+		c.NomorSertifikat = cert.NomorSertifikat
+		c.SkorLevel = cert.SkorLevel
+		c.NilaiNumerik = cert.NilaiNumerik
+		c.TanggalTerbit = cert.TanggalTerbit
+		c.TanggalKedaluwarsa = cert.TanggalKedaluwarsa
+		c.IsSeumurHidup = cert.IsSeumurHidup
+		c.BerkasURL = cert.BerkasURL
+		c.BerkasNama = cert.BerkasNama
+		c.BerkasUkuran = cert.BerkasUkuran
+		c.Status = cert.Status
+		c.AlasanPenolakan = nil
+		c.CatatanPerbaikan = nil
+		c.UpdatedAt = time.Now()
+		return c, nil
+	}
+	return nil, errors.New("sertifikat tidak ditemukan atau tidak dapat diubah")
+}
+
+func (r *memorySertifikatRepository) Delete(id string) error {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	for i, c := range r.certs {
+		if c.ID == id && c.Status == "DRAF" {
+			r.certs = append(r.certs[:i], r.certs[i+1:]...)
+			return nil
+		}
+	}
+	return errors.New("draf sertifikat tidak ditemukan")
 }
 
 func (r *memorySertifikatRepository) GetBatchStats() ([]*model.CertificateBatchStat, error) {

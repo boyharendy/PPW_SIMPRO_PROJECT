@@ -6,8 +6,10 @@ import PageHeader from '@/components/ui/PageHeader';
 import DataTable from '@/components/ui/DataTable';
 import StatusBadge from '@/components/ui/StatusBadge';
 import Modal from '@/components/ui/Modal';
-import { useUser } from '@/lib/context';
-import { supabaseBeasiswa } from '@/lib/supabase';
+import InlineAlert from '@/components/ui/InlineAlert';
+import { useApp, useUser } from '@/lib/context';
+import { beasiswaService } from '@/lib/api/services/beasiswa.service';
+import { getErrorMessage } from '@/lib/api/demo-mode';
 import type { ScholarshipRecipient, ScholarshipWorkLog, WorkLogCategory } from '@/lib/types';
 import { formatDate } from '@/lib/utils';
 import {
@@ -29,6 +31,8 @@ const MAX_FILE_BYTES = 5 * 1024 * 1024;
 
 export default function PencatatanJamKaryaPage() {
   const { currentRole } = useUser();
+  const { isAuthenticated } = useApp();
+  const [loadError, setLoadError] = useState<string | null>(null);
   const isMahasiswa = currentRole === 'MAHASISWA';
 
   const [logs, setLogs] = useState<ScholarshipWorkLog[]>([]);
@@ -52,35 +56,39 @@ export default function PencatatanJamKaryaPage() {
   const [fileSize, setFileSize] = useState<string | null>(null);
 
   useEffect(() => {
+    let active = true;
     async function loadData() {
-      setLoading(true);
       try {
-        const recipients = await supabaseBeasiswa.getPenerimaAll();
-        const current = recipients.find((r) => r.mahasiswa_nim === '220101002') || recipients[0] || null;
+        // Saat login, backend hanya mengembalikan data penerima milik mahasiswa
+        // yang login. NIM contoh hanya dipakai di mode demo.
+        const { data: recipients } = await beasiswaService.getRecipients();
+        const current = isAuthenticated
+          ? recipients[0] || null
+          : recipients.find((r) => r.mahasiswa_nim === '220101002') || recipients[0] || null;
+        const { data: logList } = await beasiswaService.getWorkLogs(current ? { penerima_id: current.id } : undefined);
+        if (!active) return;
         setRecipient(current);
-        if (current) {
-          const userLogs = await supabaseBeasiswa.getLogsByPenerima(current.id);
-          setLogs(userLogs);
-        } else {
-          const allLogs = await supabaseBeasiswa.getLogsAll();
-          setLogs(allLogs);
-        }
+        setLogs(logList);
+        setLoadError(null);
       } catch (err) {
-        console.error('Gagal memuat data jam karya:', err);
+        if (active) setLoadError(`Gagal memuat data jam karya: ${getErrorMessage(err)}`);
       } finally {
-        setLoading(false);
+        if (active) setLoading(false);
       }
     }
     loadData();
-  }, []);
+    return () => {
+      active = false;
+    };
+  }, [isAuthenticated]);
 
-  // Auto calculate duration in hours
+  // Durasi dibulatkan ke jam penuh (kolom jumlah_jam bertipe integer), minimal 1 jam.
   const calculateDuration = () => {
     try {
       const [startH, startM] = jamMulai.split(':').map(Number);
       const [endH, endM] = jamSelesai.split(':').map(Number);
       const diffHours = (endH + endM / 60) - (startH + startM / 60);
-      return diffHours > 0 ? Math.round(diffHours * 10) / 10 : 1;
+      return diffHours > 0 ? Math.max(1, Math.round(diffHours)) : 1;
     } catch {
       return 2;
     }
@@ -157,17 +165,17 @@ export default function PencatatanJamKaryaPage() {
 
     try {
       if (editingLogId) {
-        const updated = await supabaseBeasiswa.updateLog(editingLogId, {
+        const { data: updated } = await beasiswaService.updateWorkLog(editingLogId, {
           tanggal_kegiatan: tanggal,
           kategori,
           deskripsi_kegiatan: `[${lokasi.trim()}] ${uraian.trim()}`,
           jumlah_jam: durasi,
-          bukti_nama_berkas: fileName,
+          bukti_nama_berkas: fileName ?? undefined,
         });
         setLogs((prev) => prev.map((l) => (l.id === updated.id ? updated : l)));
         setNotification(`Perbaikan jam karya (${durasi} Jam) berhasil dikirim ulang dan menunggu verifikasi Dosen Verifikator.`);
       } else {
-        const newLog = await supabaseBeasiswa.createLog({
+        const { data: newLog } = await beasiswaService.createWorkLog({
           penerima_id: recipient.id,
           mahasiswa_nim: recipient.mahasiswa_nim,
           mahasiswa_nama: recipient.mahasiswa_nama,
@@ -175,7 +183,7 @@ export default function PencatatanJamKaryaPage() {
           kategori,
           deskripsi_kegiatan: `[${lokasi.trim()}] ${uraian.trim()}`,
           jumlah_jam: durasi,
-          bukti_nama_berkas: fileName,
+          bukti_nama_berkas: fileName ?? undefined,
         });
         setLogs((prev) => [newLog, ...prev]);
         setNotification(`Entri jam karya (${durasi} Jam) berhasil diajukan dan sedang menunggu verifikasi Dosen Verifikator.`);
@@ -190,7 +198,7 @@ export default function PencatatanJamKaryaPage() {
       setTimeout(() => setNotification(null), 5000);
     } catch (err) {
       console.error('Gagal menyimpan log jam karya:', err);
-      setFormError('Gagal menyimpan log jam karya ke database.');
+      setFormError(`Gagal menyimpan log jam karya: ${getErrorMessage(err)}`);
     }
   };
 
@@ -362,6 +370,8 @@ export default function PencatatanJamKaryaPage() {
       />
 
       {/* Notification Toast */}
+      <InlineAlert message={loadError} onDismiss={() => setLoadError(null)} />
+
       {notification && (
         <div className="p-3.5 rounded-xl bg-emerald-50 border border-emerald-200 text-emerald-900 text-xs sm:text-sm flex items-center justify-between shadow-xs">
           <div className="flex items-center gap-2">

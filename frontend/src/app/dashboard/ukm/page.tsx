@@ -7,9 +7,10 @@ import DataTable from '@/components/ui/DataTable';
 import StatusBadge from '@/components/ui/StatusBadge';
 import StatCard from '@/components/ui/StatCard';
 import Modal from '@/components/ui/Modal';
-import { useUser } from '@/lib/context';
+import { useApp, useUser } from '@/lib/context';
 import { ukmService } from '@/lib/api';
-import { mockUkmDirectories } from '@/lib/mock-data';
+import { getErrorMessage } from '@/lib/api/demo-mode';
+import InlineAlert from '@/components/ui/InlineAlert';
 import type { UkmDirectory, UkmCategory } from '@/lib/types';
 import {
   Users,
@@ -27,7 +28,9 @@ import {
 
 export default function UkmListPage() {
   const { currentRole } = useUser();
-  const [ukms, setUkms] = useState<UkmDirectory[]>(mockUkmDirectories);
+  const { isAuthenticated } = useApp();
+  const [ukms, setUkms] = useState<UkmDirectory[]>([]);
+  const [pageError, setPageError] = useState<string | null>(null);
   const [showAddModal, setShowAddModal] = useState(false);
   const [editingUkm, setEditingUkm] = useState<UkmDirectory | null>(null);
   const [selectedUkm, setSelectedUkm] = useState<UkmDirectory | null>(null);
@@ -49,12 +52,21 @@ export default function UkmListPage() {
   const [statusAktif, setStatusAktif] = useState<'AKTIF' | 'NONAKTIF'>('AKTIF');
 
   useEffect(() => {
-    ukmService.getDirectories().then((res) => {
-      if (res.data && Array.isArray(res.data) && res.data.length > 0) {
+    let active = true;
+    ukmService
+      .getDirectories()
+      .then((res) => {
+        if (!active) return;
         setUkms(res.data);
-      }
-    });
-  }, []);
+        setPageError(null);
+      })
+      .catch((err) => {
+        if (active) setPageError(`Gagal memuat direktori UKM: ${getErrorMessage(err)}`);
+      });
+    return () => {
+      active = false;
+    };
+  }, [isAuthenticated]);
 
   const filteredUkms = ukms.filter((u) => {
     const matchesCategory = selectedCategory === 'ALL' || u.kategori === selectedCategory;
@@ -102,7 +114,7 @@ export default function UkmListPage() {
     setShowAddModal(true);
   };
 
-  const handleSaveUkm = () => {
+  const handleSaveUkm = async () => {
     if (!nama || !ketuaNama) return;
 
     if (editingUkm) {
@@ -121,18 +133,22 @@ export default function UkmListPage() {
         jadwal_rutin: jadwal,
         status_aktif: statusAktif,
       };
-      setUkms(ukms.map((u) => (u.id === editingUkm.id ? { ...u, ...patch } : u)));
-      void ukmService.updateDirectory(editingUkm.id, patch);
+      try {
+        const { data: updated } = await ukmService.updateDirectory(editingUkm.id, patch);
+        setUkms((prev) => prev.map((u) => (u.id === editingUkm.id ? { ...u, ...updated } : u)));
+      } catch (err) {
+        alert(`Gagal memperbarui direktori UKM: ${getErrorMessage(err)}`);
+        return;
+      }
     } else {
-      // Input data direktori UKM baru
-      const newUkm: UkmDirectory = {
-        id: `ukm-${Date.now()}`,
+      // Input data direktori UKM baru (id ditetapkan server saat login)
+      const newUkm: Partial<UkmDirectory> = {
         kode_ukm: kode || `UKM-${kategori.substring(0, 3)}-${Date.now().toString().slice(-2)}`,
         nama_ukm: nama,
         kategori,
         dosen_pembina_id: 'u-kaprodi',
         dosen_pembina_nama: pembina,
-        ketua_nim: ketuaNim || '220101001',
+        ketua_nim: ketuaNim || (isAuthenticated ? '' : '220101001'),
         ketua_nama: ketuaNama,
         kontak_email: email || `${nama.toLowerCase().replace(/\s+/g, '')}@univ.ac.id`,
         kontak_telepon: telepon || '081234567890',
@@ -140,11 +156,14 @@ export default function UkmListPage() {
         deskripsi: deskripsi || 'Unit kegiatan mahasiswa aktif binaan program studi.',
         jadwal_rutin: jadwal || 'Setiap akhir pekan di kampus',
         status_aktif: statusAktif,
-        jumlah_anggota_aktif: 1,
-        created_at: new Date().toISOString(),
       };
-      setUkms([newUkm, ...ukms]);
-      void ukmService.createDirectory(newUkm);
+      try {
+        const { data: saved } = await ukmService.createDirectory(newUkm);
+        setUkms((prev) => [saved, ...prev.filter((u) => u.id !== saved.id)]);
+      } catch (err) {
+        alert(`Gagal menambah direktori UKM: ${getErrorMessage(err)}`);
+        return;
+      }
     }
 
     setShowAddModal(false);
@@ -240,6 +259,8 @@ export default function UkmListPage() {
 
   return (
     <div className="space-y-6">
+      <InlineAlert message={pageError} onDismiss={() => setPageError(null)} />
+
       <PageHeader
         title="Direktori UKM"
         description="Daftar resmi Unit Kegiatan Mahasiswa beserta pembina, pengurus, dan status keaktifannya."
