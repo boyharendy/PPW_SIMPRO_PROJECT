@@ -381,32 +381,6 @@ func NewMemoryAdminRepository() AdminRepository {
 		repo.settings[s.Key] = s
 	}
 
-	// Seed default special role assignments
-	defaultRoles := []*model.UserRoleAssignment{
-		{
-			ID:                  "ur-001",
-			UserID:              "dosen-verifikator-1",
-			NamaLengkap:         "Dr. Indah Wahyuni, M.T.",
-			Email:               "indah@simpro.ac.id",
-			Role:                "DOSEN_VERIFIKATOR",
-			PenangananKekerasan: false,
-			CreatedAt:           time.Now(),
-		},
-		{
-			ID:                  "ur-002",
-			UserID:              "petugas-aduan-1",
-			NamaLengkap:         "Siti Rahmawati, S.Kom.",
-			Email:               "siti.aduan@simpro.ac.id",
-			Role:                "PENGELOLA_ADUAN",
-			PenangananKekerasan: true, // Petugas Kekerasan (PGL-K)
-			CreatedAt:           time.Now(),
-		},
-	}
-
-	for _, r := range defaultRoles {
-		repo.userRoles[r.ID] = r
-	}
-
 	return repo
 }
 

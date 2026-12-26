@@ -88,7 +88,7 @@ test('Tabel & Modal Persetujuan Perjalanan Dinas menampilkan nama lengkap pelaks
   // Service & utils memetakan nama_pengaju/nama_peserta dan lookup ID persona/dosen
   assert.match(serviceCode, /nama_pengaju/);
   assert.match(utilsCode, /resolveTripUserName/);
-  assert.match(utilsCode, /a0000000-0000-0000-0000-000000000004/);
+  assert.doesNotMatch(utilsCode, /a0000000-0000-0000-0000-0000000000/, 'nama orang tidak boleh ditulis di kode');
 });
 
 test('Header search menampilkan empty state saat modul tidak ditemukan & pencarian Perjalanan Dinas mendukung nama pelaksana/anggota dengan input lebar', () => {

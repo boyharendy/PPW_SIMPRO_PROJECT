@@ -10,6 +10,7 @@
     "dev": "node scripts/dev-all.mjs",
     "dev:frontend": "node scripts/dev-all.mjs --frontend",
     "dev:backend": "node backend/dev.mjs",
+    "akun:login": "node scripts/buat-akun-login.mjs",
     "build": "npm --prefix frontend run build",
     "build:frontend": "npm --prefix frontend run build",
     "test": "npm --prefix frontend test",

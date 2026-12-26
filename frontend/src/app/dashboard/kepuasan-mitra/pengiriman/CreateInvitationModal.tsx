@@ -21,7 +21,7 @@ export default function CreateInvitationModal({ open, onClose, templates, onCrea
   const [program, setProgram] = useState<'KP' | 'PSI' | 'PDLK'>('KP');
   const [templateId, setTemplateId] = useState('');
   const { user } = useApp();
-  const programOptions = surveyProgramOptions(user.activeRole);
+  const programOptions = surveyProgramOptions(user);
   const activeProgram = programOptions.some((o) => o.value === program) ? program : programOptions[0].value;
   const usable = templates.filter((t) => t.status === 'AKTIF' && t.program === activeProgram);
   const assignedTmpl = usable.find((t) => t.id === templateId) || usable[0];

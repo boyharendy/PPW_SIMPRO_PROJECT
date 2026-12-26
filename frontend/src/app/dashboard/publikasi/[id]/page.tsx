@@ -26,7 +26,6 @@ import { AuthorListSection, InternalReviewSection, StageHistorySection } from '.
 import MotionCard from '@/components/motion/MotionCard';
 import WordRevealHeading from '@/components/motion/WordRevealHeading';
 
-const DOSEN_WRITE_ROLES = ['DOSEN', 'DOSEN_VERIFIKATOR', 'DOSEN_WALI', 'DOSEN_PEMBINA'];
 
 export default function Page() {
   const { id } = useParams<{ id: string }>();
@@ -86,25 +85,25 @@ export default function Page() {
   const isKaprodi = currentRole === 'KAPRODI';
   const publisherType =
     pub.tipe_pencatat || (pub.authors?.[0]?.tipe_penulis === 'MAHASISWA' ? 'MAHASISWA' : 'DOSEN');
-  const isPublisher = !isKaprodi && currentRole !== 'DOSEN_VERIFIKATOR' && isPublicationAuthor(pub, user);
+  const teaches = user.roles.includes('DOSEN');
+  const isPublisher = (teaches || currentRole === 'MAHASISWA') && isPublicationAuthor(pub, user);
   const canAssignReviewer =
     (isPublisher || isKaprodi) &&
-    (isKaprodi || currentRole === 'DOSEN') &&
+    (isKaprodi || teaches) &&
     canAssignInternalReviewer(pub.status);
   const canUpdateStage =
     isPublisher && nextPublicationStages(pub.status).length > 0;
   const canForwardKinerja =
-    (isKaprodi || (isPublisher && DOSEN_WRITE_ROLES.includes(currentRole))) &&
+    (isKaprodi || (isPublisher && teaches)) &&
     ['DITERIMA', 'TERBIT'].includes(pub.status) &&
     pub.status_verifikasi !== 'MENUNGGU' &&
     pub.status_verifikasi !== 'DITOLAK';
   const canVerifyStudentPub =
-    !isKaprodi &&
-    (currentRole === 'DOSEN' || currentRole === 'DOSEN_VERIFIKATOR') &&
+    (teaches || user.roles.includes('DOSEN_VERIFIKATOR')) &&
     pub.status_verifikasi === 'MENUNGGU' &&
     isPublicationSubmitted(pub.status) &&
     pub.verifikator_id === user.id;
-  const canReviewInternal = !isKaprodi && currentRole === 'DOSEN';
+  const canReviewInternal = teaches;
   const canEditPub = canUserEditPublication(pub, user, currentRole);
   const canDeletePub = canUserDeletePublication(pub, user, currentRole);
 

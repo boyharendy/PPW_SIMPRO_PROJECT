@@ -2,9 +2,9 @@
 
 import { useState, type FormEvent } from 'react';
 import Link from 'next/link';
-import { Copy, Check, ExternalLink, Send } from 'lucide-react';
+import { ExternalLink, Send } from 'lucide-react';
 import PageHeader from '@/components/ui/PageHeader';
-import Modal from '@/components/ui/Modal';
+import CopyOnceDialog from '@/components/ui/CopyOnceDialog';
 import { complaintService } from '@/lib/api/services/complaint.service';
 import MotionCard from '@/components/motion/MotionCard';
 
@@ -22,7 +22,6 @@ export default function ComplaintPage() {
   const [ticket, setTicket] = useState('');
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
-  const [copied, setCopied] = useState(false);
 
   async function send(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -34,7 +33,6 @@ export default function ComplaintPage() {
     try {
       const result = await complaintService.create(data);
       setTicket(result.kode_tiket);
-      setCopied(false);
       form.reset();
     } catch (e) {
       setError(e instanceof Error ? e.message : 'Aduan gagal dikirim.');
@@ -105,36 +103,7 @@ export default function ComplaintPage() {
         </MotionCard>
       </div>
 
-      <Modal open={Boolean(ticket)} onClose={() => setTicket('')} title="Simpan Kode Tiket Pelacakan Anda" size="md">
-        <div className="space-y-4">
-          <p className="text-xs text-slate-600 leading-relaxed">
-            Kode tiket ini hanya ditampilkan <strong>satu kali</strong> dan tidak dapat dipulihkan karena sistem tidak menyimpan identitas pelapor. Gunakan kode ini pada halaman Lacak Aduan.
-          </p>
-          <div className="p-3.5 rounded-xl bg-slate-100 border border-slate-300 font-mono text-sm font-bold text-slate-900 break-all select-all text-center">
-            {ticket}
-          </div>
-          <div className="flex items-center justify-end gap-2 pt-2 border-t border-slate-200">
-            <button
-              type="button"
-              className="btn-secondary text-sm"
-              onClick={async () => {
-                try {
-                  await navigator.clipboard.writeText(ticket);
-                  setCopied(true);
-                } catch {
-                  setCopied(false);
-                }
-              }}
-            >
-              {copied ? <Check size={15} /> : <Copy size={15} />}
-              {copied ? 'Tersalin' : 'Salin Kode'}
-            </button>
-            <button type="button" className="btn-primary text-sm" onClick={() => setTicket('')}>
-              Saya Sudah Menyimpan Kode
-            </button>
-          </div>
-        </div>
-      </Modal>
+      <CopyOnceDialog open={Boolean(ticket)} onClose={() => setTicket('')} ticketCode={ticket} />
     </div>
   );
 }

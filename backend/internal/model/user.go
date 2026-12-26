@@ -38,6 +38,12 @@ type User struct {
 	ActiveRole          Role      `json:"active_role"`
 	PenangananKekerasan bool      `json:"penanganan_kekerasan,omitempty"`
 	AcademicStatus      string    `json:"status_akademik,omitempty"`
+	NomorInduk          string    `json:"nomor_induk,omitempty"`
+	TipePengguna        string    `json:"tipe_pengguna,omitempty"`
+	Angkatan            *int      `json:"angkatan,omitempty"`
+	HasPassword         bool      `json:"punya_kata_sandi,omitempty"` // Diisi hanya pada profil sendiri
+	Username            string    `json:"username,omitempty"`         // Diisi hanya pada profil sendiri
+	Gmail               string    `json:"gmail,omitempty"`            // Diisi hanya pada profil sendiri
 	AvatarURL           string    `json:"avatar_url,omitempty"`
 	IsActive            bool      `json:"is_active"`
 	CreatedAt           time.Time `json:"created_at"`

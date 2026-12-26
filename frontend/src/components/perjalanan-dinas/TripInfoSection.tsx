@@ -18,11 +18,9 @@ export interface TripRkaBudgetOption {
   sisa_anggaran?: number;
 }
 
+/** Sesuai SKPL: dana dari RKA (tertaut pos) atau sumber lain yang dijelaskan pengusul. */
 export const TRIP_SUMBER_DANA: Array<{ value: TripFundingSource; label: string }> = [
   { value: 'RKA_PRODI', label: 'RKA Prodi' },
-  { value: 'FAKULTAS', label: 'Fakultas' },
-  { value: 'HIBAH', label: 'Hibah' },
-  { value: 'MANDIRI', label: 'Mandiri' },
   { value: 'LAINNYA', label: 'Lainnya' },
 ];
 
@@ -243,7 +241,7 @@ export default function TripInfoSection({
               type="text"
               value={keteranganDana}
               onChange={(e) => onChangeKeteranganDana(e.target.value)}
-              placeholder="Contoh: ditanggung penyelenggara konferensi"
+              placeholder="Contoh: dana fakultas, hibah penelitian, biaya sendiri"
               className={inputCls}
             />
           </div>

@@ -383,7 +383,8 @@ func (h *TripHandler) permit(c *gin.Context, action string) bool {
 	case "proof":
 		ok = (isParticipant || role == model.RoleAdminProdi || role == model.RoleKaprodi) && (t.Editable() || t.Approved())
 	case "approve":
-		ok = role == model.RoleKaprodi && t.Status == model.TripStatusDiajukan && !isParticipant
+		// Termasuk perjalanan Kaprodi sendiri; pemeriksaan bukti (confirm) tetap oleh orang lain.
+		ok = role == model.RoleKaprodi && t.Status == model.TripStatusDiajukan
 	case "confirm":
 		ok = (role == model.RoleKaprodi || role == model.RoleAdminProdi) && !isParticipant && t.Status == model.TripStatusDilaporkan
 	}

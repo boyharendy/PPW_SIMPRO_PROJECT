@@ -7,6 +7,11 @@ import { API_ENDPOINTS } from '@/lib/api/endpoints';
 import type { ApiResponse, PaginationParams, UserSession } from '@/lib/types/api';
 
 export const userService = {
+  /** Data akun milik pengguna yang sedang masuk */
+  async getMyProfile(): Promise<ApiResponse<UserSession>> {
+    return apiClient.get<UserSession>(API_ENDPOINTS.USERS.ME);
+  },
+
   /**
    * Get list of users with pagination and search
    */

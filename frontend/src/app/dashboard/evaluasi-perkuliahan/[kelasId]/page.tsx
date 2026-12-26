@@ -135,7 +135,7 @@ export default function Page() {
   }, [kelasId, user.activeRole, reloadKey]);
 
   // Status DRAF dan TERKIRIM tetap dapat diedit oleh dosen selama belum DITINJAU oleh GKM/Kaprodi.
-  const isPengampu = isDosen && (!pengampuId || pengampuId === user.id);
+  const isPengampu = pengampuId ? pengampuId === user.id && (isDosen || user.roles.includes('DOSEN')) : isDosen;
   const canEditEvaluation = isPengampu && evalStatus !== 'DITINJAU';
   const canDeleteEvaluation = Boolean(evalId) && evalStatus !== 'DITINJAU' && (isPengampu || user.activeRole === 'KAPRODI');
   const isLockedForDosen = !canEditEvaluation || (evalStatus === 'TERKIRIM' && !isEditingSubmitted);

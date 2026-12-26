@@ -15,6 +15,7 @@ import (
 	delivery "simpro-backend/internal/delivery/http"
 	"simpro-backend/internal/delivery/http/handler"
 	"simpro-backend/internal/identity"
+	"simpro-backend/internal/mailer"
 	"simpro-backend/internal/model"
 	"simpro-backend/internal/repository"
 	"simpro-backend/internal/scheduler"
@@ -36,6 +37,7 @@ type repos struct {
 	eval       repository.EvaluationRepository
 	files      repository.AttachmentRepository
 	admin      repository.AdminRepository
+	concurrent bool // beberapa pembacaan boleh berjalan bersamaan
 }
 
 func fromStore(store database.Store) repos {
@@ -51,6 +53,7 @@ func fromStore(store database.Store) repos {
 		eval:       repository.NewSupabaseEvaluationRepository(store),
 		files:      repository.NewSupabaseAttachmentRepository(store),
 		admin:      repository.NewSupabaseAdminRepository(store),
+		concurrent: database.ConcurrentReads(store),
 	}
 }
 func memory() repos {
@@ -90,7 +93,7 @@ func (a application) handlers(ctx context.Context, r repos, rollback func(func()
 		PublicationHandler: handler.NewPublicationHandler(usecase.NewPublicationUsecase(r.pubs, r.ref)), TripHandler: handler.NewTripHandler(usecase.NewConfiguredTripUsecase(r.trips, r.rka, r.admin), files),
 		RpsHandler: handler.NewRpsHandler(usecase.NewCheckedRpsUsecase(r.rps, r.eval, r.ref)), EvaluationHandler: handler.NewEvaluationHandler(usecase.NewEvaluationUsecase(r.eval, r.ref)),
 		RkaHandler: handler.NewRkaHandler(usecase.NewRkaUsecase(r.rka)), SurveyHandler: surveys,
-		DashboardHandler: handler.NewDashboardHandler(r.surveys, r.pubs, r.trips, r.rka, r.rps, r.eval, r.complaints).WithReferences(r.ref, r.admin), AdminHandler: handler.NewAdminHandler(usecase.NewAdminUsecase(r.admin, a.jobs))}
+		DashboardHandler: handler.NewDashboardHandler(r.surveys, r.pubs, r.trips, r.rka, r.rps, r.eval, r.complaints).WithReferences(r.ref, r.admin, r.concurrent), AdminHandler: handler.NewAdminHandler(usecase.NewAdminUsecase(r.admin, a.jobs))}
 }
 func (r repos) attachmentAccess(user *model.User, kind model.AttachmentEntityType, id string, write bool) bool {
 	uid, role := user.ID, user.ActiveRole
@@ -163,6 +166,15 @@ func checkRest(store *database.RestStore) (err error) {
 	return err
 }
 
+// withGmail mengaktifkan kode lewat email. Tanpa SMTP_USER dan SMTP_PASSWORD, login tetap berjalan.
+func withGmail(cfg *config.Config, p *identity.Provider) *identity.Provider {
+	if m := mailer.New(cfg.SMTPAddress, cfg.SMTPUser, cfg.SMTPPassword); m != nil {
+		return p.WithGmail(cfg.SupabaseServiceKey, m)
+	}
+	log.Println("SMTP_USER atau SMTP_PASSWORD kosong: Gmail belum bisa dikaitkan ke akun")
+	return p.WithGmail(cfg.SupabaseServiceKey, nil)
+}
+
 func main() {
 	if err := run(); err != nil {
 		log.Fatal(err)
@@ -196,7 +208,7 @@ func run() error {
 			defer pool.Close()
 			defer jobs.Close()
 			r = fromStore(&database.TxStore{Ctx: ctx, Tx: jobs})
-			app.auth = handler.NewCloudAuthHandler(identity.New(cfg.SupabaseURL, cfg.SupabaseAnonKey, pool))
+			app.auth = handler.NewCloudAuthHandler(withGmail(cfg, identity.New(cfg.SupabaseURL, cfg.SupabaseAnonKey, pool)))
 			log.Println("Jalur database: PostgreSQL langsung")
 		case cfg.DBMode == "direct":
 			return err
@@ -208,7 +220,7 @@ func run() error {
 				return fmt.Errorf("REST API Supabase belum bisa dipakai; periksa jaringan, kunci rahasia, dan migrasi enable_https_backend_access: %w", err)
 			}
 			r = fromStore(rest)
-			app.auth = handler.NewCloudAuthHandler(identity.NewREST(cfg.SupabaseURL, cfg.SupabaseAnonKey, rest))
+			app.auth = handler.NewCloudAuthHandler(withGmail(cfg, identity.NewREST(cfg.SupabaseURL, cfg.SupabaseAnonKey, rest)))
 		}
 		if cfg.RedisURL != "" {
 			opts, err := redis.ParseURL(cfg.RedisURL)
@@ -226,11 +238,6 @@ func run() error {
 			app.permits = permit.NewPermitManager(cfg.PermitSecret)
 		}
 		app.objects = storage.NewSupabase(cfg.SupabaseURL, cfg.SupabaseServiceKey)
-	}
-	if cfg.LocalSupabase() {
-		// Ganti peran tanpa login; router menolak akses dari luar komputer ini.
-		app.auth = handler.NewAuthHandler(usecase.NewAuthUsecase(newCachedUsers(r.users), cfg))
-		log.Println("Mode demo lokal: data disimpan ke Supabase, tanpa login, hanya untuk komputer ini")
 	}
 	app.jobs = scheduler.NewScheduler(r.surveys, r.pubs, r.trips, r.rka, r.rps, r.eval, r.complaints, r.admin)
 	app.jobs.Start()

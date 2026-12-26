@@ -42,8 +42,8 @@ export default function PublicMitraSurveyPage() {
           if (res.data.invitation.placement) {
             setPlacement(res.data.invitation.placement);
           }
-          setMitraLabel(res.data.invitation.nama_mitra || res.data.invitation.placement?.partner?.nama_mitra || 'Mitra Industri');
-          setMahasiswaLabel(res.data.invitation.nama_mahasiswa || res.data.invitation.placement?.student?.nama_lengkap || 'Mahasiswa');
+          setMitraLabel(res.data.invitation.nama_mitra || res.data.invitation.placement?.partner?.nama_mitra || '-');
+          setMahasiswaLabel(res.data.invitation.nama_mahasiswa || res.data.invitation.placement?.student?.nama_lengkap || '-');
           if (res.data.invitation.nama_pembimbing) {
             setNamaPengisi(res.data.invitation.nama_pembimbing);
           }
@@ -175,14 +175,14 @@ export default function PublicMitraSurveyPage() {
               <Building2 size={16} className="text-slate-400 shrink-0 mt-0.5" />
               <div>
                 <p className="text-xs text-slate-500">Mitra Perusahaan</p>
-                <p className="font-semibold text-slate-900">{mitraLabel || placement?.partner?.nama_mitra || 'PT Mitra Industri'}</p>
+                <p className="font-semibold text-slate-900">{mitraLabel || placement?.partner?.nama_mitra || '-'}</p>
               </div>
             </div>
             <div className="flex items-start gap-2.5">
               <User size={16} className="text-slate-400 shrink-0 mt-0.5" />
               <div>
                 <p className="text-xs text-slate-500">Nama Mahasiswa</p>
-                <p className="font-semibold text-slate-900">{mahasiswaLabel || placement?.student?.nama_lengkap || 'Mahasiswa'}</p>
+                <p className="font-semibold text-slate-900">{mahasiswaLabel || placement?.student?.nama_lengkap || '-'}</p>
               </div>
             </div>
             <div className="flex items-start gap-2.5">

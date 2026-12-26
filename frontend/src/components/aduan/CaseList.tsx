@@ -79,9 +79,9 @@ const STATUS_OPTIONS = [
 
 export function useCaseData<T>(path: string) {
   const { user } = useApp();
-  const [result, setResult] = useState<{ key: string; data?: T; error?: string }>();
+  const [result, setResult] = useState<{ source: string; data?: T; error?: string }>();
   const [version, setVersion] = useState(0);
-  const requestKey = `${user.activeRole}:${user.id}:${path}:${version}`;
+  const source = `${user.activeRole}:${user.id}:${path}`;
 
   useEffect(() => {
     const controller = new AbortController();
@@ -89,21 +89,22 @@ export function useCaseData<T>(path: string) {
     apiClient
       .get<T>(path, { cache: 'no-store', signal: controller.signal })
       .then((res) => {
-        if (active) setResult({ key: requestKey, data: res.data ?? undefined });
+        if (active) setResult({ source, data: res.data ?? undefined });
       })
       .catch(() => {
         if (active) {
-          setResult({ key: requestKey, error: 'Data belum tersedia atau hak akses peran Anda membatasi tampilan ini.' });
+          setResult({ source, error: 'Data belum tersedia atau hak akses peran Anda membatasi tampilan ini.' });
         }
       });
     return () => {
       active = false;
       controller.abort();
     };
-  }, [path, requestKey]);
+  }, [path, source, version]);
 
+  // Saat dimuat ulang, data lama tetap tampil supaya halaman tidak berkedip dan posisi gulir terjaga.
   return {
-    ...(result?.key === requestKey ? { data: result.data, error: result.error } : {}),
+    ...(result?.source === source ? { data: result.data, error: result.error } : {}),
     reload: () => setVersion((v) => v + 1),
   };
 }
@@ -237,7 +238,7 @@ export default function CaseList({ assigned = false, sensitive = false }: { assi
               <option key={opt.value} value={opt.value}>{opt.label}</option>
             ))}
           </select>
-          {isKaprodi && !assigned && !sensitive && (
+          {user.roles.includes('KAPRODI') && !assigned && !sensitive && (
             <button
               type="button"
               onClick={() => setOnlyEscalated((prev) => !prev)}

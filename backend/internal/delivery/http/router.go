@@ -45,6 +45,8 @@ type RouterParams struct {
 	UkmHandler         *handler.UkmHandler
 	HimpunanHandler    *handler.HimpunanHandler
 	SertifikatHandler  *handler.SertifikatHandler
+	// StudentAffairsDashboard hanya membaca data kemahasiswaan untuk beranda.
+	StudentAffairsDashboard *handler.StudentAffairsDashboardHandler
 	// StudentDirectory memetakan akun login ke NIM untuk membatasi peran mahasiswa ke datanya
 	// sendiri. Bila nil, permintaan dari peran mahasiswa ditolak (fail closed).
 	StudentDirectory repository.StudentDirectory
@@ -122,11 +124,11 @@ func SetupRouter(params RouterParams) *gin.Engine {
 		{
 			auth.POST("/login", params.AuthHandler.Login)
 			if !params.Config.LocalSupabase() {
-				// Tabel profil dipakai bersama; akun baru tidak dibuat dari mode tanpa login.
+				// Tabel profil dipakai bersama; akun baru dibuat lewat npm run akun:login.
 				auth.POST("/register", params.AuthHandler.Register)
 			}
 			auth.POST("/refresh", params.AuthHandler.RefreshToken)
-			if params.Config.Local() {
+			if params.Config.ServerEnv == "test" {
 				auth.POST("/role-session", params.AuthHandler.RoleSession)
 			}
 			auth.POST("/logout", middleware.AuthMiddleware(params.AuthHandler.Authenticate), params.AuthHandler.Logout)
@@ -137,6 +139,9 @@ func SetupRouter(params RouterParams) *gin.Engine {
 			{
 				authProtected.GET("/me", params.AuthHandler.Me)
 				authProtected.POST("/switch-role", params.AuthHandler.SwitchRole)
+				// Dibatasi supaya kata sandi lama tidak bisa ditebak berulang kali dari sesi yang tertinggal.
+				authProtected.POST("/change-password", middleware.RateLimit(10, 10*time.Minute), params.AuthHandler.ChangePassword)
+				authProtected.POST("/gmail", middleware.RateLimit(10, 10*time.Minute), params.AuthHandler.LinkGmail)
 			}
 		}
 
@@ -146,6 +151,7 @@ func SetupRouter(params RouterParams) *gin.Engine {
 		{
 			users.GET("", allow(model.RoleKaprodi, model.RoleGKM, model.RoleAdminProdi, model.RolePengelolaAduan, model.RoleKoordKP_PSI_PDLK), params.serve(func(p *RouterParams) gin.HandlerFunc { return p.UserHandler.GetUsers }))
 			users.POST("", allow(model.RoleKaprodi), params.serve(func(p *RouterParams) gin.HandlerFunc { return p.UserHandler.CreateUser }))
+			users.GET("/me", params.AuthHandler.LoadLoginAccount, params.serve(func(p *RouterParams) gin.HandlerFunc { return p.UserHandler.GetMyProfile }))
 			users.GET("/roles", params.serve(func(p *RouterParams) gin.HandlerFunc { return p.UserHandler.GetRoles }))
 			users.GET("/:id", allow(model.RoleKaprodi, model.RoleGKM, model.RoleAdminProdi, model.RolePengelolaAduan, model.RoleKoordKP_PSI_PDLK), params.serve(func(p *RouterParams) gin.HandlerFunc { return p.UserHandler.GetUserByID }))
 			users.PUT("/:id", allow(model.RoleKaprodi), params.serve(func(p *RouterParams) gin.HandlerFunc { return p.UserHandler.UpdateUser }))
@@ -512,6 +518,16 @@ func SetupRouter(params RouterParams) *gin.Engine {
 				), params.serve(func(p *RouterParams) gin.HandlerFunc { return p.DashboardHandler.GetDashboardStats }))
 			}
 
+			// Beranda membaca satu peran per permintaan supaya aturan akses database tetap berlaku
+			// untuk peran itu. Peran harus benar-benar dipegang akun yang login.
+			overview := api.Group("/dashboard/overview", middleware.AuthMiddleware(params.AuthHandler.Authenticate), middleware.AsHeldRole())
+			{
+				overview.GET("", params.serve(func(p *RouterParams) gin.HandlerFunc { return p.DashboardHandler.GetOverview }))
+				if params.StudentAffairsDashboard != nil {
+					overview.GET("/student-affairs", resolveStudent, params.StudentAffairsDashboard.GetOverview)
+				}
+			}
+
 			// ubah tabel rekap yang sedang dilihat (lingkup milik sendiri) menjadi .xlsx/.pdf.
 			exports := api.Group("/exports")
 			exports.Use(middleware.AuthMiddleware(params.AuthHandler.Authenticate))
@@ -519,10 +535,13 @@ func SetupRouter(params RouterParams) *gin.Engine {
 				exports.POST("/render", handler.RenderExport)
 			}
 
-			notifs := api.Group("/notifications")
-			notifs.Use(middleware.AuthMiddleware(params.AuthHandler.Authenticate))
+			// Sama seperti beranda: satu peran per permintaan.
+			notifs := api.Group("/notifications", middleware.AuthMiddleware(params.AuthHandler.Authenticate), middleware.AsHeldRole())
 			{
 				notifs.GET("", params.serve(func(p *RouterParams) gin.HandlerFunc { return p.DashboardHandler.GetNotifications }))
+				if params.StudentAffairsDashboard != nil {
+					notifs.GET("/student-affairs", resolveStudent, params.StudentAffairsDashboard.GetNotifications)
+				}
 			}
 		}
 
@@ -538,6 +557,7 @@ func SetupRouter(params RouterParams) *gin.Engine {
 				admin.DELETE("/user-roles/:id", allow(model.RoleKaprodi, model.RoleAdminProdi), params.serve(func(p *RouterParams) gin.HandlerFunc { return p.AdminHandler.RevokeUserRole }))
 				admin.GET("/accounts", allow(model.RoleKaprodi, model.RoleAdminProdi), params.serve(func(p *RouterParams) gin.HandlerFunc { return p.AdminHandler.ListAccounts }))
 				admin.PUT("/accounts/:id/roles", allow(model.RoleKaprodi, model.RoleAdminProdi), params.serve(func(p *RouterParams) gin.HandlerFunc { return p.AdminHandler.SetAccountRoles }))
+				admin.PUT("/kaprodi", allow(model.RoleAdminProdi), params.serve(func(p *RouterParams) gin.HandlerFunc { return p.AdminHandler.ReplaceKaprodi }))
 				// lihat audit log hanya Kaprodi (KP).
 				admin.GET("/audit-logs", allow(model.RoleKaprodi), params.serve(func(p *RouterParams) gin.HandlerFunc { return p.AdminHandler.GetAuditLogs }))
 				admin.POST("/scheduler/run", allow(model.RoleKaprodi), params.serve(func(p *RouterParams) gin.HandlerFunc { return p.AdminHandler.RunScheduler }))

@@ -1,7 +1,7 @@
 'use client';
 
 import { useParams } from 'next/navigation';
-import { useState, useEffect, type FormEvent } from 'react';
+import { useState, useEffect, useRef, type FormEvent } from 'react';
 import { CheckCircle2, Lock, Paperclip, Plus, Send, ShieldAlert } from 'lucide-react';
 import PageHeader from '@/components/ui/PageHeader';
 import { AddLecturerModal } from '@/components/srms/QuickReferenceModals';
@@ -36,6 +36,7 @@ export default function Page() {
   const [staffOptions, setStaffOptions] = useState<StaffOption[]>([]);
   const [addStaffOpen, setAddStaffOpen] = useState(false);
   const [feedback, setFeedback] = useState<{ text: string; error?: boolean } | null>(null);
+  const feedbackRef = useRef<HTMLDivElement>(null);
   const [internalNote, setInternalNote] = useState(true);
   const [busy, setBusy] = useState(false);
   const [targetDays, setTargetDays] = useState(5);
@@ -67,6 +68,11 @@ export default function Page() {
       active = false;
     };
   }, [isManager]);
+
+  // Formulir ada di bawah halaman; bawa hasil simpan ke layar supaya tidak terlewat.
+  useEffect(() => {
+    if (feedback) feedbackRef.current?.scrollIntoView({ block: 'center' });
+  }, [feedback]);
 
   async function act(path: string, body: Record<string, unknown>): Promise<boolean> {
     if (busy) return false;
@@ -129,6 +135,7 @@ export default function Page() {
 
       {feedback && (
         <div
+          ref={feedbackRef}
           role={feedback.error ? 'alert' : 'status'}
           className={`p-3 rounded-xl border text-xs font-medium ${
             feedback.error ? 'bg-rose-50 border-rose-200 text-rose-800' : 'bg-blue-50 border-blue-200 text-blue-800'
@@ -209,7 +216,7 @@ export default function Page() {
               >
                 <WordRevealHeading as="h2" text="Riwayat Komunikasi & Catatan Internal" className="text-base font-semibold text-slate-900" />
 
-                <div className="space-y-2.5 max-h-80 overflow-y-auto">
+                <div className="space-y-2.5 max-h-80 overflow-y-auto pr-2">
                   {!data.messages || data.messages.length === 0 ? (
                     <p className="text-xs text-slate-500 py-4 text-center">Belum ada pesan atau catatan tindak lanjut.</p>
                   ) : (

@@ -8,7 +8,7 @@ const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
 const frontendSrcDir = path.resolve(__dirname, '../src');
 
-test('Multi-role session bridge synchronizes Header role switcher with Go backend personas without login screen', () => {
+test('Endpoint admin tersedia dan sesi hanya berasal dari halaman login', () => {
   const endpointsPath = path.join(frontendSrcDir, 'lib/api/endpoints.ts');
   const clientPath = path.join(frontendSrcDir, 'lib/api/client.ts');
   const contextPath = path.join(frontendSrcDir, 'lib/context.tsx');
@@ -17,7 +17,6 @@ test('Multi-role session bridge synchronizes Header role switcher with Go backen
   const apiIndexPath = path.join(frontendSrcDir, 'lib/api/index.ts');
 
   const endpoints = fs.readFileSync(endpointsPath, 'utf8');
-  assert.match(endpoints, /ROLE_SESSION:\s*['"]\/auth\/role-session['"]/);
   assert.match(endpoints, /ADMIN:\s*\{/);
   assert.match(endpoints, /SETTINGS:\s*['"]\/admin\/settings['"]/);
   assert.match(endpoints, /USER_ROLES:\s*['"]\/admin\/user-roles['"]/);
@@ -26,19 +25,10 @@ test('Multi-role session bridge synchronizes Header role switcher with Go backen
   assert.match(endpoints, /PLACEMENTS:\s*['"]\/surveys\/placements['"]/);
   assert.match(endpoints, /MANUAL_RESPONSE:\s*['"]\/surveys\/manual-responses['"]/);
 
-  const client = fs.readFileSync(clientPath, 'utf8');
-  assert.match(client, /ensureRoleSessionToken/);
-  assert.match(client, /\/auth\/role-session/);
-  assert.match(client, /simpro_token_role/);
-
-  const context = fs.readFileSync(contextPath, 'utf8');
-  assert.match(context, /DEFAULT_USER/);
-  assert.match(context, /ROLE_PERSONAS/);
-  assert.match(context, /a0000000-0000-0000-0000-000000000001/);
-  assert.match(context, /a0000000-0000-0000-0000-000000000002/);
-  assert.match(context, /a0000000-0000-0000-0000-000000000003/);
-  assert.match(context, /a0000000-0000-0000-0000-000000000004/);
-  assert.match(context, /a0000000-0000-0000-0000-000000000005/);
+  // Tidak ada lagi sesi tanpa kata sandi atau identitas bawaan di aplikasi.
+  for (const file of [endpointsPath, clientPath, contextPath]) {
+    assert.doesNotMatch(fs.readFileSync(file, 'utf8'), /role-session|a0000000-0000/);
+  }
 
   assert.equal(fs.existsSync(adminServicePath), true, 'admin.service.ts must exist');
   assert.equal(fs.existsSync(refServicePath), true, 'reference.service.ts must exist');

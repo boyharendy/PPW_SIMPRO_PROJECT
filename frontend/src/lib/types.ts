@@ -37,15 +37,6 @@ export function parseRole(saved: string | null | undefined): Role | undefined {
   return [...CANONICAL_ROLES, ...ALIAS_ROLES].find((r) => r === saved);
 }
 
-/**
- * Pilihan pada pemilih peran: peran utama, ditambah peran alias yang sedang dipakai.
- * Mitra tidak ikut karena mengisi kuesioner lewat tautan, tanpa akun.
- */
-export function selectableRoles(roles: readonly Role[] | undefined, activeRole: Role): Role[] {
-  const list: Role[] = CANONICAL_ROLES.filter((r) => r !== 'MITRA' && roles?.includes(r));
-  return list.includes(activeRole) ? list : [...list, activeRole];
-}
-
 export type Semester = 'GANJIL' | 'GENAP';
 export type StudentStatus = 'AKTIF' | 'CUTI' | 'LULUS' | 'KELUAR';
 export type UserType = 'DOSEN' | 'MAHASISWA' | 'TENDIK';
@@ -234,6 +225,7 @@ export interface Publication {
 }
 
 // ----- Perjalanan Dinas -----
+/** FAKULTAS, HIBAH, dan MANDIRI hanya untuk membaca pengajuan lama; formulir memakai RKA_PRODI atau LAINNYA. */
 export type TripFundingSource = 'RKA_PRODI' | 'FAKULTAS' | 'HIBAH' | 'MANDIRI' | 'LAINNYA';
 export type TripStatus =
   | 'DRAF'
@@ -623,7 +615,7 @@ export type Disposition = ComplaintDisposition;
 
 export interface Complaint {
   id: string;
-  nomor_aduan: string; // ADU-2026-0001
+  nomor_aduan: string; // LAP-20261226-7F3A9C
   kode_tiket?: string; // Hanya untuk respons pembuatan pertama / pelacak
   kode_tiket_hash: string;
   kategori: ComplaintCategory;

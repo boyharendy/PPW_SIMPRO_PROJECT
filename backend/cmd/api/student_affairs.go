@@ -59,5 +59,9 @@ func (s studentAffairs) register(params *delivery.RouterParams) {
 	params.UkmHandler = handler.NewUkmHandler(usecase.NewUkmUsecase(s.ukm))
 	params.HimpunanHandler = handler.NewHimpunanHandler(usecase.NewHimpunanUsecase(s.himpunan))
 	params.SertifikatHandler = handler.NewSertifikatHandler(usecase.NewSertifikatUsecase(s.sertifikat))
+	params.StudentAffairsDashboard = handler.NewStudentAffairsDashboardHandler(usecase.NewStudentAffairsDashboard(usecase.StudentAffairsSources{
+		Perwalian: s.perwalian, Beasiswa: s.beasiswa, Pelanggaran: s.pelanggaran,
+		Ukm: s.ukm, Himpunan: s.himpunan, Sertifikat: s.sertifikat,
+	}))
 	params.StudentDirectory = s.students
 }

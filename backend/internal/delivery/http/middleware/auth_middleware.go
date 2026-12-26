@@ -2,6 +2,7 @@ package middleware
 
 import (
 	"context"
+	"slices"
 	"strings"
 
 	"github.com/gin-gonic/gin"
@@ -86,7 +87,9 @@ func ActiveRole(c *gin.Context) model.Role {
 	}
 }
 
-// RequireRole guards endpoints by specific roles (with canonical role normalization)
+// RequireRole guards endpoints by specific roles (with canonical role normalization).
+// Bila peran aktif tidak berhak tetapi akunnya memegang peran lain yang berhak, permintaan ini
+// dijalankan sebagai peran itu. Peran yang diminta khusus lewat ?peran= tidak diganti.
 func RequireRole(allowedRoles ...model.Role) gin.HandlerFunc {
 	return func(c *gin.Context) {
 		activeRole := ActiveRole(c)
@@ -96,17 +99,31 @@ func RequireRole(allowedRoles ...model.Role) gin.HandlerFunc {
 			return
 		}
 
-		normalizedActive := NormalizeRole(activeRole)
-
-		for _, r := range allowedRoles {
-			if r == activeRole || NormalizeRole(r) == normalizedActive {
-				c.Next()
-				return
-			}
+		allowed := func(role model.Role) bool {
+			return slices.ContainsFunc(allowedRoles, func(r model.Role) bool { return NormalizeRole(r) == NormalizeRole(role) })
+		}
+		if allowed(activeRole) {
+			c.Next()
+			return
+		}
+		if i := slices.IndexFunc(HeldRoles(c), allowed); i >= 0 && c.Query("peran") == "" {
+			useRole(c, HeldRoles(c)[i])
+			c.Next()
+			return
 		}
 
 		response.Forbidden(c, "Akses ditolak: Anda tidak memiliki wewenang untuk tindakan ini")
 		c.Abort()
+	}
+}
+
+// useRole memakai peran lain milik akun ini untuk satu permintaan; peran aktif sesinya tidak berubah.
+func useRole(c *gin.Context, role model.Role) {
+	c.Set(CtxActiveRole, role)
+	if user, ok := c.Value("principal").(*model.User); ok {
+		view := *user
+		view.ActiveRole = role
+		c.Set("principal", &view)
 	}
 }
 

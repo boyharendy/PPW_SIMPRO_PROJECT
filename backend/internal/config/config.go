@@ -39,6 +39,10 @@ type Config struct {
 	SupabaseURL        string
 	SupabaseAnonKey    string
 	SupabaseServiceKey string
+	// SMTP dipakai mengirim kode dan pemberitahuan ke Gmail pengguna; kosong berarti belum aktif.
+	SMTPAddress  string
+	SMTPUser     string
+	SMTPPassword string
 	// TrustedProxies: IP/CIDR proxy yang boleh menentukan IP klien lewat X-Forwarded-For.
 	// Kosong berarti header itu diabaikan dan IP koneksi langsung yang dipakai.
 	TrustedProxies []string
@@ -100,6 +104,9 @@ func LoadConfig() *Config {
 		SupabaseURL:        supabaseURL,
 		SupabaseAnonKey:    supabaseAnonKey,
 		SupabaseServiceKey: supabaseServiceKey,
+		SMTPAddress:        getEnv("SMTP_ADDRESS", "smtp.gmail.com:587"),
+		SMTPUser:           strings.TrimSpace(os.Getenv("SMTP_USER")),
+		SMTPPassword:       os.Getenv("SMTP_PASSWORD"),
 		TrustedProxies:     splitList(os.Getenv("TRUSTED_PROXIES")),
 	}
 }
@@ -135,8 +142,8 @@ func validProxies(proxies []string) error {
 
 func (c *Config) Local() bool { return c.ServerEnv == "development" || c.ServerEnv == "test" }
 
-// LocalSupabase berarti mode pengembangan (ganti peran tanpa login) yang menyimpan data ke
-// Supabase. Karena tanpa login, mode ini hanya boleh dibuka dari komputer yang sama.
+// LocalSupabase berarti mode pengembangan yang menyimpan data ke Supabase bersama.
+// Mode ini hanya melayani komputer yang menjalankannya.
 func (c *Config) LocalSupabase() bool {
 	return c.ServerEnv == "development" && c.LocalStore == "supabase"
 }

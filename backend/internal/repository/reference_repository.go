@@ -386,24 +386,45 @@ func (r *supabaseReferenceRepository) CreatePartner(p *model.PartnerInstitution)
 }
 
 func (r *supabaseReferenceRepository) CreateLecturer(l *model.Lecturer) (*model.Lecturer, error) {
-	if strings.TrimSpace(l.Nama) == "" {
+	if l == nil || strings.TrimSpace(l.Nama) == "" {
 		return nil, errors.New("nama lengkap dosen wajib diisi")
 	}
-	if l.ID == "" {
-		l.ID = uuid.New().String()
+	nama := strings.TrimSpace(l.Nama)
+	lecturers, err := r.Lecturers()
+	if err != nil {
+		return nil, fmt.Errorf("gagal memeriksa daftar dosen: %w", err)
 	}
-	l.Nama = strings.TrimSpace(l.Nama)
-	userPayload := map[string]interface{}{
-		"id":            l.ID,
-		"nama_lengkap":  l.Nama,
-		"email":         fmt.Sprintf("dosen.%s@univ.ac.id", l.ID[:8]),
+	for _, existing := range lecturers {
+		if strings.EqualFold(existing.Nama, nama) {
+			return &existing, nil
+		}
+	}
+	created := &model.Lecturer{ID: l.ID, Nama: nama}
+	if created.ID == "" {
+		created.ID = uuid.New().String()
+	}
+	if err := r.client.Insert("profiles", map[string]interface{}{
+		"id":            created.ID,
+		"nomor_induk":   "DSN-" + created.ID[:8],
+		"nama_lengkap":  nama,
+		"email":         fmt.Sprintf("dosen.%s@univ.ac.id", created.ID[:8]),
 		"tipe_pengguna": "DOSEN",
+		"tipe_akun":     "dosen",
 		"is_active":     true,
-	}
-	if err := r.client.Insert("users", userPayload, nil); err != nil {
+	}, nil); err != nil {
 		return nil, fmt.Errorf("gagal menambahkan dosen: %w", err)
 	}
-	return l, nil
+	// Daftar dosen hanya memuat profil yang punya peran DOSEN.
+	if err := r.client.Insert("user_roles", map[string]interface{}{
+		"user_id": created.ID,
+		"role":    string(model.RoleDosen),
+	}, nil); err != nil {
+		if undo := r.client.Delete("profiles", map[string]string{"id": "eq." + created.ID}); undo != nil {
+			err = errors.Join(err, undo)
+		}
+		return nil, fmt.Errorf("gagal memberi peran dosen: %w", err)
+	}
+	return created, nil
 }
 
 // ------------------------------------------------------------
@@ -483,24 +504,6 @@ func NewMemoryReferenceRepository() ReferenceRepository {
 				KodeKelas:        "A",
 				DosenPengampuID:  "a0000000-0000-0000-0000-000000000002",
 				JumlahMahasiswa:  35,
-			},
-		},
-		partners: []*model.PartnerInstitution{
-			{
-				ID:           "p0000000-0000-0000-0000-000000000001",
-				NamaInstansi: "PT Telekomunikasi Indonesia",
-				NamaKontak:   "Ir. Joko Susanto",
-				EmailKontak:  "hrd@telkom.co.id",
-				NoTelepon:    "6281223456789",
-				Alamat:       "Jl. Japati No. 1 Bandung",
-			},
-			{
-				ID:           "p0000000-0000-0000-0000-000000000002",
-				NamaInstansi: "PT Bank Mandiri (Persero) Tbk",
-				NamaKontak:   "Dewi Kartika, S.E.",
-				EmailKontak:  "campus.hiring@bankmandiri.co.id",
-				NoTelepon:    "6281398765432",
-				Alamat:       "Plaza Mandiri, Jl. Jend. Gatot Subroto Kav. 36-38 Jakarta",
 			},
 		},
 		lecturers: []model.Lecturer{

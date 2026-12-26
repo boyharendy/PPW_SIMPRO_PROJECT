@@ -64,7 +64,7 @@ func (h *SurveyHandler) GetSurveys(c *gin.Context) {
 	}
 	visible := make([]*model.PartnerSurvey, 0, len(surveys))
 	for _, s := range surveys {
-		if h.usecase.CheckProgramScope(s.Program, middleware.ActiveRole(c)) == nil {
+		if h.programScope(c, s.Program) == nil {
 			visible = append(visible, s)
 		}
 	}
@@ -90,7 +90,7 @@ func (h *SurveyHandler) CreateSurvey(c *gin.Context) {
 		response.BadRequest(c, "Format data survei tidak valid", err.Error())
 		return
 	}
-	if err := h.usecase.CheckProgramScope(req.Program, middleware.ActiveRole(c)); err != nil {
+	if err := h.programScope(c, req.Program); err != nil {
 		response.Forbidden(c, err.Error())
 		return
 	}
@@ -113,7 +113,7 @@ func (h *SurveyHandler) UpdateSurvey(c *gin.Context) {
 		return
 	}
 	if req.Program != "" {
-		if err := h.usecase.CheckProgramScope(req.Program, middleware.ActiveRole(c)); err != nil {
+		if err := h.programScope(c, req.Program); err != nil {
 			response.Forbidden(c, err.Error())
 			return
 		}
@@ -241,7 +241,7 @@ func (h *SurveyHandler) GetRecap(c *gin.Context) {
 	scoped := *recap
 	scoped.SkorPerProgram = make(map[string]float64, len(recap.SkorPerProgram))
 	for program, score := range recap.SkorPerProgram {
-		if h.usecase.CheckProgramScope(model.PartnerProgramType(program), middleware.ActiveRole(c)) == nil {
+		if h.programScope(c, model.PartnerProgramType(program)) == nil {
 			scoped.SkorPerProgram[program] = score
 		}
 	}
@@ -356,7 +356,7 @@ func (h *SurveyHandler) GetPlacements(c *gin.Context) {
 	}
 	visible := make([]*model.StudentPlacement, 0, len(placements))
 	for _, p := range placements {
-		if h.usecase.CheckProgramScope(p.Program, middleware.ActiveRole(c)) == nil {
+		if h.programScope(c, p.Program) == nil {
 			visible = append(visible, p)
 		}
 	}
@@ -374,7 +374,7 @@ func (h *SurveyHandler) VoidResponse(c *gin.Context) {
 		response.BadRequest(c, "Alasan pembatalan (void) respons wajib diisi", err.Error())
 		return
 	}
-	if !h.scopeAllowed(c, h.usecase.CheckResponseScope(id, middleware.ActiveRole(c)), "Respons survei tidak ditemukan") {
+	if !h.scopeAllowed(c, inAnyRole(c, func(r model.Role) error { return h.usecase.CheckResponseScope(id, r) }), "Respons survei tidak ditemukan") {
 		return
 	}
 	if err := h.usecase.VoidResponse(id, userID, req.Alasan); err != nil {
@@ -400,24 +400,42 @@ func (h *SurveyHandler) GetResponses(c *gin.Context) {
 	response.Success(c, http.StatusOK, "Daftar respons survei mitra berhasil diambil", visible)
 }
 
+// inAnyRole menerima akun yang memegang beberapa peran koordinator bila salah satunya berhak.
+func inAnyRole(c *gin.Context, check func(model.Role) error) error {
+	active := middleware.ActiveRole(c)
+	err := check(active)
+	if err == nil || middleware.NormalizeRole(active) != model.RoleKoordKP_PSI_PDLK {
+		return err
+	}
+	for _, role := range middleware.HeldRoles(c) {
+		if role != active && middleware.NormalizeRole(role) == model.RoleKoordKP_PSI_PDLK && check(role) == nil {
+			return nil
+		}
+	}
+	return err
+}
+
+func (h *SurveyHandler) programScope(c *gin.Context, program model.PartnerProgramType) error {
+	return inAnyRole(c, func(r model.Role) error { return h.usecase.CheckProgramScope(program, r) })
+}
+
 // invitationInScope menolak koordinator yang mengubah undangan milik program lain.
 func (h *SurveyHandler) invitationInScope(c *gin.Context, id string) bool {
-	return h.scopeAllowed(c, h.usecase.CheckInvitationScope(id, middleware.ActiveRole(c)), "Undangan survei tidak ditemukan")
+	return h.scopeAllowed(c, inAnyRole(c, func(r model.Role) error { return h.usecase.CheckInvitationScope(id, r) }), "Undangan survei tidak ditemukan")
 }
 
 // surveyInScope menolak koordinator yang membuka atau mengubah instrumen program lain.
 func (h *SurveyHandler) surveyInScope(c *gin.Context, id string) bool {
-	return h.scopeAllowed(c, h.usecase.CheckSurveyScope(id, middleware.ActiveRole(c)), "Survei tidak ditemukan")
+	return h.scopeAllowed(c, inAnyRole(c, func(r model.Role) error { return h.usecase.CheckSurveyScope(id, r) }), "Survei tidak ditemukan")
 }
 
 // surveyFilter menilai ruang lingkup banyak baris dengan membaca tiap instrumen paling banyak sekali.
 func (h *SurveyHandler) surveyFilter(c *gin.Context) func(surveyID string) bool {
-	role := middleware.ActiveRole(c)
 	seen := map[string]bool{}
 	return func(surveyID string) bool {
 		ok, known := seen[surveyID]
 		if !known {
-			ok = h.usecase.CheckSurveyScope(surveyID, role) == nil
+			ok = inAnyRole(c, func(r model.Role) error { return h.usecase.CheckSurveyScope(surveyID, r) }) == nil
 			seen[surveyID] = ok
 		}
 		return ok

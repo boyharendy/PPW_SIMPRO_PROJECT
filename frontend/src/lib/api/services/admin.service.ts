@@ -110,6 +110,14 @@ export const adminService = {
     });
   },
 
+  /** Memindahkan jabatan Kaprodi ke akun dosen lain (Admin Prodi). */
+  replaceKaprodi: async (userId: string): Promise<ApiResponse<AccountRolesItem>> => {
+    return apiRequest<AccountRolesItem>(API_ENDPOINTS.ADMIN.KAPRODI, {
+      method: 'PUT',
+      body: { user_id: userId },
+    });
+  },
+
   getAuditLogs: async (page = 1, limit = 15): Promise<ApiResponse<AuditLogItem[]>> => {
     try {
       const res = await apiRequest<AuditLogItem[]>(API_ENDPOINTS.ADMIN.AUDIT_LOGS, {

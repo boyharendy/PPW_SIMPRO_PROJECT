@@ -20,115 +20,11 @@ import {
 import { NAV_ITEMS, isRoleAuthorized } from '@/lib/navigation';
 import type { Role } from '@/lib/types';
 
-export interface ServerStatsPayload {
-  kepuasan_mitra_avg?: number;
-  total_responden_mitra?: number;
-  total_publikasi_tahun_ini?: number;
-  publikasi_menunggu_verifikasi?: number;
-  perjalanan_dinas_aktif?: number;
-  total_anggaran_rka?: number;
-  persentase_serapan_rka?: number;
-  rps_disahkan_count?: number;
-  rps_menunggu_review_count?: number;
-  evaluasi_terkumpul_persen?: number;
-  aduan_terbuka_count?: number;
-  total_aduan_count?: number;
-  tahun_anggaran_rka?: string;
-  kepuasan_mitra?: { skor_rata_rata?: number; total_responden?: number };
-  publikasi?: { total?: number; disetujui?: number };
-  perjalanan_dinas?: { total?: number; total_realisasi?: number };
-  rka?: { total_pagu?: number; persentase_serapan?: number };
-  rps?: { disahkan?: number; persentase_kepatuhan?: number };
-  aduan?: { belum_selesai?: number };
-}
-
-export interface NormalizedStats {
-  kepuasanMitraAvg: number;
-  totalRespondenMitra: number;
-  totalPublikasi: number;
-  publikasiMenunggu: number;
-  perjalananAktif: number;
-  totalAnggaranRka: number;
-  serapanRkaPersen: number;
-  rpsDisahkan: number;
-  rpsMenunggu: number;
-  evaluasiPersen: number;
-  aduanTerbuka: number;
-  totalAduan: number;
-  /** Tahun RKA asal pagu dan serapan; kosong bila belum ada RKA. */
-  tahunAnggaranRka: string;
-}
-
 export interface ShortcutItem {
   title: string;
   desc: string;
   href: string;
   icon: ComponentType<{ size?: number; className?: string }>;
-}
-
-export const STUDENT_ROLES: ReadonlySet<Role> = new Set([
-  'MAHASISWA',
-  'KETUA_KELAS',
-  'PENGURUS_HIMPUNAN',
-  'HIMPUNAN',
-]);
-
-// Tanpa angka contoh: kartu menampilkan 0/"-" sampai data asli dari server tersedia.
-export const DEFAULT_STATS: NormalizedStats = {
-  kepuasanMitraAvg: 0,
-  totalRespondenMitra: 0,
-  totalPublikasi: 0,
-  publikasiMenunggu: 0,
-  perjalananAktif: 0,
-  totalAnggaranRka: 0,
-  serapanRkaPersen: 0,
-  rpsDisahkan: 0,
-  rpsMenunggu: 0,
-  evaluasiPersen: 0,
-  aduanTerbuka: 0,
-  totalAduan: 0,
-  tahunAnggaranRka: '',
-};
-
-export function normalizeStats(raw?: ServerStatsPayload | null): NormalizedStats {
-  if (!raw) return DEFAULT_STATS;
-  return {
-    kepuasanMitraAvg: raw.kepuasan_mitra_avg ?? raw.kepuasan_mitra?.skor_rata_rata ?? 0,
-    totalRespondenMitra: raw.total_responden_mitra ?? raw.kepuasan_mitra?.total_responden ?? 0,
-    totalPublikasi: raw.total_publikasi_tahun_ini ?? raw.publikasi?.total ?? 0,
-    publikasiMenunggu: raw.publikasi_menunggu_verifikasi ?? 0,
-    perjalananAktif: raw.perjalanan_dinas_aktif ?? raw.perjalanan_dinas?.total ?? 0,
-    totalAnggaranRka: raw.total_anggaran_rka ?? raw.rka?.total_pagu ?? 0,
-    serapanRkaPersen: Math.round((raw.persentase_serapan_rka ?? raw.rka?.persentase_serapan ?? 0) * 10) / 10,
-    rpsDisahkan: raw.rps_disahkan_count ?? raw.rps?.disahkan ?? 0,
-    rpsMenunggu: raw.rps_menunggu_review_count ?? 0,
-    evaluasiPersen: Math.round((raw.evaluasi_terkumpul_persen ?? 0) * 10) / 10,
-    aduanTerbuka: raw.aduan_terbuka_count ?? raw.aduan?.belum_selesai ?? 0,
-    totalAduan: raw.total_aduan_count ?? 0,
-    tahunAnggaranRka: raw.tahun_anggaran_rka ?? '',
-  };
-}
-
-export function formatRoleLabel(role: Role): string {
-  const map: Partial<Record<Role, string>> = {
-    KAPRODI: 'Ketua Program Studi',
-    GKM: 'Gugus Kendali Mutu',
-    ADMIN_PRODI: 'Admin Program Studi',
-    DOSEN: 'Dosen Pengampu',
-    DOSEN_VERIFIKATOR: 'Dosen Verifikator',
-    DOSEN_WALI: 'Dosen Wali',
-    DOSEN_PEMBINA: 'Dosen Pembina',
-    KOORDINATOR_KP_PSI_PDLK: 'Koordinator KP, PSI & PDLK',
-    KOORDINATOR_KP: 'Koordinator KP',
-    KOORDINATOR_PSI: 'Koordinator PSI',
-    KOORDINATOR_PDLK: 'Koordinator PDLK',
-    PENGELOLA_ADUAN: 'Pengelola Layanan Aduan',
-    PETUGAS_KEKERASAN: 'Petugas Kekerasan (Satgas)',
-    MAHASISWA: 'Mahasiswa',
-    KETUA_KELAS: 'Ketua Kelas',
-    PENGURUS_HIMPUNAN: 'Pengurus Himpunan',
-  };
-  return map[role] || role.replaceAll('_', ' ');
 }
 
 const CATEGORY_ICONS: Record<string, ShortcutItem['icon']> = {

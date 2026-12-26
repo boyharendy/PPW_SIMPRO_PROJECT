@@ -44,8 +44,8 @@ func TestSurveyUsecase(t *testing.T) {
 
 	// 3. Placements Picker Integration
 	placements, err := uc.GetPlacements("KP", runningPeriod(t, repository.NewMemoryReferenceRepository()))
-	if err != nil || len(placements) == 0 {
-		t.Fatalf("GetPlacements failed: %v", err)
+	if err != nil || len(placements) != 0 {
+		t.Fatalf("penempatan contoh tidak boleh ada: %d data, err %v", len(placements), err)
 	}
 
 	if err := uc.ActivateTemplate(dup.ID); err != nil {

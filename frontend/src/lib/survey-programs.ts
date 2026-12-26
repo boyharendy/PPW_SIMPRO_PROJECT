@@ -12,8 +12,13 @@ const PROGRAM_BY_ROLE: Record<string, SurveyProgram> = {
   KOORDINATOR_PDLK: 'PDLK',
 };
 
-/** Program yang dikelola peran aktif; koordinator gabungan dan Kaprodi melihat semuanya. */
-export function surveyProgramOptions(role: string) {
-  const own = PROGRAM_BY_ROLE[role];
-  return own ? SURVEY_PROGRAM_OPTIONS.filter((o) => o.value === own) : SURVEY_PROGRAM_OPTIONS;
+export function surveyProgramOf(role: string): SurveyProgram | undefined {
+  return PROGRAM_BY_ROLE[role];
+}
+
+/** Program yang dikelola akun ini; koordinator gabungan dan Kaprodi melihat semuanya. */
+export function surveyProgramOptions({ activeRole, roles }: { activeRole: string; roles: string[] }) {
+  if (!PROGRAM_BY_ROLE[activeRole]) return SURVEY_PROGRAM_OPTIONS;
+  const own = new Set(roles.map(surveyProgramOf));
+  return SURVEY_PROGRAM_OPTIONS.filter((o) => own.has(o.value));
 }

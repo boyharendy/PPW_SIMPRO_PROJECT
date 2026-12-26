@@ -1,19 +1,28 @@
 import { apiRequest } from '../client';
 import { API_ENDPOINTS } from '../endpoints';
-import type { ApiResponse, DashboardStats } from '@/lib/types/api';
-import type { Notification, AcademicPeriod, Course, CourseClass, Partner } from '@/lib/types';
-import { toNotifications, type RawNotification } from '@/lib/notifications';
+import type { ApiResponse, DashboardOverview } from '@/lib/types/api';
+import type { Role, AcademicPeriod, Course, CourseClass, Partner } from '@/lib/types';
+import type { NotificationFeed } from '@/lib/notifications';
 
 export const dashboardService = {
-  // Ambil agregasi metrik dashboard utama (Kepuasan mitra, publikasi, perjalanan dinas, RKA, RPS, aduan)
-  getStats: async (): Promise<ApiResponse<DashboardStats>> => {
-    return apiRequest<DashboardStats>(API_ENDPOINTS.DASHBOARD.STATS);
+  // Tugas dan angka ringkas satu peran milik akun; tanpa peran berarti peran aktif sesi
+  getOverview: async (peran?: Role): Promise<ApiResponse<DashboardOverview>> => {
+    return apiRequest<DashboardOverview>(API_ENDPOINTS.DASHBOARD.OVERVIEW, { params: { peran } });
   },
 
-  // Ambil daftar notifikasi pengguna
-  getNotifications: async (): Promise<ApiResponse<Notification[]>> => {
-    const res = await apiRequest<RawNotification[]>(API_ENDPOINTS.NOTIFICATIONS.LIST);
-    return { ...res, data: toNotifications(res.data) };
+  // Bagian fitur kemahasiswaan pada beranda
+  getStudentAffairsOverview: async (peran?: Role): Promise<ApiResponse<DashboardOverview>> => {
+    return apiRequest<DashboardOverview>(API_ENDPOINTS.DASHBOARD.STUDENT_AFFAIRS_OVERVIEW, { params: { peran } });
+  },
+
+  // Isi lonceng satu peran milik akun; tanpa peran berarti peran aktif sesi
+  getNotifications: async (peran?: Role): Promise<ApiResponse<NotificationFeed>> => {
+    return apiRequest<NotificationFeed>(API_ENDPOINTS.NOTIFICATIONS.LIST, { params: { peran } });
+  },
+
+  // Bagian fitur kemahasiswaan pada lonceng
+  getStudentAffairsNotifications: async (peran?: Role): Promise<ApiResponse<NotificationFeed>> => {
+    return apiRequest<NotificationFeed>(API_ENDPOINTS.NOTIFICATIONS.STUDENT_AFFAIRS, { params: { peran } });
   },
 
   // Ambil data referensi periode akademik

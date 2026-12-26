@@ -1,6 +1,4 @@
 import type { BusinessTrip, RkaBudgetItem, RkaDocument } from '@/lib/types';
-import { mockProfiles } from '@/lib/mock-data';
-import { DUMMY_VERIFIER_LECTURERS } from '@/lib/publication-verifiers';
 
 const UUID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
@@ -8,28 +6,6 @@ export type TripUserNameLookup =
   | Record<string, string>
   | ReadonlyMap<string, string>
   | ReadonlyArray<{ id: string; nama_lengkap?: string; nama?: string }>;
-
-const FALLBACK_USER_NAMES: Record<string, string> = {
-  'a0000000-0000-0000-0000-000000000001': 'Dr. Ahmad Fauzi, M.T.',
-  'a0000000-0000-0000-0000-000000000002': 'Dr. Siti Nurhaliza, M.Kom.',
-  'a0000000-0000-0000-0000-000000000003': 'Budi Santoso, S.Kom.',
-  'a0000000-0000-0000-0000-000000000004': 'Ir. Hendra Wijaya, M.Sc.',
-  'a0000000-0000-0000-0000-000000000005': 'Rian Pratama',
-  'a0000000-0000-0000-0000-000000000006': 'Dr. Rina Fitriani, M.Kom.',
-};
-
-for (const lecturer of DUMMY_VERIFIER_LECTURERS) {
-  const name = lecturer.nama_lengkap || lecturer.nama;
-  if (lecturer.id && name) {
-    FALLBACK_USER_NAMES[lecturer.id] = name;
-  }
-}
-
-for (const profile of mockProfiles) {
-  if (profile.id && profile.nama_lengkap) {
-    FALLBACK_USER_NAMES[profile.id] = profile.nama_lengkap;
-  }
-}
 
 function isUuidLike(value?: string | null): boolean {
   return Boolean(value && UUID_PATTERN.test(value.trim()));
@@ -54,12 +30,12 @@ function lookupNameById(userId?: string, userNames?: TripUserNameLookup): string
     }
   }
 
-  return FALLBACK_USER_NAMES[cleanId];
+  return undefined;
 }
 
 /**
- * Selesaikan nama lengkap pengguna dari data relasi, peta lookup frontend, atau profil bawaan
- * agar UI tidak menampilkan UUID mentah.
+ * Selesaikan nama lengkap pengguna dari data server atau peta lookup frontend.
+ * Nama yang tidak ditemukan tampil sebagai "-", bukan UUID mentah atau nama karangan.
  */
 export function resolveTripUserName(
   userId?: string,
@@ -71,16 +47,7 @@ export function resolveTripUserName(
     return cleanExplicit;
   }
 
-  const fromLookup = lookupNameById(userId, userNames);
-  if (fromLookup) {
-    return fromLookup;
-  }
-
-  if (cleanExplicit) {
-    return cleanExplicit;
-  }
-
-  return userId?.trim() || '-';
+  return lookupNameById(userId, userNames) || '-';
 }
 
 /**

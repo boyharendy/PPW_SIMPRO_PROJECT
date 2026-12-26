@@ -34,6 +34,7 @@ export default function Page() {
   const isGkm = user.activeRole === 'GKM';
   const isKaprodi = user.activeRole === 'KAPRODI';
   const isGkmOrKaprodi = isGkm || isKaprodi;
+  const teaches = isDosen || user.roles.includes('DOSEN');
 
   const [submissions, setSubmissions] = useState<EnrichedRpsSubmission[]>([]);
   const [courses, setCourses] = useState<Course[]>([]);
@@ -68,7 +69,7 @@ export default function Page() {
   const courseMap = useMemo(() => new Map(courses.map((c) => [c.id, c])), [courses]);
 
   const scopedSubmissions = useMemo(() => {
-    if (!isDosen || dosenScope === 'ALL') return submissions;
+    if (!teaches || dosenScope === 'ALL') return submissions;
     const own = submissions.filter(
       (r) =>
         r.dosen_pengampu_id === user.id ||
@@ -77,7 +78,7 @@ export default function Page() {
           .includes((user.nama_lengkap || '').toLowerCase())
     );
     return own;
-  }, [submissions, isDosen, dosenScope, user.id, user.nama_lengkap]);
+  }, [submissions, teaches, dosenScope, user.id, user.nama_lengkap]);
 
   const filtered = useMemo(() => {
     const byStatus = filterStatus === 'ALL' ? scopedSubmissions : scopedSubmissions.filter((r) => r.status === filterStatus);
@@ -168,7 +169,7 @@ export default function Page() {
         }
         actions={
           <div className="flex items-center gap-2 flex-wrap">
-            {(isDosen || isGkm) && (
+            {(teaches || isGkm) && (
               <Link href="/dashboard/rps/review-saya" className="btn-secondary text-sm">
                 <FileCheck size={15} /> Tugas Review
               </Link>
@@ -181,7 +182,7 @@ export default function Page() {
                 <BarChart3 size={15} /> Rekap Kepatuhan
               </Link>
             )}
-            {isDosen && (
+            {teaches && (
               <Link href="/dashboard/rps/ajukan" className="btn-primary text-sm">
                 <Plus size={16} /> Ajukan RPS Baru
               </Link>
@@ -204,13 +205,13 @@ export default function Page() {
             }))}
           />
           <div className="flex flex-col sm:flex-row sm:items-center gap-2 shrink-0">
-            {isDosen && (
+            {teaches && (
               <MorphingTabBar
                 layoutId="rps-dosen-scope"
                 value={dosenScope}
                 onChange={(v) => setDosenScope(v as 'ALL' | 'MINE')}
                 options={[
-                  { value: 'ALL', label: 'Semua Terkait Saya' },
+                  { value: 'ALL', label: isDosen ? 'Semua Terkait Saya' : 'Semua RPS' },
                   { value: 'MINE', label: 'Mata Kuliah Saya' },
                 ]}
               />

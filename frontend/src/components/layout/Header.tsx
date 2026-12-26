@@ -1,92 +1,31 @@
 'use client';
 
-import { useEffect, useState, useRef, useMemo } from 'react';
+import { useState, useMemo } from 'react';
 import { usePathname, useRouter } from 'next/navigation';
-import { Bell, Menu, ChevronDown, Search } from 'lucide-react';
-import { currentPeriodLabel } from '@/lib/academic-period';
-import { useToday } from '@/lib/hooks/useToday';
+import { Menu, Search } from 'lucide-react';
 import { useApp } from '@/lib/context';
-import { CANONICAL_ROLES, selectableRoles, type Role } from '@/lib/types';
-import { NAV_ITEMS, canAccess, isRoleAuthorized } from '@/lib/navigation';
-import { formatDateTime } from '@/lib/utils';
-import AnimatedDropdown from '@/components/ui/AnimatedDropdown';
+import { CANONICAL_ROLES } from '@/lib/types';
+import { ROLE_LABELS } from '@/lib/role-labels';
+import { NAV_ITEMS, PROFILE_HREF } from '@/lib/navigation';
+import { accountNavItems } from '@/lib/role-access';
+import AccountMenu from '@/components/layout/AccountMenu';
+import NotificationBell from '@/components/layout/NotificationBell';
 
-export { CANONICAL_ROLES };
-
-export const ROLE_LABELS: Record<Role, string> = {
-  KAPRODI: 'Kaprodi',
-  GKM: 'GKM',
-  ADMIN_PRODI: 'Admin Prodi',
-  DOSEN: 'Dosen',
-  DOSEN_VERIFIKATOR: 'Dosen Verifikator',
-  DOSEN_WALI: 'Dosen Wali',
-  DOSEN_PEMBINA: 'Dosen Pembina UKM',
-  KETUA_KELAS: 'Ketua Kelas',
-  MAHASISWA: 'Mahasiswa',
-  PENGURUS_HIMPUNAN: 'Pengurus Himpunan',
-  KOORDINATOR_KP_PSI_PDLK: 'Koordinator KP / PSI / PDLK',
-  PENGELOLA_ADUAN: 'Pengelola Aduan',
-  MITRA: 'Mitra (eksternal)',
-  KOORDINATOR_KP: 'Koordinator KP',
-  KOORDINATOR_PSI: 'Koordinator PSI',
-  KOORDINATOR_PDLK: 'Koordinator PDLK',
-  PETUGAS_KEKERASAN: 'Petugas Kekerasan (Satgas)',
-  KOORD_KP: 'Koordinator KP',
-  KOORD_TA: 'Koordinator TA',
-  KOORD_MAGANG: 'Koordinator Magang',
-  HIMPUNAN: 'Himpunan Mahasiswa',
-  MITRA_EKSTERNAL: 'Mitra (eksternal)',
-  DOSEN_PENCATAT_PELANGGARAN: 'Dosen Pencatat Pelanggaran',
-  DOSEN_PEMBINA_UKM: 'Dosen Pembina UKM',
-};
+export { CANONICAL_ROLES, ROLE_LABELS };
 
 export default function Header() {
   const pathname = usePathname();
   const router = useRouter();
-  const {
-    user,
-    setActiveRole,
-    notifications,
-    unreadCount,
-    markAsRead,
-    refreshNotifications,
-    setMobileSidebarOpen,
-  } = useApp();
-  const today = useToday();
+  const { user, setMobileSidebarOpen } = useApp();
 
-  const [showNotif, setShowNotif] = useState(false);
-  const [showRoles, setShowRoles] = useState(false);
   const [searchQuery, setSearchQuery] = useState('');
   const [searchFocused, setSearchFocused] = useState(false);
 
-  const notifBtnRef = useRef<HTMLButtonElement>(null);
-  const rolesBtnRef = useRef<HTMLButtonElement>(null);
-
-  // Notifikasi mengikuti pekerjaan yang masih menunggu, jadi dimuat ulang tiap berpindah halaman.
-  const lastPath = useRef(pathname);
-  useEffect(() => {
-    if (lastPath.current === pathname) return;
-    lastPath.current = pathname;
-    void refreshNotifications();
-  }, [pathname, refreshNotifications]);
-
-  const openNotification = (id: string, link?: string) => {
-    markAsRead(id);
-    if (link && canAccess(link, user.activeRole)) {
-      setShowNotif(false);
-      router.push(link);
-    }
-  };
-
-  const availableRoles = selectableRoles(user.roles, user.activeRole);
-
-  const visibleNavItems = useMemo(
-    () => NAV_ITEMS.filter((item) => isRoleAuthorized(item.roles, user.activeRole)),
-    [user.activeRole]
-  );
+  const visibleNavItems = useMemo(() => accountNavItems(user), [user]);
 
   const currentPageTitle = useMemo(() => {
     if (pathname === '/dashboard') return 'Dashboard';
+    if (pathname === PROFILE_HREF) return 'Profil Saya';
     const exact = NAV_ITEMS.find((i) => i.href === pathname);
     if (exact) return exact.title;
     const prefixes = NAV_ITEMS.filter((i) => i.href !== '/dashboard' && pathname?.startsWith(i.href + '/'));
@@ -105,8 +44,6 @@ export default function Header() {
       )
       .slice(0, 6);
   }, [searchQuery, visibleNavItems]);
-
-  const shortName = (user.nama_lengkap || 'Pengguna').split(',')[0].trim();
 
   return (
     <div className="sticky top-0 z-30 bg-white lg:bg-blue-600">
@@ -127,7 +64,7 @@ export default function Header() {
           </span>
         </div>
 
-        {/* Kanan: Kolom Pencarian Cepat, Lonceng Notifikasi, dan Profil + Pemilih Peran */}
+        {/* Kanan: Kolom Pencarian Cepat, Lonceng Notifikasi, dan Menu Akun */}
         <div className="flex items-center gap-2.5 sm:gap-4 shrink-0">
           {/* Search Bar bergaya SRMS */}
           <div className="hidden md:block relative">
@@ -187,135 +124,9 @@ export default function Header() {
             )}
           </div>
 
-          {/* Notifikasi dengan Badge Biru SRMS */}
-          <div className="relative">
-            <button
-              type="button"
-              ref={notifBtnRef}
-              onClick={() => setShowNotif((prev) => !prev)}
-              className="relative w-9 h-9 rounded-xl hover:bg-slate-100 text-slate-700 flex items-center justify-center transition-colors cursor-pointer"
-              aria-label="Lihat Notifikasi"
-              aria-haspopup="true"
-              aria-expanded={showNotif}
-            >
-              <Bell size={19} />
-              {unreadCount > 0 && (
-                <span className="absolute -top-0.5 -right-0.5 min-w-[17px] h-[17px] px-1 bg-[#2563EB] border-2 border-white rounded-full text-[10px] text-white flex items-center justify-center font-bold">
-                  {unreadCount}
-                </span>
-              )}
-            </button>
+          <NotificationBell />
 
-            <AnimatedDropdown
-              open={showNotif}
-              onClose={() => setShowNotif(false)}
-              triggerRef={notifBtnRef}
-              className="w-[min(19.5rem,calc(100vw-2rem))] sm:w-96 overflow-hidden"
-            >
-              <div className="px-4 py-3 border-b border-slate-100 flex items-center justify-between bg-slate-50">
-                <div className="flex items-center gap-2">
-                  <h3 className="font-semibold text-slate-800 text-xs uppercase tracking-wider">Notifikasi</h3>
-                  <span className="text-xs font-semibold text-blue-700 bg-blue-50 px-2.5 py-0.5 rounded-full border border-blue-200">
-                    {unreadCount} baru
-                  </span>
-                </div>
-              </div>
-              <div className="max-h-80 overflow-y-auto divide-y divide-slate-100">
-                {notifications.length === 0 ? (
-                  <p className="px-4 py-8 text-center text-sm text-slate-500">Tidak ada pekerjaan yang menunggu Anda</p>
-                ) : (
-                  notifications.map((n) => (
-                    <button
-                      key={n.id}
-                      type="button"
-                      onClick={() => openNotification(n.id, n.tautan)}
-                      className={`anime-dropdown-item w-full text-left px-4 py-3 transition-colors cursor-pointer ${
-                        n.is_dibaca ? 'opacity-65 bg-white hover:bg-slate-50' : 'bg-blue-50/40 hover:bg-blue-50'
-                      }`}
-                    >
-                      <div className="flex items-start gap-2.5">
-                        {!n.is_dibaca && (
-                          <div className="w-2 h-2 rounded-full bg-blue-600 mt-1.5 shrink-0" />
-                        )}
-                        <div className="min-w-0 flex-1">
-                          <p className="text-sm font-semibold text-slate-800 truncate">{n.judul}</p>
-                          <p className="text-xs text-slate-500 mt-0.5 line-clamp-2 break-words">{n.isi}</p>
-                          <p className="text-[11px] text-slate-400 mt-1">{formatDateTime(n.created_at)}</p>
-                        </div>
-                      </div>
-                    </button>
-                  ))
-                )}
-              </div>
-            </AnimatedDropdown>
-          </div>
-
-          {/* Profil & Pemilih Peran bergaya "Hello, Name / Role ⌄" pada referensi SRMS */}
-          <div className="relative">
-            <button
-              type="button"
-              ref={rolesBtnRef}
-              onClick={() => setShowRoles((prev) => !prev)}
-              className="flex items-center gap-2.5 py-1 pl-1 pr-2 rounded-xl hover:bg-slate-50 transition-colors cursor-pointer text-left"
-              title="Ganti Peran Aktif"
-              aria-haspopup="true"
-              aria-expanded={showRoles}
-            >
-              <div className="w-9 h-9 rounded-full bg-[#DBEAFE] text-[#1D4ED8] border border-blue-200 flex items-center justify-center font-bold text-sm shrink-0">
-                <span>{user.nama_lengkap.charAt(0)}</span>
-              </div>
-              <div className="hidden sm:flex flex-col justify-center min-w-0">
-                <span className="text-xs sm:text-[13px] font-bold text-slate-900 leading-tight truncate max-w-[150px]">
-                  Halo, {shortName}
-                </span>
-                <span className="text-[11px] text-slate-500 font-medium leading-tight mt-0.5 truncate max-w-[150px]">
-                  {ROLE_LABELS[user.activeRole] || user.activeRole}
-                </span>
-              </div>
-              <ChevronDown
-                size={15}
-                className={`text-slate-400 shrink-0 transition-transform duration-200 ${
-                  showRoles ? 'rotate-180 text-blue-600' : ''
-                }`}
-              />
-            </button>
-
-            <AnimatedDropdown
-              open={showRoles}
-              onClose={() => setShowRoles(false)}
-              triggerRef={rolesBtnRef}
-              className="w-64 py-1.5"
-            >
-              <div className="px-3.5 py-2 border-b border-slate-100">
-                <p className="text-[11px] text-slate-400 font-semibold uppercase tracking-wider">
-                  Pilih Peran Aktif
-                </p>
-                <p className="text-[11px] text-slate-500 mt-0.5">{today ? `Semester ${currentPeriodLabel(today)}` : 'Semester berjalan'}</p>
-              </div>
-              <div className="max-h-72 overflow-y-auto py-1">
-                {availableRoles.map((role) => (
-                  <button
-                    key={role}
-                    type="button"
-                    onClick={() => {
-                      setActiveRole(role);
-                      setShowRoles(false);
-                    }}
-                    className={`anime-dropdown-item w-full text-left px-3.5 py-2 text-sm transition-colors flex items-center justify-between cursor-pointer ${
-                      user.activeRole === role
-                        ? 'bg-blue-50 text-blue-700 font-semibold'
-                        : 'text-slate-600 hover:bg-slate-50'
-                    }`}
-                  >
-                    <span className="truncate">{ROLE_LABELS[role] || role}</span>
-                    {user.activeRole === role && (
-                      <span className="text-xs text-blue-600 font-bold ml-2">✓</span>
-                    )}
-                  </button>
-                ))}
-              </div>
-            </AnimatedDropdown>
-          </div>
+          <AccountMenu />
         </div>
       </header>
     </div>

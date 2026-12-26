@@ -23,15 +23,27 @@ export default function CopyOnceDialog({ open, onClose, ticketCode }: CopyOnceDi
   };
 
   const handleDownload = () => {
-    const element = document.createElement('a');
-    const file = new Blob([
-      `KODE TIKET ADUAN MAHASISWA SIMPRO\n=================================\nKode Tiket : ${ticketCode}\nTanggal    : ${new Date().toLocaleDateString('id-ID')}\n\nPENTING: Simpan kode ini untuk melacak perkembangan aduan Anda secara anonim di portal SIMPRO (Menu: Lacak Tiket Aduan). Jika kode hilang, aduan tidak dapat dilacak kembali demi menjaga privasi Anda.\n`
-    ], { type: 'text/plain' });
-    element.href = URL.createObjectURL(file);
-    element.download = `TIKET_ADUAN_${ticketCode}.txt`;
-    document.body.appendChild(element);
-    element.click();
-    document.body.removeChild(element);
+    const note = [
+      'KODE TIKET ADUAN SIMPRO',
+      '',
+      `Kode tiket : ${ticketCode}`,
+      `Tanggal    : ${new Date().toLocaleDateString('id-ID', { dateStyle: 'long' })}`,
+      `Lacak di   : ${window.location.origin}/aduan/lacak`,
+      '',
+      'Simpan berkas ini dan jangan bagikan kodenya. Siapa pun yang memegang kode',
+      'dapat membuka aduan Anda. Kode yang hilang tidak dapat dipulihkan karena',
+      'sistem tidak menyimpan identitas pelapor.',
+      '',
+    ].join('\r\n');
+    const url = URL.createObjectURL(new Blob([note], { type: 'text/plain;charset=utf-8' }));
+    const link = document.createElement('a');
+    link.href = url;
+    // Kode sengaja tidak ditulis di nama berkas agar tidak terbaca di riwayat unduhan.
+    link.download = 'kode-tiket-simpro.txt';
+    document.body.appendChild(link);
+    link.click();
+    link.remove();
+    URL.revokeObjectURL(url);
   };
 
   return (
@@ -46,7 +58,7 @@ export default function CopyOnceDialog({ open, onClose, ticketCode }: CopyOnceDi
 
         <div className="bg-slate-50 border border-dashed border-blue-300 rounded-2xl p-5 text-center space-y-2">
           <p className="text-xs font-semibold text-slate-500">Kode Tiket Pelacak Aduan</p>
-          <div className="font-mono text-2xl sm:text-3xl font-bold text-blue-700 tracking-wider select-all tabular-nums">
+          <div className="font-mono text-lg sm:text-xl font-bold text-blue-700 tracking-wide break-all select-all tabular-nums">
             {ticketCode}
           </div>
           <p className="text-xs text-slate-500">Gunakan kode ini di halaman publik Lacak Tiket Aduan</p>
@@ -68,7 +80,7 @@ export default function CopyOnceDialog({ open, onClose, ticketCode }: CopyOnceDi
             className="btn-secondary w-full sm:w-auto justify-center"
           >
             <Download size={16} />
-            <span>Unduh Catatan (.txt)</span>
+            <span>Unduh Kode (.txt)</span>
           </button>
         </div>
 

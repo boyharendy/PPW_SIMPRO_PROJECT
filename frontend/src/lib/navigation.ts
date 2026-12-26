@@ -426,7 +426,11 @@ export const NAV_ITEMS: NavItem[] = [
  * Within /dashboard, match the longest prefix from NAV_ITEMS.
  * Deny by default if no rule matches.
  */
+/** Profil milik sendiri; terbuka untuk semua peran dan dibuka dari menu akun, bukan sidebar. */
+export const PROFILE_HREF = '/dashboard/profil';
+
 export function canAccess(pathname: string, currentRole: Role): boolean {
+  if (pathname === PROFILE_HREF) return true;
   if (/^\/dashboard\/kelola\/aduan\/[a-f0-9-]{36}\/?$/i.test(pathname)) {
     return ['DOSEN','GKM','ADMIN_PRODI','KAPRODI','PENGELOLA_ADUAN','PETUGAS_KEKERASAN'].includes(currentRole);
   }

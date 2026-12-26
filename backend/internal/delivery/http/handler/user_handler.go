@@ -51,6 +51,21 @@ func (h *UserHandler) GetUserByID(c *gin.Context) {
 	response.Success(c, http.StatusOK, "Detail pengguna berhasil diambil", user)
 }
 
+// GetMyProfile mengembalikan data akun milik pengguna yang sedang masuk.
+func (h *UserHandler) GetMyProfile(c *gin.Context) {
+	user, err := h.userUsecase.GetUserByID(c.GetString("user_id"))
+	if err != nil {
+		response.NotFound(c, "Profil belum dapat dimuat")
+		return
+	}
+	view := *user
+	view.HasPassword = user.Password != ""
+	if account, ok := c.Value(ctxLoginAccount).(*model.LoginAccount); ok {
+		view.HasPassword, view.Username, view.Gmail = true, account.Username, account.Gmail
+	}
+	response.Success(c, http.StatusOK, "Profil berhasil diambil", view)
+}
+
 func (h *UserHandler) UpdateUser(c *gin.Context) {
 	id := c.Param("id")
 	var patch struct {

@@ -18,7 +18,8 @@ import {
   getTripTotalEstimasi,
 } from '@/lib/trip-utils';
 import type { BusinessTrip } from '@/lib/types';
-import { formatDateShort, formatRupiah, getStatusLabel } from '@/lib/utils';
+import { tripFundingLabel, tripPurpose } from '@/lib/trip-funding';
+import { formatDateShort, formatRupiah } from '@/lib/utils';
 import MotionCard from '@/components/motion/MotionCard';
 
 export default function PersetujuanPerjalananDinasPage() {
@@ -60,7 +61,7 @@ export default function PersetujuanPerjalananDinasPage() {
         return (
           <div className="min-w-0 max-w-md">
             <div className="font-semibold text-slate-800 text-sm">{r.tujuan}</div>
-            <div className="text-xs text-slate-500 mt-0.5 line-clamp-1">{r.maksud_kegiatan}</div>
+            <div className="text-xs text-slate-500 mt-0.5 line-clamp-1">{tripPurpose(r)}</div>
             {warnings.map((w, idx) => (
               <div
                 key={idx}
@@ -109,8 +110,8 @@ export default function PersetujuanPerjalananDinasPage() {
           <span className="text-xs font-semibold text-slate-800">
             {formatRupiah(getTripTotalEstimasi(r))}
           </span>
-          <div className="text-[11px] text-slate-500 mt-0.5">
-            {getStatusLabel(r.sumber_dana)}
+          <div className="text-[11px] text-slate-500 mt-0.5 max-w-[200px] truncate" title={tripFundingLabel(r)}>
+            {tripFundingLabel(r)}
           </div>
         </div>
       ),

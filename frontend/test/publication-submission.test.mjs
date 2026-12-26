@@ -149,7 +149,6 @@ test('Halaman Tambah Publikasi (/dashboard/publikasi/baru) tidak menampilkan Rev
 
 test('Dosen Verifikator hanya diambil dari data dosen asli dan otomatis terpasang sebagai pembimbing saat ajukan publikasi', async () => {
   const {
-    DUMMY_VERIFIER_LECTURERS,
     resolveEligibleVerifiers,
     ensureVerifierAuthor,
   } = await import('../src/lib/publication-verifiers.ts');
@@ -203,10 +202,11 @@ test('Dosen Verifikator hanya diambil dari data dosen asli dan otomatis terpasan
       urutan: 1,
     },
   ];
-  const withSupervisor = ensureVerifierAuthor(initialAuthors, DUMMY_VERIFIER_LECTURERS[0]);
+  const verifier = { id: 'd2', nama: 'Dosen Pembimbing A' };
+  const withSupervisor = ensureVerifierAuthor(initialAuthors, verifier);
   assert.equal(initialAuthors.length, 1, 'authors asli tidak boleh termutasi');
   assert.equal(withSupervisor.length, 2);
-  assert.equal(withSupervisor[1].user_id, DUMMY_VERIFIER_LECTURERS[0].id);
+  assert.equal(withSupervisor[1].user_id, verifier.id);
   assert.equal(withSupervisor[1].tipe_penulis, 'DOSEN');
   assert.equal(withSupervisor[1].peran, 'PEMBIMBING');
 

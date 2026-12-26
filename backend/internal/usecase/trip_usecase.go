@@ -222,8 +222,10 @@ func (u *tripUsecase) DecideTrip(id, approverID string, decision model.TripDecis
 	if err != nil {
 		return err
 	}
-	if trip.Status != model.TripStatusDiajukan || trip.Participant(approverID) {
-		return errors.New("keputusan membutuhkan usulan aktif dan pejabat yang independen")
+	// Hanya Kaprodi yang sampai ke sini (dijaga router dan TripHandler.permit). Kaprodi juga
+	// memutuskan perjalanannya sendiri karena prodi tidak punya pejabat lain yang menyetujui.
+	if trip.Status != model.TripStatusDiajukan {
+		return errors.New("keputusan hanya dapat diberikan untuk usulan yang sedang diajukan")
 	}
 	switch decision.Status {
 	case model.TripStatusDisetujuiKaprodi:

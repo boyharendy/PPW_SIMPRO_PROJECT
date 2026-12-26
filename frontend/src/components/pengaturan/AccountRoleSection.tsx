@@ -265,7 +265,7 @@ export default function AccountRoleSection({
                 {structuralRoles.map((r) => (
                   <span
                     key={r}
-                    title="Jabatan mengikuti data induk prodi dan tidak diubah dari halaman ini"
+                    title={r === 'KAPRODI' ? 'Kaprodi dipindah lewat Ganti Kaprodi oleh Admin Prodi' : 'Jabatan ini tidak diubah dari halaman ini'}
                     className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[11px] font-semibold border ${CHIP_STYLE.STRUKTURAL}`}
                   >
                     <Lock size={10} aria-hidden="true" /> {roleLabel(r)}

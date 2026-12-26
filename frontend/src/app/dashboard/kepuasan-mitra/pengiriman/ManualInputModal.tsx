@@ -61,7 +61,7 @@ export default function ManualInputModal({ open, onClose, invitation, template, 
     <Modal open={open} onClose={onClose} title="Input Hasil Evaluasi Mitra oleh Koordinator" size="lg">
       <form onSubmit={handleSubmit} className="space-y-4">
         <div className="p-3 rounded-xl bg-slate-50 border border-slate-200 text-xs text-slate-600 grid grid-cols-1 sm:grid-cols-2 gap-2">
-          <div><strong>Mitra:</strong> {invitation.placement?.partner?.nama_mitra || 'Mitra Industri'}</div>
+          <div><strong>Mitra:</strong> {invitation.placement?.partner?.nama_mitra || '-'}</div>
           <div><strong>Program:</strong> {invitation.placement?.program || template?.program}</div>
           <div><strong>Mahasiswa:</strong> {invitation.placement?.student?.nama_lengkap || '-'}</div>
           <div><strong>Instrumen:</strong> {template?.nama}</div>

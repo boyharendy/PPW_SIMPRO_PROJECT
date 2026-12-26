@@ -41,10 +41,10 @@ test('Original custom Toga SVG logo and curved blue Sidebar remain intact while 
   // SRMS reference theme widgets active on Dashboard Utama
   assert.match(dashboardCode, /SrmsWelcomeBanner/);
   assert.match(dashboardCode, /SrmsStatCard/);
-  assert.match(dashboardCode, /SrmsNoticeBoard/);
+  assert.match(dashboardCode, /<TaskBoard/);
   assert.match(dashboardCode, /SrmsAcademicCalendar/);
   assert.match(dashboardCode, /SrmsQuickAccess/);
-  assert.match(dashboardCode, /SrmsQualityDonut/);
+  assert.match(dashboardCode, /SrmsAchievementBars/);
 });
 
 test('Governance dashboard pages use full workspace width without max-w-3xl/4xl half-page caps', () => {

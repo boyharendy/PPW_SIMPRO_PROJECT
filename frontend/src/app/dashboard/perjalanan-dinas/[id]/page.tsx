@@ -26,6 +26,7 @@ import {
   isTripOwnedByUser,
 } from '@/lib/trip-utils';
 import type { BusinessTrip } from '@/lib/types';
+import { tripFundingLabel, tripPurpose } from '@/lib/trip-funding';
 import { formatDateShort, formatDateTime, formatRupiah, getStatusLabel } from '@/lib/utils';
 import MotionCard from '@/components/motion/MotionCard';
 import WordRevealHeading from '@/components/motion/WordRevealHeading';
@@ -77,7 +78,7 @@ export default function DetailPerjalananDinasPage() {
 
   const isKaprodi = currentRole === 'KAPRODI';
   const isAdminProdi = currentRole === 'ADMIN_PRODI';
-  const isDosen = currentRole === 'DOSEN';
+  const isDosen = user.roles.includes('DOSEN');
   const isOwner = isTripOwnedByUser(trip, user);
 
   const canEdit = isTripEditable(trip) && canUserEditTrip(trip, user, currentRole);
@@ -85,7 +86,7 @@ export default function DetailPerjalananDinasPage() {
 
   const canSubmitReport =
     (isAdminProdi || isDosen) && isOwner && isTripReportable(trip);
-  const canVerifyCompleteness = trip.status === 'DILAPORKAN' && ((isAdminProdi && !isOwner) || isKaprodi);
+  const canVerifyCompleteness = trip.status === 'DILAPORKAN' && !isOwner && (isAdminProdi || isKaprodi);
 
   // Catatan kekurangan hanya relevan selama berkasnya memang belum lengkap.
   const completenessNote = trip.is_belum_lengkap
@@ -283,7 +284,7 @@ export default function DetailPerjalananDinasPage() {
             <div className="sm:col-span-2">
               <span className="text-slate-400 block mb-0.5">Maksud &amp; Output Kegiatan:</span>
               <p className="text-xs text-slate-700 bg-slate-50 p-2.5 rounded-lg border border-slate-100 leading-relaxed">
-                {trip.maksud_kegiatan}
+                {tripPurpose(trip)}
               </p>
             </div>
             {trip.laporan_hasil && (
@@ -303,7 +304,7 @@ export default function DetailPerjalananDinasPage() {
           <div>
             <span className="text-xs text-slate-400 block mb-0.5">Sumber Dana:</span>
             <span className="text-xs font-bold text-blue-700 bg-blue-50 px-2.5 py-0.5 rounded border border-blue-100 inline-block">
-              {getStatusLabel(trip.sumber_dana)}
+              {tripFundingLabel(trip)}
             </span>
           </div>
           <div>

@@ -49,6 +49,7 @@ export default function Page() {
   const isKaprodi = user.activeRole === 'KAPRODI';
   const isAdminProdi = user.activeRole === 'ADMIN_PRODI';
   const isGkmOrKaprodi = isGkm || isKaprodi;
+  const teaches = isDosen || user.roles.includes('DOSEN');
 
   const [evaluations, setEvaluations] = useState<CourseEvaluation[]>([]);
   const [classes, setClasses] = useState<CourseClass[]>([]);
@@ -192,8 +193,8 @@ export default function Page() {
       header: 'Aksi',
       className: 'text-right',
       render: (r) => {
-        const editable = isDosen && (r.status === 'BELUM' || r.status === 'DRAF');
         const isOwner = !r.dosenId || r.dosenId.toLowerCase() === (user.id || '').toLowerCase();
+        const editable = teaches && isOwner && (r.status === 'BELUM' || r.status === 'DRAF');
         const canDeleteClass =
           r.status === 'BELUM' && (isKaprodi || isGkm || isAdminProdi || (isDosen && isOwner));
         return (
@@ -247,7 +248,7 @@ export default function Page() {
                 <BarChart3 size={15} /> Rekap CPMK &amp; Evaluasi
               </Link>
             )}
-            {(isDosen || isGkm) && (
+            {(teaches || isGkm) && (
               <button type="button" onClick={() => setAddClassOpen(true)} className="btn-primary text-sm">
                 <Plus size={16} /> Tambah Kelas Perkuliahan
               </button>
@@ -314,7 +315,7 @@ export default function Page() {
         courses={courses}
         periods={periods}
         lecturers={lecturers}
-        defaultDosenId={isDosen ? user.id : lecturers[0]?.id}
+        defaultDosenId={teaches ? user.id : lecturers[0]?.id}
         onCourseCreated={(c) => setCourses((prev) => [...prev.filter((x) => x.id !== c.id), c])}
         onLecturerCreated={(l) => setLecturers((prev) => [...prev.filter((x) => x.id !== l.id), l])}
         onCreated={(cls) => {

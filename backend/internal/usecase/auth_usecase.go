@@ -4,6 +4,7 @@ import (
 	"crypto/sha256"
 	"errors"
 	"slices"
+	"strings"
 	"sync"
 
 	"golang.org/x/crypto/bcrypt"
@@ -16,6 +17,7 @@ import (
 type AuthUsecase interface {
 	Authenticate(token string) (*model.User, error)
 	Logout(token string) error
+	ChangePassword(token string, req *model.ChangePasswordRequest) error
 	Login(req *model.LoginRequest) (*model.AuthResponse, error)
 	Register(req *model.RegisterRequest) (*model.AuthResponse, error)
 	GetProfile(userID string) (*model.User, error)
@@ -43,7 +45,11 @@ func NewAuthUsecase(userRepo repository.UserRepository, cfg *config.Config) Auth
 }
 
 func (u *authUsecase) Login(req *model.LoginRequest) (*model.AuthResponse, error) {
-	user, err := u.userRepo.FindByEmail(req.Email)
+	email := strings.TrimSpace(req.Username)
+	if !strings.Contains(email, "@") {
+		email += "@univ.ac.id" // username akun lokal = nama di depan emailnya
+	}
+	user, err := u.userRepo.FindByEmail(email)
 	if err != nil {
 		return nil, errors.New("email atau password salah")
 	}
@@ -163,6 +169,26 @@ func (u *authUsecase) Logout(token string) error {
 	}
 	return err
 }
+func (u *authUsecase) ChangePassword(token string, req *model.ChangePasswordRequest) error {
+	u.mu.Lock()
+	defer u.mu.Unlock()
+	user, _, err := u.lookup(token, false)
+	if err != nil {
+		return err
+	}
+	if user.Password == "" {
+		return model.ErrNoPassword
+	}
+	if bcrypt.CompareHashAndPassword([]byte(user.Password), []byte(req.Current)) != nil {
+		return model.ErrWrongPassword
+	}
+	hashed, err := bcrypt.GenerateFromPassword([]byte(req.New), bcrypt.DefaultCost)
+	if err != nil {
+		return err
+	}
+	_, err = u.userRepo.Update(user.ID, &model.User{Password: string(hashed), IsActive: user.IsActive})
+	return err
+}
 func (u *authUsecase) SwitchRole(token string, role model.Role) (*model.AuthResponse, error) {
 	u.mu.Lock()
 	defer u.mu.Unlock()
@@ -173,13 +199,10 @@ func (u *authUsecase) SwitchRole(token string, role model.Role) (*model.AuthResp
 	if !slices.Contains(user.Roles, role) {
 		return nil, errLocalSession
 	}
-	user.ActiveRole = role
-	tokens, err := u.issue(user)
-	if err != nil {
-		return nil, err
-	}
-	u.forget(s)
-	return &model.AuthResponse{User: user, Tokens: tokens}, nil
+	user.ActiveRole, s.role = role, role
+	// Tokennya tetap, seperti pada Supabase Auth, supaya permintaan yang sedang berjalan tidak ikut ditolak.
+	u.sessions[s.access], u.sessions[s.refresh] = s, s
+	return &model.AuthResponse{User: user, Tokens: &model.AuthTokens{AccessToken: token, TokenType: "Bearer"}}, nil
 }
 func (u *authUsecase) RefreshToken(token string) (*model.AuthTokens, error) {
 	u.mu.Lock()
@@ -219,16 +242,29 @@ func personaIDForRole(role model.Role) string {
 	}
 }
 
+// holderOf mencari akun aktif yang sekarang memegang peran tersebut.
+func (u *authUsecase) holderOf(role model.Role) *model.User {
+	users, _, err := u.userRepo.FindAll("", 1, 500)
+	if err != nil {
+		return nil
+	}
+	for _, user := range users {
+		if user.IsActive && slices.Contains(user.Roles, role) {
+			return user
+		}
+	}
+	return nil
+}
+
 func (u *authUsecase) RoleSession(role model.Role) (*model.AuthResponse, error) {
-	if !u.cfg.Local() {
-		return nil, errors.New("sesi peran otomatis hanya aktif pada mode pengembangan")
+	if u.cfg.ServerEnv != "test" {
+		return nil, errors.New("sesi peran otomatis hanya untuk pengujian")
 	}
 	if role == "" {
 		role = model.RoleKaprodi
 	}
 
-	targetID := personaIDForRole(role)
-	user, err := u.userRepo.FindByID(targetID)
+	user, err := u.userRepo.FindByID(personaIDForRole(role))
 	if err != nil {
 		user, err = u.userRepo.FindByID("u1")
 		if err != nil {
@@ -236,7 +272,10 @@ func (u *authUsecase) RoleSession(role model.Role) (*model.AuthResponse, error) 
 		}
 	}
 	if !slices.Contains(user.Roles, role) {
-		return nil, errors.New("peran tidak valid")
+		// Peran bisa sudah pindah ke akun lain, misalnya setelah Kaprodi diganti.
+		if user = u.holderOf(role); user == nil {
+			return nil, errors.New("peran tidak valid")
+		}
 	}
 
 	view := *user

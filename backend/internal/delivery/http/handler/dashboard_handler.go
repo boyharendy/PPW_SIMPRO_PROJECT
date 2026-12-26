@@ -22,6 +22,7 @@ type DashboardHandler struct {
 	evalRepo      repository.EvaluationRepository
 	complaintRepo repository.ComplaintRepository
 	notifications usecase.NotificationUsecase
+	overview      usecase.DashboardUsecase
 }
 
 func NewDashboardHandler(
@@ -42,16 +43,19 @@ func NewDashboardHandler(
 		evalRepo:      evalRepo,
 		complaintRepo: complaintRepo,
 	}
-	return h.WithReferences(nil, nil)
+	return h.WithReferences(nil, nil, false)
 }
 
 // WithReferences melengkapi notifikasi dengan nama mata kuliah dan tenggat dari pengaturan sistem.
-func (h *DashboardHandler) WithReferences(refs repository.ReferenceRepository, settings repository.SettingReader) *DashboardHandler {
-	h.notifications = usecase.NewNotificationUsecase(usecase.NotificationSources{
+// concurrent hanya boleh true bila repositorinya aman dibaca bersamaan.
+func (h *DashboardHandler) WithReferences(refs repository.ReferenceRepository, settings repository.SettingReader, concurrent bool) *DashboardHandler {
+	sources := usecase.NotificationSources{
 		Surveys: h.surveyRepo, Publications: h.pubRepo, Trips: h.tripRepo, Rka: h.rkaRepo,
 		Rps: h.rpsRepo, Evaluations: h.evalRepo, Complaints: h.complaintRepo,
-		References: refs, Settings: settings,
-	})
+		References: refs, Settings: settings, Concurrent: concurrent,
+	}
+	h.notifications = usecase.NewNotificationUsecase(sources)
+	h.overview = usecase.NewDashboardUsecase(sources)
 	return h
 }
 
@@ -116,11 +120,59 @@ func (h *DashboardHandler) GetDashboardStats(c *gin.Context) {
 }
 
 func (h *DashboardHandler) GetNotifications(c *gin.Context) {
+	out := h.notifications.List(notificationViewer(c))
+	out.PeranDimiliki = middleware.HeldRoles(c)
+	response.Success(c, http.StatusOK, "Daftar notifikasi pengguna", out)
+}
+
+func notificationViewer(c *gin.Context) usecase.NotificationViewer {
 	role := middleware.ActiveRole(c)
-	response.Success(c, http.StatusOK, "Daftar notifikasi pengguna", h.notifications.List(usecase.NotificationViewer{
+	return usecase.NotificationViewer{
 		UserID: c.GetString(middleware.CtxUserID),
 		Role:   role,
 		// Sama dengan aturan daftar aduan: isi aduan sensitif hanya untuk petugas kekerasan.
 		ViolenceHandler: role == model.RolePetugasKekerasan || role == model.RolePengelolaAduan && c.GetBool("is_violence_handler"),
-	}))
+	}
+}
+
+// GetOverview mengirim tugas dan angka ringkas fitur mutu dan tata kelola untuk satu peran.
+func (h *DashboardHandler) GetOverview(c *gin.Context) {
+	out := h.overview.Overview(notificationViewer(c))
+	out.PeranDimiliki = middleware.HeldRoles(c)
+	response.Success(c, http.StatusOK, "Ringkasan beranda", out)
+}
+
+// StudentAffairsDashboardHandler melayani bagian kemahasiswaan pada beranda. Terpisah dari
+// DashboardHandler karena tabelnya dibaca di luar transaksi per permintaan.
+type StudentAffairsDashboardHandler struct {
+	usecase usecase.StudentAffairsDashboard
+}
+
+func NewStudentAffairsDashboardHandler(u usecase.StudentAffairsDashboard) *StudentAffairsDashboardHandler {
+	return &StudentAffairsDashboardHandler{usecase: u}
+}
+
+func (h *StudentAffairsDashboardHandler) GetOverview(c *gin.Context) {
+	viewer, ok := studentAffairsViewer(c)
+	if !ok {
+		return
+	}
+	out := h.usecase.Overview(viewer)
+	out.PeranDimiliki = middleware.HeldRoles(c)
+	response.Success(c, http.StatusOK, "Ringkasan kemahasiswaan", out)
+}
+
+func (h *StudentAffairsDashboardHandler) GetNotifications(c *gin.Context) {
+	viewer, ok := studentAffairsViewer(c)
+	if !ok {
+		return
+	}
+	out := h.usecase.Notifications(viewer)
+	out.PeranDimiliki = middleware.HeldRoles(c)
+	response.Success(c, http.StatusOK, "Daftar notifikasi kemahasiswaan", out)
+}
+
+func studentAffairsViewer(c *gin.Context) (usecase.StudentAffairsViewer, bool) {
+	nim, _, ok := studentScope(c)
+	return usecase.StudentAffairsViewer{UserID: c.GetString(middleware.CtxUserID), Role: middleware.ActiveRole(c), NIM: nim}, ok
 }

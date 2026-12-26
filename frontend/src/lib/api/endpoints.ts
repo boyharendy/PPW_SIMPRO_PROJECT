@@ -12,7 +12,8 @@ export const API_ENDPOINTS = {
     REFRESH: '/auth/refresh',
     ME: '/auth/me',
     SWITCH_ROLE: '/auth/switch-role',
-    ROLE_SESSION: '/auth/role-session',
+    CHANGE_PASSWORD: '/auth/change-password',
+    GMAIL: '/auth/gmail',
   },
 
   // Users & Roles
@@ -23,6 +24,7 @@ export const API_ENDPOINTS = {
     UPDATE: (id: string) => `/users/${id}`,
     DELETE: (id: string) => `/users/${id}`,
     ROLES: '/users/roles',
+    ME: '/users/me',
   },
 
   // Reference Data (Lintas Modul)
@@ -243,10 +245,12 @@ export const API_ENDPOINTS = {
 
   // Cross-Module: Dashboard & Notifikasi
   DASHBOARD: {
-    STATS: '/dashboard/stats',
+    OVERVIEW: '/dashboard/overview',
+    STUDENT_AFFAIRS_OVERVIEW: '/dashboard/overview/student-affairs',
   },
   NOTIFICATIONS: {
     LIST: '/notifications',
+    STUDENT_AFFAIRS: '/notifications/student-affairs',
   },
 
   // Pengaturan Sistem & Manajemen Peran (Kaprodi / Admin Prodi)
@@ -257,6 +261,7 @@ export const API_ENDPOINTS = {
     USER_ROLE_ID: (id: string) => `/admin/user-roles/${id}`,
     ACCOUNTS: '/admin/accounts',
     ACCOUNT_ROLES: (userId: string) => `/admin/accounts/${userId}/roles`,
+    KAPRODI: '/admin/kaprodi',
     AUDIT_LOGS: '/admin/audit-logs',
     RUN_SCHEDULER: '/admin/scheduler/run',
   },

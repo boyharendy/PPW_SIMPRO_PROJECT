@@ -1,10 +1,9 @@
 'use client';
 
 import React, { createContext, useContext, useState, useEffect, useCallback, type ReactNode } from 'react';
-import { CANONICAL_ROLES, parseRole, type Role, type Notification } from '@/lib/types';
-import { rememberRead } from '@/lib/notifications';
-import { authService, dashboardService, ensureRoleSessionData, tokenStorage } from '@/lib/api';
-import type { LoginPayload } from '@/lib/types/api';
+import type { Role } from '@/lib/types';
+import { SESSION_ENDED_EVENT, SIGNED_OUT_KEY, TOKEN_ROLE_KEY, authService, tokenStorage, userService } from '@/lib/api';
+import type { LoginPayload, UserSession } from '@/lib/types/api';
 
 export interface AuthUser {
   id: string;
@@ -15,168 +14,38 @@ export interface AuthUser {
   penanganan_kekerasan?: boolean;
 }
 
-export interface RolePersona {
-  id: string;
-  nama_lengkap: string;
-  email: string;
-  penanganan_kekerasan: boolean;
-}
+/** Isi sementara sebelum sesi terbaca; dasbor belum ditampilkan selama itu. */
+export const DEFAULT_USER: AuthUser = { id: '', nama_lengkap: '', email: '', roles: [], activeRole: 'MAHASISWA' };
 
-export const ROLE_PERSONAS: Record<string, RolePersona> = {
-  KAPRODI: {
-    id: 'a0000000-0000-0000-0000-000000000001',
-    nama_lengkap: 'Dr. Ahmad Fauzi, M.T.',
-    email: 'kaprodi.si@univ.ac.id',
-    penanganan_kekerasan: false,
-  },
-  GKM: {
-    id: 'a0000000-0000-0000-0000-000000000002',
-    nama_lengkap: 'Dr. Siti Nurhaliza, M.Kom.',
-    email: 'gkm.si@univ.ac.id',
-    penanganan_kekerasan: true,
-  },
-  PENGELOLA_ADUAN: {
-    id: 'a0000000-0000-0000-0000-000000000002',
-    nama_lengkap: 'Dr. Siti Nurhaliza, M.Kom.',
-    email: 'gkm.si@univ.ac.id',
-    penanganan_kekerasan: true,
-  },
-  PETUGAS_KEKERASAN: {
-    id: 'a0000000-0000-0000-0000-000000000002',
-    nama_lengkap: 'Dr. Siti Nurhaliza, M.Kom.',
-    email: 'gkm.si@univ.ac.id',
-    penanganan_kekerasan: true,
-  },
-  ADMIN_PRODI: {
-    id: 'a0000000-0000-0000-0000-000000000003',
-    nama_lengkap: 'Budi Santoso, S.Kom.',
-    email: 'admin.si@univ.ac.id',
-    penanganan_kekerasan: false,
-  },
-  DOSEN: {
-    id: 'a0000000-0000-0000-0000-000000000004',
-    nama_lengkap: 'Ir. Hendra Wijaya, M.Sc.',
-    email: 'hendra.dosen@univ.ac.id',
-    penanganan_kekerasan: false,
-  },
-  DOSEN_VERIFIKATOR: {
-    id: 'a0000000-0000-0000-0000-000000000004',
-    nama_lengkap: 'Ir. Hendra Wijaya, M.Sc.',
-    email: 'hendra.dosen@univ.ac.id',
-    penanganan_kekerasan: false,
-  },
-  DOSEN_WALI: {
-    id: 'a0000000-0000-0000-0000-000000000004',
-    nama_lengkap: 'Ir. Hendra Wijaya, M.Sc.',
-    email: 'hendra.dosen@univ.ac.id',
-    penanganan_kekerasan: false,
-  },
-  DOSEN_PEMBINA: {
-    id: 'a0000000-0000-0000-0000-000000000004',
-    nama_lengkap: 'Ir. Hendra Wijaya, M.Sc.',
-    email: 'hendra.dosen@univ.ac.id',
-    penanganan_kekerasan: false,
-  },
-  KOORDINATOR_KP_PSI_PDLK: {
-    id: 'a0000000-0000-0000-0000-000000000004',
-    nama_lengkap: 'Ir. Hendra Wijaya, M.Sc.',
-    email: 'hendra.dosen@univ.ac.id',
-    penanganan_kekerasan: false,
-  },
-  KOORDINATOR_KP: {
-    id: 'a0000000-0000-0000-0000-000000000004',
-    nama_lengkap: 'Ir. Hendra Wijaya, M.Sc.',
-    email: 'hendra.dosen@univ.ac.id',
-    penanganan_kekerasan: false,
-  },
-  KOORDINATOR_PSI: {
-    id: 'a0000000-0000-0000-0000-000000000004',
-    nama_lengkap: 'Ir. Hendra Wijaya, M.Sc.',
-    email: 'hendra.dosen@univ.ac.id',
-    penanganan_kekerasan: false,
-  },
-  KOORDINATOR_PDLK: {
-    id: 'a0000000-0000-0000-0000-000000000004',
-    nama_lengkap: 'Ir. Hendra Wijaya, M.Sc.',
-    email: 'hendra.dosen@univ.ac.id',
-    penanganan_kekerasan: false,
-  },
-  MAHASISWA: {
-    id: 'a0000000-0000-0000-0000-000000000005',
-    nama_lengkap: 'Rian Pratama',
-    email: 'mhs1@student.univ.ac.id',
-    penanganan_kekerasan: false,
-  },
-  KETUA_KELAS: {
-    id: 'a0000000-0000-0000-0000-000000000005',
-    nama_lengkap: 'Rian Pratama',
-    email: 'mhs1@student.univ.ac.id',
-    penanganan_kekerasan: false,
-  },
-  PENGURUS_HIMPUNAN: {
-    id: 'a0000000-0000-0000-0000-000000000005',
-    nama_lengkap: 'Rian Pratama',
-    email: 'mhs1@student.univ.ac.id',
-    penanganan_kekerasan: false,
-  },
-  HIMPUNAN: {
-    id: 'a0000000-0000-0000-0000-000000000005',
-    nama_lengkap: 'Rian Pratama',
-    email: 'mhs1@student.univ.ac.id',
-    penanganan_kekerasan: false,
-  },
-  MITRA: {
-    id: 'a0000000-0000-0000-0000-000000000004',
-    nama_lengkap: 'Mitra Institusi',
-    email: 'mitra@institusi.co.id',
-    penanganan_kekerasan: false,
-  },
-  MITRA_EKSTERNAL: {
-    id: 'a0000000-0000-0000-0000-000000000004',
-    nama_lengkap: 'Mitra Institusi',
-    email: 'mitra@institusi.co.id',
-    penanganan_kekerasan: false,
-  },
-};
-
-function hasViolenceHandlingAccess(role: Role, backendFlag?: boolean): boolean {
-  if (typeof backendFlag === 'boolean') {
-    return backendFlag;
-  }
-  const persona = ROLE_PERSONAS[role];
-  return persona ? persona.penanganan_kekerasan : false;
-}
-
-export function buildUserForRole(role: Role): AuthUser {
-  const persona = ROLE_PERSONAS[role] || ROLE_PERSONAS.KAPRODI;
+/** Pengguna dari sesi login: hanya peran yang benar-benar dimilikinya. */
+function userFromLogin(session: UserSession): AuthUser {
   return {
-    id: persona.id,
-    nama_lengkap: persona.nama_lengkap,
-    email: persona.email,
-    roles: [...CANONICAL_ROLES],
-    activeRole: role,
-    penanganan_kekerasan: persona.penanganan_kekerasan,
+    id: session.id,
+    nama_lengkap: session.nama_lengkap,
+    email: session.email,
+    roles: session.roles,
+    activeRole: session.active_role,
+    penanganan_kekerasan: Boolean(session.penanganan_kekerasan),
   };
 }
 
-export const DEFAULT_USER: AuthUser = buildUserForRole('KAPRODI');
-
 interface AppContextType {
   user: AuthUser;
-  setActiveRole: (role: Role) => void;
-  notifications: Notification[];
-  unreadCount: number;
-  markAsRead: (id: string) => void;
-  refreshNotifications: () => Promise<void>;
+  /** Dipakai penjaga halaman untuk memakai peran lain di akun ini; false bila gagal, misalnya peran itu sudah dicabut. */
+  switchOwnRole: (role: Role) => Promise<boolean>;
   sidebarOpen: boolean;
   setSidebarOpen: (v: boolean) => void;
   mobileSidebarOpen: boolean;
   setMobileSidebarOpen: (v: boolean) => void;
   isAuthenticated: boolean;
   isLoadingSession: boolean;
-  login: (payload: LoginPayload, options?: Pick<RequestInit, 'redirect'>) => Promise<void>;
+  isSignedOut: boolean;
+  /** Pesan sesi yang perlu dilihat pengguna, misalnya sesi berakhir atau gagal pindah peran. */
+  sessionMessage: string | null;
+  dismissSessionMessage: () => void;
+  /** Tanpa `remember`, pengguna harus masuk lagi setelah peramban ditutup. */
+  login: (payload: LoginPayload, remember: boolean) => Promise<void>;
   logout: () => Promise<void>;
-  refreshSession: () => Promise<void>;
 }
 
 const AppContext = createContext<AppContextType | null>(null);
@@ -195,7 +64,6 @@ export function useUser() {
       name: app.user.nama_lengkap,
     },
     currentRole: app.user.activeRole,
-    setActiveRole: app.setActiveRole,
   };
 }
 
@@ -205,102 +73,52 @@ export function AppProvider({ children }: { children: ReactNode }) {
   // Mulai dalam status memuat: halaman dasbor baru dirender setelah peran tersimpan & token
   // peran itu siap, supaya tidak sempat tampil/memanggil API sebagai Kaprodi (peran bawaan).
   const [isLoadingSession, setIsLoadingSession] = useState<boolean>(true);
-  const [notifications, setNotifications] = useState<Notification[]>([]);
+  const [isSignedOut, setIsSignedOut] = useState<boolean>(false);
+  const [sessionMessage, setSessionMessage] = useState<string | null>(null);
   const [sidebarOpen, setSidebarOpen] = useState(true);
   const [mobileSidebarOpen, setMobileSidebarOpen] = useState(false);
 
-  const loadNotifications = useCallback(async () => {
-    try {
-      const notifRes = await dashboardService.getNotifications();
-      if (Array.isArray(notifRes.data)) {
-        setNotifications(notifRes.data);
-      }
-    } catch {
-      // Abaikan bila backend sedang offline
+  const applyLoginUser = useCallback((session: UserSession) => {
+    tokenStorage.setTokenRole(session.active_role);
+    const next = userFromLogin(session);
+    const seesFlag = next.activeRole === 'PENGELOLA_ADUAN' || next.activeRole === 'PETUGAS_KEKERASAN';
+    // Sesi hanya membawa mandat aduan sensitif saat peran pengelolanya dipakai; di luar itu nilai terakhir dipertahankan.
+    setUser((prev) => (seesFlag || prev.id !== next.id ? next : { ...next, penanganan_kekerasan: prev.penanganan_kekerasan }));
+    setIsAuthenticated(true);
+    if (!seesFlag && next.roles.includes('PENGELOLA_ADUAN')) {
+      void userService.getMyProfile().then(({ data }) => {
+        setUser((prev) => (prev.id === data.id ? { ...prev, penanganan_kekerasan: Boolean(data.penanganan_kekerasan) } : prev));
+      }).catch(() => undefined);
     }
   }, []);
-
-  const syncBackendRoleSession = useCallback(async (role: Role, forceRefresh = false) => {
-    tokenStorage.setActiveRole(role);
-    if (role === 'MITRA' || role === 'MITRA_EKSTERNAL') {
-      tokenStorage.clearTokens();
-      setUser(buildUserForRole(role));
-      setNotifications([]);
-      return;
-    }
-    const sessionData = await ensureRoleSessionData(role, forceRefresh);
-    if (sessionData?.user) {
-      setUser({
-        id: sessionData.user.id,
-        nama_lengkap: sessionData.user.nama_lengkap,
-        email: sessionData.user.email,
-        roles: [...CANONICAL_ROLES],
-        activeRole: role,
-        penanganan_kekerasan: hasViolenceHandlingAccess(role, sessionData.user.penanganan_kekerasan),
-      });
-    } else {
-      setUser(buildUserForRole(role));
-    }
-    await loadNotifications();
-  }, [loadNotifications]);
-
-  const refreshSession = useCallback(async () => {
-    const saved = tokenStorage.getActiveRole();
-    const targetRole = parseRole(saved) || user.activeRole || 'KAPRODI';
-    try {
-      await syncBackendRoleSession(targetRole, false);
-    } finally {
-      setIsAuthenticated(true);
-      setIsLoadingSession(false);
-    }
-  }, [syncBackendRoleSession, user.activeRole]);
 
   useEffect(() => {
     let isMounted = true;
 
     async function bootstrapSession() {
-      const saved = tokenStorage.getActiveRole();
-      const targetRole: Role = parseRole(saved) || 'KAPRODI';
-      tokenStorage.setActiveRole(targetRole);
-      if (targetRole === 'MITRA' || targetRole === 'MITRA_EKSTERNAL') {
-        if (isMounted) {
-          setUser(buildUserForRole(targetRole));
-          setNotifications([]);
-          setIsLoadingSession(false);
-        }
+      if (tokenStorage.isSignedOut()) {
+        setIsSignedOut(true);
+        setIsLoadingSession(false);
         return;
       }
-
-      let sessionData: Awaited<ReturnType<typeof ensureRoleSessionData>> = null;
-      try {
-        sessionData = await ensureRoleSessionData(targetRole, false);
-      } catch {
-        sessionData = null;
-      }
-      if (!isMounted) return;
-
-      if (sessionData?.user) {
-        setUser({
-          id: sessionData.user.id,
-          nama_lengkap: sessionData.user.nama_lengkap,
-          email: sessionData.user.email,
-          roles: [...CANONICAL_ROLES],
-          activeRole: targetRole,
-          penanganan_kekerasan: hasViolenceHandlingAccess(targetRole, sessionData.user.penanganan_kekerasan),
-        });
-      } else {
-        setUser(buildUserForRole(targetRole));
-      }
-      setIsLoadingSession(false);
-
-      try {
-        const notifRes = await dashboardService.getNotifications();
-        if (isMounted && Array.isArray(notifRes.data)) {
-          setNotifications(notifRes.data);
+      if (tokenStorage.isLoginSession()) {
+        try {
+          const { data } = await authService.getMe();
+          if (!isMounted) return;
+          applyLoginUser(data);
+        } catch {
+          if (!isMounted) return;
+          // Sesi yang ditolak server sudah diberi pesan sendiri lewat SESSION_ENDED_EVENT.
+          setSessionMessage((prev) => prev ?? 'Server belum dapat dihubungi. Muat ulang halaman ini beberapa saat lagi.');
+          setIsSignedOut(true);
         }
-      } catch {
-        // Abaikan bila endpoint notifikasi tidak merespons
+        if (isMounted) setIsLoadingSession(false);
+        return;
       }
+      // Belum pernah masuk di perangkat ini, atau masih menyimpan sesi lama tanpa login.
+      tokenStorage.clearTokens();
+      setIsSignedOut(true);
+      setIsLoadingSession(false);
     }
 
     void bootstrapSession();
@@ -308,70 +126,83 @@ export function AppProvider({ children }: { children: ReactNode }) {
     return () => {
       isMounted = false;
     };
-  }, []);
+  }, [applyLoginUser]);
 
-  const setActiveRole = useCallback(async (role: Role) => {
-    tokenStorage.setActiveRole(role);
-    setUser(buildUserForRole(role));
-    await syncBackendRoleSession(role, true);
-  }, [syncBackendRoleSession]);
+  // Masuk, keluar, dan perpindahan peran berlaku untuk semua tab.
+  useEffect(() => {
+    const onStorage = (event: StorageEvent) => {
+      if (event.key === SIGNED_OUT_KEY) {
+        if (event.newValue === '1') setIsSignedOut(true);
+        else window.location.reload();
+      } else if (event.key === TOKEN_ROLE_KEY && event.newValue) {
+        void authService.getMe().then(({ data }) => applyLoginUser(data)).catch(() => undefined);
+      }
+    };
+    const onSessionEnded = () => {
+      setSessionMessage('Sesi Anda sudah berakhir. Silakan masuk lagi.');
+      setIsSignedOut(true);
+    };
+    window.addEventListener('storage', onStorage);
+    window.addEventListener(SESSION_ENDED_EVENT, onSessionEnded);
+    return () => {
+      window.removeEventListener('storage', onStorage);
+      window.removeEventListener(SESSION_ENDED_EVENT, onSessionEnded);
+    };
+  }, [applyLoginUser]);
 
-  const login = useCallback(async (payload: LoginPayload, options?: Pick<RequestInit, 'redirect'>) => {
-    const res = await authService.login(payload, options);
+  const switchOwnRole = useCallback(async (role: Role) => {
+    try {
+      const { data } = await authService.switchRole(role);
+      setSessionMessage(null);
+      applyLoginUser(data.user);
+      return true;
+    } catch {
+      setSessionMessage('Halaman ini belum bisa dibuka. Coba lagi beberapa saat.');
+      return false;
+    }
+  }, [applyLoginUser]);
+
+  const login = useCallback(async (payload: LoginPayload, remember: boolean) => {
+    const res = await authService.login(payload);
     if (res.data?.user && res.data.tokens?.access_token) {
-      const u = res.data.user;
-      const activeRole = u.active_role || 'KAPRODI';
-      tokenStorage.setActiveRole(activeRole);
-      tokenStorage.setTokenRole(activeRole);
-      setUser({
-        id: u.id,
-        nama_lengkap: u.nama_lengkap,
-        email: u.email,
-        roles: [...CANONICAL_ROLES],
-        penanganan_kekerasan: hasViolenceHandlingAccess(activeRole, u.penanganan_kekerasan),
-        activeRole,
-      });
-      setIsAuthenticated(true);
+      tokenStorage.setLoginSession(remember);
+      applyLoginUser(res.data.user);
+      tokenStorage.setSignedOut(false);
+      setSessionMessage(null);
+      setIsSignedOut(false);
       return;
     }
     throw new Error('API tidak mengembalikan sesi login yang valid.');
-  }, []);
+  }, [applyLoginUser]);
 
   const logout = useCallback(async () => {
+    // Ditandai lebih dulu supaya permintaan yang sedang berjalan tidak memunculkan pesan sesi berakhir.
+    tokenStorage.setSignedOut(true);
     await authService.logout().catch(() => undefined);
-    tokenStorage.setActiveRole('KAPRODI');
     setUser(DEFAULT_USER);
+    setSessionMessage(null);
     setIsAuthenticated(true);
+    setIsSignedOut(true);
   }, []);
 
-  const markAsRead = useCallback((id: string) => {
-    const target = notifications.find((n) => n.id === id);
-    if (target) rememberRead(target);
-    setNotifications((prev) =>
-      prev.map((n) => (n.id === id ? { ...n, is_dibaca: true } : n))
-    );
-  }, [notifications]);
-
-  const unreadCount = notifications.filter((n) => !n.is_dibaca).length;
+  const dismissSessionMessage = useCallback(() => setSessionMessage(null), []);
 
   return (
     <AppContext.Provider
       value={{
         user,
-        setActiveRole,
-        notifications,
-        unreadCount,
-        markAsRead,
-        refreshNotifications: loadNotifications,
+        switchOwnRole,
         sidebarOpen,
         setSidebarOpen,
         mobileSidebarOpen,
         setMobileSidebarOpen,
         isAuthenticated,
         isLoadingSession,
+        isSignedOut,
+        sessionMessage,
+        dismissSessionMessage,
         login,
         logout,
-        refreshSession,
       }}
     >
       {children}

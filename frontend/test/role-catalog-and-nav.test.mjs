@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { NAV_ITEMS, isNavItemVisible } from '../src/lib/navigation.ts';
 import {
-  addedRoleLabels, canManageRole, coordinatorPrograms, fitsAccountType, ROLE_CATALOG, roleSummary, withCoordinatorPrograms,
+  addedRoleLabels, canManageRole, coordinatorPrograms, fitsAccountType, kaprodiCandidates, kaprodiHolders, ROLE_CATALOG, roleSummary, withCoordinatorPrograms,
 } from '../src/lib/role-catalog.ts';
 import fs from 'node:fs';
 
@@ -76,7 +76,6 @@ test('log audit hanya untuk Kaprodi; dasbor menunggu sesi peran sebelum dirender
   assert.match(ctx, /useState<boolean>\(true\)/);
   const dash = src('app/dashboard/page.tsx');
   assert.doesNotMatch(dash, /mockPublications|\|\| 88|\|\| 82/);
-  assert.match(src('components/dashboard/dashboard-role-config.ts'), /kepuasanMitraAvg: 0,/);
 });
 
 test('rekap lingkup sendiri tetap diekspor sebagai .xlsx/.pdf asli lewat /exports/render', () => {
@@ -112,4 +111,16 @@ test('Koordinator tampil sebagai satu peran dan disimpan per program', () => {
   assert.deepEqual(withCoordinatorPrograms(narrowed, ['KP', 'PSI', 'PDLK'], all).sort(), [...all].sort());
   assert.deepEqual(withCoordinatorPrograms(['DOSEN'], ['KP', 'PSI', 'PDLK'], ['DOSEN']), ['DOSEN', 'KOORDINATOR_KP_PSI_PDLK']);
   assert.deepEqual(coordinatorPrograms(withCoordinatorPrograms(all, [], all)), []);
+});
+
+test('Ganti Kaprodi: hanya dosen aktif yang dapat dipilih dan kartunya hanya untuk Admin Prodi', () => {
+  const akun = (id, tipe_pengguna, roles, is_active = true) => ({ id, nama_lengkap: id, tipe_pengguna, roles, is_active });
+  const accounts = [
+    akun('Siti', 'DOSEN', ['DOSEN', 'GKM']), akun('Ahmad', 'DOSEN', ['DOSEN', 'KAPRODI']), akun('Hendra', 'DOSEN', ['DOSEN']),
+    akun('Budi', 'TENDIK', ['ADMIN_PRODI']), akun('Rian', 'MAHASISWA', ['MAHASISWA']), akun('Joko', 'DOSEN', ['DOSEN'], false),
+    akun('Contoh', undefined, ['DOSEN']),
+  ];
+  assert.deepEqual(kaprodiCandidates(accounts).map((a) => a.id), ['Hendra', 'Siti']);
+  assert.deepEqual(kaprodiHolders(accounts).map((a) => a.id), ['Ahmad']);
+  assert.match(src('app/dashboard/pengaturan/peran/page.tsx'), /\{isAdminProdi && !accountsError && \(\s*<KaprodiHandoverSection/);
 });

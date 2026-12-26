@@ -13,7 +13,7 @@ import RpsDocumentLink from '@/components/rps/RpsDocumentLink';
 import { uploadRpsDocument } from '@/lib/rps-document';
 import { AddLecturerModal } from '@/components/srms/QuickReferenceModals';
 import { formatDateShort } from '@/lib/utils';
-import { canUserEditRps, isRpsEditable } from '@/lib/rps-utils';
+import { canUserEditRps, isRpsAuthor, isRpsEditable } from '@/lib/rps-utils';
 import { useApp } from '@/lib/context';
 import { rpsPeriodLabel, rpsService, referenceService, latestRpsReview, type EnrichedRpsSubmission } from '@/lib/api';
 import type { EligibleLecturerOption } from '@/lib/publication-verifiers';
@@ -84,11 +84,13 @@ export default function Page() {
 
   const canEditRps = canUserEditRps(rps, user, user.activeRole);
   const canAssignReviewer = (user.activeRole === 'GKM' || user.activeRole === 'KAPRODI') && (rps.status === 'DIAJUKAN' || rps.status === 'DIREVIEW');
-  const canSubmitDraft = user.activeRole === 'DOSEN' && (rps.status === 'DRAF' || rps.status === 'PERLU_REVISI');
-  const canUpdateVersion = user.activeRole === 'DOSEN' && isRpsEditable(rps) && canEditRps;
+  const teaches = user.roles.includes('DOSEN');
+  const isAuthor = isRpsAuthor(rps, user);
+  const canSubmitDraft = teaches && isAuthor && (rps.status === 'DRAF' || rps.status === 'PERLU_REVISI');
+  const canUpdateVersion = teaches && isAuthor && isRpsEditable(rps) && canEditRps;
   const canRatify = user.activeRole === 'KAPRODI' && rps.status === 'DISETUJUI';
   const canOpenReviewForm =
-    (user.activeRole === 'GKM' || user.activeRole === 'DOSEN') &&
+    (user.activeRole === 'GKM' || teaches) &&
     rps.dosen_pengampu_id !== user.id &&
     rps.status === 'DIREVIEW' &&
     Boolean(rps.reviews?.some((r) => r.reviewer_id === user.id && r.status === 'DITUGASKAN'));

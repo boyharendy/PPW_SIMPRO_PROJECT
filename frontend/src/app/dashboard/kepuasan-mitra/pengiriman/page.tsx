@@ -27,7 +27,7 @@ type EnrichedInv = Awaited<ReturnType<typeof surveyService.getInvitations>>['dat
 function PengirimanMitraContent() {
   const { user } = useApp();
   const isKoordinator = KOORDINATOR_ROLES.has(user.activeRole);
-  const programOptions = surveyProgramOptions(user.activeRole);
+  const programOptions = surveyProgramOptions(user);
   const searchParams = useSearchParams();
   const initialProgram = (searchParams?.get('program') as SurveyProgram) || 'ALL';
 
@@ -154,7 +154,7 @@ function PengirimanMitraContent() {
   const handleWhatsApp = (inv: EnrichedInv) => {
     const link = getSurveyLink(inv);
     const pic = inv.nama_pembimbing || inv.placement?.partner?.nama_kontak || 'Bapak/Ibu Pembimbing';
-    const mitra = inv.nama_mitra || inv.placement?.partner?.nama_mitra || 'Mitra Perusahaan';
+    const mitra = inv.nama_mitra || inv.placement?.partner?.nama_mitra || '-';
     const mhs = inv.nama_mahasiswa || inv.placement?.student?.nama_lengkap || 'Mahasiswa';
     const prog = inv.program || inv.placement?.program || 'Kerja Praktik';
     const phone = inv.placement?.partner?.telepon_kontak?.replace(/[^0-9]/g, '').replace(/^0/, '62') || '';
@@ -234,7 +234,7 @@ function PengirimanMitraContent() {
       header: 'Mitra & Mahasiswa',
       render: (r) => (
         <div>
-          <div className="font-semibold text-slate-900 text-sm">{r.nama_mitra || r.placement?.partner?.nama_mitra || 'Mitra Industri'}</div>
+          <div className="font-semibold text-slate-900 text-sm">{r.nama_mitra || r.placement?.partner?.nama_mitra || '-'}</div>
           <div className="text-xs text-slate-500 mt-0.5">
             PIC: {r.nama_pembimbing || r.placement?.partner?.nama_kontak || '-'} • Mhs: {r.nama_mahasiswa || r.placement?.student?.nama_lengkap || '-'}{r.nim ? ` (${r.nim})` : ''}
           </div>

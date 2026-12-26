@@ -164,7 +164,7 @@ func (r *supabaseComplaintRepository) Create(c *model.Complaint) (*model.Complai
 		c.ID = uuid.New().String()
 	}
 	if c.NomorAduan == "" {
-		c.NomorAduan = "LAP-" + uuid.NewString()
+		c.NomorAduan = model.NewComplaintNumber(time.Now())
 	}
 	if c.Status == "" {
 		c.Status = model.ComplaintStatusDiterima
@@ -524,7 +524,7 @@ func (r *memoryComplaintRepository) create(c *model.Complaint) (*model.Complaint
 		c.ID = uuid.New().String()
 	}
 	if c.NomorAduan == "" {
-		c.NomorAduan = "LAP-" + uuid.NewString()
+		c.NomorAduan = model.NewComplaintNumber(time.Now())
 	}
 	if c.Status == "" {
 		c.Status = model.ComplaintStatusDiterima

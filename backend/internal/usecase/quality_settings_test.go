@@ -237,7 +237,7 @@ func TestNotifikasiMengikutiPekerjaanTiapPeran(t *testing.T) {
 	src := notifSources()
 	uc := usecase.NewNotificationUsecase(src)
 	list := func(role model.Role, user string) []*model.Notification {
-		return uc.List(usecase.NotificationViewer{UserID: user, Role: role})
+		return uc.List(usecase.NotificationViewer{UserID: user, Role: role}).Notifikasi
 	}
 	trip, err := src.Trips.Create(&model.TravelOrder{Tujuan: "Medan", Keperluan: "Seminar", TanggalBerangkat: "2020-01-01", TanggalKembali: "2020-01-02",
 		Status: model.TripStatusDiajukan, DiajukanOleh: "dosen-1"})
@@ -276,10 +276,10 @@ func TestNotifikasiAduanSensitif(t *testing.T) {
 		t.Fatal(err)
 	}
 	uc := usecase.NewNotificationUsecase(src)
-	if notifOf(uc.List(usecase.NotificationViewer{Role: model.RolePengelolaAduan}), "complaint-new", c.ID) != nil {
+	if feed := uc.List(usecase.NotificationViewer{Role: model.RolePengelolaAduan}).Notifikasi; notifOf(feed, "complaint-new", c.ID) != nil || notifOf(feed, "complaint-sensitive", c.ID) != nil {
 		t.Error("pengelola tanpa mandat kekerasan tidak boleh menerima aduan sensitif")
 	}
-	n := notifOf(uc.List(usecase.NotificationViewer{Role: model.RolePetugasKekerasan, ViolenceHandler: true}), "complaint-new", c.ID)
+	n := notifOf(uc.List(usecase.NotificationViewer{Role: model.RolePetugasKekerasan, ViolenceHandler: true}).Notifikasi, "complaint-sensitive", c.ID)
 	if n == nil {
 		t.Fatal("petugas kekerasan harus menerima aduan sensitif")
 	}
@@ -296,7 +296,7 @@ func TestNotifikasiKoordinatorSesuaiProgram(t *testing.T) {
 		t.Fatal(err)
 	}
 	uc := usecase.NewNotificationUsecase(src)
-	list := func(role model.Role) []*model.Notification { return uc.List(usecase.NotificationViewer{Role: role}) }
+	list := func(role model.Role) []*model.Notification { return uc.List(usecase.NotificationViewer{Role: role}).Notifikasi }
 	if notifOf(list(model.RoleKoordKP), "invite-send", inv.ID) == nil {
 		t.Error("koordinator KP harus melihat undangan yang belum dikirim")
 	}

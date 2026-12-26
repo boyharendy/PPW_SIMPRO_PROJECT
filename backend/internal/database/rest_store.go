@@ -50,6 +50,13 @@ func (s *RestStore) Scope(ctx context.Context, rc RestContext, internal bool) *R
 	return &RestStore{client: s.client, ctx: ctx, rc: rc, internal: internal}
 }
 
+// ConcurrentReads reports whether several reads may use the store at once. Each REST call
+// is independent; a TxStore shares one PostgreSQL connection and must stay sequential.
+func ConcurrentReads(store Store) bool {
+	_, ok := store.(*RestStore)
+	return ok
+}
+
 func (s *RestStore) Context() context.Context { return s.ctx }
 func (s *RestStore) Internal() bool           { return s.internal }
 func (s *RestStore) OnRollback(f func())      { s.onRollback = append(s.onRollback, f) }

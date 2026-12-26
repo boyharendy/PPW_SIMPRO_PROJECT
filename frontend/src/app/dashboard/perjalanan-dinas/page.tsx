@@ -60,6 +60,7 @@ export default function PerjalananDinasPage() {
   const isKaprodi = currentRole === 'KAPRODI';
   const isAdminProdi = currentRole === 'ADMIN_PRODI';
   const isDosen = currentRole === 'DOSEN';
+  const canPropose = isAdminProdi || user.roles.includes('DOSEN');
 
   const { trips, rkaDocs, userNameMap, loadError, reload } = useBusinessTrips();
   const [activeTab, setActiveTab] = useState<string>('Semua');
@@ -196,7 +197,7 @@ export default function PerjalananDinasPage() {
     currentRole,
     isKaprodi,
     isAdminProdi,
-    isDosen,
+    isDosen: user.roles.includes('DOSEN'),
     rkaDocs,
     userNames: userNameMap,
     onApprove: setSelectedTripForApproval,
@@ -243,11 +244,11 @@ export default function PerjalananDinasPage() {
               </Link>
             )}
 
-            {!isKaprodi && (
+            {canPropose && (
               <button
                 onClick={() => router.push('/dashboard/perjalanan-dinas/baru')}
                 className={
-                  isAdminProdi
+                  isAdminProdi || isKaprodi
                     ? 'btn-secondary text-xs sm:text-sm px-3.5 py-2 inline-flex items-center gap-1.5'
                     : 'btn-primary text-xs sm:text-sm px-4 py-2 inline-flex items-center gap-2'
                 }

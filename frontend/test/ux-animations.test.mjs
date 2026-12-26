@@ -222,8 +222,10 @@ test('Shared layouts/headers/cards integrate SmoothScrollProvider, WordRevealHea
   assert.ok(publicShell.includes('MorphingPageTransition'), 'PublicShell must wire MorphingPageTransition');
   assert.ok(pageHeader.includes('WordRevealHeading'), 'PageHeader must render title via WordRevealHeading');
   assert.ok(statCard.includes('MotionCard'), 'StatCard must wrap card with MotionCard');
-  assert.ok(dashboardMain.includes('WordRevealHeading'), 'Dashboard Utama must use WordRevealHeading');
-  assert.ok(dashboardMain.includes('MotionCard'), 'Dashboard Utama must use MotionCard');
+  const srms = fs.readFileSync(path.join(frontendSrcDir, 'components/srms/SrmsComponents.tsx'), 'utf8');
+  assert.match(dashboardMain, /SrmsStatCard/, 'Dashboard Utama must use the shared animated cards');
+  assert.ok(srms.includes('WordRevealHeading'), 'Dashboard headings must use WordRevealHeading');
+  assert.ok(srms.includes('MotionCard'), 'Dashboard cards must use MotionCard');
 
   for (const forbidden of ['MorphingTabBar', 'MorphingTabContent', 'MorphingPageTransition', 'motion/react']) {
     assert.equal(sidebar.includes(forbidden), false, `Sidebar.tsx must NOT reference ${forbidden}`);
@@ -297,4 +299,10 @@ test('Sidebar keeps symmetrical collapsed active box geometry and integrates GSA
   assert.equal(sidebar.includes('[0.95, 1.02, 1]'), false, 'Motion spring animations must use at most two keyframes');
   assert.ok(sidebar.includes('lenis.destroy()'), 'Sidebar must clean up Lenis smooth scrolling on unmount');
   assert.equal(sidebar.includes('\u2014'), false, 'Sidebar.tsx must not contain em dash characters');
+});
+
+test('Judul tidak memakai ScrollTrigger agar tidak hilang saat data dimuat ulang', () => {
+  const heading = fs.readFileSync(path.join(frontendSrcDir, 'components/motion/WordRevealHeading.tsx'), 'utf8');
+  assert.equal(heading.includes("from 'gsap/ScrollTrigger'"), false);
+  assert.ok(heading.includes('IntersectionObserver'));
 });

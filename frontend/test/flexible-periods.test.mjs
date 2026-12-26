@@ -12,7 +12,7 @@ import {
   periodOptions,
   semesterDates,
 } from '../src/lib/academic-period.ts';
-import { splitFundingNote, withFundingNote } from '../src/lib/trip-funding.ts';
+import { formFundingSource, splitFundingNote, tripFundingLabel, tripPurpose, withFundingNote } from '../src/lib/trip-funding.ts';
 import { contributionProblem } from '../src/lib/publication-utils.ts';
 
 const read = (path) => readFileSync(new URL(`../src/${path}`, import.meta.url), 'utf8');
@@ -67,6 +67,15 @@ test('Keterangan sumber dana lainnya tersimpan dan terbaca kembali', () => {
   assert.match(text, /Sumber dana lainnya: Sponsor A$/);
   assert.deepEqual(splitFundingNote(text), { maksud: 'Menjadi pemakalah', note: 'Sponsor A' });
   assert.deepEqual(splitFundingNote('Rapat'), { maksud: 'Rapat', note: '' });
+  // Pengajuan lama tetap bisa diedit walau pilihannya sudah disederhanakan.
+  assert.deepEqual(formFundingSource('HIBAH', ''), { source: 'LAINNYA', note: 'Hibah' });
+  assert.deepEqual(formFundingSource('LAINNYA', 'Sponsor A'), { source: 'LAINNYA', note: 'Sponsor A' });
+  assert.deepEqual(formFundingSource('RKA_PRODI', ''), { source: 'RKA_PRODI', note: '' });
+  assert.deepEqual(formFundingSource(undefined, ''), { source: '', note: '' });
+  const trip = { sumber_dana: 'LAINNYA', maksud_kegiatan: text };
+  assert.equal(tripFundingLabel(trip), 'Lainnya: Sponsor A');
+  assert.equal(tripPurpose(trip), 'Menjadi pemakalah');
+  assert.equal(tripFundingLabel({ sumber_dana: 'RKA_PRODI', maksud_kegiatan: 'Rapat' }), 'RKA Prodi');
   assert.equal(withFundingNote('Rapat', ''), 'Rapat');
 });
 

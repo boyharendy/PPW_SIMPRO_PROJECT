@@ -1,6 +1,7 @@
 package usecase
 
 import (
+	"encoding/json"
 	"fmt"
 	"slices"
 	"sort"
@@ -9,6 +10,7 @@ import (
 
 	"simpro-backend/internal/model"
 	"simpro-backend/internal/repository"
+	"simpro-backend/pkg/parallel"
 )
 
 // Notifikasi disusun langsung dari pekerjaan yang benar-benar menunggu pengguna, sehingga hilang
@@ -36,6 +38,7 @@ type NotificationSources struct {
 	Complaints   repository.ComplaintRepository
 	References   repository.ReferenceRepository // boleh nil: nama mata kuliah tidak ditampilkan
 	Settings     repository.SettingReader
+	Concurrent   bool // repositori di atas boleh dibaca bersamaan
 }
 
 type NotificationViewer struct {
@@ -45,7 +48,7 @@ type NotificationViewer struct {
 }
 
 type NotificationUsecase interface {
-	List(viewer NotificationViewer) []*model.Notification
+	List(viewer NotificationViewer) *model.NotificationFeed
 }
 
 type notificationUsecase struct {
@@ -57,15 +60,21 @@ func NewNotificationUsecase(src NotificationSources) NotificationUsecase {
 	return &notificationUsecase{src: src, now: time.Now}
 }
 
-// notifList mengumpulkan notifikasi satu pengguna.
+// notifList mengumpulkan notifikasi satu pengguna; failed menandai ada sumber yang gagal dibaca.
 type notifList struct {
 	userID string
 	items  []*model.Notification
+	failed bool
+}
+
+// notifKey berubah begitu keadaannya berubah, sehingga notifikasinya kembali dianggap belum dibaca.
+func notifKey(id string, at time.Time) string {
+	return fmt.Sprintf("%s:%d", id, at.Unix())
 }
 
 func (l *notifList) add(kind, id string, at time.Time, tipe, judul, pesan, link string) {
 	l.items = append(l.items, &model.Notification{
-		ID:          fmt.Sprintf("%s:%s:%d", kind, id, at.Unix()),
+		ID:          notifKey(kind+":"+id, at),
 		UserID:      l.userID,
 		Judul:       judul,
 		Pesan:       pesan,
@@ -75,49 +84,68 @@ func (l *notifList) add(kind, id string, at time.Time, tipe, judul, pesan, link 
 	})
 }
 
-func (u *notificationUsecase) List(v NotificationViewer) []*model.Notification {
-	l := &notifList{userID: v.UserID, items: []*model.Notification{}}
+func (u *notificationUsecase) List(v NotificationViewer) *model.NotificationFeed {
+	l := u.collect(v)
+	return newFeed(v.Role, l.items, l.failed)
+}
+
+func newFeed(role model.Role, items []*model.Notification, failed bool) *model.NotificationFeed {
+	if len(items) > maxNotifications {
+		items = items[:maxNotifications]
+	}
+	return &model.NotificationFeed{Peran: role, Notifikasi: items, TidakLengkap: failed}
+}
+
+func sortNewest(items []*model.Notification) {
+	sort.SliceStable(items, func(i, j int) bool {
+		if !items[i].CreatedAt.Equal(items[j].CreatedAt) {
+			return items[i].CreatedAt.After(items[j].CreatedAt)
+		}
+		return items[i].ID < items[j].ID
+	})
+}
+
+// collect menyusun seluruh notifikasi satu peran, terbaru lebih dulu.
+func (u *notificationUsecase) collect(v NotificationViewer) *notifList {
+	var steps []func(*notifList)
 	switch v.Role {
 	case model.RoleKaprodi:
-		u.tripsToApprove(l)
-		u.rpsToRatify(l)
-		u.budgetsToApprove(l)
-		u.escalatedComplaints(l)
-		u.myDispositions(l)
+		steps = append(steps, u.tripsToApprove, u.rpsToRatify, u.budgetsToApprove, u.escalatedComplaints, u.myDispositions)
 	case model.RoleGKM:
-		u.rpsToAssign(l)
-		u.evaluationsToReview(l)
-		u.myDispositions(l)
+		steps = append(steps, u.rpsToAssign, u.evaluationsToReview, u.myDispositions)
 	case model.RoleAdminProdi:
-		u.tripsToCheck(l)
-		u.myTrips(l)
-		u.myDispositions(l)
+		steps = append(steps, u.tripsToCheck, u.budgetResults, u.myTrips, u.myDispositions)
 	case model.RoleDosen:
-		u.publicationReviews(l)
-		u.publicationsToVerify(l)
-		u.publicationResults(l)
-		u.myRps(l)
-		u.myTrips(l)
-		u.myDispositions(l)
+		steps = append(steps, u.publicationReviews, u.publicationsToVerify, u.publicationResults, u.myRps, u.myEvaluations, u.myTrips, u.myDispositions)
 	case model.RoleDosenVerifikator:
-		u.publicationsToVerify(l)
+		steps = append(steps, u.publicationsToVerify)
 	case model.RoleMahasiswa:
-		u.publicationResults(l)
+		steps = append(steps, u.publicationResults)
 	case model.RolePengelolaAduan, model.RolePetugasKekerasan:
-		u.newComplaints(l, v)
+		steps = append(steps, func(l *notifList) { u.newComplaints(l, v) })
 	case model.RoleKoordKP_PSI_PDLK, model.RoleKoordKP, model.RoleKoordPSI, model.RoleKoordPDLK:
-		u.partnerInvitations(l, v.Role)
+		steps = append(steps, func(l *notifList) { u.partnerInvitations(l, v.Role) })
 	}
-	sort.SliceStable(l.items, func(i, j int) bool {
-		if !l.items[i].CreatedAt.Equal(l.items[j].CreatedAt) {
-			return l.items[i].CreatedAt.After(l.items[j].CreatedAt)
-		}
-		return l.items[i].ID < l.items[j].ID
-	})
-	if len(l.items) > maxNotifications {
-		l.items = l.items[:maxNotifications]
+	// Tiap langkah mengisi daftarnya sendiri supaya aman dijalankan bersamaan.
+	parts := make([]notifList, len(steps))
+	jobs := make([]func(), len(steps))
+	for i, step := range steps {
+		parts[i].userID = v.UserID
+		jobs[i] = func() { step(&parts[i]) }
 	}
-	return l.items
+	parallel.Run(u.src.Concurrent, jobs...)
+	l := &notifList{userID: v.UserID, items: []*model.Notification{}}
+	for _, p := range parts {
+		l.items = append(l.items, p.items...)
+		l.failed = l.failed || p.failed
+	}
+	sortNewest(l.items)
+	return l
+}
+
+// recent: hasil keputusan hanya berita selama beberapa hari pertama.
+func recent(at *time.Time, now time.Time) bool {
+	return at != nil && now.Sub(*at) <= notifResultAge
 }
 
 func lastChange(updated, created time.Time) time.Time {
@@ -146,6 +174,7 @@ func dayText(date string) string {
 func (u *notificationUsecase) tripsToApprove(l *notifList) {
 	trips, _, err := u.src.Trips.FindAll(string(model.TripStatusDiajukan), "", notifFetch, 0)
 	if err != nil {
+		l.failed = true
 		return
 	}
 	for _, t := range trips {
@@ -157,6 +186,7 @@ func (u *notificationUsecase) tripsToApprove(l *notifList) {
 func (u *notificationUsecase) tripsToCheck(l *notifList) {
 	trips, _, err := u.src.Trips.FindAll(string(model.TripStatusDilaporkan), "", notifFetch, 0)
 	if err != nil {
+		l.failed = true
 		return
 	}
 	for _, t := range trips {
@@ -171,6 +201,7 @@ func (u *notificationUsecase) tripsToCheck(l *notifList) {
 func (u *notificationUsecase) myTrips(l *notifList) {
 	trips, _, err := u.src.Trips.FindAll("", l.userID, notifFetch, 0)
 	if err != nil {
+		l.failed = true
 		return
 	}
 	today := u.now().Format("2006-01-02")
@@ -199,16 +230,68 @@ func (u *notificationUsecase) myTrips(l *notifList) {
 	}
 }
 
+// budgetVersion adalah bagian versi RKA yang tersimpan bersama alur kerja dokumennya.
+type budgetVersion struct {
+	ID           string     `json:"id"`
+	NomorVersi   int        `json:"nomor_versi"`
+	Status       string     `json:"status"`
+	DiajukanAt   *time.Time `json:"diajukan_at"`
+	DitinjauAt   *time.Time `json:"ditinjau_at"`
+	DiajukanOleh string     `json:"diajukan_oleh"`
+}
+
+// budgetVersions membaca versi dari alur kerja karena pengajuan Admin Prodi hanya mengubah status
+// versinya; status dokumen baru berubah setelah Kaprodi mengesahkan.
+func budgetVersions(d *model.RkaDocument) []budgetVersion {
+	var wf struct {
+		Versions []budgetVersion `json:"versions"`
+	}
+	if len(d.WorkflowState) == 0 || json.Unmarshal(d.WorkflowState, &wf) != nil {
+		return nil
+	}
+	return wf.Versions
+}
+
 func (u *notificationUsecase) budgetsToApprove(l *notifList) {
 	docs, err := u.src.Rka.FindAll()
 	if err != nil {
+		l.failed = true
 		return
 	}
 	for _, d := range docs {
-		if d.Status == model.BudgetStatusDiajukan {
+		if d.Status == model.BudgetStatusDitutup || d.Status == model.BudgetStatusArsip {
+			continue
+		}
+		at, waiting := lastChange(d.UpdatedAt, d.CreatedAt), d.Status == model.BudgetStatusDiajukan
+		for _, v := range budgetVersions(d) {
+			if v.Status == string(model.BudgetStatusDiajukan) {
+				waiting = true
+				if v.DiajukanAt != nil {
+					at = *v.DiajukanAt
+				}
+			}
+		}
+		if waiting {
 			year := string(d.TahunAnggaran)
-			l.add("rka-approve", d.ID, lastChange(d.UpdatedAt, d.CreatedAt), notifAction, "RKA menunggu persetujuan",
+			l.add("rka-approve", d.ID, at, notifAction, "RKA menunggu persetujuan",
 				"Versi RKA "+year+" sudah diajukan.", "/dashboard/rka/"+year)
+		}
+	}
+}
+
+func (u *notificationUsecase) budgetResults(l *notifList) {
+	docs, err := u.src.Rka.FindAll()
+	if err != nil {
+		l.failed = true
+		return
+	}
+	for _, d := range docs {
+		for _, v := range budgetVersions(d) {
+			if v.Status == string(model.BudgetStatusDisetujui) && v.DiajukanOleh != "" && recent(v.DitinjauAt, u.now()) {
+				year := string(d.TahunAnggaran)
+				l.add("rka-approved", v.ID, *v.DitinjauAt, notifInfo, "RKA disahkan",
+					fmt.Sprintf("Kaprodi mengesahkan RKA %s versi %d.", year, v.NomorVersi), "/dashboard/rka/"+year)
+			}
 		}
 	}
 }
@@ -247,9 +330,10 @@ func (u *notificationUsecase) classNames() map[string]string {
 	return names
 }
 
-func (u *notificationUsecase) rpsByStatus(statuses ...model.RpsStatus) []*model.RpsSubmission {
+func (u *notificationUsecase) rpsByStatus(l *notifList, statuses ...model.RpsStatus) []*model.RpsSubmission {
 	subs, err := u.src.Rps.FindAll("", "")
 	if err != nil {
+		l.failed = true
 		return nil
 	}
 	var out []*model.RpsSubmission
@@ -269,27 +353,36 @@ func (u *notificationUsecase) rpsByStatus(statuses ...model.RpsStatus) []*model.
 }
 
 func (u *notificationUsecase) rpsToRatify(l *notifList) {
-	for _, s := range u.rpsByStatus(model.RpsStatusDisetujuiGKM, model.RpsStatusDisetujui) {
+	for _, s := range u.rpsByStatus(l, model.RpsStatusDisetujuiGKM, model.RpsStatusDisetujui) {
 		l.add("rps-ratify", s.ID, lastChange(s.UpdatedAt, s.CreatedAt), notifAction, "RPS menunggu pengesahan",
 			"RPS "+s.CourseName+" sudah disetujui reviewer.", "/dashboard/rps/"+s.ID)
 	}
 }
 
 func (u *notificationUsecase) rpsToAssign(l *notifList) {
-	for _, s := range u.rpsByStatus(model.RpsStatusDiajukan) {
+	for _, s := range u.rpsByStatus(l, model.RpsStatusDiajukan) {
 		l.add("rps-assign", s.ID, lastChange(s.UpdatedAt, s.CreatedAt), notifAction, "RPS menunggu penugasan reviewer",
 			"RPS "+s.CourseName+" sudah diajukan dosen.", "/dashboard/rps/"+s.ID)
 	}
 }
 
 func (u *notificationUsecase) myRps(l *notifList) {
-	for _, s := range u.rpsByStatus(model.RpsStatusPerluRevisi, model.RpsStatusRevisi) {
-		if s.Author(l.userID) {
-			l.add("rps-revise", s.ID, lastChange(s.UpdatedAt, s.CreatedAt), notifAction, "RPS perlu direvisi",
-				"Perbaiki RPS "+s.CourseName+" sesuai catatan reviewer.", "/dashboard/rps/"+s.ID)
+	for _, s := range u.rpsByStatus(l, model.RpsStatusPerluRevisi, model.RpsStatusRevisi, model.RpsStatusDireview, model.RpsStatusSedangDireview,
+		model.RpsStatusDisahkan, model.RpsStatusDisahkanKaprodi) {
+		if s.Status == model.RpsStatusPerluRevisi || s.Status == model.RpsStatusRevisi {
+			if s.Author(l.userID) {
+				l.add("rps-revise", s.ID, lastChange(s.UpdatedAt, s.CreatedAt), notifAction, "RPS perlu direvisi",
+					"Perbaiki RPS "+s.CourseName+" sesuai catatan reviewer.", "/dashboard/rps/"+s.ID)
+			}
+			continue
 		}
-	}
-	for _, s := range u.rpsByStatus(model.RpsStatusDireview, model.RpsStatusSedangDireview) {
+		if s.Status == model.RpsStatusDisahkan || s.Status == model.RpsStatusDisahkanKaprodi {
+			if s.Author(l.userID) && recent(s.DisahkanAt, u.now()) {
+				l.add("rps-ratified", s.ID, *s.DisahkanAt, notifInfo, "RPS disahkan",
+					"RPS "+s.CourseName+" sudah disahkan Kaprodi.", "/dashboard/rps/"+s.ID)
+			}
+			continue
+		}
 		detail, err := u.src.Rps.FindByID(s.ID)
 		if err != nil || !detail.Reviewer(l.userID) || detail.Author(l.userID) {
 			continue
@@ -314,6 +407,7 @@ func reviewDeadline(s *model.RpsSubmission, userID string) string {
 func (u *notificationUsecase) evaluationsToReview(l *notifList) {
 	evals, err := u.src.Evaluations.FindAll()
 	if err != nil {
+		l.failed = true
 		return
 	}
 	classes := u.classNames()
@@ -326,11 +420,31 @@ func (u *notificationUsecase) evaluationsToReview(l *notifList) {
 	}
 }
 
+func (u *notificationUsecase) myEvaluations(l *notifList) {
+	evals, err := u.src.Evaluations.FindAll()
+	if err != nil {
+		l.failed = true
+		return
+	}
+	var classes map[string]string
+	for _, e := range evals {
+		if e.DiisiOleh != l.userID || !isEvaluationReviewed(e.Status) || !recent(e.DitinjauAt, u.now()) {
+			continue
+		}
+		if classes == nil {
+			classes = u.classNames()
+		}
+		l.add("eval-reviewed", e.ID, *e.DitinjauAt, notifInfo, "Evaluasi perkuliahan sudah ditinjau",
+			orText(e.CatatanGKM, "GKM sudah meninjau evaluasi "+orText(classes[e.CourseClassID], "kelas Anda")+"."), "/dashboard/evaluasi-perkuliahan/"+e.CourseClassID)
+	}
+}
+
 // ----- Publikasi -----
 
 func (u *notificationUsecase) publicationReviews(l *notifList) {
 	reviews, err := u.src.Publications.GetReviews(l.userID)
 	if err != nil {
+		l.failed = true
 		return
 	}
 	for _, r := range reviews {
@@ -351,6 +465,7 @@ func (u *notificationUsecase) publicationReviews(l *notifList) {
 func (u *notificationUsecase) publicationsToVerify(l *notifList) {
 	queue, err := u.src.Publications.GetVerificationQueue(l.userID)
 	if err != nil {
+		l.failed = true
 		return
 	}
 	for _, p := range queue {
@@ -363,10 +478,11 @@ func (u *notificationUsecase) publicationsToVerify(l *notifList) {
 func (u *notificationUsecase) publicationResults(l *notifList) {
 	pubs, _, err := u.src.Publications.FindAll("", "", 0, notifFetch, 0, l.userID)
 	if err != nil {
+		l.failed = true
 		return
 	}
 	for _, p := range pubs {
-		if p.DiverifikasiAt == nil || !p.Author(l.userID) || u.now().Sub(*p.DiverifikasiAt) > notifResultAge {
+		if !p.Author(l.userID) || !recent(p.DiverifikasiAt, u.now()) {
 			continue
 		}
 		link := "/dashboard/publikasi/" + p.ID
@@ -388,23 +504,25 @@ func complaintText(c *model.Complaint) string {
 func (u *notificationUsecase) newComplaints(l *notifList, v NotificationViewer) {
 	list, _, err := u.src.Complaints.FindAll("", string(model.ComplaintStatusDiterima), nil, notifFetch, 0)
 	if err != nil {
+		l.failed = true
 		return
 	}
 	for _, c := range list {
 		if c.IsSensitif && !v.ViolenceHandler || !c.IsSensitif && v.Role == model.RolePetugasKekerasan {
 			continue
 		}
-		judul := "Aduan baru perlu diverifikasi"
+		kind, judul := "complaint-new", "Aduan baru perlu diverifikasi"
 		if c.IsSensitif {
-			judul = "Aduan sensitif perlu diverifikasi"
+			kind, judul = "complaint-sensitive", "Aduan sensitif perlu diverifikasi"
 		}
-		l.add("complaint-new", c.ID, c.CreatedAt, notifAction, judul, complaintText(c), "/dashboard/kelola/aduan/"+c.ID)
+		l.add(kind, c.ID, c.CreatedAt, notifAction, judul, complaintText(c), "/dashboard/kelola/aduan/"+c.ID)
 	}
 }
 
 func (u *notificationUsecase) escalatedComplaints(l *notifList) {
 	list, _, err := u.src.Complaints.FindAll("", "", nil, notifFetch, 0)
 	if err != nil {
+		l.failed = true
 		return
 	}
 	for _, c := range list {
@@ -422,6 +540,7 @@ func (u *notificationUsecase) escalatedComplaints(l *notifList) {
 func (u *notificationUsecase) myDispositions(l *notifList) {
 	list, err := u.src.Complaints.FindMyDispositions(l.userID)
 	if err != nil {
+		l.failed = true
 		return
 	}
 	for _, c := range list {
@@ -446,10 +565,12 @@ func (u *notificationUsecase) myDispositions(l *notifList) {
 func (u *notificationUsecase) partnerInvitations(l *notifList, role model.Role) {
 	invitations, err := u.src.Surveys.FindInvitations()
 	if err != nil {
+		l.failed = true
 		return
 	}
 	surveys, err := u.src.Surveys.FindSurveys()
 	if err != nil {
+		l.failed = true
 		return
 	}
 	scope := &surveyUsecase{repo: u.src.Surveys}

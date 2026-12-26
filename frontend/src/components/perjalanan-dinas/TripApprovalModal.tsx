@@ -18,6 +18,7 @@ import Modal from '@/components/ui/Modal';
 import { StatusBadge } from '@/components/ui/StatusBadge';
 import type { BusinessTrip, RkaDocument } from '@/lib/types';
 import { tripService } from '@/lib/api';
+import { tripFundingLabel, tripPurpose } from '@/lib/trip-funding';
 import { useUser } from '@/lib/context';
 import { useLecturers } from '@/lib/hooks/useLecturers';
 import {
@@ -25,6 +26,7 @@ import {
   getTripParticipantsDisplay,
   getTripPolicyWarnings,
   getTripTotalEstimasi,
+  isTripOwnedByUser,
   type TripUserNameLookup,
 } from '@/lib/trip-utils';
 import { formatDateShort, formatDateTime, formatRupiah, getStatusLabel } from '@/lib/utils';
@@ -120,6 +122,7 @@ export default function TripApprovalModal({
 
   const isPending = trip.status === 'DIAJUKAN';
   const canApprove = currentRole === 'KAPRODI' && isPending;
+  const isOwnTrip = isTripOwnedByUser(trip, user);
 
   const handleDecision = async (decision: TripDecision) => {
     setErrorMsg(null);
@@ -239,6 +242,12 @@ export default function TripApprovalModal({
           </div>
         )}
 
+        {canApprove && isOwnTrip && (
+          <p className="rounded-xl border border-blue-200 bg-blue-50 p-3 text-blue-800">
+            Anda ikut dalam perjalanan ini. Keputusan tetap tercatat atas nama Anda sebagai Kaprodi, dan bukti setelah perjalanan diperiksa Admin Prodi.
+          </p>
+        )}
+
         {/* Ringkasan Informasi Utama */}
         <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3 bg-slate-50 p-3.5 rounded-xl border border-slate-200">
           <div>
@@ -260,7 +269,7 @@ export default function TripApprovalModal({
               <Wallet size={11} /> Sumber Dana
             </span>
             <span className="font-semibold text-blue-700 mt-0.5 block">
-              {getStatusLabel(trip.sumber_dana)}
+              {tripFundingLabel(trip)}
             </span>
           </div>
           <div>
@@ -279,7 +288,7 @@ export default function TripApprovalModal({
             <span className="text-xs font-semibold text-slate-700 flex items-center gap-1.5">
               <FileText size={13} className="text-blue-600" /> Maksud Kegiatan
             </span>
-            <p className="text-xs text-slate-700 leading-relaxed">{trip.maksud_kegiatan}</p>
+            <p className="text-xs text-slate-700 leading-relaxed">{tripPurpose(trip)}</p>
           </div>
 
           <div className="rounded-xl border border-slate-200 bg-white p-3.5 space-y-2">

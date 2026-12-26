@@ -38,8 +38,8 @@ func TestMemoryReferenceRepository(t *testing.T) {
 	if err != nil {
 		t.Fatalf("GetPartners failed: %v", err)
 	}
-	if len(partners) == 0 {
-		t.Errorf("expected at least 1 partner")
+	if len(partners) != 0 {
+		t.Errorf("mitra contoh tidak boleh ada di awal")
 	}
 
 	lecturers, err := repo.Lecturers()

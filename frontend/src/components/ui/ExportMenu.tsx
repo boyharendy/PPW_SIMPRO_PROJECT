@@ -3,7 +3,7 @@
 import React, { useState, useRef } from 'react';
 import { Download, FileSpreadsheet, FileText, ChevronDown, Check } from 'lucide-react';
 import AnimatedDropdown from '@/components/ui/AnimatedDropdown';
-import { ensureRoleSessionToken, resolveApiBaseUrl, tokenStorage } from '@/lib/api/client';
+import { ensureSessionToken, resolveApiBaseUrl } from '@/lib/api/client';
 
 export interface ExportMenuProps {
   onExport?: (format: 'xlsx' | 'pdf') => void;
@@ -102,8 +102,7 @@ export function ExportMenu({
   const downloadFromBackend = async (format: 'xlsx' | 'pdf'): Promise<boolean> => {
     if (!exportEndpoint || typeof window === 'undefined') return false;
     try {
-      const activeRole = tokenStorage.getActiveRole() || 'KAPRODI';
-      const token = await ensureRoleSessionToken(activeRole);
+      const token = await ensureSessionToken();
       const separator = exportEndpoint.includes('?') ? '&' : '?';
       const url = `${resolveApiBaseUrl()}${exportEndpoint.startsWith('/') ? exportEndpoint : `/${exportEndpoint}`}${separator}format=${format}`;
       const res = await fetch(url, {
@@ -123,8 +122,7 @@ export function ExportMenu({
   const renderOnServer = async (format: 'xlsx' | 'pdf'): Promise<boolean> => {
     if (typeof window === 'undefined') return false;
     try {
-      const activeRole = tokenStorage.getActiveRole() || 'KAPRODI';
-      const token = await ensureRoleSessionToken(activeRole);
+      const token = await ensureSessionToken();
       const res = await fetch(`${resolveApiBaseUrl()}/exports/render`, {
         method: 'POST',
         headers: {

@@ -16,8 +16,8 @@ import (
 //   - Admin Prodi and Kaprodi manage every operational role (operationalBaseRoles).
 //   - Pengelola Aduan (incl. the PGL-K mandate) and Dosen Verifikator stay
 //     Kaprodi appointments.
-//   - KAPRODI and ADMIN_PRODI are structural positions synced from master data;
-//     nobody changes them here, they are kept as they are.
+//   - KAPRODI and ADMIN_PRODI are structural positions and are kept as they are
+//     here. Kaprodi changes hands only through ReplaceKaprodi.
 func CanManageRole(actorRole model.Role, role string) bool {
 	role = strings.ToUpper(strings.TrimSpace(role))
 	switch actorRole {

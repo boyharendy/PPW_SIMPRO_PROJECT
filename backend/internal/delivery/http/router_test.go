@@ -13,6 +13,7 @@ import (
 	"simpro-backend/internal/config"
 	deliveryHttp "simpro-backend/internal/delivery/http"
 	"simpro-backend/internal/delivery/http/handler"
+	"simpro-backend/internal/model"
 	"simpro-backend/internal/repository"
 	"simpro-backend/internal/usecase"
 )
@@ -95,7 +96,7 @@ func TestRouter_Auth_LoginAndProtectedRoutes(t *testing.T) {
 
 	// 2. Login with valid seed credentials
 	loginBody, _ := json.Marshal(map[string]string{
-		"email":    "kaprodi@universitas.ac.id",
+		"username": "kaprodi@universitas.ac.id",
 		"password": "password123",
 	})
 	req, _ = http.NewRequest(http.MethodPost, "/api/v1/auth/login", bytes.NewBuffer(loginBody))
@@ -370,7 +371,7 @@ func TestRouter_Publication_RBAC_And_StatusUpdate(t *testing.T) {
 
 	// 1. Login as Kaprodi (active role KAPRODI)
 	loginBody, _ := json.Marshal(map[string]string{
-		"email":    "kaprodi@universitas.ac.id",
+		"username": "kaprodi@universitas.ac.id",
 		"password": "password123",
 	})
 	req, _ := http.NewRequest(http.MethodPost, "/api/v1/auth/login", bytes.NewBuffer(loginBody))
@@ -408,11 +409,27 @@ func TestRouter_Publication_RBAC_And_StatusUpdate(t *testing.T) {
 		{http.MethodPost, "/api/v1/publications/pub-1/stages"},
 		{http.MethodPost, "/api/v1/publications/pub-1/verify"},
 	}
+	// Akun ini hanya memegang peran Kaprodi; Kaprodi yang juga Dosen boleh melakukannya sebagai Dosen.
+	users := repository.NewMemoryUserRepository()
+	only, err := users.FindByID("a0000000-0000-0000-0000-000000000001")
+	if err != nil {
+		t.Fatal(err)
+	}
+	monitor := *only
+	monitor.Roles, monitor.ActiveRole = []model.Role{model.RoleKaprodi}, model.RoleKaprodi
+	if _, err = users.Update(monitor.ID, &monitor); err != nil {
+		t.Fatal(err)
+	}
+	soloParams := setupTestRouter()
+	soloParams.AuthHandler = handler.NewAuthHandler(usecase.NewAuthUsecase(users, soloParams.Config))
+	solo := deliveryHttp.SetupRouter(*soloParams)
+	_, session := callProfile(t, solo, http.MethodPost, "/auth/role-session", "", `{"role":"KAPRODI"}`)
+	soloToken := session["tokens"].(map[string]any)["access_token"].(string)
 	for _, ep := range kaprodiForbidden {
 		req, _ = http.NewRequest(ep.method, ep.url, nil)
-		req.Header.Set("Authorization", "Bearer "+kaprodiToken)
+		req.Header.Set("Authorization", "Bearer "+soloToken)
 		w = httptest.NewRecorder()
-		r.ServeHTTP(w, req)
+		solo.ServeHTTP(w, req)
 		if w.Code != http.StatusForbidden {
 			t.Errorf("expected 403 Forbidden for Kaprodi on %s %s, got %d", ep.method, ep.url, w.Code)
 		}
@@ -792,5 +809,97 @@ func TestExportRenderTurnsOwnRecapIntoFiles(t *testing.T) {
 	}
 	if w := post(token, map[string]any{"format": "pdf", "rows": [][]string{}}); w.Code != http.StatusBadRequest {
 		t.Fatalf("empty rows: want 400, got %d", w.Code)
+	}
+}
+
+func TestOnlyAdminProdiReachesKaprodiReplacement(t *testing.T) {
+	r := deliveryHttp.SetupRouter(*setupTestRouter())
+	put := func(role, body string) int {
+		resp := jsonRequest(t, r, "/api/v1/auth/role-session", "", map[string]string{"role": role}, http.StatusOK)
+		tok := resp["data"].(map[string]any)["tokens"].(map[string]any)["access_token"].(string)
+		req := httptest.NewRequest(http.MethodPut, "/api/v1/admin/kaprodi", strings.NewReader(body))
+		req.Header.Set("Authorization", "Bearer "+tok)
+		req.Header.Set("Content-Type", "application/json")
+		w := httptest.NewRecorder()
+		r.ServeHTTP(w, req)
+		return w.Code
+	}
+	for _, role := range []string{"KAPRODI", "GKM", "DOSEN", "MAHASISWA"} {
+		if code := put(role, `{"user_id":"a0000000-0000-0000-0000-000000000002"}`); code != http.StatusForbidden {
+			t.Errorf("%s: want 403, got %d", role, code)
+		}
+	}
+	if code := put("ADMIN_PRODI", `{}`); code != http.StatusBadRequest {
+		t.Errorf("empty choice: want 400, got %d", code)
+	}
+}
+
+func TestKaprodiDecidesOwnTripButNotItsEvidence(t *testing.T) {
+	r := deliveryHttp.SetupRouter(*setupTestRouter())
+	call := func(method, path, tok string, body any) (int, map[string]any) {
+		raw, _ := json.Marshal(body)
+		req := httptest.NewRequest(method, "/api/v1"+path, strings.NewReader(string(raw)))
+		req.Header.Set("Authorization", "Bearer "+tok)
+		req.Header.Set("Content-Type", "application/json")
+		w := httptest.NewRecorder()
+		r.ServeHTTP(w, req)
+		var out map[string]any
+		_ = json.Unmarshal(w.Body.Bytes(), &out)
+		data, _ := out["data"].(map[string]any)
+		return w.Code, data
+	}
+	token := func(data map[string]any) string {
+		tokens, _ := data["tokens"].(map[string]any)
+		tok, _ := tokens["access_token"].(string)
+		return tok
+	}
+	// Satu akun, dua peran: mengajukan sebagai Dosen, memutuskan sebagai Kaprodi.
+	as := func(email, role string) string {
+		_, login := call(http.MethodPost, "/auth/login", "", map[string]string{"username": email, "password": "password123"})
+		code, switched := call(http.MethodPost, "/auth/switch-role", token(login), map[string]string{"role": role})
+		if code != http.StatusOK {
+			t.Fatalf("%s as %s: %d", email, role, code)
+		}
+		return token(switched)
+	}
+	submit := func(tok string) string {
+		code, trip := call(http.MethodPost, "/trips", tok, map[string]any{
+			"tujuan": "Medan", "keperluan": "Rapat koordinasi kurikulum", "sumber_dana": "MANDIRI",
+			"tanggal_berangkat": time.Now().AddDate(0, 0, 10).Format("2006-01-02"),
+			"tanggal_kembali":   time.Now().AddDate(0, 0, 12).Format("2006-01-02"),
+			"costs": []map[string]any{
+				{"komponen": "TRANSPORTASI", "nominal_estimasi": 1000000}, {"komponen": "AKOMODASI", "nominal_estimasi": 500000},
+				{"komponen": "UANG_HARIAN", "nominal_estimasi": 300000},
+			},
+		})
+		id, _ := trip["id"].(string)
+		if code != http.StatusCreated || id == "" {
+			t.Fatalf("create trip: %d %v", code, trip)
+		}
+		if code, _ := call(http.MethodPost, "/trips/"+id+"/submit", tok, nil); code != http.StatusOK {
+			t.Fatalf("submit trip: %d", code)
+		}
+		return id
+	}
+	decision := map[string]string{"status": "DISETUJUI", "nomor_surat_tugas": "ST/001/2026"}
+
+	id := submit(as("kaprodi@univ.ac.id", "DOSEN"))
+	kaprodi := as("kaprodi@univ.ac.id", "KAPRODI")
+	if code, _ := call(http.MethodPost, "/trips/"+id+"/approve", kaprodi, decision); code != http.StatusOK {
+		t.Fatalf("Kaprodi must be able to approve their own trip, got %d", code)
+	}
+	if _, trip := call(http.MethodGet, "/trips/"+id, kaprodi, nil); trip["status"] != "DISETUJUI_KAPRODI" || trip["disetujui_oleh"] != "a0000000-0000-0000-0000-000000000001" {
+		t.Fatalf("decision not recorded: %v by %v", trip["status"], trip["disetujui_oleh"])
+	}
+	if code, _ := call(http.MethodPost, "/trips/"+id+"/approve", kaprodi, decision); code != http.StatusForbidden {
+		t.Errorf("a decided trip cannot be decided again, got %d", code)
+	}
+	if code, _ := call(http.MethodPost, "/trips/"+id+"/confirm", kaprodi, map[string]any{"lengkap": true}); code != http.StatusForbidden {
+		t.Errorf("evidence of an own trip stays with Admin Prodi, got %d", code)
+	}
+
+	dosen := as("dosen@univ.ac.id", "DOSEN")
+	if code, _ := call(http.MethodPost, "/trips/"+submit(dosen)+"/approve", dosen, decision); code != http.StatusForbidden {
+		t.Errorf("a lecturer still cannot approve their own trip, got %d", code)
 	}
 }

@@ -145,7 +145,7 @@ function normalizeReview(rev: RawRpsReview, fallbackVersionId: string): RpsRevie
     id: rev.id,
     version_id: rev.version_id || fallbackVersionId,
     reviewer_id: rev.reviewer_id,
-    ditetapkan_oleh: rev.ditetapkan_oleh || 'a0000000-0000-0000-0000-000000000002',
+    ditetapkan_oleh: rev.ditetapkan_oleh || '',
     status,
     tenggat_review: rev.tenggat_review || '',
     rekomendasi,
@@ -182,7 +182,7 @@ function rpsDocumentLabel(url: string, versi: number): string {
 }
 
 function normalizeSubmission(raw: RawRpsSubmission): EnrichedRpsSubmission {
-  const dosenId = raw.dosen_pengampu_id || raw.dosen_penyusun_id || 'a0000000-0000-0000-0000-000000000004';
+  const dosenId = raw.dosen_pengampu_id || raw.dosen_penyusun_id || '';
   const latestVer = raw.versi_terbaru || raw.nomor_versi || 1;
   const defaultVersionId = raw.versions?.[0]?.id || `ver-${raw.id}-${latestVer}`;
 

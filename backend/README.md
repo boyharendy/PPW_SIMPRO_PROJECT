@@ -47,11 +47,11 @@ Server akan aktif di: **`http://localhost:8080/api/v1`**
 | `POST` | `/api/v1/auth/switch-role` | Ganti peran aktif | Bearer Token |
 | `GET` | `/api/v1/users` | List pengguna (paginasi & search) | Bearer Token |
 
-### Akun demo lokal
+### Akun lokal
 
-Akun ini tersedia saat API berjalan dengan `SERVER_ENV=development` atau `test`. Staging dan produksi memakai akun Supabase Auth yang sudah terhubung ke profil prodi aktif.
+Akun ini hanya ada saat data disimpan di memori (`SERVER_ENV=development` dengan `SIMPRO_LOCAL_STORE=memory`). Selain itu, API memakai akun Supabase Auth yang sudah terhubung ke profil prodi aktif.
 
-- **Email**: `kaprodi@universitas.ac.id`
+- **Username**: `kaprodi` (nama di depan `@univ.ac.id`; lainnya `gkm`, `admin`, `dosen`, `mahasiswa`)
 - **Password**: `password123`
 - **Peran**: Kaprodi, Dosen, GKM, dll.
 

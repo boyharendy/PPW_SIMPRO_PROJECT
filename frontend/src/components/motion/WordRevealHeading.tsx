@@ -2,7 +2,6 @@
 
 import React, { useEffect, useRef } from 'react';
 import gsap from 'gsap';
-import { ScrollTrigger } from 'gsap/ScrollTrigger';
 import {
   getViewportAnimationProfile,
   splitHeadingWords,
@@ -13,99 +12,56 @@ export interface WordRevealHeadingProps {
   as?: 'h1' | 'h2' | 'h3' | 'h4';
   text: string;
   className?: string;
-  once?: boolean;
 }
 
 export function WordRevealHeading({
   as = 'h1',
   text,
   className = '',
-  once = true,
 }: WordRevealHeadingProps) {
   const scope = useAnimationScope();
   const headingRef = useRef<HTMLHeadingElement | null>(null);
   const words = splitHeadingWords(text);
 
   useEffect(() => {
-    if (!scope.enabled || !headingRef.current) return;
+    const el = headingRef.current;
+    if (!scope.enabled || !el) return;
 
-    gsap.registerPlugin(ScrollTrigger);
-
-    const profile = getViewportAnimationProfile({
+    const { heading } = getViewportAnimationProfile({
       isDesktop: scope.isDesktop,
       canHover: scope.canHover,
       reducedMotion: scope.reducedMotion,
     });
+    if (!heading.enabled || typeof IntersectionObserver === 'undefined') return;
 
-    const el = headingRef.current;
-    let rafId = 0;
-
+    // Sengaja bukan ScrollTrigger: refresh-nya (tiap tinggi halaman berubah) mengulang
+    // animasi dari awal sehingga judul bisa tertahan tidak terlihat setelah data disimpan.
     const ctx = gsap.context(() => {
-      const wordNodes = el.querySelectorAll('[data-word-reveal]');
-      if (wordNodes.length === 0) return;
-
-      if (!profile.heading.enabled) {
-        gsap.set(wordNodes, { yPercent: 0, y: 0, opacity: 1 });
-        return;
-      }
-
-      gsap.set(wordNodes, {
-        yPercent: 105,
-        y: profile.heading.yOffset,
-        opacity: 0,
+      const reveal = gsap.fromTo(
+        el.querySelectorAll('[data-word-reveal]'),
+        { yPercent: 105, y: heading.yOffset, opacity: 0 },
+        {
+          yPercent: 0,
+          y: 0,
+          opacity: 1,
+          duration: heading.duration,
+          stagger: heading.stagger,
+          ease: heading.ease,
+          clearProps: 'transform,opacity',
+          paused: true,
+        }
+      );
+      const observer = new IntersectionObserver((entries) => {
+        if (!entries.some((entry) => entry.isIntersecting)) return;
+        observer.disconnect();
+        reveal.play();
       });
+      observer.observe(el);
+      return () => observer.disconnect();
+    }, el);
 
-      rafId = window.requestAnimationFrame(() => {
-        ctx.add(() => {
-          const scroller =
-            scope.scrollMode === 'container'
-              ? (scope.scrollContainerRef.current ?? undefined)
-              : undefined;
-
-          gsap.fromTo(
-            wordNodes,
-            {
-              yPercent: 105,
-              y: profile.heading.yOffset,
-              opacity: 0,
-            },
-            {
-              yPercent: 0,
-              y: 0,
-              opacity: 1,
-              duration: profile.heading.duration,
-              stagger: profile.heading.stagger,
-              ease: profile.heading.ease,
-              clearProps: 'transform,opacity',
-              scrollTrigger: {
-                trigger: el,
-                scroller,
-                start: profile.heading.start,
-                once,
-                invalidateOnRefresh: true,
-              },
-            }
-          );
-
-          ScrollTrigger.refresh();
-        });
-      });
-    }, headingRef);
-
-    return () => {
-      if (rafId) window.cancelAnimationFrame(rafId);
-      ctx.revert();
-    };
-  }, [
-    text,
-    scope.enabled,
-    scope.scrollMode,
-    scope.scrollContainerRef,
-    scope.isDesktop,
-    scope.canHover,
-    scope.reducedMotion,
-    once,
-  ]);
+    return () => ctx.revert();
+  }, [text, scope.enabled, scope.isDesktop, scope.canHover, scope.reducedMotion]);
 
   const Tag = as;
 

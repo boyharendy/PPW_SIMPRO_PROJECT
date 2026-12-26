@@ -163,7 +163,7 @@ func (u *complaintUsecase) CreatePublicComplaint(req *model.PublicComplaintReque
 		return nil, err
 	}
 	ticket := "ADU-" + strings.ToUpper(hex.EncodeToString(nonce[:]))
-	c := &model.Complaint{KodeTiketHash: permit.TicketHash(u.pepper, ticket), NomorAduan: "LAP-" + uuid.NewString(),
+	c := &model.Complaint{KodeTiketHash: permit.TicketHash(u.pepper, ticket), NomorAduan: model.NewComplaintNumber(time.Now()),
 		Kategori:         req.Kategori,
 		Judul:            req.Judul,
 		IsiAduan:         req.IsiAduan,

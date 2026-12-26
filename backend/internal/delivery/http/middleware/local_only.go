@@ -22,7 +22,7 @@ func LocalOnly() gin.HandlerFunc {
 			}
 		}
 		if !ok {
-			response.Forbidden(c, "Mode demo lokal hanya bisa dibuka dari komputer yang menjalankan server")
+			response.Forbidden(c, "Server pengembangan ini hanya bisa dibuka dari komputer yang menjalankan server")
 			c.Abort()
 			return
 		}

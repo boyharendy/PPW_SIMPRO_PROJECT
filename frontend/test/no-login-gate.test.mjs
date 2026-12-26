@@ -8,7 +8,7 @@ const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
 const frontendSrcDir = path.resolve(__dirname, '../src');
 
-test('Halaman login (SessionGate) dihapus dan akses root langsung ke /dashboard tanpa login', () => {
+test('Dasbor dijaga RequireSession, bukan SessionGate lama, dan root mengarah ke /dashboard', () => {
   const sessionGatePath = path.join(frontendSrcDir, 'components/layout/SessionGate.tsx');
   const devPreviewPath = path.join(frontendSrcDir, 'lib/dev-preview.ts');
   const dashboardLayoutPath = path.join(frontendSrcDir, 'app/dashboard/layout.tsx');
@@ -48,7 +48,7 @@ test('Halaman login (SessionGate) dihapus dan akses root langsung ke /dashboard 
   );
   assert.ok(
     contextCode.includes('DEFAULT_USER'),
-    'AppProvider harus langsung memakai DEFAULT_USER aktif tanpa layar login'
+    'AppProvider harus memakai DEFAULT_USER sebagai pengguna awal'
   );
 
   const apiClientCode = fs.readFileSync(apiClientPath, 'utf8');
@@ -72,7 +72,7 @@ test('Sidebar menjaga badge dinamis agar bebas hydration mismatch antara SSR dan
 
   assert.ok(
     sidebarCode.includes('useSyncExternalStore'),
-    'Sidebar.tsx harus memakai useSyncExternalStore agar pembacaan storageSync di badge tidak memicu hydration mismatch'
+    'Sidebar.tsx harus memakai useSyncExternalStore agar angka pada menu tidak memicu hydration mismatch'
   );
   assert.ok(
     sidebarCode.includes('if (!isHydrated'),

@@ -67,9 +67,12 @@ func NewMemoryUserRepository() UserRepository {
 	}
 	repo.users[defaultUser.ID] = defaultUser
 
+	angkatan := 2022
 	personas := []*model.User{
 		{
 			ID:             "a0000000-0000-0000-0000-000000000001",
+			NomorInduk:     "198501152010121001",
+			TipePengguna:   "DOSEN",
 			NamaLengkap:    "Dr. Ahmad Fauzi, M.T.",
 			Email:          "kaprodi@univ.ac.id",
 			Password:       string(hashedPass),
@@ -82,6 +85,8 @@ func NewMemoryUserRepository() UserRepository {
 		},
 		{
 			ID:                  "a0000000-0000-0000-0000-000000000002",
+			NomorInduk:          "198703202014042002",
+			TipePengguna:        "DOSEN",
 			NamaLengkap:         "Dr. Siti Nurhaliza, M.Kom.",
 			Email:               "gkm@univ.ac.id",
 			Password:            string(hashedPass),
@@ -95,6 +100,8 @@ func NewMemoryUserRepository() UserRepository {
 		},
 		{
 			ID:             "a0000000-0000-0000-0000-000000000003",
+			NomorInduk:     "199208102019031003",
+			TipePengguna:   "TENDIK",
 			NamaLengkap:    "Budi Santoso, S.Kom.",
 			Email:          "admin@univ.ac.id",
 			Password:       string(hashedPass),
@@ -106,10 +113,12 @@ func NewMemoryUserRepository() UserRepository {
 			UpdatedAt:      now,
 		},
 		{
-			ID:          "a0000000-0000-0000-0000-000000000004",
-			NamaLengkap: "Ir. Hendra Wijaya, M.Sc.",
-			Email:       "dosen@univ.ac.id",
-			Password:    string(hashedPass),
+			ID:           "a0000000-0000-0000-0000-000000000004",
+			NomorInduk:   "198911052018021004",
+			TipePengguna: "DOSEN",
+			NamaLengkap:  "Ir. Hendra Wijaya, M.Sc.",
+			Email:        "dosen@univ.ac.id",
+			Password:     string(hashedPass),
 			Roles: []model.Role{
 				model.RoleDosen,
 				model.RoleDosenVerifikator,
@@ -128,6 +137,9 @@ func NewMemoryUserRepository() UserRepository {
 		},
 		{
 			ID:             "a0000000-0000-0000-0000-000000000005",
+			NomorInduk:     "2211521001",
+			Angkatan:       &angkatan,
+			TipePengguna:   "MAHASISWA",
 			NamaLengkap:    "Rian Pratama",
 			Email:          "mahasiswa@univ.ac.id",
 			Password:       string(hashedPass),
@@ -140,6 +152,8 @@ func NewMemoryUserRepository() UserRepository {
 		},
 		{
 			ID:             "a0000000-0000-0000-0000-000000000006",
+			NomorInduk:     "199004122017032006",
+			TipePengguna:   "DOSEN",
 			NamaLengkap:    "Dr. Rina Fitriani, M.Kom.",
 			Email:          "rina@univ.ac.id",
 			Password:       string(hashedPass),
@@ -247,6 +261,9 @@ func (r *memoryUserRepository) Update(id string, user *model.User) (*model.User,
 	}
 	if user.ActiveRole != "" {
 		existing.ActiveRole = user.ActiveRole
+	}
+	if user.Password != "" {
+		existing.Password = user.Password
 	}
 	if len(user.Roles) > 0 {
 		existing.Roles = user.Roles

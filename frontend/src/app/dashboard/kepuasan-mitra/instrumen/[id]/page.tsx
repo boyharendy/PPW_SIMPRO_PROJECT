@@ -315,7 +315,7 @@ export default function Page() {
           <div>
             <label className="label">Program Penempatan</label>
             <select value={program} disabled={!isEditable} onChange={(e) => setProgram(e.target.value as SurveyProgram)} className="select-field">
-              {surveyProgramOptions(user.activeRole).map((o) => <option key={o.value} value={o.value}>{o.label}</option>)}
+              {surveyProgramOptions(user).map((o) => <option key={o.value} value={o.value}>{o.label}</option>)}
             </select>
           </div>
           <div>

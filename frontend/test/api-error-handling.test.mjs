@@ -195,13 +195,8 @@ function findThenWithoutCatch(source) {
   return issues;
 }
 
-test('client.ts auto-recovers stale role token on 403 mismatch and parses nested error.message', () => {
+test('client.ts membaca pesan galat bersarang error.message', () => {
   const clientSrc = fs.readFileSync(path.join(FRONTEND_SRC, 'lib/api/client.ts'), 'utf8');
-  assert.match(
-    clientSrc,
-    /response\.status === 403/,
-    'client.ts harus me-refresh sesi peran secara otomatis saat 403 akibat token role tertinggal dari activeRole'
-  );
   assert.match(
     clientSrc,
     /errorJson\.error\?\.message/,

@@ -8,7 +8,9 @@ import (
 	"simpro-backend/pkg/response"
 )
 
-type HealthHandler struct{ storage string }
+type HealthHandler struct {
+	storage string
+}
 
 func NewHealthHandler(cfg *config.Config) *HealthHandler {
 	if cfg != nil && cfg.Local() && !cfg.LocalSupabase() {

@@ -8,8 +8,10 @@ import Modal from '@/components/ui/Modal';
 import { AddLecturerModal } from '@/components/srms/QuickReferenceModals';
 import AccountRoleSection from '@/components/pengaturan/AccountRoleSection';
 import { formatDateShort } from '@/lib/utils';
+import KaprodiHandoverSection from '@/components/pengaturan/KaprodiHandoverSection';
 import AuditLogSection from '@/components/pengaturan/AuditLogSection';
 import { useApp } from '@/lib/context';
+import { useStaff } from '@/lib/hooks/useStaff';
 import {
   adminService,
   referenceService,
@@ -20,18 +22,6 @@ import {
 import type { EligibleLecturerOption } from '@/lib/publication-verifiers';
 import MotionCard from '@/components/motion/MotionCard';
 import WordRevealHeading from '@/components/motion/WordRevealHeading';
-
-interface StaffOption {
-  id: string;
-  nama: string;
-  email: string;
-}
-
-const ADMIN_PRODI_CANDIDATE: StaffOption = {
-  id: 'a0000000-0000-0000-0000-000000000003',
-  nama: 'Budi Santoso, S.Kom. (Admin Prodi)',
-  email: 'admin.si@univ.ac.id',
-};
 
 async function loadAccounts(): Promise<{ data: AccountRolesItem[]; error: string | null }> {
   try {
@@ -50,6 +40,7 @@ export default function Page() {
   const isKaprodi = user.activeRole === 'KAPRODI';
   const isAdminProdi = user.activeRole === 'ADMIN_PRODI';
   const canManageRoles = isKaprodi || isAdminProdi;
+  const staff = useStaff(canManageRoles);
 
   const [assignments, setAssignments] = useState<UserRoleAssignmentItem[]>([]);
   const [accounts, setAccounts] = useState<AccountRolesItem[]>([]);
@@ -99,9 +90,11 @@ export default function Page() {
   const pengelolaList = assignments.filter((a) => a.role === 'PENGELOLA_ADUAN');
   const verifikatorList = assignments.filter((a) => a.role === 'DOSEN_VERIFIKATOR');
 
-  const pengelolaCandidates: StaffOption[] = [
-    ...lecturers.map((l) => ({ id: l.id, nama: l.nama, email: '' })),
-    ADMIN_PRODI_CANDIDATE,
+  const pengelolaCandidates = [
+    ...lecturers.map((l) => ({ id: l.id, nama: l.nama, label: l.nama })),
+    ...staff
+      .filter((s) => s.peran === 'ADMIN_PRODI' && !lecturers.some((l) => l.id === s.id))
+      .map((s) => ({ id: s.id, nama: s.nama_lengkap, label: `${s.nama_lengkap} (Admin Prodi)` })),
   ];
 
   const handleAssign = async (role: 'PENGELOLA_ADUAN' | 'DOSEN_VERIFIKATOR') => {
@@ -112,8 +105,7 @@ export default function Page() {
       const candidate = pengelolaCandidates.find((c) => c.id === selectedUserId);
       await adminService.assignUserRole({
         user_id: selectedUserId,
-        nama_lengkap: candidate?.nama.replace(' (Admin Prodi)', ''),
-        email: candidate?.email || undefined,
+        nama_lengkap: candidate?.nama,
         role,
         penanganan_kekerasan: role === 'PENGELOLA_ADUAN' ? penangananKekerasan : false,
       });
@@ -288,6 +280,13 @@ export default function Page() {
       {notice && <div className="p-3 rounded-xl bg-emerald-50 border border-emerald-200 text-xs font-medium text-emerald-800">{notice}</div>}
       {errorMsg && <div className="p-3 rounded-xl bg-rose-50 border border-rose-200 text-xs font-medium text-rose-700">{errorMsg}</div>}
 
+      {isAdminProdi && !accountsError && (
+        <KaprodiHandoverSection
+          accounts={accounts}
+          onReplaced={(name) => { setNotice(`${name} sekarang menjabat sebagai Kaprodi.`); void loadAll(); }}
+        />
+      )}
+
       <AccountRoleSection
         accounts={accounts}
         actorRole={user.activeRole}
@@ -376,7 +375,7 @@ export default function Page() {
             <select value={selectedUserId} onChange={(e) => setSelectedUserId(e.target.value)} className="select-field" required>
               <option value="">Pilih personel...</option>
               {pengelolaCandidates.map((c) => (
-                <option key={c.id} value={c.id}>{c.nama}</option>
+                <option key={c.id} value={c.id}>{c.label}</option>
               ))}
             </select>
           </div>

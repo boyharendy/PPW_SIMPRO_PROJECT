@@ -71,11 +71,19 @@ export interface UserSession {
   id: string;
   nama_lengkap: string;
   email: string;
+  /** Hanya pada profil sendiri; tidak dapat diubah. */
   username?: string;
+  /** Alamat yang menerima kode ganti kata sandi; hanya pada profil sendiri. */
+  gmail?: string;
   roles: Role[];
   active_role: Role;
   penanganan_kekerasan?: boolean;
   avatar_url?: string;
+  nomor_induk?: string;
+  tipe_pengguna?: 'DOSEN' | 'MAHASISWA' | 'TENDIK';
+  angkatan?: number;
+  status_akademik?: string;
+  punya_kata_sandi?: boolean;
   is_active: boolean;
   created_at: string;
   updated_at: string;
@@ -85,8 +93,14 @@ export interface UserSession {
  * Auth Login payload
  */
 export interface LoginPayload {
-  email: string;
+  username: string;
   password: string;
+}
+
+/** Perubahan menunggu kode yang baru dikirim ke alamat ini (disamarkan). */
+export interface CodeSent {
+  perlu_kode: boolean;
+  gmail: string;
 }
 
 /**
@@ -199,11 +213,33 @@ export interface ComplaintRecap {
   kategori_distribusi: Record<string, number>;
 }
 
-export interface DashboardStats {
-  kepuasan_mitra: { skor_rata_rata: number; total_responden: number };
-  publikasi: { total: number; disetujui: number };
-  perjalanan_dinas: { total: number; total_realisasi: number };
-  rka: { tahun: string; total_pagu: number; realisasi: number; persentase_serapan: number };
-  rps: { total: number; disahkan: number; persentase_kepatuhan: number };
-  aduan: { total: number; belum_selesai: number };
+/** Satu pekerjaan yang menunggu pengguna pada salah satu perannya. */
+export interface DashboardTask {
+  id: string;
+  judul: string;
+  pesan: string;
+  tipe: 'TINDAKAN' | 'PERINGATAN';
+  tautan: string;
+  sejak: string;
+}
+
+export interface DashboardMetric {
+  kunci: string;
+  label: string;
+  /** null berarti belum ada datanya atau gagal dimuat, bukan nol. */
+  nilai: number | null;
+  satuan?: 'PERSEN' | 'SKOR';
+  keterangan: string;
+  tautan: string;
+  utama: boolean;
+  capaian?: number;
+  label_capaian?: string;
+}
+
+export interface DashboardOverview {
+  peran: Role;
+  peran_dimiliki: Role[];
+  tugas: DashboardTask[];
+  ringkasan: DashboardMetric[];
+  tidak_lengkap: boolean;
 }

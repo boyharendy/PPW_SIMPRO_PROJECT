@@ -9,7 +9,7 @@ import { apiClient } from '@/lib/api/client';
 import { useUser } from '@/lib/context';
 import { useLecturers } from '@/lib/hooks/useLecturers';
 import { canUserEditTrip, isTripEditable } from '@/lib/trip-utils';
-import { splitFundingNote, withFundingNote } from '@/lib/trip-funding';
+import { formFundingSource, splitFundingNote, withFundingNote } from '@/lib/trip-funding';
 import { useBusinessTrips } from '@/lib/use-business-trips';
 import type {
   BusinessTripCost,
@@ -104,10 +104,11 @@ export function useTripForm(editId?: string | null) {
     setNomorSuratTugas(editingTrip.nomor_surat_tugas || '');
     const saved = splitFundingNote(editingTrip.maksud_kegiatan || '');
     setMaksud(saved.maksud);
-    setKeteranganDana(saved.note);
     setTglBerangkat(editingTrip.tanggal_berangkat || '');
     setTglKembali(editingTrip.tanggal_kembali || '');
-    setSumberDana(editingTrip.sumber_dana || '');
+    const funding = formFundingSource(editingTrip.sumber_dana, saved.note);
+    setSumberDana(funding.source);
+    setKeteranganDana(funding.note);
     setPosRkaId(editingTrip.rka_budget_item_id || '');
 
     const nextBiaya: Partial<Record<TripCostComponent, number>> = {};

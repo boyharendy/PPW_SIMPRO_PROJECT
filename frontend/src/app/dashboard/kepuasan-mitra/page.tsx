@@ -54,7 +54,7 @@ export default function Page() {
   const { user } = useApp();
   const isKoordinator = KOORDINATOR_ROLES.has(user.activeRole);
   // Koordinator satu program tidak memerlukan saringan program.
-  const programOptions = surveyProgramOptions(user.activeRole);
+  const programOptions = surveyProgramOptions(user);
   const isKaprodi = user.activeRole === 'KAPRODI';
   const canAccess = isKoordinator || isKaprodi;
 
@@ -190,7 +190,7 @@ export default function Page() {
       return computeRow(
         inv.id,
         tmpl,
-        inv.nama_mitra || inv.placement?.partner?.nama_mitra || 'Mitra Industri',
+        inv.nama_mitra || inv.placement?.partner?.nama_mitra || '-',
         inv.program || inv.placement?.program || tmpl?.program || 'KP',
         inv.nama_mahasiswa || inv.placement?.student?.nama_lengkap || 'Mahasiswa',
         matched?.nama_pengisi || inv.nama_pembimbing || inv.placement?.partner?.nama_kontak || 'Pembimbing Mitra',
@@ -209,7 +209,7 @@ export default function Page() {
         return computeRow(
           r.id,
           tmpl,
-          r.nama_mitra || r.placement?.partner?.nama_mitra || 'Mitra Industri',
+          r.nama_mitra || r.placement?.partner?.nama_mitra || '-',
           r.program || r.placement?.program || tmpl?.program || 'KP',
           r.nama_mahasiswa || r.placement?.student?.nama_lengkap || 'Mahasiswa',
           r.nama_pengisi,

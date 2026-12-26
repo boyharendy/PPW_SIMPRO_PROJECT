@@ -54,7 +54,8 @@ export default function Page() {
   const { user, currentRole } = useUser();
   const isKaprodi = currentRole === 'KAPRODI';
   const isMahasiswa = currentRole === 'MAHASISWA';
-  const canVerify = currentRole === 'DOSEN' || currentRole === 'DOSEN_VERIFIKATOR';
+  const teaches = user.roles.includes('DOSEN');
+  const canVerify = teaches || user.roles.includes('DOSEN_VERIFIKATOR');
 
   const [publications, setPublications] = useState<Publication[]>([]);
   const [activeTab, setActiveTab] = useState<string>('Semua');
@@ -239,18 +240,19 @@ export default function Page() {
                 <Link href="/dashboard/publikasi/verifikasi" className="btn-secondary flex-1 sm:flex-initial">
                   <FileCheck size={15} aria-hidden="true" /> Antrean Verifikasi
                 </Link>
-                {currentRole === 'DOSEN' && (
+                {teaches && (
                   <Link href="/dashboard/publikasi/review-saya" className="btn-secondary flex-1 sm:flex-initial">
                     <BookOpen size={15} aria-hidden="true" /> Review Internal
                   </Link>
                 )}
               </>
             )}
-            {isKaprodi ? (
+            {isKaprodi && (
               <Link href="/dashboard/publikasi/rekap" className="btn-primary flex-1 sm:flex-initial">
                 <BarChart3 size={15} aria-hidden="true" /> Rekapitulasi Publikasi
               </Link>
-            ) : (
+            )}
+            {(!isKaprodi || teaches) && (
               <button
                 type="button"
                 onClick={() => router.push('/dashboard/publikasi/baru')}

@@ -84,7 +84,6 @@ export interface SrmsWelcomeBannerProps {
   greeting?: string;
   userName: string;
   subtitle: string;
-  roleLabel?: string;
   actions?: ReactNode;
 }
 
@@ -95,7 +94,6 @@ export function SrmsWelcomeBanner({
   greeting = 'Selamat Datang, 👋',
   userName,
   subtitle,
-  roleLabel,
   actions,
 }: SrmsWelcomeBannerProps) {
   return (
@@ -123,14 +121,7 @@ export function SrmsWelcomeBanner({
 
       <div className="relative z-10 flex flex-col md:flex-row md:items-center justify-between gap-4">
         <div className="space-y-1.5 min-w-0 max-w-2xl">
-          <div className="flex items-center gap-2.5 flex-wrap">
-            <span className="text-base sm:text-lg font-semibold text-slate-800">{greeting}</span>
-            {roleLabel && (
-              <span className="inline-flex items-center rounded-full bg-white/90 border border-blue-200 px-2.5 py-0.5 text-[11px] font-bold text-[#1D63DC]">
-                {roleLabel}
-              </span>
-            )}
-          </div>
+          <p className="text-base sm:text-lg font-semibold text-slate-800">{greeting}</p>
 
           <WordRevealHeading
             as="h1"

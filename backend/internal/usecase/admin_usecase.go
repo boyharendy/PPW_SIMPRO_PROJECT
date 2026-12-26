@@ -48,6 +48,7 @@ type AdminUsecase interface {
 	RunSchedulerJobs() map[string]int
 	ListAccounts(actorRole model.Role, search string) ([]*model.AccountRoles, error)
 	SetAccountRoles(actorID string, actorRole model.Role, userID string, update model.AccountRolesUpdate) (*model.AccountRoles, error)
+	ReplaceKaprodi(actorID string, actorRole model.Role, userID string) (*model.AccountRoles, error)
 }
 
 type adminUsecase struct {

@@ -1,4 +1,4 @@
-import { spawn } from 'node:child_process';
+import { spawn, spawnSync } from 'node:child_process';
 import { createRequire } from 'node:module';
 import { readFileSync } from 'node:fs';
 import net from 'node:net';
@@ -21,7 +21,7 @@ function isPortListening(port, host = '127.0.0.1') {
   });
 }
 
-// Mode demo Supabase tidak memakai login, jadi aplikasi tidak boleh terbuka ke jaringan.
+// Server pengembangan yang terhubung ke Supabase bersama tidak dibuka ke jaringan.
 function storesInSupabase() {
   if (process.env.SIMPRO_LOCAL_STORE) return process.env.SIMPRO_LOCAL_STORE.trim() === 'supabase';
   try {
@@ -34,11 +34,17 @@ function storesInSupabase() {
 
 const frontendOnly = process.argv.includes('--frontend');
 const children = [];
+let backendProc;
 let shuttingDown = false;
 
 function shutdown(code = 0) {
   if (shuttingDown) return;
   shuttingDown = true;
+  // Di Windows, menghentikan `go run` tidak ikut menghentikan server yang dijalankannya. Tanpa ini
+  // backend lama tertinggal di port 8080 dan dipakai lagi oleh `npm run dev` berikutnya.
+  if (process.platform === 'win32' && backendProc?.pid && backendProc.exitCode === null) {
+    spawnSync('taskkill', ['/PID', String(backendProc.pid), '/T', '/F'], { stdio: 'ignore' });
+  }
   for (const child of children) {
     if (!child.killed) {
       child.kill('SIGINT');
@@ -55,8 +61,9 @@ if (frontendOnly) {
   console.log('[SIMPRO] Menjalankan Frontend saja.');
 } else if (backendBusy) {
   console.log('[SIMPRO] Backend Go sudah aktif pada port 8080 — melanjutkan langsung ke Frontend.');
+  console.log('[SIMPRO] Bila kode backend baru diubah, hentikan backend itu dulu agar versi barunya terpakai.');
 } else {
-  const backendProc = spawn(process.execPath, [path.join(rootDir, 'backend', 'dev.mjs')], {
+  backendProc = spawn(process.execPath, [path.join(rootDir, 'backend', 'dev.mjs')], {
     cwd: rootDir,
     stdio: 'inherit',
   });

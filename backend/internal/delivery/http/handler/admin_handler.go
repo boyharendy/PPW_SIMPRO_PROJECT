@@ -130,6 +130,28 @@ func (h *AdminHandler) SetAccountRoles(c *gin.Context) {
 	response.Success(c, http.StatusOK, "Peran akun berhasil diperbarui", account)
 }
 
+// ReplaceKaprodi moves the Kaprodi position to another lecturer account.
+func (h *AdminHandler) ReplaceKaprodi(c *gin.Context) {
+	var req struct {
+		UserID string `json:"user_id" binding:"required"`
+	}
+	if err := c.ShouldBindJSON(&req); err != nil {
+		response.BadRequest(c, "Dosen pengganti wajib dipilih", nil)
+		return
+	}
+	actorRole := middleware.NormalizeRole(middleware.ActiveRole(c))
+	account, err := h.usecase.ReplaceKaprodi(c.GetString(middleware.CtxUserID), actorRole, req.UserID)
+	if err != nil {
+		if errors.Is(err, usecase.ErrForbiddenRoleAction) {
+			response.Forbidden(c, err.Error())
+			return
+		}
+		response.BadRequest(c, err.Error(), nil)
+		return
+	}
+	response.Success(c, http.StatusOK, "Kaprodi berhasil diganti", account)
+}
+
 func (h *AdminHandler) GetAuditLogs(c *gin.Context) {
 	page, limit := paginationQuery(c, 20)
 

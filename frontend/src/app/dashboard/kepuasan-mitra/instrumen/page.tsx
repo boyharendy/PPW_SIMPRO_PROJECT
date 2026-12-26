@@ -53,7 +53,7 @@ export default function Page() {
   const [newProgram, setNewProgram] = useState<SurveyProgram>('KP');
   const [newNama, setNewNama] = useState('');
   const [newTahun, setNewTahun] = useState(currentAcademicYear);
-  const programOptions = surveyProgramOptions(user.activeRole);
+  const programOptions = surveyProgramOptions(user);
   const selectedProgram = programOptions.some((o) => o.value === newProgram) ? newProgram : programOptions[0].value;
   const [newSkala, setNewSkala] = useState<number>(5);
   const [createError, setCreateError] = useState<string | null>(null);

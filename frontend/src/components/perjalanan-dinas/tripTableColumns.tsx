@@ -27,7 +27,8 @@ import {
   type TripUserNameLookup,
 } from '@/lib/trip-utils';
 import type { BusinessTrip, RkaDocument } from '@/lib/types';
-import { formatDateShort, formatRupiah, getStatusLabel } from '@/lib/utils';
+import { tripFundingLabel, tripPurpose } from '@/lib/trip-funding';
+import { formatDateShort, formatRupiah } from '@/lib/utils';
 
 interface BuildTripColumnsOptions {
   userId: string;
@@ -35,6 +36,7 @@ interface BuildTripColumnsOptions {
   currentRole?: string;
   isKaprodi: boolean;
   isAdminProdi: boolean;
+  /** Akun ini memegang peran Dosen, walau sedang membuka halaman sebagai Kaprodi. */
   isDosen: boolean;
   rkaDocs: RkaDocument[];
   userNames?: TripUserNameLookup;
@@ -71,7 +73,7 @@ export function buildTripTableColumns({
         return (
           <div className="min-w-0 max-w-md">
             <p className="text-sm font-semibold text-slate-800">{row.tujuan}</p>
-            <p className="text-xs text-slate-500 truncate max-w-[320px]">{row.maksud_kegiatan}</p>
+            <p className="text-xs text-slate-500 truncate max-w-[320px]">{tripPurpose(row)}</p>
 
             {row.status === 'PERLU_REVISI' && row.catatan_keputusan && (
               <p className="text-[11px] text-amber-800 bg-amber-50 border border-amber-200 rounded px-2 py-0.5 mt-1 line-clamp-1">
@@ -139,7 +141,9 @@ export function buildTripTableColumns({
           <span className="text-xs font-semibold text-slate-800 block">
             {formatRupiah(getTripTotalEstimasi(row))}
           </span>
-          <span className="text-[11px] text-slate-500">{getStatusLabel(row.sumber_dana)}</span>
+          <span className="text-[11px] text-slate-500 block max-w-[200px] truncate" title={tripFundingLabel(row)}>
+            {tripFundingLabel(row)}
+          </span>
         </div>
       ),
     },

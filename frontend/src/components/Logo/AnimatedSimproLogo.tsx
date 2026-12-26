@@ -5,8 +5,9 @@ import { X } from 'lucide-react';
 
 /**
  * Koordinat atribut SVG untuk state EXPANDED (w-64 / 256px) dan COLLAPSED (w-20 / 80px).
- * Setiap pasangan expanded & collapsed memiliki jumlah titik (<polygon points>)
- * dan urutan instruksi (<path d>) yang identik agar interpolasi morphing presisi.
+ * Setiap pasangan expanded & collapsed memiliki urutan instruksi yang identik agar
+ * interpolasi morphing presisi. Semua bentuk wajib <path d>: transisi CSS tidak berlaku
+ * untuk atribut points, sehingga bentuk <polygon> akan melompat mendahului yang lain.
  */
 export const SIMPRO_SVG_SHAPES = {
   bgBox: {
@@ -16,16 +17,16 @@ export const SIMPRO_SVG_SHAPES = {
       'M 0 0 L 80 0 Q 80 0 80 0 L 80 80 Q 80 80 80 80 L 0 80 Q 0 80 0 80 L 0 0 Q 0 0 0 0 Z',
   },
   togaLeftWing: {
-    expanded: '128,14 135,18 130,23 128,22 88,45 128,65 128,75 73,45',
-    collapsed: '40,16 43,18 41,20 40,20 22,30 40,39 40,44 16,30',
+    expanded: 'M 128 14 L 135 18 L 130 23 L 128 22 L 88 45 L 128 65 L 128 75 L 73 45 Z',
+    collapsed: 'M 40 16 L 43 18 L 41 20 L 40 20 L 22 30 L 40 39 L 40 44 L 16 30 Z',
   },
   togaRightWing: {
-    expanded: '128,65 168,45 158,39 165,35 183,45 128,75',
-    collapsed: '40,39 58,30 53,27 56,25 64,30 40,44',
+    expanded: 'M 128 65 L 168 45 L 158 39 L 165 35 L 183 45 L 128 75 Z',
+    collapsed: 'M 40 39 L 58 30 L 53 27 L 56 25 L 64 30 L 40 44 Z',
   },
   togaTassel: {
-    expanded: '81,49 85,51 85,71 88,75 86,87 80,87 78,75 81,71',
-    collapsed: '19,32 21,33 21,42 23,44 22,49 18,49 17,44 19,42',
+    expanded: 'M 81 49 L 85 51 L 85 71 L 88 75 L 86 87 L 80 87 L 78 75 L 81 71 Z',
+    collapsed: 'M 19 32 L 21 33 L 21 42 L 23 44 L 22 49 L 18 49 L 17 44 L 19 42 Z',
   },
   bookPages: {
     expanded:
@@ -58,8 +59,8 @@ export const SIMPRO_SVG_SHAPES = {
       'M 46 40 L 51 38 L 51 41 L 46 44 Z M 46 45 L 51 43 L 51 53 L 53 51 C 55 49 56 46 56 42 L 56 35 L 60 32 L 60 43 C 60 49 57 53 52 56 L 46 60 Z',
   },
   toggleTriangle: {
-    expanded: '7,2 2,5 7,8',
-    collapsed: '3,2 8,5 3,8',
+    expanded: 'M 7 2 L 2 5 L 7 8 Z',
+    collapsed: 'M 3 2 L 8 5 L 3 8 Z',
   },
 };
 
@@ -109,9 +110,9 @@ export default function AnimatedSimproLogo({
         className="hidden lg:flex absolute top-4 -right-3 z-20 items-center justify-center w-6 h-6 rounded-full bg-white border border-slate-200 shadow-sm text-slate-500 hover:text-blue-600 hover:border-blue-300 transition-colors cursor-pointer"
       >
         <svg width="10" height="10" viewBox="0 0 10 10" className="fill-current">
-          <polygon
+          <path
             className="simpro-toggle-triangle transition-all duration-300 ease-out"
-            points={
+            d={
               isCollapsed
                 ? SIMPRO_SVG_SHAPES.toggleTriangle.collapsed
                 : SIMPRO_SVG_SHAPES.toggleTriangle.expanded
@@ -143,28 +144,28 @@ export default function AnimatedSimproLogo({
 
           {/* Grup Ikon Topi Toga SIMPRO */}
           <g filter="url(#simproDropShadow)" className="transition-all duration-500 ease-out">
-            {/* 2. Sayap Kiri Atap Topi Toga (<polygon>) */}
-            <polygon
+            {/* 2. Sayap Kiri Atap Topi Toga */}
+            <path
               className="simpro-toga-left transition-all duration-500 ease-out"
-              points={
+              d={
                 isCollapsed
                   ? SIMPRO_SVG_SHAPES.togaLeftWing.collapsed
                   : SIMPRO_SVG_SHAPES.togaLeftWing.expanded
               }
               fill="#7CC4FA"
             />
-            <polygon
+            <path
               className="simpro-toga-right transition-all duration-500 ease-out"
-              points={
+              d={
                 isCollapsed
                   ? SIMPRO_SVG_SHAPES.togaRightWing.collapsed
                   : SIMPRO_SVG_SHAPES.togaRightWing.expanded
               }
               fill="#3898EC"
             />
-            <polygon
+            <path
               className="simpro-toga-tassel transition-all duration-500 ease-out"
-              points={
+              d={
                 isCollapsed
                   ? SIMPRO_SVG_SHAPES.togaTassel.collapsed
                   : SIMPRO_SVG_SHAPES.togaTassel.expanded

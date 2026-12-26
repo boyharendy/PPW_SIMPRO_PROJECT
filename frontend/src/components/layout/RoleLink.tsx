@@ -2,8 +2,8 @@
 
 import React from 'react';
 import Link, { type LinkProps } from 'next/link';
-import { useUser } from '@/lib/context';
-import { canAccess } from '@/lib/navigation';
+import { useApp } from '@/lib/context';
+import { accountCanOpen } from '@/lib/role-access';
 import type { Role } from '@/lib/types';
 
 interface RoleLinkProps extends LinkProps {
@@ -20,16 +20,16 @@ export default function RoleLink({
   requiredRole,
   ...props
 }: RoleLinkProps) {
-  const { currentRole } = useUser();
+  const { user } = useApp();
 
   const hrefString = typeof href === 'string' ? href : href.pathname || '';
 
   if (requiredRole) {
     const roles = Array.isArray(requiredRole) ? requiredRole : [requiredRole];
-    if (!roles.includes(currentRole)) return null;
+    if (!roles.includes(user.activeRole)) return null;
   }
 
-  if (hrefString && !canAccess(hrefString, currentRole)) {
+  if (hrefString && !accountCanOpen(hrefString, user)) {
     return null;
   }
 

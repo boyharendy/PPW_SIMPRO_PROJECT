@@ -18,6 +18,7 @@ type dbProfile struct {
 	Email          string    `json:"email"`
 	Tipe           string    `json:"tipe_pengguna"`
 	StatusAkademik string    `json:"status_akademik"`
+	Angkatan       *int      `json:"angkatan"`
 	IsActive       bool      `json:"is_active"`
 	CreatedAt      time.Time `json:"created_at"`
 	UpdatedAt      time.Time `json:"updated_at"`
@@ -96,6 +97,9 @@ func (r *supabaseUserRepository) FindAll(search string, page, limit int) ([]*mod
 			ActiveRole:          activeRole,
 			PenangananKekerasan: violenceHandler,
 			AcademicStatus:      p.academicStatus(),
+			NomorInduk:          p.NomorInduk,
+			TipePengguna:        p.Tipe,
+			Angkatan:            p.Angkatan,
 			IsActive:            p.IsActive,
 			CreatedAt:           p.CreatedAt,
 			UpdatedAt:           p.UpdatedAt,
@@ -135,6 +139,9 @@ func (r *supabaseUserRepository) FindByID(id string) (*model.User, error) {
 		ActiveRole:          activeRole,
 		PenangananKekerasan: violenceHandler,
 		AcademicStatus:      p.academicStatus(),
+		NomorInduk:          p.NomorInduk,
+		TipePengguna:        p.Tipe,
+		Angkatan:            p.Angkatan,
 		IsActive:            p.IsActive,
 		CreatedAt:           p.CreatedAt,
 		UpdatedAt:           p.UpdatedAt,
@@ -171,6 +178,9 @@ func (r *supabaseUserRepository) FindByEmail(email string) (*model.User, error) 
 		ActiveRole:          activeRole,
 		PenangananKekerasan: violenceHandler,
 		AcademicStatus:      p.academicStatus(),
+		NomorInduk:          p.NomorInduk,
+		TipePengguna:        p.Tipe,
+		Angkatan:            p.Angkatan,
 		IsActive:            p.IsActive,
 		CreatedAt:           p.CreatedAt,
 		UpdatedAt:           p.UpdatedAt,

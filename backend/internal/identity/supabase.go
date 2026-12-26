@@ -24,7 +24,12 @@ import (
 	"simpro-backend/internal/model"
 )
 
-var ErrSession = errors.New("sesi tidak valid atau profil belum memperoleh akses")
+var (
+	ErrSession     = errors.New("sesi tidak valid atau profil belum memperoleh akses")
+	ErrCredentials = errors.New("username atau kata sandi salah")
+	ErrNoAccess    = errors.New("akun belum diberi akses SIMPRO")
+	ErrUnavailable = errors.New("layanan autentikasi tidak tersedia")
+)
 
 type Provider struct {
 	issuer, key string
@@ -33,6 +38,9 @@ type Provider struct {
 	mu          sync.Mutex
 	keys        map[string]any
 	fetched     time.Time
+	serviceKey  string
+	mail        Mailer
+	codes       codes
 }
 
 // Sessions resolves a Supabase Auth session to a SIMPRO profile and keeps the
@@ -97,6 +105,9 @@ func NewWithSessions(url, key string, sessions Sessions) *Provider {
 	return &Provider{issuer: strings.TrimRight(url, "/") + "/auth/v1", key: key, http: &http.Client{Timeout: 10 * time.Second}, sessions: sessions}
 }
 func (p *Provider) call(ctx context.Context, method, path, token string, input, output any) error {
+	return p.send(ctx, p.key, method, path, token, input, output)
+}
+func (p *Provider) send(ctx context.Context, key, method, path, token string, input, output any) error {
 	var body io.Reader
 	if input != nil {
 		raw, err := json.Marshal(input)
@@ -109,16 +120,22 @@ func (p *Provider) call(ctx context.Context, method, path, token string, input, 
 	if err != nil {
 		return err
 	}
-	req.Header.Set("apikey", p.key)
+	req.Header.Set("apikey", key)
+	if token == "" && key == p.serviceKey && strings.HasPrefix(key, "ey") {
+		token = key // kunci server versi lama berupa JWT dan harus dikirim juga sebagai Bearer
+	}
 	req.Header.Set("Content-Type", "application/json")
 	if token != "" {
 		req.Header.Set("Authorization", "Bearer "+token)
 	}
 	resp, err := p.http.Do(req)
 	if err != nil {
-		return errors.New("layanan autentikasi tidak tersedia")
+		return ErrUnavailable
 	}
 	defer resp.Body.Close()
+	if resp.StatusCode == http.StatusTooManyRequests || resp.StatusCode >= 500 {
+		return ErrUnavailable
+	}
 	if resp.StatusCode/100 != 2 {
 		return ErrSession
 	}
@@ -182,6 +199,7 @@ func (p *Provider) keyFor(ctx context.Context, kid string) (any, error) {
 
 type claims struct {
 	SessionID string `json:"session_id"`
+	Email     string `json:"email"`
 	jwt.RegisteredClaims
 }
 
@@ -226,7 +244,24 @@ func (p *Provider) exchange(ctx context.Context, grant string, body any) (*model
 	return &model.AuthResponse{User: user, Tokens: &tokens}, nil
 }
 func (p *Provider) Login(ctx context.Context, req *model.LoginRequest) (*model.AuthResponse, error) {
-	return p.exchange(ctx, "password", req)
+	var tokens model.AuthTokens
+	err := p.call(ctx, "POST", "/token?grant_type=password", "", map[string]string{"email": loginEmail(req.Username), "password": req.Password}, &tokens)
+	if errors.Is(err, ErrSession) {
+		return nil, ErrCredentials
+	}
+	if err != nil {
+		return nil, err
+	}
+	c, err := p.verify(ctx, tokens.AccessToken)
+	if err != nil {
+		return nil, ErrUnavailable
+	}
+	user, err := p.profile(ctx, c)
+	if err != nil {
+		// Kata sandinya benar, tetapi profilnya nonaktif atau belum punya peran.
+		return nil, ErrNoAccess
+	}
+	return &model.AuthResponse{User: user, Tokens: &tokens}, nil
 }
 func (p *Provider) Refresh(ctx context.Context, req *model.RefreshTokenRequest) (*model.AuthTokens, error) {
 	out, err := p.exchange(ctx, "refresh_token", req)
@@ -253,6 +288,7 @@ func (p *Provider) Switch(ctx context.Context, token string, role model.Role) (*
 	}
 	return &model.AuthResponse{User: u, Tokens: &model.AuthTokens{AccessToken: token, TokenType: "Bearer", ExpiresIn: int64(time.Until(c.ExpiresAt.Time).Seconds())}}, nil
 }
+
 func (p *Provider) Logout(ctx context.Context, token string) error {
 	c, err := p.verify(ctx, token)
 	if err != nil {

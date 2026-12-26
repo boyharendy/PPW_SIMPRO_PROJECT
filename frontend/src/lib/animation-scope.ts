@@ -45,7 +45,6 @@ export interface ViewportAnimationProfile {
     duration: number;
     stagger: number;
     ease: string;
-    start: string;
   };
   card: {
     initialY: number;
@@ -147,7 +146,6 @@ export function getViewportAnimationProfile({
         duration: 0,
         stagger: 0,
         ease: 'none',
-        start: 'top 95%',
       },
       card: {
         initialY: 0,
@@ -193,7 +191,6 @@ export function getViewportAnimationProfile({
         duration: 0.58,
         stagger: 0.045,
         ease: 'power3.out',
-        start: 'top 92%',
       },
       card: {
         initialY: 16,
@@ -243,7 +240,6 @@ export function getViewportAnimationProfile({
       duration: 0.45,
       stagger: 0.032,
       ease: 'power3.out',
-      start: 'top 95%',
     },
     card: {
       initialY: 10,

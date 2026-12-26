@@ -38,6 +38,14 @@ const asRoleList = (value: unknown): string[] =>
 /** Perubahan peran akun: "+GKM −Dosen Wali" beserta nama akun. */
 function describeRoleChange(r: AuditLogItem): React.ReactNode {
   if (r.tabel !== 'user_roles') return null;
+  if (r.aksi === 'GANTI_KAPRODI') {
+    return (
+      <p className="text-xs text-slate-700">
+        {String(r.data_lama?.kaprodi || 'Belum ada')} <span className="text-slate-400">→</span>{' '}
+        <span className="font-semibold text-slate-900">{String(r.data_baru?.kaprodi ?? '–')}</span>
+      </p>
+    );
+  }
   let added: string[] = [];
   let removed: string[] = [];
   let pglkChanged = false;

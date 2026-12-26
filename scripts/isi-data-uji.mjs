@@ -44,8 +44,15 @@ async function langkah(nama, fn) {
   }
 }
 
+// Akun lokal dalam memori; peran lainnya dipegang akun `dosen`.
+const pemegang = {
+  KAPRODI: 'kaprodi', GKM: 'gkm', PENGELOLA_ADUAN: 'gkm', PETUGAS_KEKERASAN: 'gkm', ADMIN_PRODI: 'admin', MAHASISWA: 'mahasiswa',
+};
+
 async function masuk(role) {
-  const data = await panggil('POST', '/auth/role-session', null, { role });
+  const username = pemegang[role] ?? 'dosen';
+  const awal = await panggil('POST', '/auth/login', null, { username, password: 'password123' });
+  const data = await panggil('POST', '/auth/switch-role', { token: awal.tokens.access_token }, { role });
   return { token: data.tokens.access_token, user: data.user, role };
 }
 
@@ -351,7 +358,7 @@ async function laporkan(t, costs) {
 
 await perjalanan(dosen, 'Yogyakarta', 'Studi banding laboratorium data', 30, 32, biaya(900000, 1200000, 900000));
 await ajukan(await perjalanan(dosen, 'Surabaya', 'Pemakalah seminar nasional', 14, 16, biaya(1100000, 1300000, 900000, 500000), posPerjalanan ? { sumber_dana: 'RKA_PRODI', rka_budget_item_id: posPerjalanan } : {}));
-const revisi = await perjalanan(dosen, 'Denpasar', 'Pelatihan auditor mutu internal', 20, 23, biaya(2500000, 2400000, 1200000), { sumber_dana: 'HIBAH' });
+const revisi = await perjalanan(dosen, 'Denpasar', 'Pelatihan auditor mutu internal\n\nSumber dana lainnya: Hibah pelatihan', 20, 23, biaya(2500000, 2400000, 1200000), { sumber_dana: 'LAINNYA' });
 await ajukan(revisi);
 await putuskan(revisi, { status: 'PERLU_REVISI', catatan: 'Lampirkan surat undangan pelatihan.' });
 const ditolak = await perjalanan(admin, 'Medan', 'Rapat koordinasi asosiasi program studi', 6, 8, biaya(2800000, 1500000, 900000));

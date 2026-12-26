@@ -11,6 +11,7 @@ import (
 	"github.com/google/uuid"
 	"simpro-backend/internal/database"
 	"simpro-backend/internal/model"
+	"simpro-backend/pkg/parallel"
 )
 
 type SurveyRepository interface {
@@ -590,11 +591,16 @@ func (r *supabaseSurveyRepository) SatisfactionByProgram() (map[string]model.Sat
 	if err != nil {
 		return nil, err
 	}
+	responses := make([][]recapResponse, len(surveys))
+	jobs := make([]func(), len(surveys))
+	for i, s := range surveys {
+		jobs[i] = func() { responses[i] = r.loadRecapResponses(s.ID) }
+	}
+	parallel.Run(database.ConcurrentReads(r.client), jobs...)
 	programs := map[string]*trendBucket{}
-	for _, s := range surveys {
-		resp := r.loadRecapResponses(s.ID)
-		weighResponses(s.Questions, resp)
-		addTrend(programs, recapProgram(s.Program), resp)
+	for i, s := range surveys {
+		weighResponses(s.Questions, responses[i])
+		addTrend(programs, recapProgram(s.Program), responses[i])
 	}
 	return satisfactionScores(programs), nil
 }
@@ -1012,66 +1018,8 @@ func (r *memorySurveyRepository) ExtendInvitation(id string, until time.Time) er
 }
 
 func (r *memorySurveyRepository) FindPlacements(program, academicPeriodID string) ([]*model.StudentPlacement, error) {
-	r.mu.RLock()
-	defer r.mu.RUnlock()
-	now := time.Now()
-	tahun, semester := model.AcademicPeriodAt(now)
-	label := "Ganjil " + tahun
-	if semester == "GENAP" {
-		label = "Genap " + tahun
-	}
-	mockPlacements := []*model.StudentPlacement{
-		{
-			ID:               "plc-001",
-			StudentID:        "mhs-101",
-			NamaMahasiswa:    "Fajar Pratama",
-			NIM:              "1202200001",
-			PartnerID:        "part-001",
-			NamaMitra:        "PT Telkom Indonesia (Persero) Tbk",
-			AcademicPeriodID: memoryPeriodID(tahun, semester),
-			PeriodeLabel:     label,
-			Program:          model.ProgramKP,
-			TanggalMulai:     now.AddDate(0, -2, 0).Format("2006-01-02"),
-			TanggalSelesai:   now.AddDate(0, 1, 0).Format("2006-01-02"),
-		},
-		{
-			ID:               "plc-002",
-			StudentID:        "mhs-102",
-			NamaMahasiswa:    "Nabila Putri",
-			NIM:              "1202200002",
-			PartnerID:        "part-002",
-			NamaMitra:        "Bank Mandiri (Persero) Tbk",
-			AcademicPeriodID: memoryPeriodID(tahun, semester),
-			PeriodeLabel:     label,
-			Program:          model.ProgramPSI,
-			TanggalMulai:     now.AddDate(0, -1, 0).Format("2006-01-02"),
-			TanggalSelesai:   now.AddDate(0, 3, 0).Format("2006-01-02"),
-		},
-		{
-			ID:               "plc-003",
-			StudentID:        "mhs-103",
-			NamaMahasiswa:    "Budi Santoso",
-			NIM:              "1202200003",
-			PartnerID:        "part-003",
-			NamaMitra:        "PT Astra Graphia Information Technology",
-			AcademicPeriodID: memoryPeriodID(tahun, semester),
-			PeriodeLabel:     label,
-			Program:          model.ProgramPDLK,
-			TanggalMulai:     now.AddDate(0, -1, 0).Format("2006-01-02"),
-			TanggalSelesai:   now.AddDate(0, 4, 0).Format("2006-01-02"),
-		},
-	}
-	var results []*model.StudentPlacement
-	for _, p := range mockPlacements {
-		if program != "" && string(p.Program) != program {
-			continue
-		}
-		if academicPeriodID != "" && p.AcademicPeriodID != academicPeriodID {
-			continue
-		}
-		results = append(results, p)
-	}
-	return results, nil
+	// Penempatan hanya berasal dari Supabase; mode memori dimulai kosong.
+	return []*model.StudentPlacement{}, nil
 }
 
 func (r *memorySurveyRepository) VoidResponse(id string, voidedBy, alasan string) error {

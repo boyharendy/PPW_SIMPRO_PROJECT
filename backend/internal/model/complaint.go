@@ -2,7 +2,10 @@ package model
 
 import (
 	"encoding/json"
+	"strings"
 	"time"
+
+	"github.com/google/uuid"
 )
 
 type ComplaintStatus string
@@ -85,6 +88,12 @@ type Complaint struct {
 	Dispositions              []*ComplaintDisposition `json:"dispositions,omitempty"`
 	CreatedAt                 time.Time               `json:"created_at"`
 	UpdatedAt                 time.Time               `json:"updated_at"`
+}
+
+// NewComplaintNumber membuat nomor laporan yang ringkas dan mudah disebut, mis. LAP-20261226-7F3A9C.
+// Nomor ini hanya penanda laporan; pelacakan oleh pelapor tetap memakai kode tiket rahasia.
+func NewComplaintNumber(now time.Time) string {
+	return "LAP-" + now.Format("20060102") + "-" + strings.ToUpper(uuid.NewString()[:6])
 }
 
 // ComplaintMetadata digunakan untuk view v_complaint_metadata khusus Kaprodi

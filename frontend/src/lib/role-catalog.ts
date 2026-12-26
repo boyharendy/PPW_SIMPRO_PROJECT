@@ -4,7 +4,7 @@
  *
  * - Admin Prodi & Kaprodi: semua peran operasional.
  * - Kaprodi saja: mandat Pengelola Aduan (termasuk PGL-K) & Dosen Verifikator.
- * - KAPRODI & ADMIN_PRODI: jabatan struktural dari data induk, tidak diubah dari halaman ini.
+ * - KAPRODI & ADMIN_PRODI: jabatan struktural, tidak dicentang per akun. Kaprodi dipindah Admin Prodi lewat Ganti Kaprodi.
  */
 export type RoleAuthority = 'OPERASIONAL' | 'MANDAT_KAPRODI' | 'STRUKTURAL';
 
@@ -50,9 +50,9 @@ export const ROLE_CATALOG: RoleCatalogGroup[] = [
     ],
   },
   {
-    title: 'Jabatan Struktural (data induk)',
+    title: 'Jabatan Struktural',
     roles: [
-      { role: 'KAPRODI', label: 'Kaprodi', hint: 'Disinkronkan dari data induk prodi', authority: 'STRUKTURAL' },
+      { role: 'KAPRODI', label: 'Kaprodi', hint: 'Dipindah lewat Ganti Kaprodi oleh Admin Prodi', authority: 'STRUKTURAL' },
       { role: 'ADMIN_PRODI', label: 'Admin Prodi', hint: 'Disinkronkan dari data induk prodi', authority: 'STRUKTURAL' },
     ],
   },
@@ -104,6 +104,21 @@ export function accountTypeLabel(type: string | undefined): string {
 /** Apakah peran cocok untuk jenis akun; akun tanpa jenis yang dikenal menerima semua peran. */
 export function fitsAccountType(type: string | undefined, role: string): boolean {
   return ACCOUNT_TYPES[type ?? '']?.roles.includes(role) ?? true;
+}
+
+// ----- Pergantian Kaprodi -----
+
+type KaprodiAccount = { id: string; nama_lengkap: string; tipe_pengguna?: string; roles: string[]; is_active: boolean };
+
+export function kaprodiHolders<T extends KaprodiAccount>(accounts: T[]): T[] {
+  return accounts.filter((a) => a.roles.includes('KAPRODI'));
+}
+
+/** Dosen aktif yang dapat menggantikan Kaprodi, urut nama. Backend tetap penentu akhir. */
+export function kaprodiCandidates<T extends KaprodiAccount>(accounts: T[]): T[] {
+  return accounts
+    .filter((a) => a.tipe_pengguna === 'DOSEN' && a.is_active && !a.roles.includes('KAPRODI'))
+    .sort((a, b) => a.nama_lengkap.localeCompare(b.nama_lengkap, 'id'));
 }
 
 // ----- Koordinator: satu peran di layar, disimpan per program -----

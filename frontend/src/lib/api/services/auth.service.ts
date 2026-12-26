@@ -8,6 +8,7 @@ import type {
   ApiResponse,
   AuthResponse,
   AuthTokens,
+  CodeSent,
   LoginPayload,
   RegisterPayload,
   UserSession,
@@ -16,7 +17,7 @@ import type { Role } from '@/lib/types';
 
 export const authService = {
   /**
-   * Login user with email and password
+   * Login user with username and password
    */
   async login(payload: LoginPayload, options?: Pick<RequestInit, 'redirect'>): Promise<ApiResponse<AuthResponse>> {
     const res = await apiClient.post<AuthResponse>(API_ENDPOINTS.AUTH.LOGIN, payload, {
@@ -75,6 +76,16 @@ export const authService = {
     return res;
   },
 
+  /** Ganti kata sandi akun sendiri. Tanpa kode, server mengirim kode ke Gmail yang dikaitkan (bila ada). */
+  async changePassword(payload: { password_lama: string; password_baru: string; kode?: string }): Promise<ApiResponse<CodeSent | null>> {
+    return apiClient.post<CodeSent | null>(API_ENDPOINTS.AUTH.CHANGE_PASSWORD, payload, { timeout: 60_000 });
+  },
+
+  /** Kaitkan Gmail ke akun sendiri. Tanpa kode, server mengirim kode ke alamat itu. */
+  async linkGmail(payload: { gmail: string; password_lama: string; kode?: string }): Promise<ApiResponse<CodeSent | null>> {
+    return apiClient.post<CodeSent | null>(API_ENDPOINTS.AUTH.GMAIL, payload, { timeout: 60_000 });
+  },
+
   /**
    * Refresh access token
    */
@@ -97,7 +108,7 @@ export const authService = {
    */
   async logout(): Promise<void> {
     try {
-      await apiClient.post(API_ENDPOINTS.AUTH.LOGOUT);
+      await apiClient.post(API_ENDPOINTS.AUTH.LOGOUT, undefined, { timeout: 5000 });
     } catch {
       // Ignore network error on logout
     } finally {
