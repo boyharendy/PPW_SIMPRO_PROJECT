@@ -11,6 +11,7 @@ import Modal from '@/components/ui/Modal';
 import { useApp, useUser } from '@/lib/context';
 import { ukmService } from '@/lib/api';
 import { getErrorMessage } from '@/lib/api/demo-mode';
+import { currentAcademicYear } from '@/lib/academic-period';
 import { DEMO_STUDENT } from '@/lib/demo-identity';
 import InlineAlert from '@/components/ui/InlineAlert';
 import type { UkmMembership, UkmPosition, UkmDirectory } from '@/lib/types';
@@ -51,7 +52,7 @@ function KeanggotaanUkmContent() {
   const [nama, setNama] = useState<string>(DEMO_STUDENT.nama);
   const [angkatan, setAngkatan] = useState('2022');
   const [jabatan, setJabatan] = useState<UkmPosition>('ANGGOTA');
-  const [periode, setPeriode] = useState('2024/2025');
+  const [periode, setPeriode] = useState(currentAcademicYear);
 
   useEffect(() => {
     let active = true;
@@ -347,7 +348,7 @@ function KeanggotaanUkmContent() {
         <StatCard
           title="Total Pengajuan"
           value={scopedMemberships.length.toString()}
-          description="Periode 2024/2025"
+          description="Seluruh pengajuan tercatat"
           color="blue"
           icon="Users"
         />

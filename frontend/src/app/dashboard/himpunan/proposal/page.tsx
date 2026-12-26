@@ -26,6 +26,8 @@ import { useApp, useUser } from '@/lib/context';
 import { himpunanService } from '@/lib/api';
 import { getErrorMessage } from '@/lib/api/demo-mode';
 import InlineAlert from '@/components/ui/InlineAlert';
+import EvidenceAttachment from '@/components/ui/EvidenceAttachment';
+import { ATTACHMENT_LIMIT_LABEL, MAX_ATTACHMENT_BYTES, readFileAsDataURL } from '@/lib/file-data-url';
 import { PageHeader } from '@/components/ui/PageHeader';
 import { StatusBadge } from '@/components/ui/StatusBadge';
 import { DataTable, DataTableColumn } from '@/components/ui/DataTable';
@@ -59,6 +61,8 @@ export default function HimpunanProposalPage() {
   const [selectedProkerId, setSelectedProkerId] = useState<string>('');
   const [nomorSurat, setNomorSurat] = useState('');
   const [berkasFileName, setBerkasFileName] = useState('');
+  // Isi berkas (data URL) yang benar-benar dikirim ke server.
+  const [berkasDataUrl, setBerkasDataUrl] = useState('');
   const [formBudgetLines, setFormBudgetLines] = useState<HimpunanBudgetLine[]>([]);
   const [formFundingSources, setFormFundingSources] = useState<HimpunanFundingSource[]>([]);
   const [formError, setFormError] = useState<string | null>(null);
@@ -66,6 +70,25 @@ export default function HimpunanProposalPage() {
 
   // Form State (Revision Submission)
   const [revisionNotePengurus, setRevisionNotePengurus] = useState('');
+
+  const handleBerkasChange = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    setBerkasFileName('');
+    setBerkasDataUrl('');
+    if (!file) return;
+    if (file.size > MAX_ATTACHMENT_BYTES) {
+      setFormError(`Ukuran berkas melebihi batas ${ATTACHMENT_LIMIT_LABEL}. Kompres PDF terlebih dahulu.`);
+      e.target.value = '';
+      return;
+    }
+    try {
+      setBerkasDataUrl(await readFileAsDataURL(file));
+      setBerkasFileName(file.name);
+      setFormError(null);
+    } catch (err) {
+      setFormError(getErrorMessage(err));
+    }
+  };
 
   // Handle Proker Selection in Form
   const handleSelectProker = (prokerId: string, sourceList: HimpunanProker[] = prokers) => {
@@ -95,6 +118,7 @@ export default function HimpunanProposalPage() {
     setFormBudgetLines(proposal.anggaran_per_pos || []);
     setFormFundingSources(proposal.sumber_dana || []);
     setBerkasFileName('');
+    setBerkasDataUrl('');
     setRevisionNotePengurus('');
     setFormError(null);
   };
@@ -172,6 +196,10 @@ export default function HimpunanProposalPage() {
       setFormError('Rincian anggaran proposal terstruktur harus lebih besar dari Rp 0.');
       return;
     }
+    if (!berkasDataUrl) {
+      setFormError('Unggah berkas naskah proposal (PDF/DOCX) terlebih dahulu.');
+      return;
+    }
 
     const prokerObj = prokers.find((p) => p.id === selectedProkerId);
     const nowIso = new Date().toISOString();
@@ -195,7 +223,7 @@ export default function HimpunanProposalPage() {
       total_anggaran_proposal: totalAnggaranProposal,
       anggaran_per_pos: formBudgetLines,
       sumber_dana: formFundingSources,
-      berkas_proposal_url: berkasFileName ? `/uploads/${berkasFileName}` : '/docs/proposal-kegiatan.pdf',
+      berkas_proposal_url: berkasDataUrl,
       audit_trail: [newAuditLog],
     }).catch((err) => {
       setFormError(`Gagal mengajukan proposal: ${getErrorMessage(err)}`);
@@ -222,6 +250,7 @@ export default function HimpunanProposalPage() {
     setSelectedProkerId('');
     setNomorSurat('');
     setBerkasFileName('');
+    setBerkasDataUrl('');
     setFormBudgetLines([]);
     setFormFundingSources([]);
   };
@@ -241,7 +270,7 @@ export default function HimpunanProposalPage() {
       total_anggaran_proposal: totalAnggaranProposal,
       anggaran_per_pos: formBudgetLines,
       sumber_dana: formFundingSources,
-      berkas_proposal_url: berkasFileName ? `/uploads/${berkasFileName}` : undefined,
+      berkas_proposal_url: berkasDataUrl || undefined,
       catatan_pengurus: revisionNotePengurus,
       aktor_nama: user.nama_lengkap || 'Pengurus Himpunan',
       aktor_peran: currentRole,
@@ -499,12 +528,12 @@ export default function HimpunanProposalPage() {
 
             <div>
               <label className="block font-semibold text-slate-700 mb-1">
-                Unggah Berkas Naskah Proposal (PDF/DOCX) <span className="text-rose-500">*</span>
+                Unggah Berkas Naskah Proposal (PDF/DOCX, maks. {ATTACHMENT_LIMIT_LABEL}) <span className="text-rose-500">*</span>
               </label>
               <input
                 type="file"
                 accept=".pdf,.docx"
-                onChange={(e) => setBerkasFileName(e.target.files?.[0]?.name || '')}
+                onChange={handleBerkasChange}
                 className="w-full rounded-lg border border-slate-200 px-3 py-1.5 text-xs file:mr-2 file:rounded-md file:border-0 file:bg-blue-50 file:px-2.5 file:py-1 file:text-xs file:font-semibold file:text-blue-700 hover:file:bg-blue-100"
               />
             </div>
@@ -677,12 +706,12 @@ export default function HimpunanProposalPage() {
 
               <div>
                 <label className="block font-semibold text-slate-700 mb-1">
-                  Unggah Berkas Naskah Revisi (PDF/DOCX)
+                  Unggah Berkas Naskah Revisi (PDF/DOCX, maks. {ATTACHMENT_LIMIT_LABEL})
                 </label>
                 <input
                   type="file"
                   accept=".pdf,.docx"
-                  onChange={(e) => setBerkasFileName(e.target.files?.[0]?.name || '')}
+                  onChange={handleBerkasChange}
                   className="w-full rounded-lg border border-slate-200 px-3 py-1.5 text-xs file:mr-2 file:rounded-md file:border-0 file:bg-blue-50 file:px-2.5 file:py-1 file:text-xs file:font-semibold file:text-blue-700 hover:file:bg-blue-100"
                 />
               </div>
@@ -868,8 +897,16 @@ export default function HimpunanProposalPage() {
               </div>
             </div>
 
-            <div className="flex items-center justify-between pt-3 border-t border-slate-100">
-              <span className="text-[11px] text-slate-500">Berkas: {selectedProposalDetail.berkas_proposal_url}</span>
+            <div className="space-y-1.5">
+              <h4 className="font-semibold text-slate-700">Berkas Naskah Proposal</h4>
+              <EvidenceAttachment
+                url={selectedProposalDetail.berkas_proposal_url}
+                fileName="Naskah proposal"
+                caption="Diunggah Pengurus Himpunan"
+              />
+            </div>
+
+            <div className="flex items-center justify-end pt-3 border-t border-slate-100">
               <button
                 onClick={() => setSelectedProposalDetail(null)}
                 className="rounded-lg bg-slate-100 px-4 py-2 font-semibold text-slate-700 hover:bg-slate-200 transition-colors"

@@ -12,6 +12,7 @@ import { useApp, useUser } from '@/lib/context';
 import { beasiswaService } from '@/lib/api/services/beasiswa.service';
 import { userService } from '@/lib/api/services/user.service';
 import { getErrorMessage } from '@/lib/api/demo-mode';
+import { currentPeriod } from '@/lib/period-scope';
 import type { ScholarshipRecipient, ScholarshipStatus } from '@/lib/types';
 import {
   Award,
@@ -60,7 +61,7 @@ export default function BeasiswaListPage() {
   const [prodi, setProdi] = useState('Sistem Informasi');
   const [jenisBeasiswa, setJenisBeasiswa] = useState('KIP Kuliah Merdeka');
   const [pemberi, setPemberi] = useState('Puslapdik Kemendikbudristek');
-  const [periode, setPeriode] = useState('2024/2025 Ganjil');
+  const [periode, setPeriode] = useState(() => currentPeriod().shortLabel);
   const [kewajibanJam, setKewajibanJam] = useState('50');
   const [dosenVerifikatorNama, setDosenVerifikatorNama] = useState('');
   const [dosenVerifikatorId, setDosenVerifikatorId] = useState('');
@@ -129,6 +130,12 @@ export default function BeasiswaListPage() {
     return matchStatus && matchJenis;
   });
 
+  // Aturan status sama dengan server: SELESAI final dan hanya bila jam terpenuhi.
+  const targetReached = Boolean(
+    selectedRecipient && selectedRecipient.kewajiban_jam > 0 && selectedRecipient.jam_terverifikasi >= selectedRecipient.kewajiban_jam
+  );
+  const isFinal = selectedRecipient?.status === 'SELESAI';
+
   const handleAddRecipient = async () => {
     if (!nim.trim() || !nama.trim()) {
       setActionError('NIM dan nama mahasiswa wajib diisi.');
@@ -136,6 +143,15 @@ export default function BeasiswaListPage() {
     }
     if (!dosenVerifikatorNama) {
       setActionError('Pilih dosen verifikator yang akan memeriksa jam karya mahasiswa ini.');
+      return;
+    }
+    const kewajiban = Number(kewajibanJam);
+    if (!Number.isInteger(kewajiban) || kewajiban <= 0) {
+      setActionError('Kewajiban jam karya harus bilangan bulat lebih dari 0.');
+      return;
+    }
+    if (!periode.trim() || !jenisBeasiswa.trim()) {
+      setActionError('Jenis beasiswa dan periode wajib diisi.');
       return;
     }
     try {
@@ -147,7 +163,7 @@ export default function BeasiswaListPage() {
         jenis_beasiswa: jenisBeasiswa,
         pemberi_beasiswa: pemberi,
         periode,
-        kewajiban_jam: parseInt(kewajibanJam) || 50,
+        kewajiban_jam: kewajiban,
         dosen_verifikator_nama: dosenVerifikatorNama,
         dosen_verifikator_id: dosenVerifikatorId || undefined,
       });
@@ -352,7 +368,7 @@ export default function BeasiswaListPage() {
         <StatCard
           title="Total Penerima Beasiswa"
           value={recipients.length.toString()}
-          description="Periode Ganjil 2024/2025"
+          description="Seluruh periode tercatat"
           icon="Award"
         />
         <StatCard
@@ -483,7 +499,7 @@ export default function BeasiswaListPage() {
                   <div className="text-xs text-rose-800">
                     <p className="font-bold">Peringatan Risiko Jam Karya!</p>
                     <p className="mt-0.5">
-                      Mahasiswa ini memiliki tingkat penyelesaian jam karya yang rendah menjelang akhir periode semester. Dosen verifikator disarankan mengirimkan notifikasi teguran.
+                      Mahasiswa ini memiliki tingkat penyelesaian jam karya yang rendah menjelang akhir periode semester. Dosen verifikator disarankan menghubungi mahasiswa untuk menyusun rencana pemenuhan jam.
                     </p>
                   </div>
                 </div>
@@ -497,19 +513,30 @@ export default function BeasiswaListPage() {
                     <select
                       value={editingStatus}
                       onChange={(e) => setEditingStatus(e.target.value as ScholarshipStatus)}
+                      disabled={isFinal}
                       className="rounded-lg border border-slate-300 p-1.5 text-xs bg-white font-medium text-slate-800"
                     >
                       <option value="AKTIF">AKTIF (Sedang Menjalankan)</option>
-                      <option value="SELESAI">SELESAI (Kewajiban Terpenuhi)</option>
+                      <option value="SELESAI" disabled={!targetReached}>
+                        SELESAI (Kewajiban Terpenuhi){targetReached ? '' : ' — jam belum terpenuhi'}
+                      </option>
                       <option value="DICABUT">DICABUT (Sanksi / Tidak Memenuhi)</option>
                     </select>
                     <button
                       onClick={handleUpdateStatus}
-                      className="px-3 py-1.5 rounded-lg bg-blue-600 text-white text-xs font-semibold hover:bg-blue-700 shadow-xs"
+                      disabled={isFinal || editingStatus === selectedRecipient.status}
+                      className="px-3 py-1.5 rounded-lg bg-blue-600 text-white text-xs font-semibold hover:bg-blue-700 shadow-xs disabled:opacity-50 disabled:cursor-not-allowed"
                     >
                       Simpan Perubahan
                     </button>
                   </div>
+                  <p className="text-[11px] text-slate-500">
+                    {isFinal
+                      ? 'Beasiswa sudah SELESAI dan statusnya tidak dapat diubah lagi.'
+                      : targetReached
+                      ? 'Kewajiban jam sudah terpenuhi; penerima dapat ditandai SELESAI.'
+                      : `SELESAI hanya dapat dipilih setelah ${selectedRecipient.kewajiban_jam} jam terverifikasi.`}
+                  </p>
                 </div>
               )}
             </div>
@@ -575,6 +602,8 @@ export default function BeasiswaListPage() {
               <label className="block text-xs font-bold text-slate-700 mb-1">Kewajiban Jam Karya *</label>
               <input
                 type="number"
+                min={1}
+                step={1}
                 value={kewajibanJam}
                 onChange={(e) => setKewajibanJam(e.target.value)}
                 className="w-full rounded-lg border border-slate-300 p-2 text-xs bg-white"

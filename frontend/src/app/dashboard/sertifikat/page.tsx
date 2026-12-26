@@ -12,7 +12,6 @@ import {
   ShieldCheck,
   AlertTriangle,
   Upload,
-  FileText,
   Edit3,
   XCircle,
   FileCheck,
@@ -28,6 +27,8 @@ import { StatCard } from '@/components/ui/StatCard';
 import { ExportMenu } from '@/components/ui/ExportMenu';
 import Modal from '@/components/ui/Modal';
 import InlineAlert from '@/components/ui/InlineAlert';
+import EvidenceAttachment from '@/components/ui/EvidenceAttachment';
+import { ATTACHMENT_LIMIT_LABEL, MAX_ATTACHMENT_BYTES, readFileAsDataURL } from '@/lib/file-data-url';
 import { useApp, useUser } from '@/lib/context';
 import { formatDateShort } from '@/lib/utils';
 import { sertifikatService } from '@/lib/api';
@@ -98,7 +99,8 @@ export default function SertifikatPage() {
   const [tanggalTerbit, setTanggalTerbit] = useState('');
   const [tanggalKedaluwarsa, setTanggalKedaluwarsa] = useState('');
   const [isSeumurHidup, setIsSeumurHidup] = useState(false);
-  const [fileObj, setFileObj] = useState<{ name: string; size: number } | null>(null);
+  // dataUrl terisi bila mahasiswa memilih berkas baru; saat edit, berkas lama tetap dipakai.
+  const [fileObj, setFileObj] = useState<{ name: string; size: number; dataUrl?: string } | null>(null);
   const [fileError, setFileError] = useState<string | null>(null);
   const [formError, setFormError] = useState<string | null>(null);
   const [rejectionNotice, setRejectionNotice] = useState<string | null>(null);
@@ -189,7 +191,7 @@ export default function SertifikatPage() {
     setTanggalTerbit(cert.tanggal_terbit);
     setTanggalKedaluwarsa(cert.tanggal_kedaluwarsa || '');
     setIsSeumurHidup(cert.is_seumur_hidup);
-    setFileObj(cert.berkas_nama ? { name: cert.berkas_nama, size: cert.berkas_ukuran || 1024000 } : null);
+    setFileObj(cert.berkas_nama ? { name: cert.berkas_nama, size: cert.berkas_ukuran || 0 } : null);
     setFileError(null);
     setFormError(null);
     setRejectionNotice(cert.alasan_penolakan || null);
@@ -197,10 +199,11 @@ export default function SertifikatPage() {
     setDetailModal(null);
   };
 
-  const handleFileChange = (e: React.ChangeEvent<HTMLInputElement>) => {
+  const handleFileChange = async (e: React.ChangeEvent<HTMLInputElement>) => {
     setFileError(null);
     if (!e.target.files || !e.target.files[0]) return;
     const file = e.target.files[0];
+    e.target.value = '';
 
     const allowedExtensions = ['pdf', 'jpg', 'jpeg', 'png', 'docx', 'xlsx'];
     const ext = file.name.split('.').pop()?.toLowerCase() || '';
@@ -211,15 +214,19 @@ export default function SertifikatPage() {
       return;
     }
 
-    // Maksimal 5 MB
-    const maxSize = 5 * 1024 * 1024;
-    if (file.size > maxSize) {
-      setFileError('Ukuran berkas melebihi batas maksimum 5 MB.');
+    if (file.size > MAX_ATTACHMENT_BYTES) {
+      setFileError(`Ukuran berkas melebihi batas maksimum ${ATTACHMENT_LIMIT_LABEL}.`);
       setFileObj(null);
       return;
     }
 
-    setFileObj({ name: file.name, size: file.size });
+    try {
+      const dataUrl = await readFileAsDataURL(file);
+      setFileObj({ name: file.name, size: file.size, dataUrl });
+    } catch (err) {
+      setFileError(getErrorMessage(err));
+      setFileObj(null);
+    }
   };
 
   const handleSave = async (targetStatus: 'DRAF' | 'MENUNGGU') => {
@@ -259,6 +266,11 @@ export default function SertifikatPage() {
     }
 
     const existing = editingCertId ? certificates.find((c) => c.id === editingCertId) : undefined;
+    const berkasUrl = fileObj?.dataUrl || existing?.berkas_url || undefined;
+    if (targetStatus === 'MENUNGGU' && !berkasUrl) {
+      setFormError('Unggah berkas scan sertifikat sebelum mengajukan verifikasi.');
+      return;
+    }
     const payload: StudentCertificate = {
       id: editingCertId || `cert-${Date.now()}`,
       mahasiswa_nim: mhsNim.trim(),
@@ -273,9 +285,9 @@ export default function SertifikatPage() {
       tanggal_terbit: tanggalTerbit || new Date().toISOString().split('T')[0],
       tanggal_kedaluwarsa: isSeumurHidup ? undefined : (tanggalKedaluwarsa || undefined),
       is_seumur_hidup: isSeumurHidup,
-      berkas_url: fileObj ? `/uploads/${fileObj.name}` : (existing?.berkas_url || '/docs/sertifikat-sample.pdf'),
-      berkas_nama: fileObj?.name || existing?.berkas_nama || 'sertifikat-unggah.pdf',
-      berkas_ukuran: fileObj?.size || existing?.berkas_ukuran || 1024000,
+      berkas_url: berkasUrl || "",
+      berkas_nama: fileObj?.name || existing?.berkas_nama || undefined,
+      berkas_ukuran: fileObj?.size || existing?.berkas_ukuran || undefined,
       status: targetStatus,
       alasan_penolakan: undefined,
       catatan_perbaikan: undefined,
@@ -897,25 +909,13 @@ export default function SertifikatPage() {
                     : '-'}
                 </span>
               </div>
-              <div className="flex justify-between">
+              <div className="space-y-1.5">
                 <span className="text-slate-400">Berkas Dokumen:</span>
-                <button
-                  type="button"
-                  onClick={() =>
-                    showToast(
-                      'info',
-                      `Berkas lampiran: ${detailModal.berkas_nama || 'sertifikat-lampiran.pdf'} (${
-                        detailModal.berkas_ukuran
-                          ? `${(detailModal.berkas_ukuran / 1024).toFixed(1)} KB`
-                          : 'tersedia pada arsip'
-                      }).`
-                    )
-                  }
-                  className="inline-flex items-center gap-1 font-semibold text-blue-600 hover:underline cursor-pointer"
-                >
-                  <FileText size={13} />
-                  <span>{detailModal.berkas_nama || 'sertifikat-lampiran.pdf'}</span>
-                </button>
+                <EvidenceAttachment
+                  url={detailModal.berkas_url}
+                  fileName={detailModal.berkas_nama}
+                  caption="Scan sertifikat"
+                />
               </div>
               <div className="flex justify-between">
                 <span className="text-slate-400">Status Validasi:</span>
@@ -1280,7 +1280,7 @@ export default function SertifikatPage() {
           {/* Area Unggah Berkas */}
           <div className="space-y-1.5 pt-1">
             <label className="text-xs font-semibold text-slate-700 block">
-              Unggah Berkas Scan Sertifikat (PDF, JPG, PNG, Maks. 5 MB) *
+              Unggah Berkas Scan Sertifikat (PDF, JPG, PNG, Maks. {ATTACHMENT_LIMIT_LABEL}) *
             </label>
             <div className="border-2 border-dashed border-slate-200 rounded-xl p-4 text-center hover:border-blue-300 transition-colors bg-slate-50/50">
               <input
@@ -1296,7 +1296,11 @@ export default function SertifikatPage() {
                   {fileObj ? fileObj.name : 'Pilih dokumen dari perangkat Anda'}
                 </span>
                 <p className="text-[11px] text-slate-400 mt-1">
-                  {fileObj ? `${(fileObj.size / 1024).toFixed(1)} KB` : 'Maksimal 5 MB (PDF diutamakan)'}
+                  {fileObj
+                    ? fileObj.dataUrl
+                      ? `${(fileObj.size / 1024).toFixed(1)} KB · siap diunggah`
+                      : 'Berkas tersimpan · pilih berkas lain untuk mengganti'
+                    : `Maksimal ${ATTACHMENT_LIMIT_LABEL} (PDF diutamakan)`}
                 </p>
               </label>
             </div>

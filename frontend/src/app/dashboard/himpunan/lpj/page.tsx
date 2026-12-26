@@ -30,6 +30,9 @@ import { StatusBadge } from '@/components/ui/StatusBadge';
 import { DataTable, DataTableColumn } from '@/components/ui/DataTable';
 import Modal from '@/components/ui/Modal';
 import InlineAlert from '@/components/ui/InlineAlert';
+import EvidenceAttachment from '@/components/ui/EvidenceAttachment';
+import { ATTACHMENT_LIMIT_LABEL, MAX_ATTACHMENT_BYTES, readFileAsDataURL } from '@/lib/file-data-url';
+import { addDaysISO, daysBetween, todayISO } from '@/lib/period-scope';
 import {
   HimpunanProposal,
   HimpunanLpj,
@@ -63,6 +66,8 @@ export default function HimpunanLpjPage() {
   const [capaianIndikator, setCapaianIndikator] = useState('');
   const [kuitansiCount, setKuitansiCount] = useState<number>(1);
   const [berkasFileName, setBerkasFileName] = useState('');
+  // Isi berkas (data URL) yang benar-benar dikirim ke server.
+  const [berkasDataUrl, setBerkasDataUrl] = useState('');
   const [formBudgetLines, setFormBudgetLines] = useState<HimpunanBudgetLine[]>([]);
   const [formFundingSources, setFormFundingSources] = useState<HimpunanFundingSource[]>([]);
   const [formError, setFormError] = useState<string | null>(null);
@@ -70,6 +75,25 @@ export default function HimpunanLpjPage() {
 
   // Form State (Revision)
   const [revisionNotePengurus, setRevisionNotePengurus] = useState('');
+
+  const handleBerkasChange = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    setBerkasFileName('');
+    setBerkasDataUrl('');
+    if (!file) return;
+    if (file.size > MAX_ATTACHMENT_BYTES) {
+      setFormError(`Ukuran berkas melebihi batas ${ATTACHMENT_LIMIT_LABEL}. Kompres bundel LPJ terlebih dahulu.`);
+      e.target.value = '';
+      return;
+    }
+    try {
+      setBerkasDataUrl(await readFileAsDataURL(file));
+      setBerkasFileName(file.name);
+      setFormError(null);
+    } catch (err) {
+      setFormError(getErrorMessage(err));
+    }
+  };
 
   // When Proposal is selected, populate budget lines
   const handleSelectProposal = (propId: string, sourceList: HimpunanProposal[] = proposals) => {
@@ -101,6 +125,7 @@ export default function HimpunanLpjPage() {
     setFormFundingSources(lpj.sumber_dana || []);
     setKuitansiCount(lpj.bukti_kuitansi_count);
     setBerkasFileName('');
+    setBerkasDataUrl('');
     setRevisionNotePengurus('');
     setFormError(null);
   };
@@ -194,6 +219,11 @@ export default function HimpunanLpjPage() {
       setFormError('Tanggal pelaksanaan selesai tidak boleh lebih awal dari tanggal mulai.');
       return;
     }
+    const todayStr = todayISO();
+    if (tglSelesai > todayStr) {
+      setFormError('LPJ hanya dapat diunggah setelah kegiatan selesai dilaksanakan.');
+      return;
+    }
     if (jumlahPeserta <= 0) {
       setFormError('Jumlah peserta realisasi harus lebih dari 0.');
       return;
@@ -206,18 +236,17 @@ export default function HimpunanLpjPage() {
       setFormError('Total realisasi biaya per pos wajib diisi dan lebih dari Rp 0.');
       return;
     }
+    if (!berkasDataUrl) {
+      setFormError('Unggah berkas bundel LPJ & dokumentasi terlebih dahulu.');
+      return;
+    }
 
     const propObj = proposals.find((p) => p.id === selectedProposalId);
 
-    // BPMN: Boundary Event "Tenggat LPJ terlampaui" (14 hari pasca selesai kegiatan)
-    const endDate = new Date(tglSelesai);
-    const deadlineDate = new Date(endDate.getTime() + 14 * 24 * 60 * 60 * 1000);
-    const deadlineStr = deadlineDate.toISOString().split('T')[0];
-    const todayStr = new Date().toISOString().split('T')[0];
-
-    const todayDate = new Date(todayStr);
-    const diffTime = todayDate.getTime() - deadlineDate.getTime();
-    const lateDays = diffTime > 0 ? Math.ceil(diffTime / (1000 * 60 * 60 * 24)) : 0;
+    // BPMN: Boundary Event "Tenggat LPJ terlampaui" (14 hari pasca selesai kegiatan).
+    // Saat login, server menghitung ulang nilai ini; di sini untuk mode demo & pesan audit.
+    const deadlineStr = addDaysISO(tglSelesai, 14);
+    const lateDays = Math.max(0, daysBetween(deadlineStr, todayStr));
 
     const nowIso = new Date().toISOString();
 
@@ -244,7 +273,7 @@ export default function HimpunanLpjPage() {
       total_dana_diterima: totalDanaDiterima,
       anggaran_per_pos: formBudgetLines,
       sumber_dana: formFundingSources,
-      berkas_lpj_url: berkasFileName ? `/uploads/${berkasFileName}` : '/docs/lpj-kegiatan-final.pdf',
+      berkas_lpj_url: berkasDataUrl,
       bukti_kuitansi_count: kuitansiCount,
       tanggal_pengumpulan: todayStr,
       tenggat_pengumpulan: deadlineStr,
@@ -275,6 +304,7 @@ export default function HimpunanLpjPage() {
     setCapaianIndikator('');
     setKuitansiCount(1);
     setBerkasFileName('');
+    setBerkasDataUrl('');
     setFormBudgetLines([]);
     setFormFundingSources([]);
   };
@@ -296,7 +326,7 @@ export default function HimpunanLpjPage() {
       anggaran_per_pos: formBudgetLines,
       sumber_dana: formFundingSources,
       bukti_kuitansi_count: kuitansiCount,
-      berkas_lpj_url: berkasFileName ? `/uploads/${berkasFileName}` : undefined,
+      berkas_lpj_url: berkasDataUrl || undefined,
       catatan_pengurus: revisionNotePengurus,
       aktor_nama: user.nama_lengkap || 'Pengurus Himpunan',
       aktor_peran: currentRole,
@@ -632,12 +662,12 @@ export default function HimpunanLpjPage() {
 
             <div className="md:col-span-2">
               <label className="block font-semibold text-slate-700 mb-1">
-                Unggah Berkas Bundel LPJ &amp; Dokumentasi (PDF/ZIP) <span className="text-rose-500">*</span>
+                Unggah Berkas Bundel LPJ &amp; Dokumentasi (PDF/ZIP, maks. {ATTACHMENT_LIMIT_LABEL}) <span className="text-rose-500">*</span>
               </label>
               <input
                 type="file"
                 accept=".pdf,.zip,.docx"
-                onChange={(e) => setBerkasFileName(e.target.files?.[0]?.name || '')}
+                onChange={handleBerkasChange}
                 className="w-full rounded-lg border border-slate-200 px-3 py-1.5 text-xs file:mr-2 file:rounded-md file:border-0 file:bg-blue-50 file:px-2.5 file:py-1 file:text-xs file:font-semibold file:text-blue-700 hover:file:bg-blue-100"
               />
             </div>
@@ -777,12 +807,12 @@ export default function HimpunanLpjPage() {
 
               <div className="md:col-span-2">
                 <label className="block font-semibold text-slate-700 mb-1">
-                  Unggah Berkas Bundel LPJ Revisi (PDF/ZIP)
+                  Unggah Berkas Bundel LPJ Revisi (PDF/ZIP, maks. {ATTACHMENT_LIMIT_LABEL})
                 </label>
                 <input
                   type="file"
                   accept=".pdf,.zip,.docx"
-                  onChange={(e) => setBerkasFileName(e.target.files?.[0]?.name || '')}
+                  onChange={handleBerkasChange}
                   className="w-full rounded-lg border border-slate-200 px-3 py-1.5 text-xs file:mr-2 file:rounded-md file:border-0 file:bg-blue-50 file:px-2.5 file:py-1 file:text-xs file:font-semibold file:text-blue-700 hover:file:bg-blue-100"
                 />
               </div>
@@ -910,6 +940,15 @@ export default function HimpunanLpjPage() {
               <p className="text-slate-700 leading-relaxed bg-slate-50 p-3 rounded border border-slate-200">
                 {selectedLpjDetail.capaian_indikator}
               </p>
+            </div>
+
+            <div className="rounded-lg border border-slate-200 p-4 space-y-2 bg-white">
+              <h5 className="font-bold text-slate-900">Berkas Bundel LPJ &amp; Dokumentasi:</h5>
+              <EvidenceAttachment
+                url={selectedLpjDetail.berkas_lpj_url}
+                fileName="Bundel LPJ"
+                caption="Diunggah Pengurus Himpunan"
+              />
             </div>
 
             {/* Audit Trail Log History (NF-09) */}

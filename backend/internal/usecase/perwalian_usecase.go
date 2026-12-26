@@ -20,7 +20,8 @@ type PerwalianUsecase interface {
 	VerifyClassReport(id, keputusan, catatan, dosenWaliID, dosenWaliNama string) (*model.ClassPerwalianReport, error)
 	GetAdvisorSessions(kelas, status string) ([]*model.AdvisorSessionNote, error)
 	CreateAdvisorSession(session *model.AdvisorSessionNote) (*model.AdvisorSessionNote, error)
-	GetRecap() (*model.PerwalianRecap, error)
+	// GetRecap merangkum satu periode (semester + tahun akademik); kosong = semua periode.
+	GetRecap(semester, tahunAkademik string) (*model.PerwalianRecap, error)
 }
 
 type perwalianUsecase struct {
@@ -177,14 +178,31 @@ func (u *perwalianUsecase) CreateAdvisorSession(session *model.AdvisorSessionNot
 	return u.repo.CreateAdvisorSession(session)
 }
 
-func (u *perwalianUsecase) GetRecap() (*model.PerwalianRecap, error) {
-	reports, err := u.repo.FindAllClassReports("", "")
+func (u *perwalianUsecase) GetRecap(semester, tahunAkademik string) (*model.PerwalianRecap, error) {
+	allReports, err := u.repo.FindAllClassReports("", "")
 	if err != nil {
 		return nil, err
 	}
-	sessions, err := u.repo.FindAllAdvisorSessions("", "")
+	allSessions, err := u.repo.FindAllAdvisorSessions("", "")
 	if err != nil {
 		return nil, err
+	}
+	// Rekap dihitung per periode agar laporan semester lalu tidak tercampur.
+	inPeriod := func(s, t string) bool {
+		return (semester == "" || strings.EqualFold(s, semester)) &&
+			(tahunAkademik == "" || strings.TrimSpace(t) == strings.TrimSpace(tahunAkademik))
+	}
+	reports := make([]*model.ClassPerwalianReport, 0, len(allReports))
+	for _, r := range allReports {
+		if inPeriod(r.Semester, r.TahunAkademik) {
+			reports = append(reports, r)
+		}
+	}
+	sessions := make([]*model.AdvisorSessionNote, 0, len(allSessions))
+	for _, s := range allSessions {
+		if inPeriod(s.Semester, s.TahunAkademik) {
+			sessions = append(sessions, s)
+		}
 	}
 
 	recap := &model.PerwalianRecap{

@@ -37,6 +37,8 @@ import {
   HimpunanDeviationReport,
 } from '@/lib/types';
 import { formatRupiah } from '@/lib/utils';
+import { academicYearOptions, currentAcademicYear } from '@/lib/academic-period';
+import { useToday } from '@/lib/hooks/useToday';
 import { downloadCsv, printAsPdf } from '@/lib/export-file';
 
 export default function HimpunanAnalisisPage() {
@@ -53,7 +55,10 @@ export default function HimpunanAnalisisPage() {
 
   // Activity-Level & Period State
   const [selectedProkerId, setSelectedProkerId] = useState<string>('');
-  const [selectedPeriod, setSelectedPeriod] = useState<string>('2024/2025');
+  // Kosong = periode kepengurusan berjalan (mengikuti tanggal hari ini).
+  const today = useToday();
+  const [pickedPeriod, setSelectedPeriod] = useState<string>('');
+  const selectedPeriod = pickedPeriod || (today ? currentAcademicYear(today) : '');
   const [thresholdPercent, setThresholdPercent] = useState<number>(15);
 
   const reports = useMemo(
@@ -161,9 +166,8 @@ export default function HimpunanAnalisisPage() {
   };
 
   // Period-filtered Metrics
-  const periodOptions = Array.from(
-    new Set(['2024/2025', '2025/2026', ...prokers.map((p) => p.periode_kepengurusan)])
-  );
+  const dataYears = prokers.map((p) => p.periode_kepengurusan);
+  const periodOptions = today ? academicYearOptions(dataYears, today) : Array.from(new Set(dataYears));
   const periodProkers = prokers.filter((p) => p.periode_kepengurusan === selectedPeriod);
   const periodProkerIds = new Set(periodProkers.map((p) => p.id));
   const periodReports = reports.filter((r) => periodProkerIds.has(r.proker_id));

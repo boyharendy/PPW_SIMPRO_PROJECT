@@ -1,4 +1,5 @@
 import { apiRequest } from '../client';
+import { currentAcademicYear } from '@/lib/academic-period';
 import { API_ENDPOINTS } from '../endpoints';
 import { isDemoMode, localResponse } from '../demo-mode';
 import { storageSync, STORAGE_KEYS } from '@/lib/storage-sync';
@@ -103,7 +104,7 @@ export const ukmService = {
       mahasiswa_nama: data.mahasiswa_nama || '',
       angkatan: data.angkatan || 2023,
       jabatan: data.jabatan || 'ANGGOTA',
-      periode_kepengurusan: data.periode_kepengurusan || '2024/2025',
+      periode_kepengurusan: data.periode_kepengurusan || currentAcademicYear(),
       status: 'MENUNGGU',
       catatan: data.catatan,
       created_at: new Date().toISOString(),

@@ -190,7 +190,7 @@ func SetupRouter(params RouterParams) *gin.Engine {
 				ukm.POST("/directories", middleware.RequireRole(model.RoleAdminProdi, model.RoleKaprodi), params.UkmHandler.CreateDirectory)
 				ukm.PUT("/directories/:id", middleware.RequireRole(model.RoleAdminProdi, model.RoleDosenPembina, model.RoleKaprodi), params.UkmHandler.UpdateDirectory)
 				// Data keanggotaan bersifat pribadi: mahasiswa hanya melihat/mendaftarkan dirinya sendiri.
-				ukm.GET("/memberships", resolveStudent, params.UkmHandler.GetMemberships)
+				ukm.GET("/memberships", middleware.RequireRole(model.RoleMahasiswa, model.RoleKetuaKelas, model.RoleDosenPembina, model.RoleDosen, model.RoleAdminProdi, model.RoleKaprodi), resolveStudent, params.UkmHandler.GetMemberships)
 				ukm.POST("/memberships", middleware.RequireRole(model.RoleMahasiswa, model.RoleAdminProdi, model.RoleDosenPembina, model.RoleKaprodi), resolveStudent, params.UkmHandler.CreateMembership)
 				ukm.POST("/memberships/:id/verify", middleware.RequireRole(model.RoleDosenPembina, model.RoleKaprodi), resolveActor, params.UkmHandler.VerifyMembership)
 				ukm.GET("/recap", params.UkmHandler.GetRecap)
@@ -229,7 +229,9 @@ func SetupRouter(params RouterParams) *gin.Engine {
 				certificateWriters := middleware.RequireRole(model.RoleMahasiswa)
 				// Verifikator selaras SKPL FR-23 s.d. FR-25 (lihat halaman Sertifikat).
 				certificateVerifiers := middleware.RequireRole(model.RoleDosenVerifikator, model.RoleDosenWali, model.RoleDosen, model.RoleKaprodi)
-				sertifikat.GET("", params.SertifikatHandler.GetCertificates)
+				// Sertifikat berisi data pribadi: hanya pemilik (dibatasi ke NIM-nya),
+				// verifikator, dan pengelola prodi.
+				sertifikat.GET("", middleware.RequireRole(model.RoleMahasiswa, model.RoleKetuaKelas, model.RoleDosen, model.RoleDosenVerifikator, model.RoleDosenWali, model.RoleKaprodi, model.RoleAdminProdi), params.SertifikatHandler.GetCertificates)
 				sertifikat.POST("", certificateWriters, params.SertifikatHandler.CreateCertificate)
 				sertifikat.GET("/recap", params.SertifikatHandler.GetRecap)
 				sertifikat.PUT("/:id", certificateWriters, params.SertifikatHandler.UpdateCertificate)

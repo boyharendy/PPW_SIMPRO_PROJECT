@@ -13,7 +13,9 @@ import { beasiswaService } from '@/lib/api/services/beasiswa.service';
 import { getErrorMessage } from '@/lib/api/demo-mode';
 import type { ScholarshipRecipient } from '@/lib/types';
 import { downloadCsv, printAsPdf } from '@/lib/export-file';
-import { getStatusLabel } from '@/lib/utils';
+import { formatDate, getStatusLabel } from '@/lib/utils';
+import { useToday } from '@/lib/hooks/useToday';
+import { toISODate } from '@/lib/period-scope';
 import {
   ArrowLeft,
   FileDown,
@@ -44,7 +46,9 @@ export default function RekapBeasiswaPage() {
   const [loading, setLoading] = useState(true);
   const [filterRisiko, setFilterRisiko] = useState<string>('ALL');
   const [filterJenis, setFilterJenis] = useState<string>('ALL');
-  const [selectedSemester, setSelectedSemester] = useState<string>('2024/2025 Ganjil');
+  // Rekap mencakup seluruh periode penerima yang tercatat.
+  const selectedSemester = 'Seluruh Periode';
+  const today = useToday();
 
   useEffect(() => {
     let active = true;
@@ -317,7 +321,7 @@ export default function RekapBeasiswaPage() {
         <StatCard
           title="Total Mahasiswa Beasiswa"
           value={recipients.length.toString()}
-          description={`Periode ${selectedSemester}`}
+          description="Seluruh periode tercatat"
           icon="Award"
         />
         <StatCard
@@ -472,7 +476,7 @@ export default function RekapBeasiswaPage() {
                   REKAPITULASI PEMENUHAN JAM KARYA MAHASISWA BEASISWA
                 </h4>
                 <p className="text-[10px] text-slate-500 font-sans mt-0.5">
-                  Periode Semester {selectedSemester} • Tanggal Terbit: 3 November 2024
+                  {selectedSemester} • Tanggal Terbit: {today ? formatDate(toISODate(today)) : '-'}
                 </p>
               </div>
 

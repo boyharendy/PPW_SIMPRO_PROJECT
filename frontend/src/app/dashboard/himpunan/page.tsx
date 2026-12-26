@@ -35,11 +35,16 @@ import {
   HimpunanDeviationReport,
 } from '@/lib/types';
 import { formatRupiah, formatDateShort } from '@/lib/utils';
+import { academicYearOptions, currentAcademicYear } from '@/lib/academic-period';
+import { useToday } from '@/lib/hooks/useToday';
 
 export default function HimpunanDashboardPage() {
   const { currentRole } = useUser();
   const { isAuthenticated } = useApp();
-  const [selectedPeriod, setSelectedPeriod] = useState('2024/2025');
+  // Kosong = periode kepengurusan berjalan (mengikuti tanggal hari ini).
+  const today = useToday();
+  const [pickedPeriod, setSelectedPeriod] = useState('');
+  const selectedPeriod = pickedPeriod || (today ? currentAcademicYear(today) : '');
   // Mode demo: service mengembalikan data contoh; mode login: data backend apa adanya.
   const [allProkers, setAllProkers] = useState<HimpunanProker[]>([]);
   const [allProposals, setAllProposals] = useState<HimpunanProposal[]>([]);
@@ -76,9 +81,8 @@ export default function HimpunanDashboardPage() {
     };
   }, [isAuthenticated]);
 
-  const periodOptions = Array.from(
-    new Set(['2024/2025', '2025/2026', '2023/2024', ...allProkers.map((p) => p.periode_kepengurusan)])
-  );
+  const dataYears = allProkers.map((p) => p.periode_kepengurusan);
+  const periodOptions = today ? academicYearOptions(dataYears, today) : Array.from(new Set(dataYears));
 
   const prokers = allProkers.filter((p) => p.periode_kepengurusan === selectedPeriod);
   const periodProkerIds = new Set(prokers.map((p) => p.id));

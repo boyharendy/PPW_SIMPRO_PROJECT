@@ -14,6 +14,7 @@ import { getErrorMessage } from '@/lib/api/demo-mode';
 import { DEMO_STUDENT } from '@/lib/demo-identity';
 import type { ScholarshipRecipient, ScholarshipWorkLog, WorkLogCategory } from '@/lib/types';
 import { formatDate } from '@/lib/utils';
+import { todayISO } from '@/lib/period-scope';
 import {
   ArrowLeft,
   Clock,
@@ -49,7 +50,7 @@ export default function PencatatanJamKaryaPage() {
   const [formError, setFormError] = useState<string | null>(null);
 
   // Form states
-  const [tanggal, setTanggal] = useState('2024-11-03');
+  const [tanggal, setTanggal] = useState('');
   const [jamMulai, setJamMulai] = useState('09:00');
   const [jamSelesai, setJamSelesai] = useState('13:00');
   const [lokasi, setLokasi] = useState('');
@@ -99,7 +100,7 @@ export default function PencatatanJamKaryaPage() {
 
   const handleOpenNewLog = () => {
     setEditingLogId(null);
-    setTanggal('2024-11-03');
+    setTanggal(todayISO());
     setJamMulai('09:00');
     setJamSelesai('13:00');
     setLokasi('');
@@ -115,7 +116,7 @@ export default function PencatatanJamKaryaPage() {
   const handleOpenEditLog = (log: ScholarshipWorkLog) => {
     if (log.status === 'TERVERIFIKASI') return;
     setEditingLogId(log.id);
-    setTanggal(log.tanggal_kegiatan || log.tanggal || '2024-11-03');
+    setTanggal(log.tanggal_kegiatan || log.tanggal || todayISO());
     setKategori(log.kategori || log.kategori_kegiatan || 'ASISTENSI_LAB');
     const rawDesc = log.deskripsi_kegiatan || log.uraian_kegiatan || '';
     const locMatch = rawDesc.match(/^\[([^\]]+)\]\s*(.*)$/);

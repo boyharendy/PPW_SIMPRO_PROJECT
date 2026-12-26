@@ -97,7 +97,7 @@ export const sertifikatService = {
       nomor_sertifikat: data.nomor_sertifikat || '',
       skor_level: data.skor_level || '',
       tanggal_terbit: data.tanggal_terbit || now.split('T')[0],
-      berkas_url: data.berkas_url || '/docs/sertifikat.pdf',
+      berkas_url: data.berkas_url || '',
       is_kedaluwarsa: false,
       is_segera_kedaluwarsa: false,
       created_at: now,

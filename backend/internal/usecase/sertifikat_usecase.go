@@ -101,6 +101,10 @@ func validateCertificateInput(cert *model.StudentCertificate) error {
 	if strings.TrimSpace(cert.MahasiswaNIM) == "" || strings.TrimSpace(cert.JenisSertifikasi) == "" || strings.TrimSpace(cert.NomorSertifikat) == "" {
 		return errors.New("NIM mahasiswa, jenis sertifikasi, dan nomor sertifikat wajib diisi")
 	}
+	// Pengajuan verifikasi harus menyertakan berkas sertifikat asli; draf boleh menyusul.
+	if cert.Status == "MENUNGGU" && (cert.BerkasURL == nil || strings.TrimSpace(*cert.BerkasURL) == "") {
+		return errors.New("unggah berkas sertifikat sebelum mengajukan verifikasi")
+	}
 	return nil
 }
 

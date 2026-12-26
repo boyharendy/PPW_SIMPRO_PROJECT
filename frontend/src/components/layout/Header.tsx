@@ -5,6 +5,8 @@ import { Bell, Menu, ChevronDown, Search } from 'lucide-react';
 import { useState, useRef, useEffect } from 'react';
 import type { Role } from '@/lib/types';
 import { formatDateTime } from '@/lib/utils';
+import { currentPeriodLabel } from '@/lib/academic-period';
+import { useToday } from '@/lib/hooks/useToday';
 
 export const CANONICAL_ROLES: Role[] = [
   'KAPRODI',
@@ -37,6 +39,7 @@ export default function Header() {
   const { user, setActiveRole, notifications, unreadCount, markAsRead, setSidebarOpen } = useApp();
   const [showNotif, setShowNotif] = useState(false);
   const [showRoles, setShowRoles] = useState(false);
+  const today = useToday();
   const notifRef = useRef<HTMLDivElement>(null);
   const rolesRef = useRef<HTMLDivElement>(null);
 
@@ -86,7 +89,7 @@ export default function Header() {
           {/* Academic Period Pill */}
           <div className="hidden md:flex items-center gap-2 rounded-full bg-slate-50 border border-slate-200 px-3.5 py-1.5 text-xs font-semibold text-slate-800 shadow-xs">
             <span className="w-2 h-2 rounded-full bg-emerald-500" />
-            <span>Semester Ganjil 2024/2025</span>
+            <span>{today ? `Semester ${currentPeriodLabel(today)}` : 'Semester berjalan'}</span>
           </div>
 
           {/* Role Switcher */}

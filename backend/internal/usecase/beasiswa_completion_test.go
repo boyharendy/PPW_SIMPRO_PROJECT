@@ -44,7 +44,7 @@ func TestBeasiswa_CompletesWhenTargetHoursVerified(t *testing.T) {
 	if err != nil {
 		t.Fatalf("create work log: %v", err)
 	}
-	if _, err := uc.VerifyWorkLog(log.ID, &model.VerifyWorkLogRequest{Status: "TERVERIFIKASI"}); err != nil {
+	if _, err := uc.VerifyWorkLog(log.ID, &model.VerifyWorkLogRequest{Status: "TERVERIFIKASI"}, ""); err != nil {
 		t.Fatalf("verify work log: %v", err)
 	}
 	if repo.completed != "SELESAI" {

@@ -54,6 +54,9 @@ func (u *himpunanUsecase) CreateProposal(p *model.HimpunanProposal) (*model.Himp
 	if err := u.ensureProposalAllowed(p.ProkerID); err != nil {
 		return nil, err
 	}
+	if !hasFile(p.BerkasProposalURL) {
+		return nil, errors.New("unggah berkas naskah proposal sebelum mengajukan")
+	}
 	created, err := u.repo.CreateProposal(p)
 	if err != nil {
 		return nil, err
@@ -104,6 +107,12 @@ func (u *himpunanUsecase) CreateLpj(l *model.HimpunanLpj) (*model.HimpunanLpj, e
 	}
 	if err := u.ensureLpjAllowed(l); err != nil {
 		return nil, err
+	}
+	if err := applyLpjDeadline(l); err != nil {
+		return nil, err
+	}
+	if !hasFile(l.BerkasLpjURL) {
+		return nil, errors.New("unggah berkas LPJ sebelum mengajukan")
 	}
 	created, err := u.repo.CreateLpj(l)
 	if err != nil {

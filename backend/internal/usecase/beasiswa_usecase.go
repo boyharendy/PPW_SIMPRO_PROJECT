@@ -10,16 +10,18 @@ import (
 )
 
 type BeasiswaUsecase interface {
-	GetRecipients(status string) ([]*model.ScholarshipRecipient, error)
+	// verifikatorID diisi bila peran aktif Dosen Verifikator: data dibatasi ke
+	// penerima yang ditetapkan kepadanya (kosong = tidak dibatasi).
+	GetRecipients(status, verifikatorID string) ([]*model.ScholarshipRecipient, error)
 	CreateRecipient(rec *model.ScholarshipRecipient) (*model.ScholarshipRecipient, error)
 	UpdateRecipientStatus(id, status string) (*model.ScholarshipRecipient, error)
-	GetWorkLogs(penerimaID, nim, status string) ([]*model.WorkLog, error)
+	GetWorkLogs(penerimaID, nim, status, verifikatorID string) ([]*model.WorkLog, error)
 	// CreateWorkLog dan UpdateWorkLog menerima ownerNIM (NIM mahasiswa yang
 	// login) agar log hanya bisa dibuat/diubah untuk beasiswa miliknya sendiri.
 	CreateWorkLog(log *model.WorkLog, ownerNIM string) (*model.WorkLog, error)
 	UpdateWorkLog(id string, log *model.WorkLog, ownerNIM string) (*model.WorkLog, error)
-	VerifyWorkLog(id string, req *model.VerifyWorkLogRequest) (*model.WorkLog, error)
-	GetRecap() (*model.BeasiswaRecap, error)
+	VerifyWorkLog(id string, req *model.VerifyWorkLogRequest, verifikatorID string) (*model.WorkLog, error)
+	GetRecap(verifikatorID string) (*model.BeasiswaRecap, error)
 }
 
 type beasiswaUsecase struct {
@@ -30,19 +32,49 @@ func NewBeasiswaUsecase(repo repository.BeasiswaRepository) BeasiswaUsecase {
 	return &beasiswaUsecase{repo: repo}
 }
 
-func (u *beasiswaUsecase) GetRecipients(status string) ([]*model.ScholarshipRecipient, error) {
-	return u.repo.FindAllRecipients(status)
+func (u *beasiswaUsecase) GetRecipients(status, verifikatorID string) ([]*model.ScholarshipRecipient, error) {
+	list, err := u.repo.FindAllRecipients(status)
+	if err != nil || verifikatorID == "" {
+		return list, err
+	}
+	owned := make([]*model.ScholarshipRecipient, 0, len(list))
+	for _, r := range list {
+		if verifierCanHandle(r, verifikatorID) {
+			owned = append(owned, r)
+		}
+	}
+	return owned, nil
 }
 
 func (u *beasiswaUsecase) CreateRecipient(rec *model.ScholarshipRecipient) (*model.ScholarshipRecipient, error) {
 	if strings.TrimSpace(rec.MahasiswaNIM) == "" || strings.TrimSpace(rec.JenisBeasiswa) == "" {
 		return nil, errors.New("NIM mahasiswa dan jenis beasiswa wajib diisi")
 	}
+	if rec.KewajibanJam <= 0 {
+		return nil, errors.New("kewajiban jam karya harus lebih dari 0")
+	}
+	if err := u.ensureNotDuplicateRecipient(rec); err != nil {
+		return nil, err
+	}
 	return u.repo.CreateRecipient(rec)
 }
 
-func (u *beasiswaUsecase) GetWorkLogs(penerimaID, nim, status string) ([]*model.WorkLog, error) {
-	return u.repo.FindAllWorkLogs(penerimaID, nim, status)
+func (u *beasiswaUsecase) GetWorkLogs(penerimaID, nim, status, verifikatorID string) ([]*model.WorkLog, error) {
+	logs, err := u.repo.FindAllWorkLogs(penerimaID, nim, status)
+	if err != nil {
+		return nil, err
+	}
+	allowed, err := u.allowedRecipients(verifikatorID)
+	if err != nil || allowed == nil {
+		return logs, err
+	}
+	owned := make([]*model.WorkLog, 0, len(logs))
+	for _, l := range logs {
+		if allowed[l.PenerimaID] {
+			owned = append(owned, l)
+		}
+	}
+	return owned, nil
 }
 
 func (u *beasiswaUsecase) UpdateRecipientStatus(id, status string) (*model.ScholarshipRecipient, error) {
@@ -58,6 +90,9 @@ func (u *beasiswaUsecase) UpdateRecipientStatus(id, status string) (*model.Schol
 	}
 	if existing == nil {
 		return nil, notFound("penerima beasiswa tidak ditemukan")
+	}
+	if err := ensureStatusTransition(existing, status); err != nil {
+		return nil, err
 	}
 	return u.repo.UpdateRecipientStatus(id, status)
 }
@@ -112,7 +147,7 @@ func (u *beasiswaUsecase) UpdateWorkLog(id string, log *model.WorkLog, ownerNIM 
 	return u.repo.UpdateWorkLog(id, log)
 }
 
-func (u *beasiswaUsecase) VerifyWorkLog(id string, req *model.VerifyWorkLogRequest) (*model.WorkLog, error) {
+func (u *beasiswaUsecase) VerifyWorkLog(id string, req *model.VerifyWorkLogRequest, verifikatorID string) (*model.WorkLog, error) {
 	status := strings.ToUpper(strings.TrimSpace(req.Status))
 	if status != "TERVERIFIKASI" && status != "DITOLAK" {
 		return nil, errors.New("status verifikasi harus TERVERIFIKASI atau DITOLAK")
@@ -126,6 +161,15 @@ func (u *beasiswaUsecase) VerifyWorkLog(id string, req *model.VerifyWorkLogReque
 	}
 	if existing == nil {
 		return nil, notFound("log jam karya tidak ditemukan")
+	}
+	if verifikatorID != "" {
+		recipient, err := u.repo.FindRecipientByID(existing.PenerimaID)
+		if err != nil {
+			return nil, err
+		}
+		if !verifierCanHandle(recipient, verifikatorID) {
+			return nil, accessDenied("mahasiswa ini tidak ditetapkan kepada Anda sebagai dosen verifikator")
+		}
 	}
 	if existing.Status != "MENUNGGU" {
 		return nil, invalidState("hanya log berstatus MENUNGGU yang dapat diverifikasi")
@@ -159,12 +203,12 @@ func (u *beasiswaUsecase) completeIfTargetReached(penerimaID string) error {
 	return nil
 }
 
-func (u *beasiswaUsecase) GetRecap() (*model.BeasiswaRecap, error) {
-	recs, err := u.repo.FindAllRecipients("")
+func (u *beasiswaUsecase) GetRecap(verifikatorID string) (*model.BeasiswaRecap, error) {
+	recs, err := u.GetRecipients("", verifikatorID)
 	if err != nil {
 		return nil, err
 	}
-	logs, err := u.repo.FindAllWorkLogs("", "", "")
+	logs, err := u.GetWorkLogs("", "", "", verifikatorID)
 	if err != nil {
 		return nil, err
 	}

@@ -11,6 +11,7 @@ import SanctionDetailModal from '@/components/pelanggaran/SanctionDetailModal';
 import { useApp, useUser } from '@/lib/context';
 import { pelanggaranService } from '@/lib/api';
 import { getErrorMessage } from '@/lib/api/demo-mode';
+import { todayISO } from '@/lib/period-scope';
 import { DEMO_STUDENT } from '@/lib/demo-identity';
 import InlineAlert from '@/components/ui/InlineAlert';
 import type { SanctionActivityLog, StudentViolation } from '@/lib/types';
@@ -79,7 +80,7 @@ export default function SanksiSayaPage() {
     : [];
 
   // Form states
-  const [tanggal, setTanggal] = useState('2024-11-03');
+  const [tanggal, setTanggal] = useState(todayISO);
   const [durasiJam, setDurasiJam] = useState('4');
   const [lokasi, setLokasi] = useState('');
   const [uraian, setUraian] = useState('');

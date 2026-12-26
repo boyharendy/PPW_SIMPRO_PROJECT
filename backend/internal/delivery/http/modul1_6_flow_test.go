@@ -2,7 +2,9 @@ package http_test
 
 import (
 	"net/http"
+	"net/http/httptest"
 	"testing"
+	"time"
 
 	"simpro-backend/internal/model"
 	"simpro-backend/internal/repository"
@@ -47,7 +49,8 @@ func TestModul1_6_HimpunanProkerFollowsProposalAndLpj(t *testing.T) {
 		t.Fatalf("new proker must start TERDAFTAR, got %s", s)
 	}
 
-	w = doJSONReq(r, http.MethodPost, "/api/v1/himpunan/proposals", pengurus, map[string]interface{}{"proker_id": prokerID, "nomor_surat": "001/UJI"})
+	expectCode(doJSONReq(r, http.MethodPost, "/api/v1/himpunan/proposals", pengurus, map[string]interface{}{"proker_id": prokerID, "nomor_surat": "001/UJI"}), http.StatusBadRequest, "proposal without file")
+	w = doJSONReq(r, http.MethodPost, "/api/v1/himpunan/proposals", pengurus, map[string]interface{}{"proker_id": prokerID, "nomor_surat": "001/UJI", "berkas_proposal_url": testFile})
 	expectCode(w, http.StatusCreated, "create proposal")
 	var proposal map[string]interface{}
 	decodeData(t, w, &proposal)
@@ -72,13 +75,33 @@ func TestModul1_6_HimpunanProkerFollowsProposalAndLpj(t *testing.T) {
 		t.Fatalf("after approval expected PROPOSAL_DISETUJUI, got %s", s)
 	}
 
-	w = doJSONReq(r, http.MethodPost, "/api/v1/himpunan/lpjs", pengurus, map[string]interface{}{"proposal_id": proposalID})
+	tomorrow := time.Now().AddDate(0, 0, 1).Format("2006-01-02")
+	expectCode(doJSONReq(r, http.MethodPost, "/api/v1/himpunan/lpjs", pengurus, map[string]interface{}{"proposal_id": proposalID}), http.StatusBadRequest, "LPJ without end date")
+	expectCode(doJSONReq(r, http.MethodPost, "/api/v1/himpunan/lpjs", pengurus, map[string]interface{}{"proposal_id": proposalID, "tanggal_pelaksanaan_selesai": tomorrow}), http.StatusBadRequest, "LPJ before the activity ends")
+
+	// Kegiatan selesai 20 hari lalu: tenggat 14 hari, jadi terlambat 6 hari —
+	// dihitung server walau klien mengaku tepat waktu.
+	selesai := time.Now().AddDate(0, 0, -20).Format("2006-01-02")
+	expectCode(doJSONReq(r, http.MethodPost, "/api/v1/himpunan/lpjs", pengurus, map[string]interface{}{"proposal_id": proposalID, "tanggal_pelaksanaan_selesai": selesai}), http.StatusBadRequest, "LPJ without file")
+	w = doJSONReq(r, http.MethodPost, "/api/v1/himpunan/lpjs", pengurus, map[string]interface{}{
+		"proposal_id":                 proposalID,
+		"tanggal_pelaksanaan_selesai": selesai,
+		"berkas_lpj_url":              testFile,
+		"tenggat_pengumpulan":         "2099-12-31",
+		"hari_keterlambatan":          0,
+	})
 	expectCode(w, http.StatusCreated, "create LPJ")
 	var lpj map[string]interface{}
 	decodeData(t, w, &lpj)
 	lpjID, _ := lpj["id"].(string)
 	if lpj["proker_id"] != prokerID {
 		t.Fatalf("LPJ must follow the proposal's proker, got %v", lpj["proker_id"])
+	}
+	if late, _ := lpj["hari_keterlambatan"].(float64); late != 6 {
+		t.Fatalf("expected 6 days late computed by server, got %v (tenggat %v)", lpj["hari_keterlambatan"], lpj["tenggat_pengumpulan"])
+	}
+	if lpj["tenggat_pengumpulan"] != time.Now().AddDate(0, 0, -6).Format("2006-01-02") {
+		t.Fatalf("deadline must be end date + 14 days, got %v", lpj["tenggat_pengumpulan"])
 	}
 	if s := prokerStatus(prokerID); s != "LPJ_DIAJUKAN" {
 		t.Fatalf("after LPJ expected LPJ_DIAJUKAN, got %s", s)
@@ -163,6 +186,51 @@ func TestModul1_6_UkmDirectoryUpdateKeepsContacts(t *testing.T) {
 		return
 	}
 	t.Fatal("ukm-1 not found")
+}
+
+// requireCode menghentikan test bila kode status respons tidak sesuai.
+// testFile: berkas lampiran minimal (PDF kosong) dalam bentuk data URL.
+const testFile = "data:application/pdf;base64,JVBERi0xLjQK"
+
+func requireCode(t *testing.T, w *httptest.ResponseRecorder, want int, what string) {
+	t.Helper()
+	if w.Code != want {
+		t.Fatalf("%s: expected %d, got %d: %s", what, want, w.Code, w.Body.String())
+	}
+}
+
+// Rekap perwalian dihitung per periode, tidak mencampur semester lain.
+func TestModul1_6_PerwalianRecapPerPeriod(t *testing.T) {
+	r, secret := setupModul16Router(t)
+	wali := makeRoleToken(t, secret, model.RoleDosenWali)
+	recap := func(query string) map[string]interface{} {
+		w := doJSONReq(r, http.MethodGet, "/api/v1/perwalian/recap"+query, wali, nil)
+		requireCode(t, w, http.StatusOK, "recap "+query)
+		var out map[string]interface{}
+		decodeData(t, w, &out)
+		return out
+	}
+	all := recap("")["total_laporan_kelas"].(float64)
+	if all == 0 {
+		t.Fatal("seed data must contain class reports")
+	}
+	if n := recap("?semester=GENAP&tahun_akademik=2099/2100")["total_laporan_kelas"].(float64); n != 0 {
+		t.Fatalf("empty period must report 0 classes, got %v", n)
+	}
+	if n := recap("?semester=GANJIL&tahun_akademik=2024/2025")["total_laporan_kelas"].(float64); n == 0 || n > all {
+		t.Fatalf("period recap must be a subset of all reports, got %v of %v", n, all)
+	}
+}
+
+// Daftar sertifikat & keanggotaan UKM berisi data pribadi: peran lain ditolak.
+func TestModul1_6_PersonalListsRequireRole(t *testing.T) {
+	r, secret := setupModul16Router(t)
+	pengurus := makeRoleToken(t, secret, model.RolePengurusHimpunan)
+	admin := makeRoleToken(t, secret, model.RoleAdminProdi)
+	for _, path := range []string{"/api/v1/sertifikat", "/api/v1/ukm/memberships"} {
+		requireCode(t, doJSONReq(r, http.MethodGet, path, pengurus, nil), http.StatusForbidden, "PENGURUS_HIMPUNAN "+path)
+		requireCode(t, doJSONReq(r, http.MethodGet, path, admin, nil), http.StatusOK, "ADMIN_PRODI "+path)
+	}
 }
 
 // Nama verifikator yang tersimpan berasal dari akun, bukan isian form.

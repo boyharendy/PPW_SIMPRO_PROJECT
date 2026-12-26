@@ -12,7 +12,8 @@ import { useApp, useUser } from '@/lib/context';
 import { perwalianService } from '@/lib/api/services/perwalian.service';
 import { getErrorMessage } from '@/lib/api/demo-mode';
 import { DEMO_STUDENT } from '@/lib/demo-identity';
-import { CURRENT_PERIOD_LABEL, CURRENT_SEMESTER, CURRENT_TAHUN_AKADEMIK, isCurrentPeriod } from '@/lib/academic-period';
+import { daysBetween, isInPeriod, perwalianDeadline, toISODate, useActivePeriod } from '@/lib/period-scope';
+import { useToday } from '@/lib/hooks/useToday';
 import type {
   ClassPerwalianReport,
   DosenWaliSessionReport,
@@ -79,7 +80,9 @@ export default function LaporanPerwalianPage() {
     currentRole === 'KAPRODI' || currentRole === 'ADMIN_PRODI' || currentRole === 'DOSEN_WALI';
 
   // Filter state
-  const [selectedSemester, setSelectedSemester] = useState<string>('2024/2025 GANJIL');
+  // Periode berjalan (null sampai halaman terpasang di peramban).
+  const period = useActivePeriod();
+  const today = useToday();
   const [selectedAngkatan, setSelectedAngkatan] = useState<string>('ALL');
   const [selectedStatus, setSelectedStatus] = useState<string>('ALL');
 
@@ -104,7 +107,7 @@ export default function LaporanPerwalianPage() {
   const ownAngkatan = isKetuaKelas ? (isAuthenticated ? ownReport?.angkatan : DEMO_STUDENT.angkatan) : undefined;
   // Satu laporan per kelas per semester: bila sudah ada, Ketua Kelas melanjutkan laporan itu.
   const currentPeriodReport = isKetuaKelas
-    ? classReports.find(isCurrentPeriod)
+    ? classReports.find((r) => isInPeriod(r, period))
     : undefined;
   const canContinueCurrent =
     !!currentPeriodReport && ['DRAF', 'BELUM', 'REVISI'].includes(currentPeriodReport.status);
@@ -117,6 +120,11 @@ export default function LaporanPerwalianPage() {
   }, [rawDosenSessions, isAuthenticated, isDosenWali, user?.id]);
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState<string | null>(null);
+  // Statistik & monitoring hanya untuk periode berjalan; tabel tetap menampilkan riwayat.
+  const periodReports = classReports.filter((r) => isInPeriod(r, period));
+  const periodSessions = dosenSessions.filter((s) => isInPeriod(s, period));
+  const deadlineISO = period ? perwalianDeadline(period) : null;
+  const daysToDeadline = deadlineISO && today ? daysBetween(toISODate(today), deadlineISO) : null;
 
   useEffect(() => {
     let active = true;
@@ -213,9 +221,9 @@ export default function LaporanPerwalianPage() {
   const [formSessKelas, setFormSessKelas] = useState('');
   const [sessionFormError, setSessionFormError] = useState<string | null>(null);
   const [formSessType, setFormSessType] = useState<PerwalianSessionType>('AWAL_SEMESTER');
-  const [formSessTanggal, setFormSessTanggal] = useState('2024-11-03');
-  const [formSessTotalMhs, setFormSessTotalMhs] = useState('35');
-  const [formSessHadirMhs, setFormSessHadirMhs] = useState('33');
+  const [formSessTanggal, setFormSessTanggal] = useState('');
+  const [formSessTotalMhs, setFormSessTotalMhs] = useState('');
+  const [formSessHadirMhs, setFormSessHadirMhs] = useState('');
   const [formSessTopik, setFormSessTopik] = useState('');
   const [formSessRekomendasi, setFormSessRekomendasi] = useState('');
   const [formSessTindakLanjut, setFormSessTindakLanjut] = useState('');
@@ -288,7 +296,11 @@ export default function LaporanPerwalianPage() {
 
   // Handle submit Ketua Kelas
   const handleSaveClassReport = async (statusToSave: PerwalianStatus) => {
-    if (!isKetuaKelas) return;
+    if (!isKetuaKelas || !period) return;
+    if (statusToSave === 'TERKIRIM' && !formKondisiUmum.trim()) {
+      setClassFormError('Isi kondisi umum kelas sebelum mengirim laporan ke Dosen Wali.');
+      return;
+    }
     const kelas = formKelas.trim().toUpperCase();
     if (!KELAS_PATTERN.test(kelas)) {
       setClassFormError('Format kelas belum sesuai. Gunakan pola PRODI-ANGKATAN-ROMBEL, contoh: IF-2022-A.');
@@ -300,10 +312,10 @@ export default function LaporanPerwalianPage() {
     const payload = {
       kelas,
       angkatan,
-      kondisi_umum: formKondisiUmum || 'Perkuliahan berjalan lancar dan mahasiswa aktif mengikuti sesi perkuliahan.',
+      kondisi_umum: formKondisiUmum.trim(),
       kendala_akademik: formKendalaAkademik || 'Tidak ada kendala akademik mayor.',
       kendala_non_akademik: formKendalaNonAkademik || 'Tidak ada kendala sarana prasarana.',
-      aspirasi_mahasiswa: formAspirasi || 'Mohon materi kuliah tetap diunggah ke portal tepat waktu.',
+      aspirasi_mahasiswa: formAspirasi.trim(),
       mahasiswa_perhatian: validAttentionStudents,
       status: statusToSave,
     };
@@ -316,8 +328,8 @@ export default function LaporanPerwalianPage() {
         // Saat login, NIM ketua kelas diisi server dari profil akun (bukan dari klien).
         const { data: saved } = await perwalianService.createClassReport({
           ...payload,
-          semester: CURRENT_SEMESTER,
-          tahun_akademik: CURRENT_TAHUN_AKADEMIK,
+          semester: period.semester,
+          tahun_akademik: period.tahun_akademik,
           ketua_kelas_nim: isAuthenticated ? undefined : DEMO_STUDENT.nim,
           ketua_kelas_nama: user?.nama_lengkap || DEMO_STUDENT.nama,
           // Dosen wali tercatat saat ia meninjau laporan (nama diambil dari akunnya).
@@ -347,10 +359,24 @@ export default function LaporanPerwalianPage() {
 
   // Handle submit Dosen Wali Session
   const handleSaveSession = async () => {
-    if (!isDosenWali) return;
+    if (!isDosenWali || !period) return;
     const sessKelas = formSessKelas.trim().toUpperCase();
     if (!KELAS_PATTERN.test(sessKelas)) {
       setSessionFormError('Format kelas belum sesuai. Gunakan pola PRODI-ANGKATAN-ROMBEL, contoh: IF-2022-A.');
+      return;
+    }
+    const totalMhs = parseInt(formSessTotalMhs, 10);
+    const hadirMhs = parseInt(formSessHadirMhs, 10);
+    if (!formSessTanggal) {
+      setSessionFormError('Isi tanggal pelaksanaan sesi bimbingan.');
+      return;
+    }
+    if (!(totalMhs > 0) || Number.isNaN(hadirMhs) || hadirMhs < 0 || hadirMhs > totalMhs) {
+      setSessionFormError('Isi total mahasiswa dan jumlah hadir dengan benar (jumlah hadir tidak melebihi total).');
+      return;
+    }
+    if (!formSessTopik.trim()) {
+      setSessionFormError('Topik bahasan sesi bimbingan wajib diisi.');
       return;
     }
     setSessionFormError(null);
@@ -361,16 +387,16 @@ export default function LaporanPerwalianPage() {
         dosen_wali_nama: user?.nama_lengkap || 'Dr. Eng. Hendra Wijaya, M.Sc.',
         kelas: sessKelas,
         angkatan: parseInt(sessKelas.split('-')[1]),
-        semester: CURRENT_SEMESTER,
-        tahun_akademik: CURRENT_TAHUN_AKADEMIK,
+        semester: period.semester,
+        tahun_akademik: period.tahun_akademik,
         sesi: formSessType,
         tanggal_sesi: formSessTanggal,
-        total_mahasiswa: parseInt(formSessTotalMhs) || 35,
-        hadir_mahasiswa: parseInt(formSessHadirMhs) || 33,
-        topik_bahasan: formSessTopik || 'Evaluasi Kemajuan Akademik dan Bimbingan Rencana Studi Semester',
+        total_mahasiswa: totalMhs,
+        hadir_mahasiswa: hadirMhs,
+        topik_bahasan: formSessTopik.trim(),
         catatan_per_mahasiswa: validNotes,
-        rekomendasi: formSessRekomendasi || 'Tingkatkan keterlibatan mahasiswa dalam kegiatan akademik dan pengayaan.',
-        rencana_tindak_lanjut: formSessTindakLanjut || 'Konsultasi lanjutan terjadwal pada pekan ke-12 perkuliahan.',
+        rekomendasi: formSessRekomendasi.trim(),
+        rencana_tindak_lanjut: formSessTindakLanjut.trim(),
         status: 'SELESAI',
       });
 
@@ -433,7 +459,7 @@ export default function LaporanPerwalianPage() {
 
   // Kirim Pengingat Massal
   const handleSendBroadcastReminder = () => {
-    const unverifiedClasses = classReports.filter((r) => r.status !== 'TERVERIFIKASI');
+    const unverifiedClasses = periodReports.filter((r) => r.status !== 'TERVERIFIKASI');
     const newLogs: ReminderLog[] = unverifiedClasses.map((r) => ({
       id: `rem-${Date.now()}-${r.id}`,
       waktu: new Date().toISOString().replace('T', ' ').substring(0, 16),
@@ -689,6 +715,7 @@ export default function LaporanPerwalianPage() {
               <button
                 onClick={() => {
                   setSessionFormError(null);
+                  if (today && !formSessTanggal) setFormSessTanggal(toISODate(today));
                   setShowCreateSessionModal(true);
                 }}
                 className="inline-flex items-center gap-1.5 rounded-lg bg-emerald-600 px-4 py-2 text-xs font-semibold text-white hover:bg-emerald-700 shadow-xs transition-colors"
@@ -705,11 +732,11 @@ export default function LaporanPerwalianPage() {
       <InlineAlert message={loadError} onDismiss={() => setLoadError(null)} />
 
       {/* Pengingat otomatis untuk Ketua Kelas selama laporan semester ini belum dikirim */}
-      {isKetuaKelas && !loading && !loadError && !currentPeriodReport && (
+      {isKetuaKelas && period && !loading && !loadError && !currentPeriodReport && (
         <div className="flex items-start gap-3 rounded-xl border border-amber-200 bg-amber-50 p-4 text-amber-900">
           <AlertTriangle className="h-5 w-5 shrink-0 text-amber-600" />
           <div className="text-xs sm:text-sm">
-            <p className="font-semibold">Laporan perwalian {CURRENT_PERIOD_LABEL} belum diisi.</p>
+            <p className="font-semibold">Laporan perwalian {period.label} belum diisi.</p>
             <p className="mt-0.5 text-amber-800">Isi kondisi kelas lalu kirim ke Dosen Wali agar kelas Anda tercatat di rekap prodi.</p>
           </div>
         </div>
@@ -744,26 +771,26 @@ export default function LaporanPerwalianPage() {
       <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4">
         <StatCard
           title="Total Laporan Kelas"
-          value={classReports.length.toString()}
-          description="Semester Ganjil 2024/2025"
+          value={periodReports.length.toString()}
+          description={period?.label ?? 'Semester berjalan'}
           icon="Users"
         />
         <StatCard
           title="Terverifikasi Dosen"
-          value={classReports.filter((r) => r.status === 'TERVERIFIKASI').length.toString()}
+          value={periodReports.filter((r) => r.status === 'TERVERIFIKASI').length.toString()}
           description="Telah ditinjau resmi dosen wali"
           icon="CheckCircle2"
         />
         <StatCard
           title="Menunggu Tinjauan"
-          value={classReports.filter((r) => r.status === 'TERKIRIM').length.toString()}
+          value={periodReports.filter((r) => r.status === 'TERKIRIM').length.toString()}
           description="Menunggu persetujuan dosen wali"
           icon="Clock"
         />
         <StatCard
           title="Sesi Bimbingan Selesai"
-          value={dosenSessions.length.toString()}
-          description="Tercatat di sistem perwalian"
+          value={periodSessions.filter((s) => s.status === 'SELESAI').length.toString()}
+          description="Notulen tercatat semester ini"
           icon="BookOpen"
         />
       </div>
@@ -889,13 +916,25 @@ export default function LaporanPerwalianPage() {
             <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
               <div>
                 <span className="text-[11px] font-bold uppercase tracking-wider text-blue-700 bg-white border border-blue-200 px-2.5 py-1 rounded-full">
-                  Periode Semester Ganjil 2024/2025
+                  Periode {period?.label ?? 'semester berjalan'}
                 </span>
                 <h3 className="text-lg font-bold text-slate-900 mt-2">
                   Tenggat Pelaporan Perwalian Tengah Semester
                 </h3>
                 <p className="text-xs text-slate-600 mt-1 max-w-2xl">
-                  Batas akhir penyampaian laporan Ketua Kelas dan verifikasi Dosen Wali adalah <strong>15 November 2024 (Pukul 23:59 WIB)</strong>. Sisa waktu 12 hari kalender.
+                  {deadlineISO ? (
+                    <>
+                      Batas akhir penyampaian laporan Ketua Kelas dan verifikasi Dosen Wali adalah{' '}
+                      <strong>{formatDate(deadlineISO)} (Pukul 23:59 WIB)</strong>.{' '}
+                      {daysToDeadline === null
+                        ? ''
+                        : daysToDeadline >= 0
+                          ? `Sisa waktu ${daysToDeadline} hari kalender.`
+                          : `Tenggat sudah lewat ${Math.abs(daysToDeadline)} hari.`}
+                    </>
+                  ) : (
+                    'Memuat tenggat pelaporan semester berjalan...'
+                  )}
                 </p>
               </div>
 
@@ -935,7 +974,14 @@ export default function LaporanPerwalianPage() {
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-slate-100 text-slate-800">
-                  {classReports.map((r) => (
+                  {periodReports.length === 0 && (
+                    <tr>
+                      <td colSpan={6} className="p-4 text-center text-slate-500">
+                        Belum ada laporan kelas untuk {period?.label ?? 'semester berjalan'}.
+                      </td>
+                    </tr>
+                  )}
+                  {periodReports.map((r) => (
                     <tr key={r.id} className="hover:bg-slate-50/70">
                       <td className="p-3 font-semibold">
                         {r.kelas} <span className="text-slate-400 font-normal">({r.angkatan})</span>
@@ -946,9 +992,18 @@ export default function LaporanPerwalianPage() {
                         <StatusBadge status={r.status} size="sm" />
                       </td>
                       <td className="p-3">
-                        <span className="font-semibold text-emerald-700 bg-emerald-50 border border-emerald-200 px-2 py-0.5 rounded-full text-[11px]">
-                          Terselenggara (2 Sesi)
-                        </span>
+                        {(() => {
+                          const count = periodSessions.filter((s) => s.kelas === r.kelas).length;
+                          return count > 0 ? (
+                            <span className="font-semibold text-emerald-700 bg-emerald-50 border border-emerald-200 px-2 py-0.5 rounded-full text-[11px]">
+                              Terselenggara ({count} Sesi)
+                            </span>
+                          ) : (
+                            <span className="font-semibold text-amber-700 bg-amber-50 border border-amber-200 px-2 py-0.5 rounded-full text-[11px]">
+                              Belum ada sesi
+                            </span>
+                          );
+                        })()}
                       </td>
                       <td className="p-3 text-right">
                         <button
@@ -1259,7 +1314,7 @@ export default function LaporanPerwalianPage() {
               />
             </div>
             <div>
-              <label className="block text-xs font-bold text-slate-700 mb-1">Total Mahasiswa</label>
+              <label className="block text-xs font-bold text-slate-700 mb-1">Total Mahasiswa *</label>
               <input
                 type="number"
                 value={formSessTotalMhs}

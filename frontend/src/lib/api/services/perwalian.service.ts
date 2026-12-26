@@ -3,6 +3,7 @@ import { API_ENDPOINTS } from '../endpoints';
 import { isDemoMode, localResponse } from '../demo-mode';
 import { storageSync, STORAGE_KEYS } from '@/lib/storage-sync';
 import { mockClassPerwalianReports, mockDosenWaliSessions } from '@/lib/mock-data';
+import { currentAcademicYear, currentSemester } from '@/lib/academic-period';
 import type { ApiResponse } from '@/lib/types/api';
 import type { ClassPerwalianReport, DosenWaliSessionReport } from '@/lib/types';
 
@@ -60,8 +61,8 @@ export const perwalianService = {
       const now = new Date().toISOString();
       const report: ClassPerwalianReport = {
         id: `pw-${Date.now()}`,
-        semester: 'GANJIL',
-        tahun_akademik: '2024/2025',
+        semester: currentSemester(),
+        tahun_akademik: currentAcademicYear(),
         ketua_kelas_nim: '',
         ketua_kelas_nama: '',
         dosen_wali_id: '',

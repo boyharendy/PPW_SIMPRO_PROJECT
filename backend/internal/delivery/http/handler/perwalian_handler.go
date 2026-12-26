@@ -162,7 +162,7 @@ func (h *PerwalianHandler) CreateAdvisorSession(c *gin.Context) {
 }
 
 func (h *PerwalianHandler) GetRecap(c *gin.Context) {
-	recap, err := h.usecase.GetRecap()
+	recap, err := h.usecase.GetRecap(c.Query("semester"), c.Query("tahun_akademik"))
 	if err != nil {
 		response.InternalServerError(c, "Gagal mengambil rekap perwalian: "+err.Error())
 		return

@@ -24,7 +24,7 @@ import { useApp, useUser } from '@/lib/context';
 import { dashboardAccess, dashboardVerifier, useDashboardData } from '@/lib/dashboard-data';
 import { ROLE_LABELS } from '@/components/layout/Header';
 import { formatDate, getStatusLabel } from '@/lib/utils';
-import { CURRENT_PERIOD_LABEL, isCurrentPeriod } from '@/lib/academic-period';
+import { isInPeriod, useActivePeriod } from '@/lib/period-scope';
 
 interface QueueItem {
   id: string;
@@ -86,6 +86,7 @@ export default function DashboardPage() {
   const canAccessPelanggaran = access.pelanggaran;
   // Jumlah kartu berbeda per peran (1, 3, 4, atau 6): pilih kolom agar tidak ada kartu yatim.
   const kpiCount = Object.values(access).filter(Boolean).length;
+  const period = useActivePeriod();
   const kpiGridCols = kpiCount === 4 ? 'lg:grid-cols-4' : kpiCount === 1 ? 'lg:grid-cols-2' : 'lg:grid-cols-3';
 
   // Antrean: peran verifikator melihat pekerjaan yang harus diputus; peran lain
@@ -141,8 +142,8 @@ export default function DashboardPage() {
     );
   } else if (currentRole === 'KETUA_KELAS') {
     // Pengingat otomatis: laporan semester berjalan belum dibuat.
-    if (!loading && !data.perwalian.some(isCurrentPeriod)) {
-      queue.push({ id: 'pw-current-missing', label: 'Laporan Perwalian', tone: TONE.amber, title: 'Laporan semester ini belum diisi', subtitle: `Kirim laporan kelas untuk ${CURRENT_PERIOD_LABEL}`, href: '/dashboard/perwalian', action: 'Isi' });
+    if (period && !loading && !data.perwalian.some((r) => isInPeriod(r, period))) {
+      queue.push({ id: 'pw-current-missing', label: 'Laporan Perwalian', tone: TONE.amber, title: 'Laporan semester ini belum diisi', subtitle: `Kirim laporan kelas untuk ${period.label}`, href: '/dashboard/perwalian', action: 'Isi' });
     }
     data.perwalian.filter((r) => r.status !== 'TERVERIFIKASI').forEach((r) =>
       queue.push({ id: `pw-${r.id}`, label: 'Laporan Perwalian', tone: TONE.blue, title: `Kelas ${r.kelas}`, subtitle: getStatusLabel(r.status), href: '/dashboard/perwalian', action: r.status === 'REVISI' ? 'Perbaiki' : 'Lihat' })
@@ -181,7 +182,7 @@ export default function DashboardPage() {
             <div className="flex items-center gap-2 flex-wrap">
               <span className="inline-flex items-center gap-1.5 rounded-full bg-slate-100 px-3 py-1 text-xs font-medium text-slate-700 border border-slate-200">
                 <Calendar className="h-3.5 w-3.5 text-slate-500" />
-                Semester Ganjil 2024/2025
+                {period?.label ?? 'Semester berjalan'}
               </span>
               <span className="rounded-full bg-blue-50 px-3 py-0.5 text-xs font-semibold text-blue-700 border border-blue-200">
                 Peran Aktif: {ROLE_LABELS[currentRole] || currentRole}

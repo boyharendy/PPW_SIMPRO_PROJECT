@@ -10,6 +10,7 @@ import Modal from '@/components/ui/Modal';
 import { useApp, useUser } from '@/lib/context';
 import { pelanggaranService } from '@/lib/api';
 import { getErrorMessage } from '@/lib/api/demo-mode';
+import { todayISO } from '@/lib/period-scope';
 import { DEMO_STUDENT } from '@/lib/demo-identity';
 import InlineAlert from '@/components/ui/InlineAlert';
 import type { StudentViolation, ViolationType, ViolationLevel, SanctionActivityLog } from '@/lib/types';
@@ -61,7 +62,8 @@ export default function PelanggaranListPage() {
   const [nim, setNim] = useState('');
   const [nama, setNama] = useState('');
   const [angkatan, setAngkatan] = useState('2023');
-  const [tanggal, setTanggal] = useState('2024-11-03');
+  // Nilai awal tanggal hanya tampil di modal (tidak dirender di server).
+  const [tanggal, setTanggal] = useState(todayISO);
   const [jenis, setJenis] = useState<ViolationType>('AKADEMIK');
   const [tingkat, setTingkat] = useState<ViolationLevel>('SEDANG');
   const [judul, setJudul] = useState('');
@@ -358,7 +360,7 @@ export default function PelanggaranListPage() {
         <StatCard
           title="Total Kasus"
           value={roleScopedViolations.length.toString()}
-          description={currentRole === 'MAHASISWA' ? 'Catatan atas nama saya' : 'Semester Ganjil 2024/2025'}
+          description={currentRole === 'MAHASISWA' ? 'Catatan atas nama saya' : 'Seluruh kasus tercatat'}
           color="rose"
           icon="ShieldAlert"
         />

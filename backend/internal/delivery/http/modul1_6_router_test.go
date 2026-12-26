@@ -568,6 +568,11 @@ func TestModul6_CertificateEditDeleteAndVerifierRoles(t *testing.T) {
 		t.Fatalf("other student deleting draft expected 403, got %d", w.Code)
 	}
 	draftBody["status"] = "MENUNGGU"
+	if w := doJSONReq(r, http.MethodPut, "/api/v1/sertifikat/"+draft.ID, owner, draftBody); w.Code != http.StatusBadRequest {
+		t.Fatalf("submitting certificate without file expected 400, got %d: %s", w.Code, w.Body.String())
+	}
+	draftBody["berkas_url"] = "data:application/pdf;base64,JVBERi0xLjQK"
+	draftBody["berkas_nama"] = "ielts.pdf"
 	if w := doJSONReq(r, http.MethodPut, "/api/v1/sertifikat/"+draft.ID, owner, draftBody); w.Code != http.StatusOK {
 		t.Fatalf("submit draft certificate expected 200, got %d: %s", w.Code, w.Body.String())
 	}
