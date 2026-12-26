@@ -71,6 +71,11 @@ export const perwalianService = {
         created_at: now,
         updated_at: now,
       };
+      // Sama dengan backend: satu laporan per kelas per semester.
+      const same = (a?: string, b?: string) => (a || '').trim().toUpperCase() === (b || '').trim().toUpperCase();
+      if (localReports().some((r) => same(r.kelas, report.kelas) && same(r.semester, report.semester) && same(r.tahun_akademik, report.tahun_akademik))) {
+        throw new Error(`Laporan kelas ${report.kelas} untuk semester ini sudah ada; perbarui laporan tersebut.`);
+      }
       storageSync.prepend(STORAGE_KEYS.PERWALIAN_REPORTS, report, mockClassPerwalianReports);
       return localResponse(report, 'Mode demo: laporan disimpan lokal');
     }
@@ -83,6 +88,7 @@ export const perwalianService = {
       const current = localReports().find((r) => r.id === id);
       if (!current) throw new Error('Laporan tidak ditemukan.');
       if (current.status === 'TERVERIFIKASI') throw new Error('Laporan yang sudah diverifikasi tidak dapat diubah.');
+      if (current.status === 'TERKIRIM') throw new Error('Laporan sedang ditinjau Dosen Wali dan belum dapat diubah.');
       const patch: Partial<ClassPerwalianReport> = { ...data, updated_at: new Date().toISOString() };
       const list = storageSync.update(STORAGE_KEYS.PERWALIAN_REPORTS, id, patch, mockClassPerwalianReports);
       return localResponse(list.find((r) => r.id === id) as ClassPerwalianReport, 'Mode demo: laporan diperbarui lokal');
@@ -90,22 +96,33 @@ export const perwalianService = {
     return apiRequest<ClassPerwalianReport>(API_ENDPOINTS.PERWALIAN.CLASS_UPDATE(id), { method: 'PUT', body: data });
   },
 
-  verifyClassReport: async (id: string, catatan: string): Promise<ApiResponse<ClassPerwalianReport>> => {
+  /** Keputusan Dosen Wali: TERVERIFIKASI, atau REVISI (dikembalikan ke Ketua Kelas, catatan wajib). */
+  verifyClassReport: async (
+    id: string,
+    catatan: string,
+    keputusan: 'TERVERIFIKASI' | 'REVISI' = 'TERVERIFIKASI'
+  ): Promise<ApiResponse<ClassPerwalianReport>> => {
+    if (keputusan === 'REVISI' && !catatan.trim()) {
+      throw new Error('Catatan revisi wajib diisi agar Ketua Kelas tahu bagian yang perlu diperbaiki.');
+    }
     if (isDemoMode()) {
       const current = localReports().find((r) => r.id === id);
       if (!current) throw new Error('Laporan tidak ditemukan.');
-      if (current.status !== 'TERKIRIM') throw new Error('Hanya laporan berstatus TERKIRIM yang dapat diverifikasi.');
+      if (current.status !== 'TERKIRIM') throw new Error('Hanya laporan berstatus TERKIRIM yang dapat diputuskan.');
+      const now = new Date().toISOString();
       const list = storageSync.update<ClassPerwalianReport>(
         STORAGE_KEYS.PERWALIAN_REPORTS,
         id,
-        { status: 'TERVERIFIKASI', catatan_verifikasi_dosen: catatan, diverifikasi_at: new Date().toISOString() },
+        keputusan === 'TERVERIFIKASI'
+          ? { status: 'TERVERIFIKASI', catatan_verifikasi_dosen: catatan, diverifikasi_at: now, updated_at: now }
+          : { status: 'REVISI', catatan_verifikasi_dosen: catatan.trim(), updated_at: now },
         mockClassPerwalianReports
       );
-      return localResponse(list.find((r) => r.id === id) as ClassPerwalianReport, 'Mode demo: laporan diverifikasi lokal');
+      return localResponse(list.find((r) => r.id === id) as ClassPerwalianReport, 'Mode demo: keputusan disimpan lokal');
     }
     return apiRequest<ClassPerwalianReport>(API_ENDPOINTS.PERWALIAN.CLASS_VERIFY(id), {
       method: 'PATCH',
-      body: { catatan },
+      body: { catatan, keputusan },
     });
   },
 

@@ -11,6 +11,7 @@ import Modal from '@/components/ui/Modal';
 import { useApp, useUser } from '@/lib/context';
 import { ukmService } from '@/lib/api';
 import { getErrorMessage } from '@/lib/api/demo-mode';
+import { DEMO_STUDENT } from '@/lib/demo-identity';
 import InlineAlert from '@/components/ui/InlineAlert';
 import type { UkmMembership, UkmPosition, UkmDirectory } from '@/lib/types';
 import {
@@ -36,6 +37,8 @@ function KeanggotaanUkmContent() {
 
   const [memberships, setMemberships] = useState<UkmMembership[]>([]);
   const [showJoinModal, setShowJoinModal] = useState(Boolean(initialUkmId));
+  const [joinError, setJoinError] = useState<string | null>(null);
+  const [rejectError, setRejectError] = useState<string | null>(null);
   const [rejectModalItem, setRejectModalItem] = useState<UkmMembership | null>(null);
   const [rejectionNotes, setRejectionNotes] = useState('');
   const [toastMessage, setToastMessage] = useState<string | null>(null);
@@ -44,8 +47,8 @@ function KeanggotaanUkmContent() {
 
   // Form states
   const [selectedUkmId, setSelectedUkmId] = useState(initialUkmId || '');
-  const [nim, setNim] = useState('220101001');
-  const [nama, setNama] = useState('Muhammad Farel');
+  const [nim, setNim] = useState<string>(DEMO_STUDENT.nim);
+  const [nama, setNama] = useState<string>(DEMO_STUDENT.nama);
   const [angkatan, setAngkatan] = useState('2022');
   const [jabatan, setJabatan] = useState<UkmPosition>('ANGGOTA');
   const [periode, setPeriode] = useState('2024/2025');
@@ -81,9 +84,19 @@ function KeanggotaanUkmContent() {
 
   // Saat login, backend sudah membatasi keanggotaan ke NIM akun mahasiswa;
   // NIM contoh hanya dipakai di mode demo.
-  const scopedMemberships = currentRole === 'MAHASISWA' && !isAuthenticated
-    ? memberships.filter((m) => m.mahasiswa_nim === '220101001')
-    : memberships;
+  // Dosen Pembina hanya mengelola UKM yang ia bina (FR-15). Saat login,
+  // backend sudah menyaring; di mode demo disaring dengan id akun demo.
+  const isPembina = currentRole === 'DOSEN_PEMBINA' || currentRole === 'DOSEN_PEMBINA_UKM';
+  const ownUkmIds = new Set(
+    directories.filter((d) => d.dosen_pembina_id && d.dosen_pembina_id === user?.id).map((d) => d.id)
+  );
+  const scopedMemberships = isAuthenticated
+    ? memberships
+    : currentRole === 'MAHASISWA'
+      ? memberships.filter((m) => m.mahasiswa_nim === DEMO_STUDENT.nim)
+      : isPembina
+        ? memberships.filter((m) => ownUkmIds.has(m.ukm_id))
+        : memberships;
 
   const visibleMemberships = scopedMemberships.filter((m) => {
     const matchesStatus = statusFilter === 'ALL' || m.status === statusFilter;
@@ -98,10 +111,25 @@ function KeanggotaanUkmContent() {
 
   const pendingMembers = scopedMemberships.filter((m) => m.status === 'MENUNGGU');
   const verifiedMembers = scopedMemberships.filter((m) => m.status === 'TERVERIFIKASI');
+  // Mahasiswa tidak bisa memilih UKM yang masih menunggu verifikasi atau sudah ia ikuti.
+  const ownRegistration = new Map(
+    (currentRole === 'MAHASISWA' ? scopedMemberships : [])
+      .filter((m) => m.status === 'MENUNGGU' || m.status === 'TERVERIFIKASI')
+      .map((m) => [m.ukm_id, m.status] as const)
+  );
 
   const handleJoinSubmit = async () => {
     const targetUkm = directories.find((u) => u.id === selectedUkmId);
     if (!targetUkm || targetUkm.status_aktif !== 'AKTIF') return;
+    const existingStatus = ownRegistration.get(targetUkm.id);
+    if (existingStatus) {
+      setJoinError(
+        existingStatus === 'MENUNGGU'
+          ? `Pendaftaran Anda ke ${targetUkm.nama_ukm} masih menunggu verifikasi Dosen Pembina.`
+          : `Anda sudah terdaftar sebagai anggota ${targetUkm.nama_ukm}.`
+      );
+      return;
+    }
 
     // Saat login sebagai mahasiswa, NIM & status ditetapkan server dari akun.
     const newMembership: Partial<UkmMembership> = {
@@ -118,7 +146,7 @@ function KeanggotaanUkmContent() {
       const { data: saved } = await ukmService.createMembership(newMembership);
       setMemberships((prev) => [saved, ...prev.filter((m) => m.id !== saved.id)]);
     } catch (err) {
-      alert(`Gagal mengirim pendaftaran keanggotaan: ${getErrorMessage(err)}`);
+      setJoinError(`Gagal mengirim pendaftaran keanggotaan: ${getErrorMessage(err)}`);
       return;
     }
     setShowJoinModal(false);
@@ -145,7 +173,12 @@ function KeanggotaanUkmContent() {
 
   const handleConfirmReject = async () => {
     if (!rejectModalItem) return;
-    const notes = rejectionNotes.trim() || 'Ditolak: data kepengurusan atau prasyarat keanggotaan tidak memenuhi kualifikasi.';
+    const notes = rejectionNotes.trim();
+    if (!notes) {
+      setRejectError('Catatan alasan penolakan wajib diisi agar mahasiswa tahu alasannya.');
+      return;
+    }
+    setRejectError(null);
     const verifierName = user?.nama_lengkap || 'Dosen Pembina UKM';
 
     try {
@@ -156,7 +189,7 @@ function KeanggotaanUkmContent() {
       });
       setMemberships((prev) => prev.map((m) => (m.id === rejectModalItem.id ? { ...m, ...updated } : m)));
     } catch (err) {
-      alert(`Gagal menolak keanggotaan: ${getErrorMessage(err)}`);
+      setRejectError(`Gagal menolak keanggotaan: ${getErrorMessage(err)}`);
       return;
     }
 
@@ -230,6 +263,7 @@ function KeanggotaanUkmContent() {
                       onClick={() => {
                         setRejectModalItem(row);
                         setRejectionNotes('');
+                        setRejectError(null);
                       }}
                       className="p-1.5 rounded-lg bg-rose-600 text-white hover:bg-rose-700 text-xs font-semibold flex items-center gap-1 shadow-xs"
                     >
@@ -271,7 +305,10 @@ function KeanggotaanUkmContent() {
         actions={
           currentRole === 'MAHASISWA' ? (
             <button
-              onClick={() => setShowJoinModal(true)}
+              onClick={() => {
+                setJoinError(null);
+                setShowJoinModal(true);
+              }}
               className="inline-flex items-center gap-1.5 rounded-lg bg-blue-600 px-4 py-2 text-xs font-semibold text-white hover:bg-blue-700 shadow-xs transition-colors"
             >
               <Plus className="h-4 w-4" />
@@ -373,6 +410,8 @@ function KeanggotaanUkmContent() {
             Pilih UKM berstatus aktif beserta posisi jabatan yang diajukan. Pengajuan akan diverifikasi oleh Dosen Pembina UKM.
           </p>
 
+          <InlineAlert message={joinError} onDismiss={() => setJoinError(null)} />
+
           <div>
             <label className="block text-xs font-bold text-slate-700 mb-1">Pilih UKM Berstatus Aktif *</label>
             <select
@@ -380,11 +419,15 @@ function KeanggotaanUkmContent() {
               onChange={(e) => setSelectedUkmId(e.target.value)}
               className="w-full rounded-lg border border-slate-300 p-2 text-xs"
             >
-              {activeUkms.map((u) => (
-                <option key={u.id} value={u.id}>
-                  {u.nama_ukm} ({u.kategori})
-                </option>
-              ))}
+              {activeUkms.map((u) => {
+                const registered = ownRegistration.get(u.id);
+                return (
+                  <option key={u.id} value={u.id} disabled={Boolean(registered)}>
+                    {u.nama_ukm} ({u.kategori})
+                    {registered === 'MENUNGGU' ? ' — menunggu verifikasi' : registered ? ' — sudah anggota' : ''}
+                  </option>
+                );
+              })}
             </select>
           </div>
 
@@ -479,6 +522,8 @@ function KeanggotaanUkmContent() {
               <p><strong>Mahasiswa:</strong> {rejectModalItem.mahasiswa_nama} ({rejectModalItem.mahasiswa_nim})</p>
               <p><strong>Jabatan Diajukan:</strong> {rejectModalItem.jabatan.replace('_', ' ')}</p>
             </div>
+
+            <InlineAlert message={rejectError} onDismiss={() => setRejectError(null)} />
 
             <div>
               <label className="block text-xs font-bold text-slate-700 mb-1">Catatan Alasan Penolakan *</label>

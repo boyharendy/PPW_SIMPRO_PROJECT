@@ -52,9 +52,9 @@ export function StatCard({
   }
 
   return (
-    <div className="rounded-xl border border-slate-200 bg-white p-4 shadow-xs">
-      <div className="flex items-center justify-between">
-        <p className="text-xs font-medium text-slate-500 uppercase tracking-wider">{title}</p>
+    <div className="rounded-xl border border-slate-200 bg-white p-3 sm:p-4 shadow-xs">
+      <div className="flex items-start justify-between gap-2">
+        <p className="text-[10px] sm:text-xs font-medium text-slate-500 uppercase tracking-wider leading-snug">{title}</p>
         {icon && (
           <div className={`w-9 h-9 rounded-lg border ${iconColor} flex items-center justify-center shrink-0`}>
             {typeof icon === 'string'

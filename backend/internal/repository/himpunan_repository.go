@@ -28,6 +28,8 @@ type HimpunanRepository interface {
 	ReviseProposal(id string, req *model.ReviseHimpunanRequest) (*model.HimpunanProposal, error)
 	FindLpjByID(id string) (*model.HimpunanLpj, error)
 	ReviseLpj(id string, req *model.ReviseHimpunanRequest) (*model.HimpunanLpj, error)
+	// Tahap proker (lihat himpunan_proker_status_repository.go)
+	UpdateProkerStatus(id, status string) error
 }
 
 // ============================================================

@@ -8,7 +8,7 @@ import {
   mockHimpunanLpjs,
   mockHimpunanDeviationReports,
 } from '@/lib/mock-data';
-import { formatDateShort, formatRupiah } from '@/lib/utils';
+import { formatDateShort, formatRupiah, getStatusLabel } from '@/lib/utils';
 import type { ApiResponse } from '@/lib/types/api';
 import type {
   HimpunanProker,
@@ -155,6 +155,9 @@ function normalizeLpj(
     created_at: item.created_at || match?.created_at || new Date().toISOString(),
   };
 }
+
+// Pengajuan yang masih berjalan atau sudah sah menghalangi pengajuan baru.
+const isActiveSubmission = (status: string) => ['DIAJUKAN', 'PERLU_REVISI', 'DISETUJUI'].includes(status);
 
 function getLocalProkers(): HimpunanProker[] {
   const raw = storageSync.get<HimpunanProker[]>(STORAGE_KEYS.HIMPUNAN_PROKERS, mockHimpunanProkers);
@@ -324,6 +327,14 @@ export const himpunanService = {
       return { ...res, data: normalizeProposal(res.data ?? newProposal, [], [newProposal]) };
     }
 
+    // Sama dengan backend: satu proposal aktif per proker, dan proker selesai tidak bisa diajukan lagi.
+    if (linkedProker?.status === 'SELESAI') throw new Error('Program kerja ini sudah selesai.');
+    const activeProposal = getLocalProposals().find(
+      (p) => p.proker_id === newProposal.proker_id && isActiveSubmission(p.status)
+    );
+    if (activeProposal) {
+      throw new Error(`Proker ini sudah memiliki proposal ${activeProposal.nomor_surat} (${getStatusLabel(activeProposal.status)}).`);
+    }
     storageSync.prepend(STORAGE_KEYS.HIMPUNAN_PROPOSALS, newProposal, mockHimpunanProposals);
     syncProkerAfterProposalChange(
       newProposal.proker_id,
@@ -537,6 +548,14 @@ export const himpunanService = {
       return { ...res, data: normalizeLpj(res.data ?? newLpj, [], [newLpj]) };
     }
 
+    // Sama dengan backend: LPJ hanya untuk proposal yang disetujui dan belum punya LPJ aktif.
+    const sourceProposal = getLocalProposals().find((p) => p.id === newLpj.proposal_id);
+    if (!sourceProposal || sourceProposal.status !== 'DISETUJUI') {
+      throw new Error('LPJ hanya dapat diajukan untuk proposal yang sudah disetujui Kaprodi.');
+    }
+    if (getLocalLpjs().some((l) => l.proposal_id === newLpj.proposal_id && isActiveSubmission(l.status))) {
+      throw new Error('Proposal ini sudah memiliki LPJ yang sedang diproses atau sudah disahkan.');
+    }
     storageSync.prepend(STORAGE_KEYS.HIMPUNAN_LPJS, newLpj, mockHimpunanLpjs);
     syncProkerAfterLpjChange(
       newLpj.proker_id,

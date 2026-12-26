@@ -4,6 +4,7 @@ import React, { createContext, useContext, useState, useEffect, useCallback, typ
 import type { Role, Notification } from '@/lib/types';
 import { mockNotifications, mockProfiles } from '@/lib/mock-data';
 import { authService, tokenStorage } from '@/lib/api';
+import { DEMO_STUDENT } from '@/lib/demo-identity';
 import type { LoginPayload } from '@/lib/types/api';
 
 export interface AuthUser {
@@ -58,10 +59,10 @@ export const ROLE_TO_MOCK_PROFILE: Record<Role, { id: string; nama_lengkap: stri
   DOSEN_PEMBINA: { id: 'u-dosen1', nama_lengkap: 'Dr. Eng. Hendra Wijaya, M.Sc.', email: 'hendra.wijaya@univ.ac.id' },
   DOSEN_PENCATAT_PELANGGARAN: { id: 'u-dosen1', nama_lengkap: 'Dr. Eng. Hendra Wijaya, M.Sc.', email: 'hendra.wijaya@univ.ac.id' },
   DOSEN_PEMBINA_UKM: { id: 'u-dosen1', nama_lengkap: 'Dr. Eng. Hendra Wijaya, M.Sc.', email: 'hendra.wijaya@univ.ac.id' },
-  KETUA_KELAS: { id: 'u-mhs1', nama_lengkap: 'Muhammad Rizky Pratama', email: 'rizky.mhs@student.univ.ac.id' },
-  MAHASISWA: { id: 'u-mhs1', nama_lengkap: 'Muhammad Rizky Pratama', email: 'rizky.mhs@student.univ.ac.id' },
-  PENGURUS_HIMPUNAN: { id: 'u-mhs1', nama_lengkap: 'Muhammad Rizky Pratama', email: 'rizky.mhs@student.univ.ac.id' },
-  HIMPUNAN: { id: 'u-mhs1', nama_lengkap: 'Muhammad Rizky Pratama', email: 'rizky.mhs@student.univ.ac.id' },
+  KETUA_KELAS: { id: DEMO_STUDENT.id, nama_lengkap: DEMO_STUDENT.nama, email: DEMO_STUDENT.email },
+  MAHASISWA: { id: DEMO_STUDENT.id, nama_lengkap: DEMO_STUDENT.nama, email: DEMO_STUDENT.email },
+  PENGURUS_HIMPUNAN: { id: DEMO_STUDENT.id, nama_lengkap: DEMO_STUDENT.nama, email: DEMO_STUDENT.email },
+  HIMPUNAN: { id: DEMO_STUDENT.id, nama_lengkap: DEMO_STUDENT.nama, email: DEMO_STUDENT.email },
 };
 
 const DEFAULT_FALLBACK_USER: AuthUser = {

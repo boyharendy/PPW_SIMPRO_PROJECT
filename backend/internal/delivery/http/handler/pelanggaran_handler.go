@@ -96,6 +96,7 @@ func (h *PelanggaranHandler) VerifySanctionLog(c *gin.Context) {
 		response.BadRequest(c, "Format verifikasi sanksi tidak valid", err.Error())
 		return
 	}
+	req.VerifikatorNama = actorName(c, req.VerifikatorNama)
 	updated, err := h.usecase.VerifySanctionLog(id, &req)
 	if err != nil {
 		writeUsecaseError(c, err)
@@ -119,6 +120,7 @@ func (h *PelanggaranHandler) PurgeInactiveStudent(c *gin.Context) {
 		response.BadRequest(c, "Format permintaan retensi tidak valid", err.Error())
 		return
 	}
+	req.Operator = actorName(c, req.Operator)
 	logEntry, err := h.usecase.PurgeInactiveStudent(&req)
 	if err != nil {
 		response.BadRequest(c, err.Error(), nil)

@@ -118,6 +118,13 @@ export default function Sidebar() {
     });
   }, [activeItemHref]);
 
+  // Di layar kecil sidebar dimulai tertutup agar tidak menutupi isi halaman.
+  useEffect(() => {
+    if (!window.matchMedia('(max-width: 1023px)').matches) return;
+    const frame = window.requestAnimationFrame(() => setSidebarOpen(false));
+    return () => window.cancelAnimationFrame(frame);
+  }, [setSidebarOpen]);
+
   const toggleCategory = (cat: string) => {
     if (!sidebarOpen) {
       setSidebarOpen(true);
@@ -165,8 +172,9 @@ export default function Sidebar() {
               const catItems = visibleItems.filter((i) => (i.category || 'Lainnya') === cat);
               if (catItems.length === 0) return null;
 
-              // 1. Dashboard Utama (Standalone direct navigation)
-              if (cat === 'Utama') {
+              // 1. Dashboard Utama & kategori berisi satu menu: tautan langsung
+              //    (tanpa dropdown yang isinya hanya satu item bernama sama).
+              if (cat === 'Utama' || catItems.length === 1) {
                 const mainItem = catItems[0];
                 const isActive = mainItem.href === activeItemHref;
                 const MainIcon = iconMap[mainItem.icon] || LayoutDashboard;
@@ -193,7 +201,10 @@ export default function Sidebar() {
                         isActive ? 'text-white' : 'text-slate-500 group-hover:text-blue-600'
                       }`}
                     />
-                    {sidebarOpen && <span>{mainItem.title}</span>}
+                    {sidebarOpen && <span className="truncate">{mainItem.title}</span>}
+                    {sidebarOpen && Boolean(mainItem.badge) && (
+                      <span className="ml-auto bg-red-600 text-white text-[10px] font-bold px-1.5 py-0.5 rounded-full">{mainItem.badge}</span>
+                    )}
                   </Link>
                 );
               }

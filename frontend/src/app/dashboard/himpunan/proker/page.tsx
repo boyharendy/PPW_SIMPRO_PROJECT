@@ -55,6 +55,9 @@ const FUNDING_SOURCES: { value: HimpunanFundingType; label: string }[] = [
 
 export default function HimpunanProkerPage() {
   const { currentRole } = useUser();
+  // Pemisahan tugas: hanya Pengurus Himpunan yang menyusun & mengajukan.
+  // Kaprodi membuka halaman ini untuk memantau saja (verifikasi di halaman Verifikasi).
+  const canSubmit = currentRole === 'PENGURUS_HIMPUNAN' || currentRole === 'HIMPUNAN';
   const { isAuthenticated } = useApp();
   const [loadError, setLoadError] = useState<string | null>(null);
   const [prokers, setProkers] = useState<HimpunanProker[]>([]);
@@ -282,7 +285,7 @@ export default function HimpunanProkerPage() {
           >
             <Eye className="h-4 w-4" />
           </button>
-          {row.status === 'TERDAFTAR' && (
+          {canSubmit && row.status === 'TERDAFTAR' && (
             <Link
               href={`/dashboard/himpunan/proposal?proker_id=${row.id}`}
               className="rounded-lg bg-blue-50 px-2.5 py-1 text-xs font-semibold text-blue-700 hover:bg-blue-100 border border-blue-200 transition-colors inline-flex items-center gap-1"
@@ -291,7 +294,7 @@ export default function HimpunanProkerPage() {
               <ArrowRight className="h-3 w-3" />
             </Link>
           )}
-          {row.status === 'PROPOSAL_DISETUJUI' && (
+          {canSubmit && row.status === 'PROPOSAL_DISETUJUI' && (
             <Link
               href={`/dashboard/himpunan/lpj?proker_id=${row.id}`}
               className="rounded-lg bg-amber-50 px-2.5 py-1 text-xs font-semibold text-amber-700 hover:bg-amber-100 border border-amber-200 transition-colors inline-flex items-center gap-1"
@@ -322,6 +325,7 @@ export default function HimpunanProkerPage() {
         title="Input & Manajemen Program Kerja"
         description="Pengelolaan program kerja himpunan per periode kepengurusan lengkap dengan nama kegiatan, tujuan, indikator capaian, linimasa pelaksanaan, serta rincian pos anggaran dan alokasi sumber dana wajib."
         actions={
+          canSubmit && (
           <button
             onClick={() => setIsCreateModalOpen(true)}
             className="rounded-lg bg-blue-600 px-4 py-2 text-xs font-semibold text-white hover:bg-blue-700 transition-colors inline-flex items-center gap-1.5 shadow-xs"
@@ -329,6 +333,7 @@ export default function HimpunanProkerPage() {
             <PlusCircle className="h-4 w-4" />
             Input Program Kerja Baru
           </button>
+          )
         }
       />
 

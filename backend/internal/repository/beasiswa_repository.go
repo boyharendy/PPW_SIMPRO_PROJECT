@@ -118,6 +118,9 @@ func (r *supabaseBeasiswaRepository) CreateWorkLog(log *model.WorkLog) (*model.W
 		"bukti_nama_berkas":  log.BuktiNamaBerkas,
 		"status":             "MENUNGGU",
 	}
+	if log.BuktiURL != nil {
+		payload["bukti_url"] = *log.BuktiURL
+	}
 	var inserted []*model.WorkLog
 	if err := r.client.Insert("jam_karya_logs", payload, &inserted); err != nil {
 		return nil, fmt.Errorf("gagal mencatat jam karya: %w", err)
@@ -194,6 +197,9 @@ func (r *supabaseBeasiswaRepository) UpdateWorkLog(id string, log *model.WorkLog
 		"status":              "MENUNGGU",
 		"catatan_verifikator": nil,
 		"diverifikasi_at":     nil,
+	}
+	if log.BuktiURL != nil {
+		payload["bukti_url"] = *log.BuktiURL
 	}
 	match := map[string]string{
 		"id":     fmt.Sprintf("eq.%s", id),
@@ -393,6 +399,9 @@ func (r *memoryBeasiswaRepository) UpdateWorkLog(id string, log *model.WorkLog) 
 		l.DeskripsiKegiatan = log.DeskripsiKegiatan
 		l.JumlahJam = log.JumlahJam
 		l.BuktiNamaBerkas = log.BuktiNamaBerkas
+		if log.BuktiURL != nil {
+			l.BuktiURL = log.BuktiURL
+		}
 		l.Status = "MENUNGGU"
 		l.CatatanVerifikator = nil
 		l.DiverifikasiAt = nil

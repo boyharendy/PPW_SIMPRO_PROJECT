@@ -7,9 +7,11 @@ import DataTable from '@/components/ui/DataTable';
 import StatusBadge from '@/components/ui/StatusBadge';
 import Modal from '@/components/ui/Modal';
 import InlineAlert from '@/components/ui/InlineAlert';
+import EvidenceAttachment from '@/components/ui/EvidenceAttachment';
 import { useApp, useUser } from '@/lib/context';
 import { beasiswaService } from '@/lib/api/services/beasiswa.service';
 import { getErrorMessage } from '@/lib/api/demo-mode';
+import { DEMO_STUDENT } from '@/lib/demo-identity';
 import type { ScholarshipRecipient, ScholarshipWorkLog, WorkLogCategory } from '@/lib/types';
 import { formatDate } from '@/lib/utils';
 import {
@@ -27,7 +29,8 @@ import {
 } from 'lucide-react';
 
 const ALLOWED_EXTENSIONS = new Set(['pdf', 'jpg', 'jpeg', 'png']);
-const MAX_FILE_BYTES = 5 * 1024 * 1024;
+// Berkas disimpan bersama log (data URL), jadi ukurannya dibatasi.
+const MAX_FILE_BYTES = 2 * 1024 * 1024;
 
 export default function PencatatanJamKaryaPage() {
   const { currentRole } = useUser();
@@ -54,6 +57,7 @@ export default function PencatatanJamKaryaPage() {
   const [uraian, setUraian] = useState('');
   const [fileName, setFileName] = useState<string | null>(null);
   const [fileSize, setFileSize] = useState<string | null>(null);
+  const [fileDataUrl, setFileDataUrl] = useState<string | null>(null);
 
   useEffect(() => {
     let active = true;
@@ -62,9 +66,8 @@ export default function PencatatanJamKaryaPage() {
         // Saat login, backend hanya mengembalikan data penerima milik mahasiswa
         // yang login. NIM contoh hanya dipakai di mode demo.
         const { data: recipients } = await beasiswaService.getRecipients();
-        const current = isAuthenticated
-          ? recipients[0] || null
-          : recipients.find((r) => r.mahasiswa_nim === '220101002') || recipients[0] || null;
+        const own = isAuthenticated ? recipients : recipients.filter((r) => r.mahasiswa_nim === DEMO_STUDENT.nim);
+        const current = own.find((r) => r.status === 'AKTIF') || own[0] || null;
         const { data: logList } = await beasiswaService.getWorkLogs(current ? { penerima_id: current.id } : undefined);
         if (!active) return;
         setRecipient(current);
@@ -104,6 +107,7 @@ export default function PencatatanJamKaryaPage() {
     setUraian('');
     setFileName(null);
     setFileSize(null);
+    setFileDataUrl(null);
     setFormError(null);
     setShowLogModal(true);
   };
@@ -119,6 +123,7 @@ export default function PencatatanJamKaryaPage() {
     setUraian(locMatch ? locMatch[2] : rawDesc);
     setFileName(log.bukti_nama_berkas || null);
     setFileSize(null);
+    setFileDataUrl(log.bukti_url || null);
     setFormError(null);
     setShowLogModal(true);
   };
@@ -127,6 +132,7 @@ export default function PencatatanJamKaryaPage() {
     setFormError(null);
     const file = e.target.files?.[0];
     if (!file) return;
+    setFileDataUrl(null);
     const ext = file.name.split('.').pop()?.toLowerCase() || '';
     if (!ALLOWED_EXTENSIONS.has(ext)) {
       setFileName(null);
@@ -138,12 +144,18 @@ export default function PencatatanJamKaryaPage() {
     if (file.size > MAX_FILE_BYTES) {
       setFileName(null);
       setFileSize(null);
-      setFormError('Ukuran berkas melebihi batas maksimal 5 MB.');
+      setFormError('Ukuran berkas melebihi batas maksimal 2 MB.');
       e.target.value = '';
       return;
     }
     setFileName(file.name);
     setFileSize(`${(file.size / (1024 * 1024)).toFixed(2)} MB`);
+    const reader = new FileReader();
+    reader.onload = () => {
+      if (typeof reader.result === 'string') setFileDataUrl(reader.result);
+    };
+    reader.onerror = () => setFormError('Berkas gagal dibaca. Silakan pilih ulang berkas bukti.');
+    reader.readAsDataURL(file);
   };
 
   const handleSaveLog = async () => {
@@ -171,6 +183,7 @@ export default function PencatatanJamKaryaPage() {
           deskripsi_kegiatan: `[${lokasi.trim()}] ${uraian.trim()}`,
           jumlah_jam: durasi,
           bukti_nama_berkas: fileName ?? undefined,
+          bukti_url: fileDataUrl ?? undefined,
         });
         setLogs((prev) => prev.map((l) => (l.id === updated.id ? updated : l)));
         setNotification(`Perbaikan jam karya (${durasi} Jam) berhasil dikirim ulang dan menunggu verifikasi Dosen Verifikator.`);
@@ -184,6 +197,7 @@ export default function PencatatanJamKaryaPage() {
           deskripsi_kegiatan: `[${lokasi.trim()}] ${uraian.trim()}`,
           jumlah_jam: durasi,
           bukti_nama_berkas: fileName ?? undefined,
+          bukti_url: fileDataUrl ?? undefined,
         });
         setLogs((prev) => [newLog, ...prev]);
         setNotification(`Entri jam karya (${durasi} Jam) berhasil diajukan dan sedang menunggu verifikasi Dosen Verifikator.`);
@@ -195,6 +209,7 @@ export default function PencatatanJamKaryaPage() {
       setUraian('');
       setFileName(null);
       setFileSize(null);
+      setFileDataUrl(null);
       setTimeout(() => setNotification(null), 5000);
     } catch (err) {
       console.error('Gagal menyimpan log jam karya:', err);
@@ -359,6 +374,7 @@ export default function PencatatanJamKaryaPage() {
         title="Pencatatan Jam Karya Mandiri"
         description="Portal pencatatan mandiri kegiatan jam karya bagi mahasiswa penerima beasiswa: isi waktu kegiatan, lokasi, uraian tugas, dan unggah bukti pendukung untuk diverifikasi Dosen Verifikator."
         actions={
+          recipient?.status === 'AKTIF' && (
           <button
             onClick={handleOpenNewLog}
             className="inline-flex items-center gap-1.5 rounded-lg bg-blue-600 px-4 py-2 text-xs font-semibold text-white hover:bg-blue-700 shadow-xs transition-colors"
@@ -366,6 +382,7 @@ export default function PencatatanJamKaryaPage() {
             <Plus className="h-4 w-4" />
             <span>Catat Jam Karya Baru</span>
           </button>
+          )
         }
       />
 
@@ -379,6 +396,27 @@ export default function PencatatanJamKaryaPage() {
             <span className="font-medium">{notification}</span>
           </div>
           <button onClick={() => setNotification(null)} className="text-emerald-500 hover:text-emerald-800 font-bold ml-2">×</button>
+        </div>
+      )}
+
+      {recipient && recipient.status !== 'AKTIF' && (
+        <div className="rounded-xl border border-slate-200 bg-slate-50 px-4 py-3 text-xs text-slate-600">
+          {recipient.status === 'SELESAI'
+            ? 'Kewajiban jam karya Anda sudah terpenuhi. Pencatatan kegiatan baru ditutup.'
+            : 'Status beasiswa Anda dicabut, sehingga pencatatan jam karya baru tidak dapat dilakukan.'}
+        </div>
+      )}
+
+      {/* Peringatan dini: jam terverifikasi masih di bawah 50% kewajiban */}
+      {recipient && recipient.status === 'AKTIF' && recipient.is_berisiko && (
+        <div className="flex items-start gap-3 rounded-xl border border-rose-200 bg-rose-50 p-4 text-rose-900">
+          <AlertCircle className="h-5 w-5 shrink-0 text-rose-600" />
+          <div className="text-xs sm:text-sm">
+            <p className="font-semibold">Peringatan: jam karya Anda masih di bawah 50% kewajiban.</p>
+            <p className="mt-0.5 text-rose-800">
+              Baru {recipient.jam_terverifikasi} dari {recipient.kewajiban_jam} jam yang terverifikasi. Segera catat kegiatan agar status beasiswa tetap aman.
+            </p>
+          </div>
         </div>
       )}
 
@@ -587,7 +625,7 @@ export default function PencatatanJamKaryaPage() {
             <div className="border-2 border-dashed border-slate-300 rounded-lg p-4 text-center hover:bg-slate-50 transition-colors">
               <Upload className="h-6 w-6 text-slate-400 mx-auto mb-1" />
               <p className="text-xs text-slate-700 font-medium">Pilih berkas bukti sah kegiatan</p>
-              <p className="text-[10px] text-slate-400 mt-0.5">Format didukung: PDF, JPG, PNG (Maks. 5MB)</p>
+              <p className="text-[10px] text-slate-400 mt-0.5">Format didukung: PDF, JPG, PNG (Maks. 2MB)</p>
               <input
                 type="file"
                 className="hidden"
@@ -650,19 +688,11 @@ export default function PencatatanJamKaryaPage() {
 
               <div>
                 <span className="font-bold text-slate-700 block mb-1">Bukti Berkas yang Dilampirkan:</span>
-                <div className="p-4 bg-slate-100 rounded-xl border border-slate-200 text-center space-y-2">
-                  <FileText className="h-8 w-8 text-blue-600 mx-auto" />
-                  <p className="font-bold text-slate-800 text-xs">
-                    {selectedLogForDetail.bukti_nama_berkas || selectedLogForDetail.bukti_url?.split('/').pop() || 'dokumen-bukti-kegiatan.pdf'}
-                  </p>
-                  <p className="text-[10px] text-slate-500">Berkas Sah Tervalidasi Sistem SIMPRO</p>
-                  <button
-                    onClick={() => alert(`Membuka lampiran: ${selectedLogForDetail.bukti_nama_berkas || selectedLogForDetail.bukti_url}`)}
-                    className="px-3 py-1 bg-white border border-slate-300 text-blue-700 rounded-lg text-xs font-semibold hover:bg-slate-50 shadow-xs inline-flex items-center gap-1"
-                  >
-                    <span>Unduh / Buka Dokumen</span>
-                  </button>
-                </div>
+                <EvidenceAttachment
+                  url={selectedLogForDetail.bukti_url}
+                  fileName={selectedLogForDetail.bukti_nama_berkas}
+                  caption="Bukti kegiatan yang Anda unggah"
+                />
               </div>
 
               {selectedLogForDetail.catatan_verifikator && (

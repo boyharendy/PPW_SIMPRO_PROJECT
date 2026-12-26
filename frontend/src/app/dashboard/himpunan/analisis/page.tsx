@@ -37,6 +37,7 @@ import {
   HimpunanDeviationReport,
 } from '@/lib/types';
 import { formatRupiah } from '@/lib/utils';
+import { downloadCsv, printAsPdf } from '@/lib/export-file';
 
 export default function HimpunanAnalisisPage() {
   const { currentRole } = useUser();
@@ -151,7 +152,11 @@ export default function HimpunanAnalisisPage() {
     );
     setSavedReports(nextSaved);
     setIsEditing(false);
-    setToastMessage('Ringkasan evaluasi kegiatan resmi berhasil disimpan dan diterbitkan oleh Kaprodi.');
+    setToastMessage(
+      isAuthenticated
+        ? 'Ringkasan evaluasi disimpan di perangkat ini. Penyimpanan ke server belum tersedia; unduh laporan untuk diarsipkan.'
+        : 'Ringkasan evaluasi kegiatan resmi berhasil disimpan dan diterbitkan oleh Kaprodi.'
+    );
     setTimeout(() => setToastMessage(null), 5000);
   };
 
@@ -188,19 +193,38 @@ export default function HimpunanAnalisisPage() {
     if (!isKaprodi) return;
     setIsEditingTenure(false);
     setIsTenurePublished(true);
-    setToastMessage('Laporan Evaluasi Periode Kepengurusan resmi disahkan & diterbitkan oleh Kaprodi.');
+    setToastMessage(
+      isAuthenticated
+        ? 'Evaluasi periode ditandai disahkan di tampilan ini. Penyimpanan ke server belum tersedia; unduh laporan untuk diarsipkan.'
+        : 'Laporan Evaluasi Periode Kepengurusan resmi disahkan & diterbitkan oleh Kaprodi.'
+    );
     setTimeout(() => setToastMessage(null), 5000);
   };
 
   // Export handlers
   const handleExportPDF = () => {
-    const title = viewTab === 'KEGIATAN' ? 'Laporan per Kegiatan' : 'Laporan Periode Kepengurusan';
-    setToastMessage(`${title} (PDF) sedang di-generate sesuai format standar universitas...`);
-    setTimeout(() => setToastMessage(`Unduhan PDF ${title} berhasil dibuat.`), 2000);
+    printAsPdf();
   };
 
   const handleExportExcel = () => {
-    setToastMessage('Data Analisis Deviasi & Realisasi (Excel) berhasil diunduh.');
+    const rows = viewTab === 'KEGIATAN' ? reports : periodReports;
+    downloadCsv(
+      `analisis-deviasi-himpunan-${selectedPeriod.replace('/', '-')}.csv`,
+      ['Kegiatan', 'Anggaran Rencana', 'Realisasi Biaya', 'Deviasi (Rp)', 'Deviasi (%)', 'Jadwal Rencana', 'Jadwal Realisasi', 'Deviasi Jadwal (hari)', 'Keterlambatan LPJ (hari)', 'Melebihi Ambang'],
+      rows.map((r) => [
+        r.nama_kegiatan,
+        r.anggaran_rencana,
+        r.realisasi_biaya,
+        r.deviasi_anggaran_nominal,
+        r.deviasi_anggaran_persen,
+        r.jadwal_rencana,
+        r.jadwal_realisasi,
+        r.deviasi_jadwal_hari,
+        r.hari_keterlambatan_lpj,
+        r.is_over_threshold ? 'Ya' : 'Tidak',
+      ])
+    );
+    setToastMessage(`Data ${rows.length} kegiatan diunduh sebagai CSV (dapat dibuka di Excel).`);
     setTimeout(() => setToastMessage(null), 4000);
   };
 
@@ -244,7 +268,7 @@ export default function HimpunanAnalisisPage() {
       )}
 
       {/* KPI Stats Symmetrical Grid */}
-      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-5">
+      <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-5">
         <StatCard
           title="Proker Terlaksana"
           value={`${persentaseTerlaksana}%`}

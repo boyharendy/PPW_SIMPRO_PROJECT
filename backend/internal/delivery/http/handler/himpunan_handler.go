@@ -70,6 +70,7 @@ func (h *HimpunanHandler) VerifyProposal(c *gin.Context) {
 		response.BadRequest(c, "Format keputusan Kaprodi tidak valid", err.Error())
 		return
 	}
+	req.KaprodiNama = actorName(c, req.KaprodiNama)
 	updated, err := h.usecase.VerifyProposalByKaprodi(id, &req)
 	if err != nil {
 		writeUsecaseError(c, err)
@@ -108,6 +109,7 @@ func (h *HimpunanHandler) VerifyLpj(c *gin.Context) {
 		response.BadRequest(c, "Format pengesahan LPJ Kaprodi tidak valid", err.Error())
 		return
 	}
+	req.KaprodiNama = actorName(c, req.KaprodiNama)
 	updated, err := h.usecase.VerifyLpjByKaprodi(id, &req)
 	if err != nil {
 		writeUsecaseError(c, err)

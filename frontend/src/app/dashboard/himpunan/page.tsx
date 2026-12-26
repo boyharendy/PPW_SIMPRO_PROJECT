@@ -92,7 +92,7 @@ export default function HimpunanDashboardPage() {
     (d) => periodProkerIds.has(d.proker_id) && d.realisasi_biaya > 0
   );
 
-  const isPengurus = currentRole === 'PENGURUS_HIMPUNAN' || currentRole === 'HIMPUNAN' || currentRole === 'MAHASISWA';
+  const isPengurus = currentRole === 'PENGURUS_HIMPUNAN' || currentRole === 'HIMPUNAN';
   const isApprover = currentRole === 'KAPRODI';
 
   return (
@@ -143,7 +143,7 @@ export default function HimpunanDashboardPage() {
       />
 
       {/* KPI Stats Symmetrical Grid */}
-      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-5">
+      <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-5">
         <StatCard
           title="Total Program Kerja"
           value={prokers.length}

@@ -38,6 +38,8 @@ func (u *himpunanUsecase) CreateProker(p *model.HimpunanProker) (*model.Himpunan
 	if strings.TrimSpace(p.NamaKegiatan) == "" || strings.TrimSpace(p.Tujuan) == "" {
 		return nil, errors.New("nama kegiatan dan tujuan proker wajib diisi")
 	}
+	// Proker baru selalu mulai dari TERDAFTAR; tahap berikutnya mengikuti proposal & LPJ.
+	p.Status = "TERDAFTAR"
 	return u.repo.CreateProker(p)
 }
 
@@ -49,7 +51,17 @@ func (u *himpunanUsecase) CreateProposal(p *model.HimpunanProposal) (*model.Himp
 	if strings.TrimSpace(p.ProkerID) == "" || strings.TrimSpace(p.NomorSurat) == "" {
 		return nil, errors.New("proker_id dan nomor surat proposal wajib diisi")
 	}
-	return u.repo.CreateProposal(p)
+	if err := u.ensureProposalAllowed(p.ProkerID); err != nil {
+		return nil, err
+	}
+	created, err := u.repo.CreateProposal(p)
+	if err != nil {
+		return nil, err
+	}
+	if err := u.syncProkerStatus(p.ProkerID, "PROPOSAL_DIAJUKAN"); err != nil {
+		return nil, err
+	}
+	return created, nil
 }
 
 func (u *himpunanUsecase) VerifyProposalByKaprodi(id string, req *model.VerifyHimpunanRequest) (*model.HimpunanProposal, error) {
@@ -72,7 +84,14 @@ func (u *himpunanUsecase) VerifyProposalByKaprodi(id string, req *model.VerifyHi
 	if err != nil {
 		return nil, err
 	}
-	return u.repo.VerifyProposalByKaprodi(id, act, req.Catatan, req.KaprodiNama)
+	updated, err := u.repo.VerifyProposalByKaprodi(id, act, req.Catatan, req.KaprodiNama)
+	if err != nil {
+		return nil, err
+	}
+	if err := u.syncProkerStatus(existing.ProkerID, proposalDecisionProkerStatus[act]); err != nil {
+		return nil, err
+	}
+	return updated, nil
 }
 
 func (u *himpunanUsecase) GetLpjs(prokerID, status string) ([]*model.HimpunanLpj, error) {
@@ -80,10 +99,20 @@ func (u *himpunanUsecase) GetLpjs(prokerID, status string) ([]*model.HimpunanLpj
 }
 
 func (u *himpunanUsecase) CreateLpj(l *model.HimpunanLpj) (*model.HimpunanLpj, error) {
-	if strings.TrimSpace(l.ProkerID) == "" || strings.TrimSpace(l.ProposalID) == "" {
-		return nil, errors.New("proker_id dan proposal_id wajib diisi")
+	if strings.TrimSpace(l.ProposalID) == "" {
+		return nil, errors.New("proposal_id wajib diisi")
 	}
-	return u.repo.CreateLpj(l)
+	if err := u.ensureLpjAllowed(l); err != nil {
+		return nil, err
+	}
+	created, err := u.repo.CreateLpj(l)
+	if err != nil {
+		return nil, err
+	}
+	if err := u.syncProkerStatus(l.ProkerID, "LPJ_DIAJUKAN"); err != nil {
+		return nil, err
+	}
+	return created, nil
 }
 
 func (u *himpunanUsecase) VerifyLpjByKaprodi(id string, req *model.VerifyHimpunanRequest) (*model.HimpunanLpj, error) {
@@ -106,7 +135,14 @@ func (u *himpunanUsecase) VerifyLpjByKaprodi(id string, req *model.VerifyHimpuna
 	if err != nil {
 		return nil, err
 	}
-	return u.repo.VerifyLpjByKaprodi(id, act, req.Catatan, req.KaprodiNama)
+	updated, err := u.repo.VerifyLpjByKaprodi(id, act, req.Catatan, req.KaprodiNama)
+	if err != nil {
+		return nil, err
+	}
+	if err := u.syncProkerStatus(existing.ProkerID, lpjDecisionProkerStatus[act]); err != nil {
+		return nil, err
+	}
+	return updated, nil
 }
 
 func (u *himpunanUsecase) GetDeviationAnalysis() ([]*model.HimpunanDeviationReport, error) {

@@ -42,6 +42,14 @@ func studentLookup(dir repository.StudentDirectory) func(string) (string, error)
 	return dir.FindNomorIndukByUserID
 }
 
+// nameLookup membaca nama akun untuk jejak audit verifikasi (lihat handler.actorName).
+func nameLookup(dir repository.StudentDirectory) func(string) (string, error) {
+	if names, ok := dir.(repository.UserNameDirectory); ok {
+		return names.FindNamaByUserID
+	}
+	return nil
+}
+
 func SetupRouter(params RouterParams) *gin.Engine {
 	if params.Config.ServerEnv == "production" {
 		gin.SetMode(gin.ReleaseMode)
@@ -53,6 +61,8 @@ func SetupRouter(params RouterParams) *gin.Engine {
 	r.Use(middleware.CORSMiddleware(params.Config.FrontendURL))
 
 	resolveStudent := middleware.ResolveStudentIdentity(studentLookup(params.StudentDirectory))
+	// Nama verifikator/Kaprodi diambil dari akun, bukan isian form.
+	resolveActor := middleware.ResolveActorName(nameLookup(params.StudentDirectory))
 
 	// API Group
 	api := r.Group(params.Config.APIPrefix)
@@ -129,9 +139,9 @@ func SetupRouter(params RouterParams) *gin.Engine {
 				perwalian.GET("/kelas", middleware.RequireRole(model.RoleKetuaKelas, model.RoleDosenWali, model.RoleKaprodi, model.RoleAdminProdi), params.PerwalianHandler.GetClassReports)
 				perwalian.POST("/kelas", middleware.RequireRole(model.RoleKetuaKelas), params.PerwalianHandler.CreateClassReport)
 				perwalian.PUT("/kelas/:id", middleware.RequireRole(model.RoleKetuaKelas), params.PerwalianHandler.UpdateClassReport)
-				perwalian.PATCH("/kelas/:id/verify", middleware.RequireRole(model.RoleDosenWali), params.PerwalianHandler.VerifyClassReport)
+				perwalian.PATCH("/kelas/:id/verify", middleware.RequireRole(model.RoleDosenWali), resolveActor, params.PerwalianHandler.VerifyClassReport)
 				perwalian.GET("/sesi", middleware.RequireRole(model.RoleDosenWali, model.RoleKaprodi, model.RoleAdminProdi), params.PerwalianHandler.GetAdvisorSessions)
-				perwalian.POST("/sesi", middleware.RequireRole(model.RoleDosenWali), params.PerwalianHandler.CreateAdvisorSession)
+				perwalian.POST("/sesi", middleware.RequireRole(model.RoleDosenWali), resolveActor, params.PerwalianHandler.CreateAdvisorSession)
 				perwalian.GET("/recap", middleware.RequireRole(model.RoleKaprodi, model.RoleDosenWali, model.RoleAdminProdi), params.PerwalianHandler.GetRecap)
 			}
 		}
@@ -147,7 +157,7 @@ func SetupRouter(params RouterParams) *gin.Engine {
 				beasiswa.GET("/logs", middleware.RequireRole(model.RoleMahasiswa, model.RoleAdminProdi, model.RoleKaprodi, model.RoleDosenVerifikator), params.BeasiswaHandler.GetWorkLogs)
 				beasiswa.POST("/logs", middleware.RequireRole(model.RoleMahasiswa), params.BeasiswaHandler.CreateWorkLog)
 				beasiswa.PUT("/logs/:id", middleware.RequireRole(model.RoleMahasiswa), params.BeasiswaHandler.UpdateWorkLog)
-				beasiswa.POST("/logs/:id/verify", middleware.RequireRole(model.RoleDosenVerifikator, model.RoleKaprodi), params.BeasiswaHandler.VerifyWorkLog)
+				beasiswa.POST("/logs/:id/verify", middleware.RequireRole(model.RoleDosenVerifikator, model.RoleKaprodi), resolveActor, params.BeasiswaHandler.VerifyWorkLog)
 				beasiswa.GET("/recap", middleware.RequireRole(model.RoleAdminProdi, model.RoleKaprodi, model.RoleDosenVerifikator), params.BeasiswaHandler.GetRecap)
 			}
 		}
@@ -165,9 +175,9 @@ func SetupRouter(params RouterParams) *gin.Engine {
 				pelanggaran.POST("", middleware.RequireRole(model.RoleKaprodi, model.RoleDosen, model.RoleDosenWali, model.RoleDosenVerifikator), params.PelanggaranHandler.CreateViolation)
 				pelanggaran.GET("/sanctions", middleware.RequireRole(model.RoleKaprodi, model.RoleDosen, model.RoleDosenWali, model.RoleDosenVerifikator, model.RoleMahasiswa), params.PelanggaranHandler.GetSanctionLogs)
 				pelanggaran.POST("/sanctions", middleware.RequireRole(model.RoleMahasiswa, model.RoleKaprodi, model.RoleDosen, model.RoleDosenWali, model.RoleDosenVerifikator), params.PelanggaranHandler.CreateSanctionLog)
-				pelanggaran.POST("/sanctions/:id/verify", middleware.RequireRole(model.RoleDosenVerifikator, model.RoleDosenWali, model.RoleKaprodi), params.PelanggaranHandler.VerifySanctionLog)
+				pelanggaran.POST("/sanctions/:id/verify", middleware.RequireRole(model.RoleDosenVerifikator, model.RoleDosenWali, model.RoleKaprodi), resolveActor, params.PelanggaranHandler.VerifySanctionLog)
 				pelanggaran.GET("/retention-logs", middleware.RequireRole(model.RoleKaprodi, model.RoleDosenVerifikator), params.PelanggaranHandler.GetRetentionLogs)
-				pelanggaran.POST("/retention-purge", middleware.RequireRole(model.RoleKaprodi), params.PelanggaranHandler.PurgeInactiveStudent)
+				pelanggaran.POST("/retention-purge", middleware.RequireRole(model.RoleKaprodi), resolveActor, params.PelanggaranHandler.PurgeInactiveStudent)
 			}
 		}
 
@@ -182,7 +192,7 @@ func SetupRouter(params RouterParams) *gin.Engine {
 				// Data keanggotaan bersifat pribadi: mahasiswa hanya melihat/mendaftarkan dirinya sendiri.
 				ukm.GET("/memberships", resolveStudent, params.UkmHandler.GetMemberships)
 				ukm.POST("/memberships", middleware.RequireRole(model.RoleMahasiswa, model.RoleAdminProdi, model.RoleDosenPembina, model.RoleKaprodi), resolveStudent, params.UkmHandler.CreateMembership)
-				ukm.POST("/memberships/:id/verify", middleware.RequireRole(model.RoleDosenPembina, model.RoleKaprodi), params.UkmHandler.VerifyMembership)
+				ukm.POST("/memberships/:id/verify", middleware.RequireRole(model.RoleDosenPembina, model.RoleKaprodi), resolveActor, params.UkmHandler.VerifyMembership)
 				ukm.GET("/recap", params.UkmHandler.GetRecap)
 			}
 		}
@@ -192,16 +202,19 @@ func SetupRouter(params RouterParams) *gin.Engine {
 			himpunan := api.Group("/himpunan")
 			himpunan.Use(middleware.AuthMiddleware(params.Config.JWTSecret))
 			{
+				// Pemisahan tugas: Pengurus Himpunan menyusun & mengajukan, Kaprodi
+				// hanya memverifikasi/mengesahkan (tidak mengajukan sendiri).
+				himpunanSubmitters := middleware.RequireRole(model.RolePengurusHimpunan, model.RoleHimpunan)
 				himpunan.GET("/prokers", params.HimpunanHandler.GetProkers)
-				himpunan.POST("/prokers", middleware.RequireRole(model.RolePengurusHimpunan, model.RoleHimpunan, model.RoleKaprodi), params.HimpunanHandler.CreateProker)
+				himpunan.POST("/prokers", himpunanSubmitters, params.HimpunanHandler.CreateProker)
 				himpunan.GET("/proposals", params.HimpunanHandler.GetProposals)
-				himpunan.POST("/proposals", middleware.RequireRole(model.RolePengurusHimpunan, model.RoleHimpunan, model.RoleKaprodi), params.HimpunanHandler.CreateProposal)
-				himpunan.PUT("/proposals/:id/revise", middleware.RequireRole(model.RolePengurusHimpunan, model.RoleHimpunan, model.RoleKaprodi), params.HimpunanHandler.ReviseProposal)
-				himpunan.POST("/proposals/:id/verify", middleware.RequireRole(model.RoleKaprodi), params.HimpunanHandler.VerifyProposal)
+				himpunan.POST("/proposals", himpunanSubmitters, params.HimpunanHandler.CreateProposal)
+				himpunan.PUT("/proposals/:id/revise", himpunanSubmitters, params.HimpunanHandler.ReviseProposal)
+				himpunan.POST("/proposals/:id/verify", middleware.RequireRole(model.RoleKaprodi), resolveActor, params.HimpunanHandler.VerifyProposal)
 				himpunan.GET("/lpjs", params.HimpunanHandler.GetLpjs)
-				himpunan.POST("/lpjs", middleware.RequireRole(model.RolePengurusHimpunan, model.RoleHimpunan, model.RoleKaprodi), params.HimpunanHandler.CreateLpj)
-				himpunan.PUT("/lpjs/:id/revise", middleware.RequireRole(model.RolePengurusHimpunan, model.RoleHimpunan, model.RoleKaprodi), params.HimpunanHandler.ReviseLpj)
-				himpunan.POST("/lpjs/:id/verify", middleware.RequireRole(model.RoleKaprodi), params.HimpunanHandler.VerifyLpj)
+				himpunan.POST("/lpjs", himpunanSubmitters, params.HimpunanHandler.CreateLpj)
+				himpunan.PUT("/lpjs/:id/revise", himpunanSubmitters, params.HimpunanHandler.ReviseLpj)
+				himpunan.POST("/lpjs/:id/verify", middleware.RequireRole(model.RoleKaprodi), resolveActor, params.HimpunanHandler.VerifyLpj)
 				himpunan.GET("/analysis", params.HimpunanHandler.GetAnalysis)
 			}
 		}
@@ -211,7 +224,9 @@ func SetupRouter(params RouterParams) *gin.Engine {
 			sertifikat := api.Group("/sertifikat")
 			sertifikat.Use(middleware.AuthMiddleware(params.Config.JWTSecret), resolveStudent)
 			{
-				certificateWriters := middleware.RequireRole(model.RoleMahasiswa, model.RoleDosenVerifikator, model.RoleKaprodi)
+				// Sertifikat diunggah & diperbaiki oleh mahasiswa pemiliknya sendiri;
+				// verifikator tidak boleh mengubah isi lalu memverifikasinya.
+				certificateWriters := middleware.RequireRole(model.RoleMahasiswa)
 				// Verifikator selaras SKPL FR-23 s.d. FR-25 (lihat halaman Sertifikat).
 				certificateVerifiers := middleware.RequireRole(model.RoleDosenVerifikator, model.RoleDosenWali, model.RoleDosen, model.RoleKaprodi)
 				sertifikat.GET("", params.SertifikatHandler.GetCertificates)
@@ -219,7 +234,7 @@ func SetupRouter(params RouterParams) *gin.Engine {
 				sertifikat.GET("/recap", params.SertifikatHandler.GetRecap)
 				sertifikat.PUT("/:id", certificateWriters, params.SertifikatHandler.UpdateCertificate)
 				sertifikat.DELETE("/:id", certificateWriters, params.SertifikatHandler.DeleteCertificate)
-				sertifikat.POST("/:id/verify", certificateVerifiers, params.SertifikatHandler.VerifyCertificate)
+				sertifikat.POST("/:id/verify", certificateVerifiers, resolveActor, params.SertifikatHandler.VerifyCertificate)
 			}
 		}
 

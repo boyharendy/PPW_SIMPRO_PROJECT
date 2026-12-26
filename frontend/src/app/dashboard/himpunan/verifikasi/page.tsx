@@ -20,6 +20,7 @@ import {
   FileSpreadsheet,
 } from 'lucide-react';
 import { useApp, useUser } from '@/lib/context';
+import { ROLE_LABELS } from '@/components/layout/Header';
 import { himpunanService } from '@/lib/api';
 import { getErrorMessage } from '@/lib/api/demo-mode';
 import InlineAlert from '@/components/ui/InlineAlert';
@@ -293,7 +294,7 @@ export default function HimpunanVerifikasiPage() {
         description="Alur verifikasi dan pengesahan langsung oleh Ketua Program Studi (Kaprodi). Status mencakup Diajukan, Disetujui (Sah), Perlu Revisi, dan Ditolak dengan riwayat audit transparan."
         badge={
           <span className="rounded-full bg-slate-100 px-3 py-1 text-xs font-semibold text-slate-700 border border-slate-200">
-            Peran Aktif: {currentRole.replace('_', ' ')}
+            Peran Aktif: {ROLE_LABELS[currentRole] || currentRole}
           </span>
         }
       />

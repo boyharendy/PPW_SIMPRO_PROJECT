@@ -136,6 +136,7 @@ func (h *BeasiswaHandler) VerifyWorkLog(c *gin.Context) {
 		response.BadRequest(c, "Format verifikasi jam karya tidak valid", err.Error())
 		return
 	}
+	req.VerifikatorNama = actorName(c, req.VerifikatorNama)
 	updated, err := h.usecase.VerifyWorkLog(id, &req)
 	if err != nil {
 		writeUsecaseError(c, err)

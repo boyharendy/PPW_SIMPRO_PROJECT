@@ -29,6 +29,7 @@ export interface RecipientInput {
   periode: string;
   kewajiban_jam: number;
   dosen_verifikator_nama: string;
+  dosen_verifikator_id?: string;
 }
 
 export interface WorkLogInput {
@@ -37,6 +38,8 @@ export interface WorkLogInput {
   deskripsi_kegiatan: string;
   jumlah_jam: number;
   bukti_nama_berkas?: string;
+  /** Berkas bukti (data URL) agar Dosen Verifikator dapat membukanya. */
+  bukti_url?: string;
 }
 
 export interface VerifyWorkLogInput {
@@ -84,7 +87,7 @@ export const beasiswaService = {
         jam_terverifikasi: 0,
         jam_menunggu: 0,
         status: 'AKTIF',
-        dosen_verifikator_id: '',
+        dosen_verifikator_id: data.dosen_verifikator_id || '',
         is_berisiko: false,
         created_at: new Date().toISOString(),
       };

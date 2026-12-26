@@ -2,6 +2,7 @@ package usecase
 
 import (
 	"errors"
+	"fmt"
 	"strings"
 
 	"simpro-backend/internal/model"
@@ -101,6 +102,13 @@ func (u *beasiswaUsecase) UpdateWorkLog(id string, log *model.WorkLog, ownerNIM 
 	if existing.Status == "TERVERIFIKASI" {
 		return nil, invalidState("log yang sudah diverifikasi tidak dapat diubah")
 	}
+	recipient, err := u.repo.FindRecipientByID(existing.PenerimaID)
+	if err != nil {
+		return nil, err
+	}
+	if recipient != nil && recipient.Status != "AKTIF" {
+		return nil, invalidState("beasiswa sudah tidak berstatus AKTIF, log jam karya tidak dapat diubah")
+	}
 	return u.repo.UpdateWorkLog(id, log)
 }
 
@@ -122,7 +130,33 @@ func (u *beasiswaUsecase) VerifyWorkLog(id string, req *model.VerifyWorkLogReque
 	if existing.Status != "MENUNGGU" {
 		return nil, invalidState("hanya log berstatus MENUNGGU yang dapat diverifikasi")
 	}
-	return u.repo.VerifyWorkLog(id, status, req.CatatanVerifikator, req.VerifikatorNama)
+	updated, err := u.repo.VerifyWorkLog(id, status, req.CatatanVerifikator, req.VerifikatorNama)
+	if err != nil {
+		return nil, err
+	}
+	if status == "TERVERIFIKASI" {
+		if err := u.completeIfTargetReached(existing.PenerimaID); err != nil {
+			return nil, err
+		}
+	}
+	return updated, nil
+}
+
+// completeIfTargetReached menandai beasiswa SELESAI saat jam terverifikasi
+// memenuhi kewajiban. Jam dihitung ulang oleh trigger database (Supabase) atau
+// repository memori, jadi data penerima dibaca ulang setelah verifikasi.
+func (u *beasiswaUsecase) completeIfTargetReached(penerimaID string) error {
+	recipient, err := u.repo.FindRecipientByID(penerimaID)
+	if err != nil || recipient == nil {
+		return err
+	}
+	if recipient.Status != "AKTIF" || recipient.KewajibanJam <= 0 || recipient.JamTerverifikasi < recipient.KewajibanJam {
+		return nil
+	}
+	if _, err := u.repo.UpdateRecipientStatus(penerimaID, "SELESAI"); err != nil {
+		return fmt.Errorf("verifikasi tersimpan, tetapi status beasiswa gagal diperbarui: %w", err)
+	}
+	return nil
 }
 
 func (u *beasiswaUsecase) GetRecap() (*model.BeasiswaRecap, error) {

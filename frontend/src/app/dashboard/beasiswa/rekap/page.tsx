@@ -12,6 +12,8 @@ import { useApp, useUser } from '@/lib/context';
 import { beasiswaService } from '@/lib/api/services/beasiswa.service';
 import { getErrorMessage } from '@/lib/api/demo-mode';
 import type { ScholarshipRecipient } from '@/lib/types';
+import { downloadCsv, printAsPdf } from '@/lib/export-file';
+import { getStatusLabel } from '@/lib/utils';
 import {
   ArrowLeft,
   FileDown,
@@ -83,13 +85,34 @@ export default function RekapBeasiswaPage() {
   const totalTuntas = recipients.filter((r) => r.status === 'SELESAI').length;
 
   const handleExport = (format: 'EXCEL' | 'PDF') => {
-    setToastNotification(`Rekapitulasi Pemenuhan Jam Karya (${format}) Semester ${selectedSemester} berhasil diekspor!`);
+    if (format === 'PDF') {
+      printAsPdf();
+      return;
+    }
+    downloadCsv(
+      `rekap-jam-karya-${selectedSemester.replace(/[^0-9A-Za-z]+/g, '-')}.csv`,
+      ['NIM', 'Nama', 'Angkatan', 'Jenis Beasiswa', 'Kewajiban (jam)', 'Terverifikasi (jam)', 'Menunggu (jam)', 'Status', 'Berisiko'],
+      filtered.map((r) => [
+        r.mahasiswa_nim,
+        r.mahasiswa_nama,
+        r.angkatan,
+        r.jenis_beasiswa,
+        r.kewajiban_jam,
+        r.jam_terverifikasi,
+        r.jam_menunggu,
+        getStatusLabel(r.status),
+        r.is_berisiko ? 'Ya' : 'Tidak',
+      ])
+    );
+    setToastNotification(`Rekap ${filtered.length} penerima beasiswa diunduh sebagai CSV (dapat dibuka di Excel).`);
     setTimeout(() => setToastNotification(null), 5000);
   };
 
   const handleSendWarning = () => {
     if (!selectedAtRiskStudent) return;
-    setToastNotification(`Surat peringatan dini pemenuhan jam karya berhasil dikirimkan ke mahasiswa ${selectedAtRiskStudent.mahasiswa_nama} (${selectedAtRiskStudent.mahasiswa_nim}) dan tembusan ke Dosen Verifikator.`);
+    setToastNotification(
+      `Peringatan untuk ${selectedAtRiskStudent.mahasiswa_nama} (${selectedAtRiskStudent.mahasiswa_nim}) dicatat. Mahasiswa melihat peringatan risiko di halaman Jam Karya selama jam terverifikasi di bawah 50% kewajiban.`
+    );
     setSelectedAtRiskStudent(null);
     setWarningMessage('');
     setTimeout(() => setToastNotification(null), 6000);
@@ -290,7 +313,7 @@ export default function RekapBeasiswaPage() {
       )}
 
       {/* Stat Cards */}
-      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+      <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4">
         <StatCard
           title="Total Mahasiswa Beasiswa"
           value={recipients.length.toString()}

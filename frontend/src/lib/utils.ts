@@ -88,7 +88,7 @@ export function getStatusColor(status: string): string {
   // Amber / Warning / In Progress
   if ([
     'DIAJUKAN', 'MENUNGGU', 'DALAM_REVIEW', 'BERJALAN', 'DILAPORKAN',
-    'DIREVIEW', 'SEBAGIAN', 'PERLU_PERBAIKAN', 'PERLU_REVISI', 'TERKIRIM',
+    'DIREVIEW', 'SEBAGIAN', 'PERLU_PERBAIKAN', 'PERLU_REVISI', 'REVISI', 'TERKIRIM',
     'DITUGASKAN', 'DITERUSKAN', 'DIVERIFIKASI', 'DITINDAKLANJUTI', 'DITINJAU', 'SEDANG', 'DALAM_PROSES', 'SEGERA_KEDALUWARSA'
   ].includes(s)) {
     return 'bg-amber-50 text-amber-700 border-amber-200';

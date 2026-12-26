@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useMemo } from 'react';
 import Link from 'next/link';
 import PageHeader from '@/components/ui/PageHeader';
 import DataTable from '@/components/ui/DataTable';
@@ -11,6 +11,8 @@ import InlineAlert from '@/components/ui/InlineAlert';
 import { useApp, useUser } from '@/lib/context';
 import { perwalianService } from '@/lib/api/services/perwalian.service';
 import { getErrorMessage } from '@/lib/api/demo-mode';
+import { DEMO_STUDENT } from '@/lib/demo-identity';
+import { CURRENT_PERIOD_LABEL, CURRENT_SEMESTER, CURRENT_TAHUN_AKADEMIK, isCurrentPeriod } from '@/lib/academic-period';
 import type {
   ClassPerwalianReport,
   DosenWaliSessionReport,
@@ -42,6 +44,7 @@ import {
   Lock,
   ArrowLeft,
   Pencil,
+  RotateCcw,
 } from 'lucide-react';
 
 interface ReminderLog {
@@ -51,7 +54,12 @@ interface ReminderLog {
   penerima: string;
   saluran: string;
   status: string;
+  /** Contoh riwayat untuk mode demo; tidak ditampilkan saat login. */
+  demo?: boolean;
 }
+
+// Pola kelas: PRODI-ANGKATAN-ROMBEL, contoh IF-2022-A.
+const KELAS_PATTERN = /^[A-Z]{2,5}-\d{4}-[A-Z0-9]{1,3}$/;
 
 export default function LaporanPerwalianPage() {
   const { user, currentRole } = useUser();
@@ -76,8 +84,37 @@ export default function LaporanPerwalianPage() {
   const [selectedStatus, setSelectedStatus] = useState<string>('ALL');
 
   // State data
-  const [classReports, setClassReports] = useState<ClassPerwalianReport[]>([]);
-  const [dosenSessions, setDosenSessions] = useState<DosenWaliSessionReport[]>([]);
+  const [rawClassReports, setClassReports] = useState<ClassPerwalianReport[]>([]);
+  // Mode demo: batasi data sesuai aktor (saat login, backend yang membatasi).
+  // Ketua Kelas hanya melihat laporannya; Dosen Wali tidak melihat draf.
+  const classReports = useMemo(() => {
+    if (isAuthenticated) return rawClassReports;
+    if (isKetuaKelas) return rawClassReports.filter((r) => r.ketua_kelas_nim === DEMO_STUDENT.nim);
+    // Sama dengan backend: Dosen Wali melihat laporan terkirim untuk kelasnya (atau yang belum punya dosen wali).
+    if (isDosenWali) {
+      return rawClassReports.filter(
+        (r) => r.status !== 'DRAF' && r.status !== 'BELUM' && (!r.dosen_wali_id || r.dosen_wali_id === user?.id)
+      );
+    }
+    return rawClassReports;
+  }, [rawClassReports, isAuthenticated, isKetuaKelas, isDosenWali, user?.id]);
+  // Ketua Kelas melapor untuk kelasnya sendiri (bukan memilih kelas lain).
+  const ownReport = isKetuaKelas ? classReports[0] : undefined;
+  const ownKelas = isKetuaKelas ? (isAuthenticated ? ownReport?.kelas : DEMO_STUDENT.kelas) : undefined;
+  const ownAngkatan = isKetuaKelas ? (isAuthenticated ? ownReport?.angkatan : DEMO_STUDENT.angkatan) : undefined;
+  // Satu laporan per kelas per semester: bila sudah ada, Ketua Kelas melanjutkan laporan itu.
+  const currentPeriodReport = isKetuaKelas
+    ? classReports.find(isCurrentPeriod)
+    : undefined;
+  const canContinueCurrent =
+    !!currentPeriodReport && ['DRAF', 'BELUM', 'REVISI'].includes(currentPeriodReport.status);
+  const [classFormError, setClassFormError] = useState<string | null>(null);
+  const [rawDosenSessions, setDosenSessions] = useState<DosenWaliSessionReport[]>([]);
+  // Notulen bimbingan memuat catatan akademik: Dosen Wali hanya melihat sesinya sendiri.
+  const dosenSessions = useMemo(() => {
+    if (isAuthenticated || !isDosenWali) return rawDosenSessions;
+    return rawDosenSessions.filter((s) => !s.dosen_wali_id || s.dosen_wali_id === user?.id);
+  }, [rawDosenSessions, isAuthenticated, isDosenWali, user?.id]);
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState<string | null>(null);
 
@@ -109,6 +146,7 @@ export default function LaporanPerwalianPage() {
   const [showCreateSessionModal, setShowCreateSessionModal] = useState(false);
   const [showVerifyModal, setShowVerifyModal] = useState(false);
   const [verifyNotes, setVerifyNotes] = useState('');
+  const [verifyError, setVerifyError] = useState<string | null>(null);
   const [reminderToast, setReminderToast] = useState<string | null>(null);
 
   // Reminder logs state
@@ -117,22 +155,26 @@ export default function LaporanPerwalianPage() {
       id: 'rem-1',
       waktu: '2024-11-01 09:15',
       kelas: 'SI-2024-A',
-      penerima: 'Budi Santoso (Ketua Kelas) & Dr. Ir. Hendra Gunawan',
-      saluran: 'Sistem & Email Kampus',
-      status: 'Terkirim',
+      penerima: 'Budi Santoso (Ketua Kelas) & Dr. Eng. Hendra Wijaya, M.Sc.',
+      saluran: 'Pengingat di SIMPRO',
+      status: 'Tercatat',
+      demo: true,
     },
     {
       id: 'rem-2',
       waktu: '2024-10-25 14:00',
       kelas: 'SI-2023-B',
-      penerima: 'Anisa Putri Maharani & Siti Rahmawati, M.Kom.',
-      saluran: 'Sistem & Email Kampus',
-      status: 'Terkirim',
+      penerima: 'Anisa Putri Maharani & Dr. Eng. Hendra Wijaya, M.Sc.',
+      saluran: 'Pengingat di SIMPRO',
+      status: 'Tercatat',
+      demo: true,
     },
   ]);
 
+  const visibleReminderLogs = isAuthenticated ? reminderLogs.filter((l) => !l.demo) : reminderLogs;
+
   // Form state for Ketua Kelas
-  const [formKelas, setFormKelas] = useState('IF-2022-A');
+  const [formKelas, setFormKelas] = useState('');
   const [formAngkatan, setFormAngkatan] = useState('2022');
   const [formKondisiUmum, setFormKondisiUmum] = useState('');
   const [formKendalaAkademik, setFormKendalaAkademik] = useState('');
@@ -168,7 +210,8 @@ export default function LaporanPerwalianPage() {
   };
 
   // Form state for Dosen Wali Session
-  const [formSessKelas, setFormSessKelas] = useState('IF-2022-A');
+  const [formSessKelas, setFormSessKelas] = useState('');
+  const [sessionFormError, setSessionFormError] = useState<string | null>(null);
   const [formSessType, setFormSessType] = useState<PerwalianSessionType>('AWAL_SEMESTER');
   const [formSessTanggal, setFormSessTanggal] = useState('2024-11-03');
   const [formSessTotalMhs, setFormSessTotalMhs] = useState('35');
@@ -214,8 +257,9 @@ export default function LaporanPerwalianPage() {
 
   const handleOpenNewClassReport = () => {
     setEditingReportId(null);
-    setFormKelas('IF-2022-A');
-    setFormAngkatan('2022');
+    setClassFormError(null);
+    setFormKelas(ownKelas || '');
+    setFormAngkatan(ownAngkatan ? String(ownAngkatan) : '');
     setFormKondisiUmum('');
     setFormKendalaAkademik('');
     setFormKendalaNonAkademik('');
@@ -227,6 +271,7 @@ export default function LaporanPerwalianPage() {
   const handleOpenEditClassReport = (report: ClassPerwalianReport) => {
     if (report.status === 'TERVERIFIKASI') return;
     setEditingReportId(report.id);
+    setClassFormError(null);
     setFormKelas(report.kelas);
     setFormAngkatan(String(report.angkatan));
     setFormKondisiUmum(report.kondisi_umum);
@@ -244,10 +289,17 @@ export default function LaporanPerwalianPage() {
   // Handle submit Ketua Kelas
   const handleSaveClassReport = async (statusToSave: PerwalianStatus) => {
     if (!isKetuaKelas) return;
+    const kelas = formKelas.trim().toUpperCase();
+    if (!KELAS_PATTERN.test(kelas)) {
+      setClassFormError('Format kelas belum sesuai. Gunakan pola PRODI-ANGKATAN-ROMBEL, contoh: IF-2022-A.');
+      return;
+    }
+    const angkatan = parseInt(formAngkatan) || parseInt(kelas.split('-')[1]);
+    setClassFormError(null);
     const validAttentionStudents = attentionList.filter((s) => s.nim.trim() !== '');
     const payload = {
-      kelas: formKelas,
-      angkatan: parseInt(formAngkatan) || 2024,
+      kelas,
+      angkatan,
       kondisi_umum: formKondisiUmum || 'Perkuliahan berjalan lancar dan mahasiswa aktif mengikuti sesi perkuliahan.',
       kendala_akademik: formKendalaAkademik || 'Tidak ada kendala akademik mayor.',
       kendala_non_akademik: formKendalaNonAkademik || 'Tidak ada kendala sarana prasarana.',
@@ -264,11 +316,11 @@ export default function LaporanPerwalianPage() {
         // Saat login, NIM ketua kelas diisi server dari profil akun (bukan dari klien).
         const { data: saved } = await perwalianService.createClassReport({
           ...payload,
-          semester: 'GANJIL',
-          tahun_akademik: '2024/2025',
-          ketua_kelas_nim: isAuthenticated ? undefined : '220101001',
-          ketua_kelas_nama: user?.nama_lengkap || 'Muhammad Rizky Pratama',
-          dosen_wali_nama: 'Dr. Eng. Hendra Wijaya, M.Sc.',
+          semester: CURRENT_SEMESTER,
+          tahun_akademik: CURRENT_TAHUN_AKADEMIK,
+          ketua_kelas_nim: isAuthenticated ? undefined : DEMO_STUDENT.nim,
+          ketua_kelas_nama: user?.nama_lengkap || DEMO_STUDENT.nama,
+          // Dosen wali tercatat saat ia meninjau laporan (nama diambil dari akunnya).
         });
         setClassReports((prev) => [saved, ...prev]);
       }
@@ -284,28 +336,33 @@ export default function LaporanPerwalianPage() {
       setAttentionList([{ nim: '', nama: '', isu: '', persentase_kehadiran: 70, catatan: '' }]);
 
       const message = statusToSave === 'TERKIRIM'
-        ? `Laporan perwalian kelas ${formKelas} berhasil dikirimkan ke Dosen Wali untuk verifikasi.`
-        : `Draf laporan perwalian kelas ${formKelas} berhasil disimpan.`;
+        ? `Laporan perwalian kelas ${kelas} berhasil dikirimkan ke Dosen Wali untuk verifikasi.`
+        : `Draf laporan perwalian kelas ${kelas} berhasil disimpan.`;
       setReminderToast(message);
       setTimeout(() => setReminderToast(null), 6000);
     } catch (err) {
-      console.error('Gagal menyimpan laporan perwalian:', err);
-      alert(`Gagal menyimpan: ${getErrorMessage(err)}`);
+      setClassFormError(`Gagal menyimpan laporan: ${getErrorMessage(err)}`);
     }
   };
 
   // Handle submit Dosen Wali Session
   const handleSaveSession = async () => {
     if (!isDosenWali) return;
+    const sessKelas = formSessKelas.trim().toUpperCase();
+    if (!KELAS_PATTERN.test(sessKelas)) {
+      setSessionFormError('Format kelas belum sesuai. Gunakan pola PRODI-ANGKATAN-ROMBEL, contoh: IF-2022-A.');
+      return;
+    }
+    setSessionFormError(null);
     const validNotes = sessionStudentNotes.filter((s) => s.nim.trim() !== '');
 
     try {
       const { data: saved } = await perwalianService.createAdvisorSession({
         dosen_wali_nama: user?.nama_lengkap || 'Dr. Eng. Hendra Wijaya, M.Sc.',
-        kelas: formSessKelas,
-        angkatan: 2022,
-        semester: 'GANJIL',
-        tahun_akademik: '2024/2025',
+        kelas: sessKelas,
+        angkatan: parseInt(sessKelas.split('-')[1]),
+        semester: CURRENT_SEMESTER,
+        tahun_akademik: CURRENT_TAHUN_AKADEMIK,
         sesi: formSessType,
         tanggal_sesi: formSessTanggal,
         total_mahasiswa: parseInt(formSessTotalMhs) || 35,
@@ -324,31 +381,39 @@ export default function LaporanPerwalianPage() {
       setFormSessTindakLanjut('');
       setSessionStudentNotes([{ nim: '', nama: '', catatan: '', status_akademik: 'Perlu Monitoring', hadir: true }]);
 
-      setReminderToast(`Notulen sesi perwalian ${formSessType.replace('_', ' ')} kelas ${formSessKelas} berhasil disimpan.`);
+      setReminderToast(`Notulen sesi perwalian ${formSessType.replace('_', ' ')} kelas ${sessKelas} berhasil disimpan.`);
       setTimeout(() => setReminderToast(null), 6000);
     } catch (err) {
-      console.error('Gagal menyimpan sesi bimbingan:', err);
-      alert(`Gagal menyimpan: ${getErrorMessage(err)}`);
+      setSessionFormError(`Gagal menyimpan notulen: ${getErrorMessage(err)}`);
     }
   };
 
-  // Handle Verifikasi Laporan oleh Dosen Wali
-  const handleVerify = async () => {
+  // Keputusan Dosen Wali: verifikasi, atau kembalikan ke Ketua Kelas untuk revisi.
+  const handleVerify = async (keputusan: 'TERVERIFIKASI' | 'REVISI') => {
     if (!selectedReport) return;
+    setVerifyError(null);
+    if (keputusan === 'REVISI' && !verifyNotes.trim()) {
+      setVerifyError('Tuliskan catatan revisi agar Ketua Kelas tahu bagian yang perlu diperbaiki.');
+      return;
+    }
     try {
       const { data: updated } = await perwalianService.verifyClassReport(
         selectedReport.id,
-        verifyNotes || 'Laporan telah ditinjau dan disetujui Dosen Wali. Rekomendasi diteruskan ke program studi.'
+        verifyNotes.trim() || 'Laporan telah ditinjau dan disetujui Dosen Wali. Rekomendasi diteruskan ke program studi.',
+        keputusan
       );
 
       setClassReports((prev) => prev.map((r) => (r.id === updated.id ? updated : r)));
       setShowVerifyModal(false);
       setVerifyNotes('');
-      setReminderToast(`Laporan perwalian kelas ${selectedReport.kelas} telah diverifikasi dan disetujui secara resmi.`);
+      setReminderToast(
+        keputusan === 'REVISI'
+          ? `Laporan perwalian kelas ${selectedReport.kelas} dikembalikan ke Ketua Kelas untuk diperbaiki.`
+          : `Laporan perwalian kelas ${selectedReport.kelas} telah diverifikasi dan disetujui secara resmi.`
+      );
       setTimeout(() => setReminderToast(null), 6000);
     } catch (err) {
-      console.error('Gagal memverifikasi laporan:', err);
-      alert(`Gagal memverifikasi: ${getErrorMessage(err)}`);
+      setVerifyError(`Keputusan gagal disimpan: ${getErrorMessage(err)}`);
     }
   };
   // Kirim Pengingat Pengisian Individual
@@ -358,11 +423,11 @@ export default function LaporanPerwalianPage() {
       waktu: new Date().toISOString().replace('T', ' ').substring(0, 16),
       kelas: kelasTarget,
       penerima: `Ketua Kelas & Dosen Wali ${kelasTarget}`,
-      saluran: 'Sistem & Email Kampus',
-      status: 'Terkirim',
+      saluran: 'Pengingat di SIMPRO',
+      status: 'Tercatat',
     };
     setReminderLogs([newLog, ...reminderLogs]);
-    setReminderToast(`Notifikasi pengingat pengisian laporan perwalian berhasil dikirimkan ke Ketua Kelas dan Dosen Wali kelas ${kelasTarget}!`);
+    setReminderToast(`Pengingat untuk kelas ${kelasTarget} dicatat. Ketua Kelas juga melihat pengingat otomatis di halaman perwalian dan dashboard selama laporan belum dikirim.`);
     setTimeout(() => setReminderToast(null), 5000);
   };
 
@@ -373,12 +438,12 @@ export default function LaporanPerwalianPage() {
       id: `rem-${Date.now()}-${r.id}`,
       waktu: new Date().toISOString().replace('T', ' ').substring(0, 16),
       kelas: r.kelas,
-      penerima: `${r.ketua_kelas_nama} & ${r.dosen_wali_nama}`,
-      saluran: 'Sistem & Email Kampus',
-      status: 'Terkirim',
+      penerima: `${r.ketua_kelas_nama} & ${r.dosen_wali_nama || 'Dosen Wali'}`,
+      saluran: 'Pengingat di SIMPRO',
+      status: 'Tercatat',
     }));
     setReminderLogs([...newLogs, ...reminderLogs]);
-    setReminderToast(`Pengingat massal berhasil dikirimkan ke ${unverifiedClasses.length} kelas yang belum menyelesaikan pelaporan perwalian.`);
+    setReminderToast(`Pengingat untuk ${unverifiedClasses.length} kelas yang belum menyelesaikan pelaporan dicatat. Ketua Kelas melihat pengingat otomatis di halaman perwalian dan dashboard.`);
     setTimeout(() => setReminderToast(null), 6000);
   };
 
@@ -408,7 +473,7 @@ export default function LaporanPerwalianPage() {
       key: 'dosen_wali',
       header: 'Dosen Wali Pembina',
       render: (row: ClassPerwalianReport) => (
-        <span className="text-xs font-medium text-slate-700">{row.dosen_wali_nama}</span>
+        <span className="text-xs font-medium text-slate-700">{row.dosen_wali_nama || <span className="text-slate-400">Belum ditetapkan</span>}</span>
       ),
     },
     {
@@ -443,27 +508,28 @@ export default function LaporanPerwalianPage() {
             <Eye className="h-3.5 w-3.5" />
             <span>Detail</span>
           </button>
-          {(row.status === 'DRAF' || row.status === 'BELUM') && isKetuaKelas && (
+          {(row.status === 'DRAF' || row.status === 'BELUM' || row.status === 'REVISI') && isKetuaKelas && (
             <button
               onClick={() => handleOpenEditClassReport(row)}
               className="p-1.5 rounded-lg border border-blue-200 bg-blue-50 text-blue-700 hover:bg-blue-100 text-xs font-semibold flex items-center gap-1 transition-colors"
-              title="Lanjutkan atau Kirim Laporan"
+              title={row.status === 'REVISI' ? 'Perbaiki sesuai catatan Dosen Wali lalu kirim ulang' : 'Lanjutkan atau Kirim Laporan'}
             >
               <Pencil className="h-3.5 w-3.5" />
-              <span>Edit / Kirim</span>
+              <span>{row.status === 'REVISI' ? 'Perbaiki & Kirim' : 'Edit / Kirim'}</span>
             </button>
           )}
           {row.status === 'TERKIRIM' && isDosenWali && (
             <button
               onClick={() => {
                 setSelectedReport(row);
+                setVerifyError(null);
                 setShowVerifyModal(true);
               }}
               className="p-1.5 rounded-lg bg-emerald-600 text-white hover:bg-emerald-700 text-xs font-semibold flex items-center gap-1 shadow-xs transition-colors"
-              title="Verifikasi Laporan"
+              title="Tinjau Laporan"
             >
               <FileCheck className="h-3.5 w-3.5" />
-              <span>Verifikasi</span>
+              <span>Tinjau</span>
             </button>
           )}
           {row.status === 'TERVERIFIKASI' && (
@@ -495,7 +561,7 @@ export default function LaporanPerwalianPage() {
       key: 'dosen',
       header: 'Dosen Wali',
       render: (row: DosenWaliSessionReport) => (
-        <span className="text-xs font-medium text-slate-700">{row.dosen_wali_nama}</span>
+        <span className="text-xs font-medium text-slate-700">{row.dosen_wali_nama || <span className="text-slate-400">Belum ditetapkan</span>}</span>
       ),
     },
     {
@@ -593,7 +659,7 @@ export default function LaporanPerwalianPage() {
                 <span>Rekap & Analisis Isu</span>
               </Link>
             )}
-            {isKetuaKelas && (
+            {isKetuaKelas && !currentPeriodReport && (
               <button
                 onClick={handleOpenNewClassReport}
                 className="inline-flex items-center gap-1.5 rounded-lg bg-blue-600 px-4 py-2 text-xs font-semibold text-white hover:bg-blue-700 shadow-xs transition-colors"
@@ -602,9 +668,29 @@ export default function LaporanPerwalianPage() {
                 <span>Isi Laporan Ketua Kelas</span>
               </button>
             )}
+            {isKetuaKelas && currentPeriodReport && canContinueCurrent && (
+              <button
+                onClick={() => handleOpenEditClassReport(currentPeriodReport)}
+                className="inline-flex items-center gap-1.5 rounded-lg bg-blue-600 px-4 py-2 text-xs font-semibold text-white hover:bg-blue-700 shadow-xs transition-colors"
+              >
+                {currentPeriodReport.status === 'REVISI' ? <RotateCcw className="h-4 w-4" /> : <FileText className="h-4 w-4" />}
+                <span>{currentPeriodReport.status === 'REVISI' ? 'Perbaiki Laporan Semester Ini' : 'Lanjutkan Draf Laporan'}</span>
+              </button>
+            )}
+            {isKetuaKelas && currentPeriodReport && !canContinueCurrent && (
+              <span className="inline-flex items-center gap-1.5 rounded-lg border border-emerald-200 bg-emerald-50 px-3 py-2 text-xs font-semibold text-emerald-700">
+                <CheckCircle2 className="h-4 w-4" />
+                {currentPeriodReport.status === 'TERKIRIM'
+                  ? 'Laporan semester ini sedang ditinjau Dosen Wali'
+                  : 'Laporan semester ini sudah terverifikasi'}
+              </span>
+            )}
             {isDosenWali && (
               <button
-                onClick={() => setShowCreateSessionModal(true)}
+                onClick={() => {
+                  setSessionFormError(null);
+                  setShowCreateSessionModal(true);
+                }}
                 className="inline-flex items-center gap-1.5 rounded-lg bg-emerald-600 px-4 py-2 text-xs font-semibold text-white hover:bg-emerald-700 shadow-xs transition-colors"
               >
                 <Plus className="h-4 w-4" />
@@ -618,6 +704,32 @@ export default function LaporanPerwalianPage() {
       {/* Reminder Toast */}
       <InlineAlert message={loadError} onDismiss={() => setLoadError(null)} />
 
+      {/* Pengingat otomatis untuk Ketua Kelas selama laporan semester ini belum dikirim */}
+      {isKetuaKelas && !loading && !loadError && !currentPeriodReport && (
+        <div className="flex items-start gap-3 rounded-xl border border-amber-200 bg-amber-50 p-4 text-amber-900">
+          <AlertTriangle className="h-5 w-5 shrink-0 text-amber-600" />
+          <div className="text-xs sm:text-sm">
+            <p className="font-semibold">Laporan perwalian {CURRENT_PERIOD_LABEL} belum diisi.</p>
+            <p className="mt-0.5 text-amber-800">Isi kondisi kelas lalu kirim ke Dosen Wali agar kelas Anda tercatat di rekap prodi.</p>
+          </div>
+        </div>
+      )}
+      {isKetuaKelas && currentPeriodReport && (currentPeriodReport.status === 'DRAF' || currentPeriodReport.status === 'REVISI') && (
+        <div className="flex items-start gap-3 rounded-xl border border-amber-200 bg-amber-50 p-4 text-amber-900">
+          <RotateCcw className="h-5 w-5 shrink-0 text-amber-600" />
+          <div className="text-xs sm:text-sm">
+            <p className="font-semibold">
+              {currentPeriodReport.status === 'REVISI'
+                ? 'Laporan dikembalikan Dosen Wali untuk diperbaiki.'
+                : 'Laporan semester ini masih berupa draf dan belum dikirim ke Dosen Wali.'}
+            </p>
+            {currentPeriodReport.status === 'REVISI' && currentPeriodReport.catatan_verifikasi_dosen && (
+              <p className="mt-0.5 text-amber-800">Catatan Dosen Wali: {currentPeriodReport.catatan_verifikasi_dosen}</p>
+            )}
+          </div>
+        </div>
+      )}
+
       {reminderToast && (
         <div className="p-3.5 rounded-xl bg-blue-50 border border-blue-200 text-blue-900 text-xs sm:text-sm flex items-center justify-between shadow-xs">
           <div className="flex items-center gap-2.5">
@@ -629,7 +741,7 @@ export default function LaporanPerwalianPage() {
       )}
 
       {/* Stat Cards */}
-      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+      <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4">
         <StatCard
           title="Total Laporan Kelas"
           value={classReports.length.toString()}
@@ -735,7 +847,8 @@ export default function LaporanPerwalianPage() {
                 <option value="ALL">Semua Status</option>
                 <option value="TERVERIFIKASI">Terverifikasi</option>
                 <option value="TERKIRIM">Menunggu Verifikasi</option>
-                <option value="DRAF">Draf</option>
+                <option value="REVISI">Perlu Revisi</option>
+                {!isDosenWali && <option value="DRAF">Draf</option>}
               </select>
             </div>
             <p className="text-xs text-slate-500">
@@ -828,7 +941,7 @@ export default function LaporanPerwalianPage() {
                         {r.kelas} <span className="text-slate-400 font-normal">({r.angkatan})</span>
                       </td>
                       <td className="p-3 font-medium">{r.ketua_kelas_nama}</td>
-                      <td className="p-3">{r.dosen_wali_nama}</td>
+                      <td className="p-3">{r.dosen_wali_nama || 'Belum ditetapkan'}</td>
                       <td className="p-3">
                         <StatusBadge status={r.status} size="sm" />
                       </td>
@@ -857,21 +970,26 @@ export default function LaporanPerwalianPage() {
           <div className="rounded-xl border border-slate-200 bg-white p-6 shadow-xs space-y-4">
             <h3 className="text-sm font-bold text-slate-900 flex items-center gap-2">
               <Clock className="h-4 w-4 text-blue-600" />
-              <span>Log Riwayat Pengingat Terkirim</span>
+              <span>Riwayat Pengingat</span>
             </h3>
             <div className="overflow-x-auto">
               <table className="w-full text-left text-xs border border-slate-200 rounded-lg">
                 <thead className="bg-slate-50 text-slate-700 font-bold border-b border-slate-200">
                   <tr>
-                    <th className="p-2.5">Waktu Pengiriman</th>
+                    <th className="p-2.5">Waktu</th>
                     <th className="p-2.5">Kelas Sasaran</th>
-                    <th className="p-2.5">Penerima Pesan</th>
+                    <th className="p-2.5">Ditujukan ke</th>
                     <th className="p-2.5">Saluran</th>
                     <th className="p-2.5 text-right">Status</th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-slate-100 text-slate-700">
-                  {reminderLogs.map((log) => (
+                  {visibleReminderLogs.length === 0 && (
+                    <tr>
+                      <td colSpan={5} className="p-4 text-center text-slate-400">Belum ada pengingat yang dicatat.</td>
+                    </tr>
+                  )}
+                  {visibleReminderLogs.map((log) => (
                     <tr key={log.id} className="hover:bg-slate-50/50">
                       <td className="p-2.5 font-mono text-[11px] text-slate-500">{log.waktu}</td>
                       <td className="p-2.5 font-bold text-slate-800">{log.kelas}</td>
@@ -906,26 +1024,43 @@ export default function LaporanPerwalianPage() {
             </p>
           </div>
 
+          <InlineAlert message={classFormError} onDismiss={() => setClassFormError(null)} />
+
           <div className="grid grid-cols-2 gap-3">
             <div>
-              <label className="block text-xs font-bold text-slate-700 mb-1">Kelas Binaan *</label>
-              <select
-                value={formKelas}
-                onChange={(e) => setFormKelas(e.target.value)}
-                className="w-full rounded-lg border border-slate-300 p-2 text-xs bg-white"
-              >
-                <option value="IF-2022-A">IF-2022-A</option>
-                <option value="SI-2023-B">SI-2023-B</option>
-                <option value="SI-2024-A">SI-2024-A</option>
-              </select>
+              <label className="block text-xs font-bold text-slate-700 mb-1">Kelas *</label>
+              {ownKelas ? (
+                <input
+                  value={formKelas}
+                  readOnly
+                  title="Kelas mengikuti akun Ketua Kelas"
+                  className="w-full rounded-lg border border-slate-200 bg-slate-50 p-2 text-xs text-slate-700"
+                />
+              ) : (
+                <>
+                  <input
+                    value={formKelas}
+                    onChange={(e) => {
+                      const value = e.target.value.toUpperCase();
+                      setFormKelas(value);
+                      const year = value.match(/-(\d{4})-/);
+                      if (year) setFormAngkatan(year[1]);
+                    }}
+                    placeholder="Contoh: IF-2022-A"
+                    className="w-full rounded-lg border border-slate-300 p-2 text-xs bg-white"
+                  />
+                  <p className="mt-1 text-[10px] text-slate-500">Format PRODI-ANGKATAN-ROMBEL sesuai kelas Anda.</p>
+                </>
+              )}
             </div>
             <div>
               <label className="block text-xs font-bold text-slate-700 mb-1">Angkatan Mahasiswa *</label>
               <input
                 type="number"
                 value={formAngkatan}
+                readOnly={Boolean(ownAngkatan)}
                 onChange={(e) => setFormAngkatan(e.target.value)}
-                className="w-full rounded-lg border border-slate-300 p-2 text-xs"
+                className={`w-full rounded-lg border p-2 text-xs ${ownAngkatan ? 'border-slate-200 bg-slate-50 text-slate-700' : 'border-slate-300'}`}
               />
             </div>
           </div>
@@ -1081,18 +1216,23 @@ export default function LaporanPerwalianPage() {
             Dosen Wali mencatat sesi perwalian berkala: tanggal pelaksanaan, presensi mahasiswa, topik pembahasan, catatan bimbingan khusus per mahasiswa, rekomendasi akademik, dan rencana tindak lanjut.
           </p>
 
+          <InlineAlert message={sessionFormError} onDismiss={() => setSessionFormError(null)} />
+
           <div className="grid grid-cols-2 gap-3">
             <div>
               <label className="block text-xs font-bold text-slate-700 mb-1">Kelas Binaan *</label>
-              <select
+              <input
+                list="kelas-binaan-options"
                 value={formSessKelas}
-                onChange={(e) => setFormSessKelas(e.target.value)}
+                onChange={(e) => setFormSessKelas(e.target.value.toUpperCase())}
+                placeholder="Contoh: IF-2022-A"
                 className="w-full rounded-lg border border-slate-300 p-2 text-xs bg-white"
-              >
-                <option value="IF-2022-A">IF-2022-A (35 Mahasiswa)</option>
-                <option value="SI-2023-B">SI-2023-B (38 Mahasiswa)</option>
-                <option value="SI-2024-A">SI-2024-A (40 Mahasiswa)</option>
-              </select>
+              />
+              <datalist id="kelas-binaan-options">
+                {Array.from(new Set(classReports.map((r) => r.kelas))).map((k) => (
+                  <option key={k} value={k} />
+                ))}
+              </datalist>
             </div>
             <div>
               <label className="block text-xs font-bold text-slate-700 mb-1">Sesi Perwalian *</label>
@@ -1265,7 +1405,7 @@ export default function LaporanPerwalianPage() {
                   Ketua Kelas: <strong>{selectedReport.ketua_kelas_nama}</strong> ({selectedReport.ketua_kelas_nim})
                 </p>
                 <p className="text-slate-500 text-xs">
-                  Dosen Wali Pembina: <strong>{selectedReport.dosen_wali_nama}</strong>
+                  Dosen Wali Pembina: <strong>{selectedReport.dosen_wali_nama || 'Belum ditetapkan'}</strong>
                 </p>
               </div>
               <StatusBadge status={selectedReport.status} size="md" />
@@ -1325,7 +1465,17 @@ export default function LaporanPerwalianPage() {
                 </div>
               )}
 
-              {selectedReport.catatan_verifikasi_dosen && (
+              {selectedReport.status === 'REVISI' && selectedReport.catatan_verifikasi_dosen && (
+                <div className="p-3.5 rounded-xl bg-amber-50 border border-amber-200 space-y-1">
+                  <span className="font-bold text-amber-900 block text-xs flex items-center gap-1.5">
+                    <RotateCcw className="h-4 w-4 text-amber-700" />
+                    Perlu Revisi — Catatan Dosen Wali:
+                  </span>
+                  <p className="text-amber-800 text-xs leading-relaxed">{selectedReport.catatan_verifikasi_dosen}</p>
+                </div>
+              )}
+
+              {selectedReport.catatan_verifikasi_dosen && selectedReport.status !== 'REVISI' && (
                 <div className="p-3.5 rounded-xl bg-emerald-50 border border-emerald-200 space-y-1">
                   <span className="font-bold text-emerald-900 block text-xs flex items-center gap-1.5">
                     <FileCheck className="h-4 w-4 text-emerald-700" />
@@ -1355,7 +1505,7 @@ export default function LaporanPerwalianPage() {
       <Modal
         isOpen={showVerifyModal}
         onClose={() => setShowVerifyModal(false)}
-        title="Verifikasi Laporan Perwalian Kelas — Dosen Wali"
+        title="Tinjau Laporan Perwalian Kelas — Dosen Wali"
       >
         <div className="space-y-4 text-xs sm:text-sm">
           <div className="p-3 bg-slate-50 border border-slate-200 rounded-lg">
@@ -1363,12 +1513,14 @@ export default function LaporanPerwalianPage() {
               Meninjau laporan perwalian kelas <strong>{selectedReport?.kelas}</strong> yang diajukan oleh Ketua Kelas <strong>{selectedReport?.ketua_kelas_nama}</strong>.
             </p>
             <p className="text-slate-500 text-[11px] mt-1">
-              Setelah disetujui, laporan ini akan masuk ke dalam rekapitulasi kompilasi resmi program studi bagi Kaprodi.
+              Setelah disetujui, laporan masuk ke rekap resmi program studi untuk Kaprodi. Bila masih ada yang kurang, kembalikan ke Ketua Kelas dengan catatan revisi.
             </p>
           </div>
 
+          <InlineAlert message={verifyError} onDismiss={() => setVerifyError(null)} />
+
           <div>
-            <label className="block text-xs font-bold text-slate-700 mb-1">Catatan Tindak Lanjut / Rekomendasi Dosen Wali *</label>
+            <label className="block text-xs font-bold text-slate-700 mb-1">Catatan Dosen Wali (wajib bila dikembalikan untuk revisi)</label>
             <textarea
               rows={3}
               value={verifyNotes}
@@ -1386,7 +1538,14 @@ export default function LaporanPerwalianPage() {
               Batal
             </button>
             <button
-              onClick={handleVerify}
+              onClick={() => handleVerify('REVISI')}
+              className="px-3 py-2 rounded-lg border border-amber-300 bg-amber-50 text-amber-800 text-xs font-semibold hover:bg-amber-100 inline-flex items-center gap-1.5"
+            >
+              <RotateCcw className="h-3.5 w-3.5" />
+              Kembalikan untuk Revisi
+            </button>
+            <button
+              onClick={() => handleVerify('TERVERIFIKASI')}
               className="px-4 py-2 rounded-lg bg-emerald-600 text-white text-xs font-semibold hover:bg-emerald-700 shadow-xs"
             >
               Setujui & Verifikasi Laporan

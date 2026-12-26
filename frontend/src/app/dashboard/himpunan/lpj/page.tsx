@@ -40,6 +40,9 @@ import { formatRupiah, formatDateShort, formatDateTime } from '@/lib/utils';
 
 export default function HimpunanLpjPage() {
   const { currentRole, user } = useUser();
+  // Pemisahan tugas: hanya Pengurus Himpunan yang menyusun & mengajukan.
+  // Kaprodi membuka halaman ini untuk memantau saja (verifikasi di halaman Verifikasi).
+  const canSubmit = currentRole === 'PENGURUS_HIMPUNAN' || currentRole === 'HIMPUNAN';
   const { isAuthenticated } = useApp();
   const [loadError, setLoadError] = useState<string | null>(null);
   const [proposals, setProposals] = useState<HimpunanProposal[]>([]);
@@ -123,7 +126,7 @@ export default function HimpunanLpjPage() {
 
           if (queryProposalId) {
             const prop = nextProposals.find((p) => p.id === queryProposalId);
-            if (prop?.status === 'DISETUJUI' && !activeLpjIds.has(prop.id)) {
+            if (canSubmit && prop?.status === 'DISETUJUI' && !activeLpjIds.has(prop.id)) {
               handleSelectProposal(prop.id, nextProposals);
               setIsSubmitModalOpen(true);
             }
@@ -131,7 +134,7 @@ export default function HimpunanLpjPage() {
             const existingLpj = nextLpjs.find(
               (l) => l.proker_id === queryProkerId && l.status !== 'DITOLAK'
             );
-            if (existingLpj?.status === 'PERLU_REVISI') {
+            if (canSubmit && existingLpj?.status === 'PERLU_REVISI') {
               handleOpenRevisionModal(existingLpj);
             } else if (existingLpj) {
               setSelectedLpjDetail(existingLpj);
@@ -139,7 +142,7 @@ export default function HimpunanLpjPage() {
               const approvedProp = nextProposals.find(
                 (p) => p.proker_id === queryProkerId && p.status === 'DISETUJUI'
               );
-              if (approvedProp) {
+              if (canSubmit && approvedProp) {
                 handleSelectProposal(approvedProp.id, nextProposals);
                 setIsSubmitModalOpen(true);
               }
@@ -372,7 +375,7 @@ export default function HimpunanLpjPage() {
     },
     {
       key: 'tanggal_pengumpulan',
-      header: 'Tenggat & Keterlambatan (BPMN Timer)',
+      header: 'Tenggat & Keterlambatan',
       render: (row) => (
         <div className="whitespace-nowrap text-xs">
           <span className="font-semibold text-slate-800">
@@ -394,7 +397,7 @@ export default function HimpunanLpjPage() {
     },
     {
       key: 'status',
-      header: 'Status & Alur BPMN',
+      header: 'Status Verifikasi',
       render: (row) => (
         <div className="text-center whitespace-nowrap">
           <StatusBadge status={row.status} size="sm" />
@@ -426,7 +429,7 @@ export default function HimpunanLpjPage() {
             <Eye className="h-4 w-4" />
           </button>
           {/* Mengisi / merevisi LPJ saat Perlu Revisi */}
-          {row.status === 'PERLU_REVISI' && (
+          {canSubmit && row.status === 'PERLU_REVISI' && (
             <button
               onClick={() => handleOpenRevisionModal(row)}
               className="rounded-lg bg-amber-500 px-2.5 py-1 text-xs font-semibold text-white hover:bg-amber-600 transition-colors inline-flex items-center gap-1 shadow-xs"
@@ -456,6 +459,7 @@ export default function HimpunanLpjPage() {
         title="Pelaporan &amp; Revisi LPJ Kegiatan"
         description="Pengurus himpunan menyusun LPJ dengan rincian biaya aktual per pos, pelaporan dana riil per sumber, melampirkan kuitansi bernomor, memantau batas tenggat waktu otomatis, serta melakukan revisi bila diminta verifikator."
         actions={
+          canSubmit && (
           <button
             onClick={() => {
               setIsSubmitModalOpen(true);
@@ -466,6 +470,7 @@ export default function HimpunanLpjPage() {
             <PlusCircle className="h-4 w-4" />
             Unggah LPJ Baru
           </button>
+          )
         }
       />
 
@@ -503,7 +508,7 @@ export default function HimpunanLpjPage() {
             >
               <option value="ALL">Semua Status LPJ</option>
               <option value="DIAJUKAN">Diajukan (Menunggu Pengesahan Kaprodi)</option>
-              <option value="PERLU_REVISI">Perlu Revisi (Loopback Pengurus)</option>
+              <option value="PERLU_REVISI">Perlu Revisi</option>
               <option value="DISETUJUI">Disetujui Kaprodi (Sah)</option>
               <option value="DITOLAK">Ditolak</option>
             </select>
@@ -644,7 +649,7 @@ export default function HimpunanLpjPage() {
               <div>
                 <h4 className="font-bold text-slate-900 text-sm flex items-center gap-1.5">
                   <DollarSign className="h-4 w-4 text-emerald-600" />
-                  Rincian Realisasi Biaya per Pos (BPMN: Validasi Otomatis)
+                  Rincian Realisasi Biaya per Pos
                 </h4>
                 <p className="text-[11px] text-slate-500">
                   Masukkan biaya aktual yang dikeluarkan berdasarkan bukti kuitansi bernomor.

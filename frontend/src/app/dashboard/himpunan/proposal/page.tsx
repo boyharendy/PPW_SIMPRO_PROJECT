@@ -40,6 +40,9 @@ import { formatRupiah, formatDateShort, formatDateTime } from '@/lib/utils';
 
 export default function HimpunanProposalPage() {
   const { currentRole, user } = useUser();
+  // Pemisahan tugas: hanya Pengurus Himpunan yang menyusun & mengajukan.
+  // Kaprodi membuka halaman ini untuk memantau saja (verifikasi di halaman Verifikasi).
+  const canSubmit = currentRole === 'PENGURUS_HIMPUNAN' || currentRole === 'HIMPUNAN';
   const { isAuthenticated } = useApp();
   const [loadError, setLoadError] = useState<string | null>(null);
   const [prokers, setProkers] = useState<HimpunanProker[]>([]);
@@ -114,10 +117,10 @@ export default function HimpunanProposalPage() {
             const activeProp = nextProposals.find(
               (p) => p.proker_id === queryProkerId && p.status !== 'DITOLAK'
             );
-            if (!activeProp && targetProker) {
+            if (canSubmit && !activeProp && targetProker) {
               handleSelectProker(queryProkerId, nextProkers);
               setIsSubmitModalOpen(true);
-            } else if (activeProp?.status === 'PERLU_REVISI') {
+            } else if (canSubmit && activeProp?.status === 'PERLU_REVISI') {
               handleOpenRevisionModal(activeProp);
             } else if (activeProp) {
               setSelectedProposalDetail(activeProp);
@@ -314,7 +317,7 @@ export default function HimpunanProposalPage() {
     },
     {
       key: 'status',
-      header: 'Status & Alur BPMN',
+      header: 'Status Verifikasi',
       render: (row) => (
         <div className="text-center whitespace-nowrap">
           <StatusBadge status={row.status} size="sm" />
@@ -346,7 +349,7 @@ export default function HimpunanProposalPage() {
             <Eye className="h-4 w-4" />
           </button>
           {/* Mengunggah/merevisi proposal saat Perlu Revisi */}
-          {row.status === 'PERLU_REVISI' && (
+          {canSubmit && row.status === 'PERLU_REVISI' && (
             <button
               onClick={() => handleOpenRevisionModal(row)}
               className="rounded-lg bg-amber-500 px-2.5 py-1 text-xs font-semibold text-white hover:bg-amber-600 transition-colors inline-flex items-center gap-1 shadow-xs"
@@ -356,7 +359,7 @@ export default function HimpunanProposalPage() {
               Revisi Proposal
             </button>
           )}
-          {row.status === 'DISETUJUI' && (
+          {canSubmit && row.status === 'DISETUJUI' && (
             <Link
               href={`/dashboard/himpunan/lpj?proposal_id=${row.id}`}
               className="rounded-lg bg-emerald-50 px-2.5 py-1 text-xs font-semibold text-emerald-700 hover:bg-emerald-100 border border-emerald-200 transition-colors inline-flex items-center gap-1"
@@ -378,6 +381,7 @@ export default function HimpunanProposalPage() {
         title="Pengajuan &amp; Revisi Proposal Kegiatan"
         description="Pengurus himpunan mengajukan proposal terstruktur, menerima catatan verifikasi, dan melakukan perbaikan revisi bila diminta oleh Kaprodi sebelum kegiatan disahkan."
         actions={
+          canSubmit && (
           <button
             onClick={() => {
               setIsSubmitModalOpen(true);
@@ -388,6 +392,7 @@ export default function HimpunanProposalPage() {
             <PlusCircle className="h-4 w-4" />
             Ajukan Proposal Baru
           </button>
+          )
         }
       />
 
@@ -425,7 +430,7 @@ export default function HimpunanProposalPage() {
             >
               <option value="ALL">Semua Status Verifikasi</option>
               <option value="DIAJUKAN">Diajukan (Menunggu Persetujuan Kaprodi)</option>
-              <option value="PERLU_REVISI">Perlu Revisi (Loopback Pengurus)</option>
+              <option value="PERLU_REVISI">Perlu Revisi</option>
               <option value="DISETUJUI">Disetujui Kaprodi (Sah)</option>
               <option value="DITOLAK">Ditolak</option>
             </select>
@@ -511,7 +516,7 @@ export default function HimpunanProposalPage() {
               <div>
                 <h4 className="font-bold text-slate-900 text-sm flex items-center gap-1.5">
                   <DollarSign className="h-4 w-4 text-emerald-600" />
-                  Rincian Anggaran Proposal Terstruktur (BPMN: Service Task Validasi)
+                  Rincian Anggaran Proposal
                 </h4>
                 <p className="text-[11px] text-slate-500">
                   Sesuaikan nominal pengajuan per pos anggaran terhadap baseline awal.

@@ -11,10 +11,15 @@ import (
 type UkmUsecase interface {
 	GetDirectories(kategori, status string) ([]*model.UkmDirectory, error)
 	CreateDirectory(dir *model.UkmDirectory) (*model.UkmDirectory, error)
-	UpdateDirectory(id string, dir *model.UkmDirectory) (*model.UkmDirectory, error)
+	// pembinaID kosong berarti tanpa pembatasan pembina (Admin Prodi/Kaprodi).
+	UpdateDirectory(id string, dir *model.UkmDirectory, pembinaID string) (*model.UkmDirectory, error)
 	GetMemberships(ukmID, nim, status string) ([]*model.UkmMembership, error)
-	CreateMembership(m *model.UkmMembership) (*model.UkmMembership, error)
-	VerifyMembership(id string, req *model.VerifyUkmMembershipRequest) (*model.UkmMembership, error)
+	// CreateMembership: pembinaID diisi bila Dosen Pembina yang mendaftarkan,
+	// agar hanya UKM binaannya yang bisa ditambah anggota.
+	CreateMembership(m *model.UkmMembership, pembinaID string) (*model.UkmMembership, error)
+	VerifyMembership(id string, req *model.VerifyUkmMembershipRequest, pembinaID string) (*model.UkmMembership, error)
+	// PembinaUkmIDs mengembalikan id UKM yang dibina oleh dosen pembina tersebut.
+	PembinaUkmIDs(pembinaID string) (map[string]bool, error)
 	GetParticipationStats() ([]*model.UkmParticipationStat, error)
 }
 
@@ -37,7 +42,19 @@ func (u *ukmUsecase) CreateDirectory(dir *model.UkmDirectory) (*model.UkmDirecto
 	return u.repo.CreateDirectory(dir)
 }
 
-func (u *ukmUsecase) UpdateDirectory(id string, dir *model.UkmDirectory) (*model.UkmDirectory, error) {
+func (u *ukmUsecase) UpdateDirectory(id string, dir *model.UkmDirectory, pembinaID string) (*model.UkmDirectory, error) {
+	existing, err := u.findDirectory(id)
+	if err != nil {
+		return nil, err
+	}
+	if err := ensurePembinaOf(existing, pembinaID); err != nil {
+		return nil, err
+	}
+	if pembinaID != "" {
+		// Dosen pembina tidak boleh memindahkan pembinaan UKM ke dosen lain.
+		dir.DosenPembinaID = existing.DosenPembinaID
+		dir.DosenPembinaNama = existing.DosenPembinaNama
+	}
 	return u.repo.UpdateDirectory(id, dir)
 }
 
@@ -45,17 +62,50 @@ func (u *ukmUsecase) GetMemberships(ukmID, nim, status string) ([]*model.UkmMemb
 	return u.repo.FindAllMemberships(ukmID, nim, status)
 }
 
-func (u *ukmUsecase) CreateMembership(m *model.UkmMembership) (*model.UkmMembership, error) {
+func (u *ukmUsecase) CreateMembership(m *model.UkmMembership, pembinaID string) (*model.UkmMembership, error) {
 	if strings.TrimSpace(m.UkmID) == "" || strings.TrimSpace(m.MahasiswaNIM) == "" {
 		return nil, errors.New("ukm_id dan NIM mahasiswa wajib diisi")
 	}
+	dir, err := u.findDirectory(m.UkmID)
+	if err != nil {
+		return nil, err
+	}
+	if err := ensurePembinaOf(dir, pembinaID); err != nil {
+		return nil, err
+	}
+	if dir.StatusAktif != "" && dir.StatusAktif != "AKTIF" {
+		return nil, invalidState("UKM ini sedang tidak aktif dan belum menerima anggota baru")
+	}
+	if err := u.ensureNotRegistered(m.UkmID, m.MahasiswaNIM); err != nil {
+		return nil, err
+	}
+	m.UkmNama = dir.NamaUkm
 	return u.repo.CreateMembership(m)
 }
 
-func (u *ukmUsecase) VerifyMembership(id string, req *model.VerifyUkmMembershipRequest) (*model.UkmMembership, error) {
+func (u *ukmUsecase) VerifyMembership(id string, req *model.VerifyUkmMembershipRequest, pembinaID string) (*model.UkmMembership, error) {
 	status := strings.ToUpper(strings.TrimSpace(req.Status))
 	if status != "TERVERIFIKASI" && status != "DITOLAK" {
 		return nil, errors.New("status verifikasi harus TERVERIFIKASI atau DITOLAK")
+	}
+	if status == "DITOLAK" && strings.TrimSpace(req.Catatan) == "" {
+		return nil, errors.New("catatan alasan penolakan wajib diisi")
+	}
+	membership, err := u.findMembership(id)
+	if err != nil {
+		return nil, err
+	}
+	if membership.Status != "MENUNGGU" {
+		return nil, invalidState("hanya pengajuan berstatus MENUNGGU yang dapat diverifikasi")
+	}
+	if pembinaID != "" {
+		dir, err := u.findDirectory(membership.UkmID)
+		if err != nil {
+			return nil, err
+		}
+		if err := ensurePembinaOf(dir, pembinaID); err != nil {
+			return nil, err
+		}
 	}
 	return u.repo.VerifyMembership(id, status, req.Catatan, req.DiverifikasiOleh)
 }

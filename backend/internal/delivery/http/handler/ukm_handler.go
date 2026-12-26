@@ -50,9 +50,13 @@ func (h *UkmHandler) UpdateDirectory(c *gin.Context) {
 		return
 	}
 	optionalUUID(&req.DosenPembinaID)
-	updated, err := h.usecase.UpdateDirectory(id, &req)
+	pembinaID, _, ok := scopedUserID(c, model.RoleDosenPembina)
+	if !ok {
+		return
+	}
+	updated, err := h.usecase.UpdateDirectory(id, &req, pembinaID)
 	if err != nil {
-		response.NotFound(c, err.Error())
+		writeUsecaseError(c, err)
 		return
 	}
 	response.Success(c, http.StatusOK, "Data direktori UKM berhasil diperbarui", updated)
@@ -67,10 +71,29 @@ func (h *UkmHandler) GetMemberships(c *gin.Context) {
 	if scoped {
 		filterNIM = nim
 	}
+	pembinaID, pembinaScoped, ok := scopedUserID(c, model.RoleDosenPembina)
+	if !ok {
+		return
+	}
 	list, err := h.usecase.GetMemberships(c.Query("ukm_id"), filterNIM, c.Query("status"))
 	if err != nil {
 		response.InternalServerError(c, "Gagal mengambil keanggotaan UKM: "+err.Error())
 		return
+	}
+	if pembinaScoped {
+		// Dosen Pembina hanya melihat pengajuan pada UKM yang ia bina.
+		ownUkm, err := h.usecase.PembinaUkmIDs(pembinaID)
+		if err != nil {
+			response.InternalServerError(c, "Gagal mengambil keanggotaan UKM: "+err.Error())
+			return
+		}
+		filtered := make([]*model.UkmMembership, 0, len(list))
+		for _, m := range list {
+			if ownUkm[m.UkmID] {
+				filtered = append(filtered, m)
+			}
+		}
+		list = filtered
 	}
 	response.Success(c, http.StatusOK, "Daftar keanggotaan UKM berhasil diambil", list)
 }
@@ -94,7 +117,11 @@ func (h *UkmHandler) CreateMembership(c *gin.Context) {
 		req.DiverifikasiOleh = nil
 		req.DiverifikasiAt = nil
 	}
-	created, err := h.usecase.CreateMembership(&req)
+	pembinaID, _, ok := scopedUserID(c, model.RoleDosenPembina)
+	if !ok {
+		return
+	}
+	created, err := h.usecase.CreateMembership(&req, pembinaID)
 	if err != nil {
 		writeUsecaseError(c, err)
 		return
@@ -109,9 +136,14 @@ func (h *UkmHandler) VerifyMembership(c *gin.Context) {
 		response.BadRequest(c, "Format verifikasi keanggotaan UKM tidak valid", err.Error())
 		return
 	}
-	updated, err := h.usecase.VerifyMembership(id, &req)
+	pembinaID, _, ok := scopedUserID(c, model.RoleDosenPembina)
+	if !ok {
+		return
+	}
+	req.DiverifikasiOleh = actorName(c, req.DiverifikasiOleh)
+	updated, err := h.usecase.VerifyMembership(id, &req, pembinaID)
 	if err != nil {
-		response.BadRequest(c, err.Error(), nil)
+		writeUsecaseError(c, err)
 		return
 	}
 	response.Success(c, http.StatusOK, "Status keanggotaan UKM berhasil diperbarui", updated)

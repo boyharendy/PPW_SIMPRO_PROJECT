@@ -11,6 +11,7 @@ import SanctionDetailModal from '@/components/pelanggaran/SanctionDetailModal';
 import { useApp, useUser } from '@/lib/context';
 import { pelanggaranService } from '@/lib/api';
 import { getErrorMessage } from '@/lib/api/demo-mode';
+import { DEMO_STUDENT } from '@/lib/demo-identity';
 import InlineAlert from '@/components/ui/InlineAlert';
 import type { SanctionActivityLog, StudentViolation } from '@/lib/types';
 import { formatDate } from '@/lib/utils';
@@ -71,7 +72,7 @@ export default function SanksiSayaPage() {
   // milik akun ini; NIM contoh hanya dipakai di mode demo.
   const activeViolation: StudentViolation | null = isAuthenticated
     ? violations.find((v) => v.status_sanksi !== 'SELESAI') || violations[0] || null
-    : violations.find((v) => v.mahasiswa_nim === '220101088') || violations[0] || null;
+    : violations.find((v) => v.mahasiswa_nim === DEMO_STUDENT.nim) || null;
 
   const myLogs = activeViolation
     ? logs.filter((l) => l.violation_id === activeViolation.id || l.mahasiswa_nim === activeViolation.mahasiswa_nim)
@@ -84,6 +85,7 @@ export default function SanksiSayaPage() {
   const [uraian, setUraian] = useState('');
   const [fileName, setFileName] = useState<string | null>(null);
   const [fileDataUrl, setFileDataUrl] = useState<string | null>(null);
+  const [formError, setFormError] = useState<string | null>(null);
 
   const totalVerified = myLogs
     .filter((l) => l.status === 'TERVERIFIKASI')
@@ -96,22 +98,35 @@ export default function SanksiSayaPage() {
   const remaining = activeViolation ? Math.max(0, activeViolation.total_jam_sanksi - totalVerified) : 0;
 
   const handleFileSelect = (file: File) => {
-    setFileName(file.name);
-    if (file.size <= 1_500_000) {
-      const reader = new FileReader();
-      reader.onload = () => {
-        if (typeof reader.result === 'string') {
-          setFileDataUrl(reader.result);
-        }
-      };
-      reader.readAsDataURL(file);
-    } else {
-      setFileDataUrl(null);
+    setFormError(null);
+    setFileDataUrl(null);
+    // Berkas disimpan bersama log (data URL) agar verifikator bisa membukanya.
+    if (file.size > 1_500_000) {
+      setFileName(null);
+      setFormError('Ukuran berkas bukti maksimal 1,5 MB. Kompres foto/dokumen lalu unggah ulang.');
+      return;
     }
+    setFileName(file.name);
+    const reader = new FileReader();
+    reader.onload = () => {
+      if (typeof reader.result === 'string') {
+        setFileDataUrl(reader.result);
+      }
+    };
+    reader.onerror = () => setFormError('Berkas gagal dibaca. Silakan pilih ulang berkas bukti.');
+    reader.readAsDataURL(file);
   };
 
   const handleSaveActivity = async () => {
-    if (!activeViolation || !lokasi || !uraian) return;
+    if (!activeViolation) return;
+    if (!lokasi.trim() || !uraian.trim()) {
+      setFormError('Lengkapi lokasi dan uraian kegiatan sanksi.');
+      return;
+    }
+    if (!fileDataUrl) {
+      setFormError('Lampirkan bukti pelaksanaan (foto atau dokumen bertanda tangan pengawas).');
+      return;
+    }
     const durasi = parseInt(durasiJam) || 2;
 
     const newLog: Partial<SanctionActivityLog> = {
@@ -122,16 +137,17 @@ export default function SanksiSayaPage() {
       durasi_jam: durasi,
       lokasi,
       uraian_kegiatan: uraian,
-      bukti_url: fileDataUrl || (fileName ? `/uploads/${fileName}` : '/docs/bukti-sanksi-default.pdf'),
+      bukti_url: fileDataUrl,
     };
 
     try {
       const { data: saved } = await pelanggaranService.createSanctionLog(newLog);
       setLogs((prev) => [saved, ...prev.filter((l) => l.id !== saved.id)]);
     } catch (err) {
-      alert(`Gagal menyimpan kegiatan sanksi: ${getErrorMessage(err)}`);
+      setFormError(`Gagal menyimpan kegiatan sanksi: ${getErrorMessage(err)}`);
       return;
     }
+    setFormError(null);
     setShowModal(false);
     setLokasi('');
     setUraian('');
@@ -290,7 +306,7 @@ export default function SanksiSayaPage() {
             </div>
           ) : (
             <button
-              onClick={() => setShowModal(true)}
+              onClick={() => { setFormError(null); setShowModal(true); }}
               className="inline-flex items-center gap-1.5 rounded-lg bg-blue-600 px-4 py-2 text-xs font-semibold text-white hover:bg-blue-700 shadow-xs transition-colors"
             >
               <Plus className="h-4 w-4" />
@@ -382,6 +398,7 @@ export default function SanksiSayaPage() {
         title="Formulir Pelaksanaan Sanksi Sosial"
       >
         <div className="space-y-4 text-xs sm:text-sm">
+          <InlineAlert message={formError} onDismiss={() => setFormError(null)} />
           <p className="text-slate-600 text-xs">
             Isikan aktivitas kerja sosial yang telah diselesaikan beserta dokumen bukti pelaksanaannya.
           </p>
@@ -434,8 +451,10 @@ export default function SanksiSayaPage() {
             <div className="border-2 border-dashed border-slate-300 rounded-lg p-4 text-center hover:bg-slate-50 transition-colors cursor-pointer">
               <Upload className="h-6 w-6 text-slate-400 mx-auto mb-1" />
               <p className="text-xs text-slate-600">Klik untuk mengunggah bukti pelaksanaan</p>
+              <p className="text-[10px] text-slate-400">Format: JPG, PNG, atau PDF (maks. 1,5 MB)</p>
               <input
                 type="file"
+                accept=".pdf,.jpg,.jpeg,.png"
                 className="hidden"
                 id="file-sanksi"
                 onChange={(e) => {

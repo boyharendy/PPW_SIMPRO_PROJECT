@@ -14,7 +14,10 @@ type PerwalianUsecase interface {
 	// UpdateClassReport mengubah laporan yang belum diverifikasi. ownerNIM diisi
 	// untuk Ketua Kelas agar hanya laporan miliknya yang bisa diubah.
 	UpdateClassReport(id string, report *model.ClassPerwalianReport, ownerNIM string) (*model.ClassPerwalianReport, error)
-	VerifyClassReport(id, catatan string) (*model.ClassPerwalianReport, error)
+	// VerifyClassReport menyimpan keputusan Dosen Wali: TERVERIFIKASI atau
+	// REVISI (dikembalikan ke Ketua Kelas). dosenWaliID kosong = tanpa
+	// pembatasan dosen wali.
+	VerifyClassReport(id, keputusan, catatan, dosenWaliID, dosenWaliNama string) (*model.ClassPerwalianReport, error)
 	GetAdvisorSessions(kelas, status string) ([]*model.AdvisorSessionNote, error)
 	CreateAdvisorSession(session *model.AdvisorSessionNote) (*model.AdvisorSessionNote, error)
 	GetRecap() (*model.PerwalianRecap, error)
@@ -38,6 +41,9 @@ func (u *perwalianUsecase) CreateClassReport(report *model.ClassPerwalianReport)
 	}
 	status, err := ketuaKelasStatus(report.Status)
 	if err != nil {
+		return nil, err
+	}
+	if err := u.ensureSinglePeriodReport(report, ""); err != nil {
 		return nil, err
 	}
 	report.Status = status
@@ -64,11 +70,39 @@ func (u *perwalianUsecase) UpdateClassReport(id string, report *model.ClassPerwa
 	if ownerNIM != "" && existing.KetuaKelasNIM != ownerNIM {
 		return nil, accessDenied("laporan ini bukan milik Anda")
 	}
-	if existing.Status == "TERVERIFIKASI" {
+	switch existing.Status {
+	case "TERVERIFIKASI":
 		return nil, invalidState("laporan yang sudah diverifikasi tidak dapat diubah")
+	case "TERKIRIM":
+		return nil, invalidState("laporan sedang ditinjau Dosen Wali dan belum dapat diubah")
+	}
+	// Semester & tahun akademik tidak berubah saat laporan diperbarui.
+	probe := &model.ClassPerwalianReport{Kelas: report.Kelas, Semester: existing.Semester, TahunAkademik: existing.TahunAkademik}
+	if err := u.ensureSinglePeriodReport(probe, id); err != nil {
+		return nil, err
 	}
 	report.Status = status
 	return u.repo.UpdateClassReport(id, report)
+}
+
+// ensureSinglePeriodReport: satu kelas hanya punya satu laporan per semester
+// & tahun akademik, agar rekap Kaprodi tidak menghitung kelas yang sama dua kali.
+// exceptID diisi saat memperbarui laporan yang sudah ada.
+func (u *perwalianUsecase) ensureSinglePeriodReport(report *model.ClassPerwalianReport, exceptID string) error {
+	same := func(a, b string) bool { return strings.EqualFold(strings.TrimSpace(a), strings.TrimSpace(b)) }
+	list, err := u.repo.FindAllClassReports("", "")
+	if err != nil {
+		return err
+	}
+	for _, r := range list {
+		if r.ID == exceptID {
+			continue
+		}
+		if same(r.Kelas, report.Kelas) && same(r.Semester, report.Semester) && same(r.TahunAkademik, report.TahunAkademik) {
+			return invalidState("laporan kelas " + r.Kelas + " untuk semester ini sudah ada; perbarui laporan tersebut")
+		}
+	}
+	return nil
 }
 
 // ketuaKelasStatus membatasi status yang boleh ditulis Ketua Kelas: draf atau
@@ -84,7 +118,17 @@ func ketuaKelasStatus(status string) (string, error) {
 	}
 }
 
-func (u *perwalianUsecase) VerifyClassReport(id, catatan string) (*model.ClassPerwalianReport, error) {
+func (u *perwalianUsecase) VerifyClassReport(id, keputusan, catatan, dosenWaliID, dosenWaliNama string) (*model.ClassPerwalianReport, error) {
+	status := strings.ToUpper(strings.TrimSpace(keputusan))
+	if status == "" {
+		status = "TERVERIFIKASI"
+	}
+	if status != "TERVERIFIKASI" && status != "REVISI" {
+		return nil, errors.New("keputusan harus TERVERIFIKASI atau REVISI")
+	}
+	if status == "REVISI" && strings.TrimSpace(catatan) == "" {
+		return nil, errors.New("catatan revisi wajib diisi agar Ketua Kelas tahu bagian yang perlu diperbaiki")
+	}
 	existing, err := u.repo.FindClassReportByID(id)
 	if err != nil {
 		return nil, err
@@ -95,7 +139,31 @@ func (u *perwalianUsecase) VerifyClassReport(id, catatan string) (*model.ClassPe
 	if existing.Status != "TERKIRIM" {
 		return nil, invalidState("hanya laporan berstatus TERKIRIM yang dapat diverifikasi")
 	}
-	return u.repo.VerifyClassReport(id, catatan)
+	var owner *string
+	if dosenWaliID != "" {
+		if !CanDosenWaliHandle(existing, dosenWaliID) {
+			return nil, accessDenied("laporan ini ditangani dosen wali lain")
+		}
+		owner = &dosenWaliID
+	}
+	var ownerName string
+	if owner != nil {
+		ownerName = strings.TrimSpace(dosenWaliNama)
+	}
+	return u.repo.DecideClassReport(id, status, strings.TrimSpace(catatan), owner, ownerName)
+}
+
+// CanDosenWaliHandle: laporan boleh ditangani dosen wali bila sudah tercatat
+// atas namanya, atau belum ada dosen wali yang tercatat (keputusan pertama
+// akan mencatat dosen wali tersebut sebagai penanggung jawab).
+func CanDosenWaliHandle(report *model.ClassPerwalianReport, dosenWaliID string) bool {
+	return report.DosenWaliID == nil || *report.DosenWaliID == "" || *report.DosenWaliID == dosenWaliID
+}
+
+// CanDosenWaliSeeSession: notulen bimbingan berisi catatan akademik mahasiswa,
+// jadi Dosen Wali hanya melihat sesi miliknya (atau data lama tanpa pemilik).
+func CanDosenWaliSeeSession(session *model.AdvisorSessionNote, dosenWaliID string) bool {
+	return session.DosenWaliID == nil || *session.DosenWaliID == "" || *session.DosenWaliID == dosenWaliID
 }
 
 func (u *perwalianUsecase) GetAdvisorSessions(kelas, status string) ([]*model.AdvisorSessionNote, error) {
@@ -132,6 +200,8 @@ func (u *perwalianUsecase) GetRecap() (*model.PerwalianRecap, error) {
 			recap.Terverifikasi++
 		case "TERKIRIM":
 			recap.MenungguVerifikasi++
+		case "REVISI":
+			recap.PerluRevisi++
 		default:
 			recap.BelumMengisi++
 		}

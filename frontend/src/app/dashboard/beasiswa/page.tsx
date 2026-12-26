@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useMemo } from 'react';
 import Link from 'next/link';
 import PageHeader from '@/components/ui/PageHeader';
 import DataTable from '@/components/ui/DataTable';
@@ -10,6 +10,7 @@ import Modal from '@/components/ui/Modal';
 import InlineAlert from '@/components/ui/InlineAlert';
 import { useApp, useUser } from '@/lib/context';
 import { beasiswaService } from '@/lib/api/services/beasiswa.service';
+import { userService } from '@/lib/api/services/user.service';
 import { getErrorMessage } from '@/lib/api/demo-mode';
 import type { ScholarshipRecipient, ScholarshipStatus } from '@/lib/types';
 import {
@@ -37,6 +38,7 @@ export default function BeasiswaListPage() {
   const { currentRole } = useUser();
   const { isAuthenticated } = useApp();
   const [loadError, setLoadError] = useState<string | null>(null);
+  const [actionError, setActionError] = useState<string | null>(null);
   const canAccessPage =
     currentRole === 'ADMIN_PRODI' ||
     currentRole === 'KAPRODI' ||
@@ -60,7 +62,9 @@ export default function BeasiswaListPage() {
   const [pemberi, setPemberi] = useState('Puslapdik Kemendikbudristek');
   const [periode, setPeriode] = useState('2024/2025 Ganjil');
   const [kewajibanJam, setKewajibanJam] = useState('50');
-  const [dosenVerifikatorNama, setDosenVerifikatorNama] = useState('Dr. Ahmad Fauzi, M.T.');
+  const [dosenVerifikatorNama, setDosenVerifikatorNama] = useState('');
+  const [dosenVerifikatorId, setDosenVerifikatorId] = useState('');
+  const [accountVerifikator, setAccountVerifikator] = useState<{ id: string; nama: string }[]>([]);
 
   // Edit status state inside modal detail
   const [editingStatus, setEditingStatus] = useState<ScholarshipStatus>('AKTIF');
@@ -85,6 +89,40 @@ export default function BeasiswaListPage() {
     };
   }, [isAuthenticated]);
 
+  // Pilihan dosen verifikator berasal dari akun berperan Dosen Verifikator (saat login)
+  // dan verifikator yang sudah tercatat pada data penerima.
+  useEffect(() => {
+    if (!isAuthenticated || !canManageRecipients) return;
+    let active = true;
+    userService
+      .getUsers({ limit: 200 })
+      .then((res) => {
+        if (!active) return;
+        setAccountVerifikator(
+          (res.data || [])
+            .filter((u) => u.is_active !== false && (u.roles || []).includes('DOSEN_VERIFIKATOR'))
+            .map((u) => ({ id: u.id, nama: u.nama_lengkap })),
+        );
+      })
+      .catch(() => {
+        // Daftar akun gagal dimuat: tetap pakai verifikator yang sudah tercatat.
+      });
+    return () => {
+      active = false;
+    };
+  }, [isAuthenticated, canManageRecipients]);
+
+  const verifikatorOptions = useMemo(() => {
+    const byKey = new Map<string, { id: string; nama: string }>();
+    if (isAuthenticated) accountVerifikator.forEach((v) => byKey.set(v.id, v));
+    recipients.forEach((r) => {
+      if (!r.dosen_verifikator_nama) return;
+      const key = r.dosen_verifikator_id || `nama:${r.dosen_verifikator_nama}`;
+      if (!byKey.has(key)) byKey.set(key, { id: r.dosen_verifikator_id || '', nama: r.dosen_verifikator_nama });
+    });
+    return Array.from(byKey, ([key, v]) => ({ key, ...v })).sort((a, b) => a.nama.localeCompare(b.nama));
+  }, [accountVerifikator, isAuthenticated, recipients]);
+
   const filteredRecipients = recipients.filter((r) => {
     const matchStatus = selectedStatus === 'ALL' || r.status === selectedStatus;
     const matchJenis = selectedJenis === 'ALL' || r.jenis_beasiswa.toLowerCase().includes(selectedJenis.toLowerCase());
@@ -92,7 +130,14 @@ export default function BeasiswaListPage() {
   });
 
   const handleAddRecipient = async () => {
-    if (!nim || !nama) return;
+    if (!nim.trim() || !nama.trim()) {
+      setActionError('NIM dan nama mahasiswa wajib diisi.');
+      return;
+    }
+    if (!dosenVerifikatorNama) {
+      setActionError('Pilih dosen verifikator yang akan memeriksa jam karya mahasiswa ini.');
+      return;
+    }
     try {
       const { data: saved } = await beasiswaService.createRecipient({
         mahasiswa_nim: nim,
@@ -104,15 +149,17 @@ export default function BeasiswaListPage() {
         periode,
         kewajiban_jam: parseInt(kewajibanJam) || 50,
         dosen_verifikator_nama: dosenVerifikatorNama,
+        dosen_verifikator_id: dosenVerifikatorId || undefined,
       });
       setRecipients((prev) => [saved, ...prev]);
+      setActionError(null);
       setShowAddModal(false);
       setNim('');
       setNama('');
       setNotification(`Mahasiswa ${nama} (${nim}) berhasil ditambahkan sebagai penerima ${jenisBeasiswa}.`);
       setTimeout(() => setNotification(null), 5000);
     } catch (err) {
-      alert(`Gagal menambah penerima: ${getErrorMessage(err)}`);
+      setActionError(`Gagal menambah penerima: ${getErrorMessage(err)}`);
     }
   };
 
@@ -122,10 +169,11 @@ export default function BeasiswaListPage() {
       const { data: updated } = await beasiswaService.updateRecipientStatus(selectedRecipient.id, editingStatus);
       setRecipients((prev) => prev.map((r) => r.id === updated.id ? updated : r));
       setSelectedRecipient(updated);
+      setActionError(null);
       setNotification(`Status beasiswa mahasiswa ${selectedRecipient.mahasiswa_nama} berhasil diperbarui menjadi ${editingStatus}.`);
       setTimeout(() => setNotification(null), 5000);
     } catch (err) {
-      alert(`Gagal memperbarui status: ${getErrorMessage(err)}`);
+      setActionError(`Gagal memperbarui status: ${getErrorMessage(err)}`);
     }
   };
 
@@ -206,6 +254,7 @@ export default function BeasiswaListPage() {
       render: (row: ScholarshipRecipient) => (
         <button
           onClick={() => {
+            setActionError(null);
             setSelectedRecipient(row);
             setEditingStatus(row.status);
           }}
@@ -274,7 +323,7 @@ export default function BeasiswaListPage() {
             )}
             {canManageRecipients && (
               <button
-                onClick={() => setShowAddModal(true)}
+                onClick={() => { setActionError(null); setShowAddModal(true); }}
                 className="inline-flex items-center gap-1.5 rounded-lg bg-blue-600 px-4 py-2 text-xs font-semibold text-white hover:bg-blue-700 shadow-xs transition-colors"
               >
                 <Plus className="h-4 w-4" />
@@ -299,7 +348,7 @@ export default function BeasiswaListPage() {
       )}
 
       {/* Stat Cards */}
-      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+      <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4">
         <StatCard
           title="Total Penerima Beasiswa"
           value={recipients.length.toString()}
@@ -383,10 +432,11 @@ export default function BeasiswaListPage() {
       {selectedRecipient && (
         <Modal
           isOpen={!!selectedRecipient}
-          onClose={() => setSelectedRecipient(null)}
+          onClose={() => { setActionError(null); setSelectedRecipient(null); }}
           title={`Profil Beasiswa — ${selectedRecipient.mahasiswa_nama}`}
         >
           <div className="space-y-4 max-h-[78vh] overflow-y-auto pr-1 text-xs sm:text-sm">
+            <InlineAlert message={actionError} onDismiss={() => setActionError(null)} />
             <div className="flex items-center justify-between pb-3 border-b border-slate-100">
               <div>
                 <h4 className="font-bold text-slate-900 text-sm">{selectedRecipient.mahasiswa_nama}</h4>
@@ -479,10 +529,11 @@ export default function BeasiswaListPage() {
       {/* MODAL: Tambah Penerima Beasiswa */}
       <Modal
         isOpen={showAddModal}
-        onClose={() => setShowAddModal(false)}
+        onClose={() => { setActionError(null); setShowAddModal(false); }}
         title="Tambah Mahasiswa Penerima Beasiswa"
       >
         <div className="space-y-4 max-h-[78vh] overflow-y-auto pr-1 text-xs sm:text-sm">
+          <InlineAlert message={actionError} onDismiss={() => setActionError(null)} />
           <p className="text-slate-600 text-xs">
             Admin Prodi menyimpan data mahasiswa penerima beasiswa beserta kewajiban jam karya per semester dan menetapkan dosen verifikator.
           </p>
@@ -564,16 +615,24 @@ export default function BeasiswaListPage() {
               />
             </div>
             <div>
-              <label className="block text-xs font-bold text-slate-700 mb-1">Dosen Verifikator Pembina</label>
+              <label className="block text-xs font-bold text-slate-700 mb-1">Dosen Verifikator *</label>
               <select
-                value={dosenVerifikatorNama}
-                onChange={(e) => setDosenVerifikatorNama(e.target.value)}
+                value={verifikatorOptions.find((v) => v.nama === dosenVerifikatorNama && v.id === dosenVerifikatorId)?.key ?? ''}
+                onChange={(e) => {
+                  const chosen = verifikatorOptions.find((v) => v.key === e.target.value);
+                  setDosenVerifikatorNama(chosen?.nama || '');
+                  setDosenVerifikatorId(chosen?.id || '');
+                }}
                 className="w-full rounded-lg border border-slate-300 p-2 text-xs bg-white"
               >
-                <option value="Dr. Ahmad Fauzi, M.T.">Dr. Ahmad Fauzi, M.T.</option>
-                <option value="Siti Rahmawati, M.Kom.">Siti Rahmawati, M.Kom.</option>
-                <option value="Dr. Ir. Hendra Gunawan">Dr. Ir. Hendra Gunawan</option>
+                <option value="">— Pilih dosen verifikator —</option>
+                {verifikatorOptions.map((v) => (
+                  <option key={v.key} value={v.key}>{v.nama}</option>
+                ))}
               </select>
+              {verifikatorOptions.length === 0 && (
+                <p className="mt-1 text-[10px] text-slate-500">Belum ada akun berperan Dosen Verifikator. Tetapkan perannya lewat Pengaturan Peran.</p>
+              )}
             </div>
           </div>
 
