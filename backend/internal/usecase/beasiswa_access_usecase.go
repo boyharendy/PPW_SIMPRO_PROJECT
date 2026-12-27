@@ -7,9 +7,9 @@ import (
 	"simpro-backend/internal/model"
 )
 
-// verifierCanHandle: Dosen Verifikator hanya menangani penerima yang ditetapkan
-// kepadanya. verifikatorID kosong berarti tidak dibatasi (Kaprodi/Admin), dan
-// penerima lama tanpa verifikator tetap bisa ditangani siapa pun.
+// verifierCanHandle: fail-closed — Dosen Verifikator hanya menangani penerima
+// yang ditetapkan secara eksplisit kepadanya. verifikatorID kosong berarti bukan
+// peran verifikator (Kaprodi/Admin).
 func verifierCanHandle(rec *model.ScholarshipRecipient, verifikatorID string) bool {
 	if verifikatorID == "" {
 		return true
@@ -18,7 +18,7 @@ func verifierCanHandle(rec *model.ScholarshipRecipient, verifikatorID string) bo
 		return false
 	}
 	if rec.DosenVerifikatorID == nil || strings.TrimSpace(*rec.DosenVerifikatorID) == "" {
-		return true
+		return false
 	}
 	return *rec.DosenVerifikatorID == verifikatorID
 }

@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useMemo } from 'react';
 import Link from 'next/link';
 import PageHeader from '@/components/ui/PageHeader';
 import DataTable from '@/components/ui/DataTable';
@@ -35,7 +35,11 @@ export default function VerifikasiJamKaryaPage() {
   const { user, currentRole } = useUser();
   const { isAuthenticated } = useApp();
   const [loadError, setLoadError] = useState<string | null>(null);
-  const canVerify = currentRole === 'DOSEN_VERIFIKATOR' || currentRole === 'KAPRODI';
+  const canVerify = currentRole === 'DOSEN_VERIFIKATOR';
+  const demoActor = useMemo(
+    () => ({ role: currentRole, userId: user?.id }),
+    [currentRole, user?.id]
+  );
 
   const [logs, setLogs] = useState<ScholarshipWorkLog[]>([]);
   const [loading, setLoading] = useState(true);
@@ -49,8 +53,12 @@ export default function VerifikasiJamKaryaPage() {
 
   useEffect(() => {
     let active = true;
+    if (!canVerify) {
+      setLoading(false);
+      return;
+    }
     beasiswaService
-      .getWorkLogs()
+      .getWorkLogs(undefined, demoActor)
       .then((res) => {
         if (!active) return;
         setLogs(res.data);
@@ -65,7 +73,7 @@ export default function VerifikasiJamKaryaPage() {
     return () => {
       active = false;
     };
-  }, [isAuthenticated]);
+  }, [isAuthenticated, canVerify, demoActor]);
 
   const pendingLogs = logs.filter((l) => l.status === 'MENUNGGU');
   const verifiedLogs = logs.filter((l) => l.status === 'TERVERIFIKASI');
@@ -91,7 +99,7 @@ export default function VerifikasiJamKaryaPage() {
         verifikator_nama: verifierName,
         catatan_verifikator:
           notes.trim() || 'Disetujui dosen verifikator resmi.',
-      });
+      }, demoActor);
       setLogs((prev) => prev.map((l) => (l.id === updated.id ? updated : l)));
       const msg = actionType === 'APPROVE'
         ? `Entri jam karya mahasiswa ${selectedLog.mahasiswa_nama} (${selectedLog.jumlah_jam} Jam) berhasil disetujui.`
@@ -116,13 +124,13 @@ export default function VerifikasiJamKaryaPage() {
           status: 'TERVERIFIKASI',
           verifikator_nama: verifierName,
           catatan_verifikator: 'Disetujui secara kolektif oleh Dosen Verifikator.',
-        })
+        }, demoActor)
       )
     );
     const failed = results.filter((r) => r.status === 'rejected') as PromiseRejectedResult[];
     const succeeded = results.length - failed.length;
     try {
-      const { data: refreshed } = await beasiswaService.getWorkLogs();
+      const { data: refreshed } = await beasiswaService.getWorkLogs(undefined, demoActor);
       setLogs(refreshed);
     } catch (err) {
       setLoadError(`Gagal memuat ulang log jam karya: ${getErrorMessage(err)}`);
@@ -290,10 +298,9 @@ export default function VerifikasiJamKaryaPage() {
     return (
       <div className="p-8 rounded-xl border border-rose-200 bg-rose-50 text-center max-w-2xl mx-auto my-12 space-y-4">
         <Lock className="h-12 w-12 text-rose-500 mx-auto" />
-        <h3 className="text-lg font-bold text-rose-900">Akses Dibatasi — Khusus Dosen Verifikator &amp; Kaprodi</h3>
+        <h3 className="text-lg font-bold text-rose-900">Akses Dibatasi — Khusus Dosen Verifikator</h3>
         <p className="text-xs sm:text-sm text-rose-700 leading-relaxed">
-          Halaman <strong>Verifikasi Jam Karya Mahasiswa</strong> hanya dapat diakses oleh <strong>Dosen Verifikator</strong> dan{' '}
-          <strong>Kaprodi</strong>.
+          Halaman <strong>Verifikasi Jam Karya Mahasiswa</strong> hanya dapat diakses oleh <strong>Dosen Verifikator</strong>.
         </p>
         <div className="pt-2 flex items-center justify-center gap-2.5 flex-wrap">
           {currentRole === 'MAHASISWA' && (

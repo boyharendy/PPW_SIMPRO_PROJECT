@@ -66,6 +66,11 @@ type VerifyPerwalianRequest struct {
 	Catatan   string `json:"catatan"`
 }
 
+type AssignDosenWaliRequest struct {
+	DosenWaliID   string `json:"dosen_wali_id" binding:"required"`
+	DosenWaliNama string `json:"dosen_wali_nama"`
+}
+
 type PerwalianRecap struct {
 	TotalLaporanKelas   int      `json:"total_laporan_kelas"`
 	Terverifikasi       int      `json:"terverifikasi"`

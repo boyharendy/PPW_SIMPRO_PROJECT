@@ -246,6 +246,8 @@ func run() error {
 	params.Pool = pool
 	params.Rest = rest
 	newStudentAffairs(cfg).register(&params)
+	// Modul 1 & 2 mencatat audit langsung dari backend Go (membawa actor_id & peran).
+	params.StudentAffairsAuditSink = r.admin.LogAudit
 	if pool == nil && rest == nil {
 		// Mode lokal (in-memory) tidak punya trigger database → catat log audit di level aplikasi.
 		params.AuditSink = r.admin.LogAudit

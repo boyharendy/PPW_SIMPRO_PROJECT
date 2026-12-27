@@ -37,6 +37,8 @@ var actionLabels = map[string]string{
 	"assign-reviewer":   "PENETAPAN_REVIEWER",
 	"assign-reviewers":  "PENETAPAN_REVIEWER",
 	"verifier":          "PENETAPAN_VERIFIKATOR",
+	"verifikator":       "PENETAPAN_VERIFIKATOR",
+	"dosen-wali":        "PENETAPAN_DOSEN_WALI",
 	"realizations":      "PENCATATAN_REALISASI",
 	"manual-responses":  "INPUT_MANUAL",
 	"improvement-plans": "RENCANA_PERBAIKAN",

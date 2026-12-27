@@ -67,11 +67,16 @@ func TestBerandaKetuaKelasMenampilkanCatatanRevisi(t *testing.T) {
 }
 
 func TestBerandaDosenWaliTidakMenghitungDraf(t *testing.T) {
+	me := "dosen-1"
 	src := usecase.StudentAffairsSources{
-		Perwalian: fixedClassReports{list: []*model.ClassPerwalianReport{{ID: "r1", Status: "DRAF"}, {ID: "r2", Status: "TERKIRIM"}}},
+		Perwalian: fixedClassReports{list: []*model.ClassPerwalianReport{
+			{ID: "r1", Status: "DRAF", DosenWaliID: &me},
+			{ID: "r2", Status: "TERKIRIM", DosenWaliID: &me},
+			{ID: "r3", Status: "TERKIRIM"}, // tanpa dosen wali: tidak muncul (fail-closed)
+		}},
 	}
 	src.Pelanggaran, src.Sertifikat = repository.NewMemoryPelanggaranRepository(), repository.NewMemorySertifikatRepository()
-	for _, m := range usecase.NewStudentAffairsDashboard(src).Overview(usecase.StudentAffairsViewer{Role: model.RoleDosenWali, UserID: "dosen-1"}).Ringkasan {
+	for _, m := range usecase.NewStudentAffairsDashboard(src).Overview(usecase.StudentAffairsViewer{Role: model.RoleDosenWali, UserID: me}).Ringkasan {
 		if m.Kunci == "perwalian" && (m.Nilai == nil || *m.Nilai != 1) {
 			t.Fatalf("jumlah laporan dosen wali: %+v", m)
 		}
@@ -87,7 +92,7 @@ func TestBerandaVerifikatorHanyaPenerimaYangDitetapkan(t *testing.T) {
 		},
 	}}
 	got := affairsTasks(src, usecase.StudentAffairsViewer{Role: model.RoleDosenVerifikator, UserID: me})
-	if !strings.Contains(got, "work-log:l1") || !strings.Contains(got, "work-log:l3") || strings.Contains(got, "work-log:l2") {
+	if !strings.Contains(got, "work-log:l1") || strings.Contains(got, "work-log:l2") || strings.Contains(got, "work-log:l3") {
 		t.Fatalf("tugas verifikator: %q", got)
 	}
 }

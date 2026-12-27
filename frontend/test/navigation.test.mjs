@@ -99,12 +99,12 @@ test('navigation.ts enforces Perwalian and Beasiswa role boundaries', () => {
 
   const perwalianRoles = extractRoles('/dashboard/perwalian');
   assert.equal(perwalianRoles.includes('MAHASISWA'), false, 'MAHASISWA must not see Laporan Perwalian');
+  assert.equal(perwalianRoles.includes('ADMIN_PRODI'), false, 'ADMIN_PRODI must not see Laporan Perwalian');
   assert.equal(perwalianRoles.includes('KETUA_KELAS'), true);
   assert.equal(perwalianRoles.includes('DOSEN_WALI'), true);
 
   const perwalianRekapRoles = extractRoles('/dashboard/perwalian/rekap');
-  assert.equal(perwalianRekapRoles.includes('MAHASISWA'), false);
-  assert.equal(perwalianRekapRoles.includes('KETUA_KELAS'), false);
+  assert.deepEqual(perwalianRekapRoles, ['KAPRODI'], 'Rekap & Isu Perwalian khusus KAPRODI');
 
   const beasiswaListRoles = extractRoles('/dashboard/beasiswa');
   assert.equal(beasiswaListRoles.includes('MAHASISWA'), false);
@@ -113,7 +113,5 @@ test('navigation.ts enforces Perwalian and Beasiswa role boundaries', () => {
   assert.deepEqual(jamKaryaRoles, ['MAHASISWA']);
 
   const verifikasiBeasiswaRoles = extractRoles('/dashboard/beasiswa/verifikasi');
-  assert.equal(verifikasiBeasiswaRoles.includes('DOSEN_VERIFIKATOR'), true);
-  assert.equal(verifikasiBeasiswaRoles.includes('DOSEN_WALI'), false);
-  assert.equal(verifikasiBeasiswaRoles.includes('MAHASISWA'), false);
+  assert.deepEqual(verifikasiBeasiswaRoles, ['DOSEN_VERIFIKATOR'], 'Verifikasi Jam Karya khusus DOSEN_VERIFIKATOR');
 });

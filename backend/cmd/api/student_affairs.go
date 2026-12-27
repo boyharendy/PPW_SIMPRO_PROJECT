@@ -53,8 +53,14 @@ func newStudentAffairs(cfg *config.Config) studentAffairs {
 }
 
 func (s studentAffairs) register(params *delivery.RouterParams) {
-	params.PerwalianHandler = handler.NewPerwalianHandler(usecase.NewPerwalianUsecase(s.perwalian))
-	params.BeasiswaHandler = handler.NewBeasiswaHandler(usecase.NewBeasiswaUsecase(s.beasiswa))
+	perwalianHandler := handler.NewPerwalianHandler(usecase.NewPerwalianUsecase(s.perwalian))
+	beasiswaHandler := handler.NewBeasiswaHandler(usecase.NewBeasiswaUsecase(s.beasiswa))
+	if names, ok := s.students.(repository.UserNameDirectory); ok {
+		perwalianHandler.WithNameLookup(names.FindNamaByUserID)
+		beasiswaHandler.WithNameLookup(names.FindNamaByUserID)
+	}
+	params.PerwalianHandler = perwalianHandler
+	params.BeasiswaHandler = beasiswaHandler
 	params.PelanggaranHandler = handler.NewPelanggaranHandler(usecase.NewPelanggaranUsecase(s.pelanggaran))
 	params.UkmHandler = handler.NewUkmHandler(usecase.NewUkmUsecase(s.ukm))
 	params.HimpunanHandler = handler.NewHimpunanHandler(usecase.NewHimpunanUsecase(s.himpunan))

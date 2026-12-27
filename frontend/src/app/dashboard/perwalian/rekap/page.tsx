@@ -71,9 +71,12 @@ function deriveIssuesFromReports(reports: ClassPerwalianReport[]): ExtendedIssue
 export default function RekapPerwalianPage() {
   const { currentRole, user } = useUser();
   const { isAuthenticated } = useApp();
-  const canAccessRecap =
-    currentRole === 'KAPRODI' || currentRole === 'DOSEN_WALI' || currentRole === 'ADMIN_PRODI';
+  const canAccessRecap = currentRole === 'KAPRODI';
   const isKaprodi = currentRole === 'KAPRODI';
+  const demoActor = useMemo(
+    () => ({ role: currentRole, userId: user?.id }),
+    [currentRole, user?.id]
+  );
 
   // Kosong = periode berjalan; rekap & isu dihitung per periode.
   const activePeriod = useActivePeriod();
@@ -124,7 +127,11 @@ export default function RekapPerwalianPage() {
 
   useEffect(() => {
     let active = true;
-    Promise.all([perwalianService.getClassReports(), perwalianService.getAdvisorSessions()])
+    if (!canAccessRecap) {
+      setLoading(false);
+      return;
+    }
+    Promise.all([perwalianService.getClassReports(undefined, demoActor), perwalianService.getAdvisorSessions(undefined, demoActor)])
       .then(([reportsRes, sessionsRes]) => {
         if (!active) return;
         setClassReports(reportsRes.data);
@@ -140,7 +147,7 @@ export default function RekapPerwalianPage() {
     return () => {
       active = false;
     };
-  }, [isAuthenticated]);
+  }, [isAuthenticated, canAccessRecap, demoActor]);
 
   const verifiedReports = periodReports.filter((r) => r.status === 'TERVERIFIKASI');
   const complianceLabel = periodReports.length > 0
@@ -285,18 +292,18 @@ export default function RekapPerwalianPage() {
     return (
       <div className="p-8 rounded-xl border border-rose-200 bg-rose-50 text-center max-w-2xl mx-auto my-12 space-y-4">
         <Lock className="h-12 w-12 text-rose-500 mx-auto" />
-        <h3 className="text-lg font-bold text-rose-900">Akses Dibatasi — Khusus Pimpinan &amp; Dosen Wali</h3>
+        <h3 className="text-lg font-bold text-rose-900">Akses Dibatasi — Khusus Kaprodi</h3>
         <p className="text-xs sm:text-sm text-rose-700 leading-relaxed">
-          Halaman <strong>Rekapitulasi &amp; Analisis Isu Perwalian</strong> hanya dapat diakses oleh <strong>Kaprodi</strong>,{' '}
-          <strong>Dosen Wali</strong>, dan <strong>Admin Prodi</strong>.
+          Halaman <strong>Rekapitulasi &amp; Analisis Isu Perwalian</strong> hanya dapat diakses oleh <strong>Kaprodi</strong>.
+          Dosen Wali dapat mengekspor PDF/Word kelas bimbingannya dari halaman Laporan Perwalian.
         </p>
         <div className="pt-2">
           <Link
-            href={currentRole === 'KETUA_KELAS' ? '/dashboard/perwalian' : '/dashboard'}
+            href={currentRole === 'KETUA_KELAS' || currentRole === 'DOSEN_WALI' ? '/dashboard/perwalian' : '/dashboard'}
             className="inline-flex items-center gap-2 rounded-lg bg-blue-600 px-4 py-2 text-xs font-semibold text-white hover:bg-blue-700 transition-colors"
           >
             <ArrowLeft className="h-4 w-4" />
-            <span>{currentRole === 'KETUA_KELAS' ? 'Kembali ke Laporan Perwalian' : 'Kembali ke Dashboard Utama'}</span>
+            <span>{currentRole === 'KETUA_KELAS' || currentRole === 'DOSEN_WALI' ? 'Kembali ke Laporan Perwalian' : 'Kembali ke Dashboard Utama'}</span>
           </Link>
         </div>
       </div>

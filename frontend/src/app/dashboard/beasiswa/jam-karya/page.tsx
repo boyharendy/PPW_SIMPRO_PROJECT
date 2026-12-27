@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useMemo } from 'react';
 import Link from 'next/link';
 import PageHeader from '@/components/ui/PageHeader';
 import DataTable from '@/components/ui/DataTable';
@@ -34,10 +34,14 @@ const ALLOWED_EXTENSIONS = new Set(['pdf', 'jpg', 'jpeg', 'png']);
 const MAX_FILE_BYTES = 2 * 1024 * 1024;
 
 export default function PencatatanJamKaryaPage() {
-  const { currentRole } = useUser();
+  const { user, currentRole } = useUser();
   const { isAuthenticated } = useApp();
   const [loadError, setLoadError] = useState<string | null>(null);
   const isMahasiswa = currentRole === 'MAHASISWA';
+  const demoActor = useMemo(
+    () => ({ role: currentRole, userId: user?.id, nim: isMahasiswa ? DEMO_STUDENT.nim : undefined }),
+    [currentRole, user?.id, isMahasiswa]
+  );
 
   const [logs, setLogs] = useState<ScholarshipWorkLog[]>([]);
   const [recipient, setRecipient] = useState<ScholarshipRecipient | null>(null);
@@ -63,13 +67,17 @@ export default function PencatatanJamKaryaPage() {
   useEffect(() => {
     let active = true;
     async function loadData() {
+      if (!isMahasiswa) {
+        setLoading(false);
+        return;
+      }
       try {
         // Saat login, backend hanya mengembalikan data penerima milik mahasiswa
         // yang login. NIM contoh hanya dipakai di mode demo.
-        const { data: recipients } = await beasiswaService.getRecipients();
+        const { data: recipients } = await beasiswaService.getRecipients(undefined, demoActor);
         const own = isAuthenticated ? recipients : recipients.filter((r) => r.mahasiswa_nim === DEMO_STUDENT.nim);
         const current = own.find((r) => r.status === 'AKTIF') || own[0] || null;
-        const { data: logList } = await beasiswaService.getWorkLogs(current ? { penerima_id: current.id } : undefined);
+        const { data: logList } = await beasiswaService.getWorkLogs(current ? { penerima_id: current.id } : undefined, demoActor);
         if (!active) return;
         setRecipient(current);
         setLogs(logList);
@@ -84,7 +92,7 @@ export default function PencatatanJamKaryaPage() {
     return () => {
       active = false;
     };
-  }, [isAuthenticated]);
+  }, [isAuthenticated, isMahasiswa, demoActor]);
 
   // Durasi dibulatkan ke jam penuh (kolom jumlah_jam bertipe integer), minimal 1 jam.
   const calculateDuration = () => {
@@ -185,7 +193,7 @@ export default function PencatatanJamKaryaPage() {
           jumlah_jam: durasi,
           bukti_nama_berkas: fileName ?? undefined,
           bukti_url: fileDataUrl ?? undefined,
-        });
+        }, demoActor);
         setLogs((prev) => prev.map((l) => (l.id === updated.id ? updated : l)));
         setNotification(`Perbaikan jam karya (${durasi} Jam) berhasil dikirim ulang dan menunggu verifikasi Dosen Verifikator.`);
       } else {
@@ -199,7 +207,7 @@ export default function PencatatanJamKaryaPage() {
           jumlah_jam: durasi,
           bukti_nama_berkas: fileName ?? undefined,
           bukti_url: fileDataUrl ?? undefined,
-        });
+        }, demoActor);
         setLogs((prev) => [newLog, ...prev]);
         setNotification(`Entri jam karya (${durasi} Jam) berhasil diajukan dan sedang menunggu verifikasi Dosen Verifikator.`);
       }

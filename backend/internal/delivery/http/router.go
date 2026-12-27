@@ -36,6 +36,9 @@ type RouterParams struct {
 	// AuditSink: pencatat log audit level aplikasi untuk mode lokal. Nil pada PostgreSQL,
 	// karena di sana trigger database yang mencatat perubahan status.
 	AuditSink middleware.AuditSink
+	// StudentAffairsAuditSink: pencatat audit Modul 1 & 2 langsung dari backend Go
+	// (membawa actor_id & peran dari akun login, termasuk pada mode Supabase).
+	StudentAffairsAuditSink middleware.AuditSink
 
 	// Fitur kemahasiswaan. Handler-nya dibuat sekali (tidak lewat Bind) karena tabelnya
 	// hanya terbuka untuk service_role; hak akses diperiksa di router dan handler.
@@ -396,19 +399,25 @@ func SetupRouter(params RouterParams) *gin.Engine {
 			}
 		}
 
+		affairsAudit := params.StudentAffairsAuditSink
+		if affairsAudit == nil {
+			affairsAudit = params.AuditSink
+		}
+
 		// Laporan Perwalian (Protected)
 		if params.PerwalianHandler != nil {
 			perwalian := api.Group("/perwalian")
 			perwalian.Use(middleware.AuthMiddleware(params.AuthHandler.Authenticate), resolveStudent)
-			perwalian.Use(middleware.AuditTrail("perwalian", params.AuditSink))
+			perwalian.Use(middleware.AuditTrail("perwalian", affairsAudit))
 			{
-				perwalian.GET("/kelas", allow(model.RoleKetuaKelas, model.RoleDosenWali, model.RoleKaprodi, model.RoleAdminProdi), params.PerwalianHandler.GetClassReports)
+				perwalian.GET("/kelas", allow(model.RoleKetuaKelas, model.RoleDosenWali, model.RoleKaprodi), params.PerwalianHandler.GetClassReports)
 				perwalian.POST("/kelas", allow(model.RoleKetuaKelas), params.PerwalianHandler.CreateClassReport)
 				perwalian.PUT("/kelas/:id", allow(model.RoleKetuaKelas), params.PerwalianHandler.UpdateClassReport)
 				perwalian.PATCH("/kelas/:id/verify", allow(model.RoleDosenWali), resolveActor, params.PerwalianHandler.VerifyClassReport)
-				perwalian.GET("/sesi", allow(model.RoleDosenWali, model.RoleKaprodi, model.RoleAdminProdi), params.PerwalianHandler.GetAdvisorSessions)
+				perwalian.PATCH("/kelas/:id/dosen-wali", allow(model.RoleKaprodi), params.PerwalianHandler.AssignDosenWali)
+				perwalian.GET("/sesi", allow(model.RoleDosenWali, model.RoleKaprodi), params.PerwalianHandler.GetAdvisorSessions)
 				perwalian.POST("/sesi", allow(model.RoleDosenWali), resolveActor, params.PerwalianHandler.CreateAdvisorSession)
-				perwalian.GET("/recap", allow(model.RoleKaprodi, model.RoleDosenWali, model.RoleAdminProdi), params.PerwalianHandler.GetRecap)
+				perwalian.GET("/recap", allow(model.RoleKaprodi), params.PerwalianHandler.GetRecap)
 			}
 		}
 
@@ -416,15 +425,16 @@ func SetupRouter(params RouterParams) *gin.Engine {
 		if params.BeasiswaHandler != nil {
 			beasiswa := api.Group("/beasiswa")
 			beasiswa.Use(middleware.AuthMiddleware(params.AuthHandler.Authenticate), resolveStudent)
-			beasiswa.Use(middleware.AuditTrail("beasiswa", params.AuditSink))
+			beasiswa.Use(middleware.AuditTrail("beasiswa", affairsAudit))
 			{
 				beasiswa.GET("/recipients", allow(model.RoleMahasiswa, model.RoleAdminProdi, model.RoleKaprodi, model.RoleDosenVerifikator), params.BeasiswaHandler.GetRecipients)
-				beasiswa.POST("/recipients", allow(model.RoleAdminProdi, model.RoleKaprodi), params.BeasiswaHandler.CreateRecipient)
-				beasiswa.PATCH("/recipients/:id/status", allow(model.RoleAdminProdi, model.RoleKaprodi), params.BeasiswaHandler.UpdateRecipientStatus)
+				beasiswa.POST("/recipients", allow(model.RoleAdminProdi), params.BeasiswaHandler.CreateRecipient)
+				beasiswa.PATCH("/recipients/:id/status", allow(model.RoleAdminProdi), params.BeasiswaHandler.UpdateRecipientStatus)
+				beasiswa.PATCH("/recipients/:id/verifikator", allow(model.RoleKaprodi), params.BeasiswaHandler.AssignVerifier)
 				beasiswa.GET("/logs", allow(model.RoleMahasiswa, model.RoleAdminProdi, model.RoleKaprodi, model.RoleDosenVerifikator), params.BeasiswaHandler.GetWorkLogs)
 				beasiswa.POST("/logs", allow(model.RoleMahasiswa), params.BeasiswaHandler.CreateWorkLog)
 				beasiswa.PUT("/logs/:id", allow(model.RoleMahasiswa), params.BeasiswaHandler.UpdateWorkLog)
-				beasiswa.POST("/logs/:id/verify", allow(model.RoleDosenVerifikator, model.RoleKaprodi), resolveActor, params.BeasiswaHandler.VerifyWorkLog)
+				beasiswa.POST("/logs/:id/verify", allow(model.RoleDosenVerifikator), resolveActor, params.BeasiswaHandler.VerifyWorkLog)
 				beasiswa.GET("/recap", allow(model.RoleAdminProdi, model.RoleKaprodi, model.RoleDosenVerifikator), params.BeasiswaHandler.GetRecap)
 			}
 		}

@@ -10,8 +10,10 @@ import Modal from '@/components/ui/Modal';
 import InlineAlert from '@/components/ui/InlineAlert';
 import { useApp, useUser } from '@/lib/context';
 import { perwalianService } from '@/lib/api/services/perwalian.service';
+import { userService } from '@/lib/api/services/user.service';
 import { getErrorMessage } from '@/lib/api/demo-mode';
 import { DEMO_STUDENT } from '@/lib/demo-identity';
+import { downloadWordTable, printAsPdf } from '@/lib/export-file';
 import { daysBetween, isInPeriod, perwalianDeadline, toISODate, useActivePeriod } from '@/lib/period-scope';
 import { useToday } from '@/lib/hooks/useToday';
 import type {
@@ -22,7 +24,7 @@ import type {
   AttentionStudent,
   DosenWaliStudentNote,
 } from '@/lib/types';
-import { formatDate } from '@/lib/utils';
+import { formatDate, getStatusLabel } from '@/lib/utils';
 import {
   Users,
   CheckCircle2,
@@ -46,6 +48,9 @@ import {
   ArrowLeft,
   Pencil,
   RotateCcw,
+  FileDown,
+  Printer,
+  UserCheck,
 } from 'lucide-react';
 
 interface ReminderLog {
@@ -70,14 +75,21 @@ export default function LaporanPerwalianPage() {
   const canAccessPage =
     currentRole === 'KETUA_KELAS' ||
     currentRole === 'DOSEN_WALI' ||
-    currentRole === 'KAPRODI' ||
-    currentRole === 'ADMIN_PRODI';
+    currentRole === 'KAPRODI';
   const isKetuaKelas = currentRole === 'KETUA_KELAS';
   const isDosenWali = currentRole === 'DOSEN_WALI';
-  const canViewRecap =
-    currentRole === 'KAPRODI' || currentRole === 'DOSEN_WALI' || currentRole === 'ADMIN_PRODI';
-  const canManageMonitoring =
-    currentRole === 'KAPRODI' || currentRole === 'ADMIN_PRODI' || currentRole === 'DOSEN_WALI';
+  const isKaprodi = currentRole === 'KAPRODI';
+  const canViewRecap = currentRole === 'KAPRODI';
+  const canViewSessions = currentRole === 'KAPRODI' || currentRole === 'DOSEN_WALI';
+  const canManageMonitoring = currentRole === 'KAPRODI' || currentRole === 'DOSEN_WALI';
+  const demoActor = useMemo(
+    () => ({
+      role: currentRole,
+      userId: user?.id,
+      nim: isKetuaKelas ? DEMO_STUDENT.nim : undefined,
+    }),
+    [currentRole, user?.id, isKetuaKelas]
+  );
 
   // Filter state
   // Periode berjalan (null sampai halaman terpasang di peramban).
@@ -89,14 +101,13 @@ export default function LaporanPerwalianPage() {
   // State data
   const [rawClassReports, setClassReports] = useState<ClassPerwalianReport[]>([]);
   // Mode demo: batasi data sesuai aktor (saat login, backend yang membatasi).
-  // Ketua Kelas hanya melihat laporannya; Dosen Wali tidak melihat draf.
+  // Fail-closed: Dosen Wali hanya melihat kelas yang ditetapkan kepadanya.
   const classReports = useMemo(() => {
     if (isAuthenticated) return rawClassReports;
     if (isKetuaKelas) return rawClassReports.filter((r) => r.ketua_kelas_nim === DEMO_STUDENT.nim);
-    // Sama dengan backend: Dosen Wali melihat laporan terkirim untuk kelasnya (atau yang belum punya dosen wali).
     if (isDosenWali) {
       return rawClassReports.filter(
-        (r) => r.status !== 'DRAF' && r.status !== 'BELUM' && (!r.dosen_wali_id || r.dosen_wali_id === user?.id)
+        (r) => r.status !== 'DRAF' && r.status !== 'BELUM' && Boolean(r.dosen_wali_id) && r.dosen_wali_id === user?.id
       );
     }
     return rawClassReports;
@@ -113,10 +124,10 @@ export default function LaporanPerwalianPage() {
     !!currentPeriodReport && ['DRAF', 'BELUM', 'REVISI'].includes(currentPeriodReport.status);
   const [classFormError, setClassFormError] = useState<string | null>(null);
   const [rawDosenSessions, setDosenSessions] = useState<DosenWaliSessionReport[]>([]);
-  // Notulen bimbingan memuat catatan akademik: Dosen Wali hanya melihat sesinya sendiri.
+  // Notulen bimbingan memuat catatan akademik: Dosen Wali hanya melihat sesinya sendiri (fail-closed).
   const dosenSessions = useMemo(() => {
     if (isAuthenticated || !isDosenWali) return rawDosenSessions;
-    return rawDosenSessions.filter((s) => !s.dosen_wali_id || s.dosen_wali_id === user?.id);
+    return rawDosenSessions.filter((s) => Boolean(s.dosen_wali_id) && s.dosen_wali_id === user?.id);
   }, [rawDosenSessions, isAuthenticated, isDosenWali, user?.id]);
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState<string | null>(null);
@@ -128,10 +139,14 @@ export default function LaporanPerwalianPage() {
 
   useEffect(() => {
     let active = true;
-    // Ketua Kelas tidak berwenang membaca notulen dosen wali; jangan diminta agar laporannya tetap tampil.
+    // Admin Prodi bukan aktor Modul 1; Ketua Kelas tidak membaca notulen dosen wali.
+    if (!canAccessPage) {
+      setLoading(false);
+      return;
+    }
     const loadSessions: Promise<{ data: DosenWaliSessionReport[] }> =
-      currentRole === 'KETUA_KELAS' ? Promise.resolve({ data: [] }) : perwalianService.getAdvisorSessions();
-    Promise.all([perwalianService.getClassReports(), loadSessions])
+      currentRole === 'KETUA_KELAS' ? Promise.resolve({ data: [] }) : perwalianService.getAdvisorSessions(undefined, demoActor);
+    Promise.all([perwalianService.getClassReports(undefined, demoActor), loadSessions])
       .then(([reportsRes, sessionsRes]) => {
         if (!active) return;
         setClassReports(reportsRes.data);
@@ -147,7 +162,45 @@ export default function LaporanPerwalianPage() {
     return () => {
       active = false;
     };
-  }, [isAuthenticated, currentRole]);
+  }, [isAuthenticated, currentRole, canAccessPage, demoActor]);
+
+  // Daftar dosen wali untuk penetapan oleh Kaprodi
+  const [accountDosenWali, setAccountDosenWali] = useState<{ id: string; nama: string }[]>([]);
+  const [assigningReport, setAssigningReport] = useState<ClassPerwalianReport | null>(null);
+  const [selectedAdvisorKey, setSelectedAdvisorKey] = useState('');
+  const [assignError, setAssignError] = useState<string | null>(null);
+
+  useEffect(() => {
+    if (!isAuthenticated || !isKaprodi) return;
+    let active = true;
+    userService
+      .getUsers({ limit: 200 })
+      .then((res) => {
+        if (!active) return;
+        setAccountDosenWali(
+          (res.data || [])
+            .filter((u) => u.is_active !== false && (u.roles || []).includes('DOSEN_WALI'))
+            .map((u) => ({ id: u.id, nama: u.nama_lengkap }))
+        );
+      })
+      .catch(() => {
+        // Tetap pakai daftar dosen wali yang sudah tercatat pada data laporan.
+      });
+    return () => {
+      active = false;
+    };
+  }, [isAuthenticated, isKaprodi]);
+
+  const dosenWaliOptions = useMemo(() => {
+    const byId = new Map<string, { id: string; nama: string }>();
+    if (isAuthenticated) accountDosenWali.forEach((d) => byId.set(d.id, d));
+    rawClassReports.forEach((r) => {
+      if (r.dosen_wali_id && !byId.has(r.dosen_wali_id)) {
+        byId.set(r.dosen_wali_id, { id: r.dosen_wali_id, nama: r.dosen_wali_nama || r.dosen_wali_id });
+      }
+    });
+    return Array.from(byId.values()).sort((a, b) => a.nama.localeCompare(b.nama));
+  }, [accountDosenWali, isAuthenticated, rawClassReports]);
   const [selectedReport, setSelectedReport] = useState<ClassPerwalianReport | null>(null);
   const [selectedSession, setSelectedSession] = useState<DosenWaliSessionReport | null>(null);
 
@@ -325,18 +378,17 @@ export default function LaporanPerwalianPage() {
 
     try {
       if (editingReportId) {
-        const { data: updated } = await perwalianService.updateClassReport(editingReportId, payload);
+        const { data: updated } = await perwalianService.updateClassReport(editingReportId, payload, demoActor);
         setClassReports((prev) => prev.map((r) => (r.id === updated.id ? updated : r)));
       } else {
-        // Saat login, NIM ketua kelas diisi server dari profil akun (bukan dari klien).
+        // Saat login, NIM ketua kelas & dosen wali diisi server dari profil akun / riwayat kelas.
         const { data: saved } = await perwalianService.createClassReport({
           ...payload,
           semester: period.semester,
           tahun_akademik: period.tahun_akademik,
           ketua_kelas_nim: isAuthenticated ? undefined : DEMO_STUDENT.nim,
           ketua_kelas_nama: user?.nama_lengkap || DEMO_STUDENT.nama,
-          // Dosen wali tercatat saat ia meninjau laporan (nama diambil dari akunnya).
-        });
+        }, demoActor);
         setClassReports((prev) => [saved, ...prev]);
       }
 
@@ -401,7 +453,7 @@ export default function LaporanPerwalianPage() {
         rekomendasi: formSessRekomendasi.trim(),
         rencana_tindak_lanjut: formSessTindakLanjut.trim(),
         status: 'SELESAI',
-      });
+      }, demoActor);
 
       setDosenSessions((prev) => [saved, ...prev]);
       setShowCreateSessionModal(false);
@@ -429,7 +481,8 @@ export default function LaporanPerwalianPage() {
       const { data: updated } = await perwalianService.verifyClassReport(
         selectedReport.id,
         verifyNotes.trim() || 'Laporan telah ditinjau dan disetujui Dosen Wali. Rekomendasi diteruskan ke program studi.',
-        keputusan
+        keputusan,
+        demoActor
       );
 
       setClassReports((prev) => prev.map((r) => (r.id === updated.id ? updated : r)));
@@ -444,6 +497,72 @@ export default function LaporanPerwalianPage() {
     } catch (err) {
       setVerifyError(`Keputusan gagal disimpan: ${getErrorMessage(err)}`);
     }
+  };
+
+  // Penetapan Dosen Wali oleh Kaprodi
+  const handleAssignDosenWali = async () => {
+    if (!assigningReport || !isKaprodi) return;
+    const chosen = dosenWaliOptions.find((d) => d.id === selectedAdvisorKey);
+    if (!chosen) {
+      setAssignError('Pilih Dosen Wali yang akan ditugaskan.');
+      return;
+    }
+    setAssignError(null);
+    try {
+      const { data: updated } = await perwalianService.assignDosenWali(
+        assigningReport.id,
+        chosen.id,
+        chosen.nama,
+        demoActor
+      );
+      setClassReports((prev) => prev.map((r) => (r.id === updated.id ? updated : r)));
+      setAssigningReport(null);
+      setSelectedAdvisorKey('');
+      setReminderToast(`Dosen Wali untuk kelas ${updated.kelas} ditetapkan kepada ${chosen.nama}.`);
+      setTimeout(() => setReminderToast(null), 6000);
+    } catch (err) {
+      setAssignError(`Gagal menetapkan dosen wali: ${getErrorMessage(err)}`);
+    }
+  };
+
+  // Ekspor laporan kelas bimbingan (Dosen Wali) tanpa rekap isu lintas prodi
+  const handleExportScoped = (format: 'PDF' | 'WORD') => {
+    if (format === 'PDF') {
+      printAsPdf();
+      return;
+    }
+    const labelPeriode = period?.label ?? 'Semua Periode';
+    const verified = classReports.filter((r) => r.status === 'TERVERIFIKASI');
+    const rows = [
+      ...verified.map((r) => [
+        'Laporan Ketua Kelas',
+        r.kelas,
+        r.angkatan,
+        `${r.semester} ${r.tahun_akademik}`,
+        r.dosen_wali_nama || '-',
+        getStatusLabel(r.status),
+        r.kondisi_umum,
+        `Akademik: ${r.kendala_akademik} | Non-Akademik: ${r.kendala_non_akademik} | Aspirasi: ${r.aspirasi_mahasiswa}`,
+      ]),
+      ...dosenSessions.map((s) => [
+        `Sesi ${s.sesi.replace('_', ' ')}`,
+        s.kelas,
+        s.angkatan,
+        `${s.semester} ${s.tahun_akademik}`,
+        s.dosen_wali_nama || '-',
+        getStatusLabel(s.status),
+        `${s.tanggal_sesi} (${s.hadir_mahasiswa}/${s.total_mahasiswa} hadir) - ${s.topik_bahasan}`,
+        `Rekomendasi: ${s.rekomendasi} | Tindak Lanjut: ${s.rencana_tindak_lanjut}`,
+      ]),
+    ];
+    downloadWordTable(
+      `laporan-perwalian-bimbingan.doc`,
+      `Laporan Perwalian Kelas Bimbingan — ${labelPeriode}`,
+      ['Bagian', 'Kelas', 'Angkatan', 'Semester', 'Dosen Wali', 'Status', 'Ringkasan', 'Catatan & Tindak Lanjut'],
+      rows
+    );
+    setReminderToast(`Dokumen Word berisi ${verified.length} laporan terverifikasi dan ${dosenSessions.length} sesi bimbingan berhasil diunduh.`);
+    setTimeout(() => setReminderToast(null), 5000);
   };
   // Kirim Pengingat Pengisian Individual
   const handleSendReminder = (kelasTarget: string) => {
@@ -502,7 +621,16 @@ export default function LaporanPerwalianPage() {
       key: 'dosen_wali',
       header: 'Dosen Wali Pembina',
       render: (row: ClassPerwalianReport) => (
-        <span className="text-xs font-medium text-slate-700">{row.dosen_wali_nama || <span className="text-slate-400">Belum ditetapkan</span>}</span>
+        row.dosen_wali_id ? (
+          <span className="text-xs font-medium text-slate-700">{row.dosen_wali_nama || row.dosen_wali_id}</span>
+        ) : (
+          <div className="flex flex-col items-start gap-1">
+            <span className="inline-flex items-center gap-1 text-[10px] font-bold text-rose-700 bg-rose-50 border border-rose-200 px-2 py-0.5 rounded-full">
+              <AlertCircle className="h-3 w-3" />
+              Belum ada Dosen Wali
+            </span>
+          </div>
+        )
       ),
     },
     {
@@ -561,6 +689,24 @@ export default function LaporanPerwalianPage() {
               <span>Tinjau</span>
             </button>
           )}
+          {isKaprodi && (
+            <button
+              onClick={() => {
+                setAssigningReport(row);
+                setSelectedAdvisorKey(row.dosen_wali_id || '');
+                setAssignError(null);
+              }}
+              className={`p-1.5 rounded-lg border text-xs font-semibold flex items-center gap-1 transition-colors ${
+                row.dosen_wali_id
+                  ? 'border-slate-200 bg-white text-slate-700 hover:bg-slate-50'
+                  : 'border-rose-200 bg-rose-50 text-rose-700 hover:bg-rose-100'
+              }`}
+              title={row.dosen_wali_id ? 'Ubah Dosen Wali kelas' : 'Tetapkan Dosen Wali'}
+            >
+              <UserCheck className="h-3.5 w-3.5" />
+              <span>{row.dosen_wali_id ? 'Ubah Wali' : 'Tetapkan Wali'}</span>
+            </button>
+          )}
           {row.status === 'TERVERIFIKASI' && (
             <span className="inline-flex items-center gap-1 text-[10px] font-semibold text-emerald-700 bg-emerald-50 border border-emerald-200 px-2 py-1 rounded-lg">
               <Lock className="h-3 w-3" />
@@ -604,7 +750,7 @@ export default function LaporanPerwalianPage() {
       key: 'kehadiran',
       header: 'Presensi Mahasiswa',
       render: (row: DosenWaliSessionReport) => {
-        const rate = Math.round((row.hadir_mahasiswa / row.total_mahasiswa) * 100);
+        const rate = row.total_mahasiswa > 0 ? Math.round((row.hadir_mahasiswa / row.total_mahasiswa) * 100) : 0;
         return (
           <div className="space-y-0.5">
             <span className="text-xs font-bold text-emerald-700">
@@ -654,7 +800,7 @@ export default function LaporanPerwalianPage() {
         <h3 className="text-lg font-bold text-rose-900">Akses Dibatasi — Khusus Peran Perwalian</h3>
         <p className="text-xs sm:text-sm text-rose-700 leading-relaxed">
           Halaman <strong>Laporan Perwalian</strong> hanya dapat diakses oleh <strong>Ketua Kelas</strong>,{' '}
-          <strong>Dosen Wali</strong>, <strong>Kaprodi</strong>, dan <strong>Admin Prodi</strong>. Peran Anda saat ini tidak memiliki kewenangan pada layanan ini.
+          <strong>Dosen Wali</strong>, dan <strong>Kaprodi</strong>. Peran Anda saat ini tidak memiliki kewenangan pada layanan ini.
         </p>
         <div className="pt-2">
           <Link
@@ -670,7 +816,7 @@ export default function LaporanPerwalianPage() {
   }
 
   const effectiveTab =
-    !canViewRecap && activeTab !== 'KELAS' ? 'KELAS' : activeTab;
+    !canViewSessions && activeTab !== 'KELAS' ? 'KELAS' : activeTab;
 
   return (
     <div className="space-y-6">
@@ -687,6 +833,24 @@ export default function LaporanPerwalianPage() {
                 <PieChart className="h-4 w-4 text-blue-600" />
                 <span>Rekap & Analisis Isu</span>
               </Link>
+            )}
+            {isDosenWali && (
+              <>
+                <button
+                  onClick={() => handleExportScoped('PDF')}
+                  className="inline-flex items-center gap-1.5 rounded-lg border border-rose-200 bg-white px-3.5 py-2 text-xs font-semibold text-rose-700 hover:bg-rose-50 shadow-xs transition-colors"
+                >
+                  <Printer className="h-4 w-4 text-rose-600" />
+                  <span>Ekspor PDF Bimbingan</span>
+                </button>
+                <button
+                  onClick={() => handleExportScoped('WORD')}
+                  className="inline-flex items-center gap-1.5 rounded-lg border border-blue-200 bg-white px-3.5 py-2 text-xs font-semibold text-blue-700 hover:bg-blue-50 shadow-xs transition-colors"
+                >
+                  <FileDown className="h-4 w-4 text-blue-600" />
+                  <span>Ekspor Word Bimbingan</span>
+                </button>
+              </>
             )}
             {isKetuaKelas && !currentPeriodReport && (
               <button
@@ -814,7 +978,7 @@ export default function LaporanPerwalianPage() {
               {classReports.length}
             </span>
           </button>
-          {canViewRecap && (
+          {canViewSessions && (
             <button
               onClick={() => setActiveTab('SESI_DOSEN')}
               className={`pb-3 text-sm font-semibold border-b-2 transition-colors flex items-center gap-2 ${
@@ -898,7 +1062,7 @@ export default function LaporanPerwalianPage() {
       )}
 
       {/* TAB 2: Sesi Bimbingan Dosen Wali */}
-      {effectiveTab === 'SESI_DOSEN' && canViewRecap && (
+      {effectiveTab === 'SESI_DOSEN' && canViewSessions && (
         <div className="space-y-4">
           <div className="rounded-xl border border-slate-200 bg-white p-4 shadow-xs">
             <DataTable
@@ -1632,7 +1796,7 @@ export default function LaporanPerwalianPage() {
               <div className="p-3 bg-blue-50 border border-blue-200 rounded-lg">
                 <span className="font-bold text-blue-900 block">Tingkat Presensi Mahasiswa:</span>
                 <p className="text-blue-800 text-xs mt-0.5 font-medium">
-                  Hadir {selectedSession.hadir_mahasiswa} dari {selectedSession.total_mahasiswa} mahasiswa ({Math.round((selectedSession.hadir_mahasiswa / selectedSession.total_mahasiswa) * 100)}%)
+                  Hadir {selectedSession.hadir_mahasiswa} dari {selectedSession.total_mahasiswa} mahasiswa ({selectedSession.total_mahasiswa > 0 ? Math.round((selectedSession.hadir_mahasiswa / selectedSession.total_mahasiswa) * 100) : 0}%)
                 </p>
               </div>
 
@@ -1683,6 +1847,64 @@ export default function LaporanPerwalianPage() {
                 className="px-4 py-2 rounded-lg bg-slate-800 text-white text-xs font-semibold hover:bg-slate-900 transition-colors"
               >
                 Tutup
+              </button>
+            </div>
+          </div>
+        </Modal>
+      )}
+
+      {/* MODAL: Penetapan Dosen Wali (Khusus Kaprodi) */}
+      {assigningReport && isKaprodi && (
+        <Modal
+          isOpen={!!assigningReport}
+          onClose={() => {
+            setAssigningReport(null);
+            setSelectedAdvisorKey('');
+            setAssignError(null);
+          }}
+          title={`Tetapkan Dosen Wali — Kelas ${assigningReport.kelas}`}
+        >
+          <div className="space-y-4 text-xs sm:text-sm">
+            <p className="text-slate-600 text-xs">
+              Pilih Dosen Wali yang bertanggung jawab meninjau dan memverifikasi laporan kelas{' '}
+              <strong>{assigningReport.kelas}</strong> ({assigningReport.semester} {assigningReport.tahun_akademik}).
+              Laporan tanpa Dosen Wali hanya terlihat oleh Kaprodi hingga ditetapkan.
+            </p>
+            <InlineAlert message={assignError} onDismiss={() => setAssignError(null)} />
+            <div>
+              <label className="block text-xs font-bold text-slate-700 mb-1">Dosen Wali *</label>
+              <select
+                value={selectedAdvisorKey}
+                onChange={(e) => setSelectedAdvisorKey(e.target.value)}
+                className="w-full rounded-lg border border-slate-300 p-2 text-xs bg-white"
+              >
+                <option value="">— Pilih Dosen Wali —</option>
+                {dosenWaliOptions.map((d) => (
+                  <option key={d.id} value={d.id}>{d.nama}</option>
+                ))}
+              </select>
+              {dosenWaliOptions.length === 0 && (
+                <p className="mt-1 text-[10px] text-slate-500">
+                  Belum ada akun berperan Dosen Wali. Tetapkan perannya terlebih dahulu di Pengaturan Peran.
+                </p>
+              )}
+            </div>
+            <div className="flex justify-end gap-2 pt-3 border-t border-slate-100">
+              <button
+                onClick={() => {
+                  setAssigningReport(null);
+                  setSelectedAdvisorKey('');
+                  setAssignError(null);
+                }}
+                className="px-3.5 py-2 rounded-lg border border-slate-300 text-slate-700 text-xs font-semibold hover:bg-slate-50"
+              >
+                Batal
+              </button>
+              <button
+                onClick={handleAssignDosenWali}
+                className="px-4 py-2 rounded-lg bg-blue-600 text-white text-xs font-semibold hover:bg-blue-700 shadow-xs"
+              >
+                Simpan Penetapan
               </button>
             </div>
           </div>

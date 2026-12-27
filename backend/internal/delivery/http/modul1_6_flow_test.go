@@ -202,9 +202,9 @@ func requireCode(t *testing.T, w *httptest.ResponseRecorder, want int, what stri
 // Rekap perwalian dihitung per periode, tidak mencampur semester lain.
 func TestModul1_6_PerwalianRecapPerPeriod(t *testing.T) {
 	r, secret := setupModul16Router(t)
-	wali := makeRoleToken(t, secret, model.RoleDosenWali)
+	kaprodi := makeRoleToken(t, secret, model.RoleKaprodi)
 	recap := func(query string) map[string]interface{} {
-		w := doJSONReq(r, http.MethodGet, "/api/v1/perwalian/recap"+query, wali, nil)
+		w := doJSONReq(r, http.MethodGet, "/api/v1/perwalian/recap"+query, kaprodi, nil)
 		requireCode(t, w, http.StatusOK, "recap "+query)
 		var out map[string]interface{}
 		decodeData(t, w, &out)

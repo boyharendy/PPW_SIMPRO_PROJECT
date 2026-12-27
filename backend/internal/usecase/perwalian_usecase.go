@@ -15,9 +15,11 @@ type PerwalianUsecase interface {
 	// untuk Ketua Kelas agar hanya laporan miliknya yang bisa diubah.
 	UpdateClassReport(id string, report *model.ClassPerwalianReport, ownerNIM string) (*model.ClassPerwalianReport, error)
 	// VerifyClassReport menyimpan keputusan Dosen Wali: TERVERIFIKASI atau
-	// REVISI (dikembalikan ke Ketua Kelas). dosenWaliID kosong = tanpa
-	// pembatasan dosen wali.
+	// REVISI (dikembalikan ke Ketua Kelas). dosenWaliID wajib cocok dengan
+	// dosen wali penanggung jawab laporan (fail-closed).
 	VerifyClassReport(id, keputusan, catatan, dosenWaliID, dosenWaliNama string) (*model.ClassPerwalianReport, error)
+	// AssignDosenWali menetapkan Dosen Wali penanggung jawab laporan kelas (khusus Kaprodi).
+	AssignDosenWali(id, dosenWaliID, dosenWaliNama string) (*model.ClassPerwalianReport, error)
 	GetAdvisorSessions(kelas, status string) ([]*model.AdvisorSessionNote, error)
 	CreateAdvisorSession(session *model.AdvisorSessionNote) (*model.AdvisorSessionNote, error)
 	// GetRecap merangkum satu periode (semester + tahun akademik); kosong = semua periode.
@@ -47,15 +49,49 @@ func (u *perwalianUsecase) CreateClassReport(report *model.ClassPerwalianReport)
 	if err := u.ensureSinglePeriodReport(report, ""); err != nil {
 		return nil, err
 	}
+	// Dosen wali diwariskan server dari laporan terakhir kelas yang sama; input client diabaikan.
+	report.DosenWaliID = nil
+	report.DosenWaliNama = ""
+	if prevID, prevNama := u.latestDosenWaliForClass(report.Kelas); prevID != "" {
+		report.DosenWaliID = &prevID
+		report.DosenWaliNama = prevNama
+	}
 	report.Status = status
 	report.CatatanVerifikasiDosen = nil
 	report.DiverifikasiAt = nil
 	return u.repo.CreateClassReport(report)
 }
 
+func (u *perwalianUsecase) latestDosenWaliForClass(kelas string) (string, string) {
+	list, err := u.repo.FindAllClassReports("", "")
+	if err != nil {
+		return "", ""
+	}
+	target := strings.TrimSpace(kelas)
+	var picked *model.ClassPerwalianReport
+	for _, r := range list {
+		if !strings.EqualFold(strings.TrimSpace(r.Kelas), target) {
+			continue
+		}
+		if r.DosenWaliID == nil || strings.TrimSpace(*r.DosenWaliID) == "" {
+			continue
+		}
+		if picked == nil || r.UpdatedAt.After(picked.UpdatedAt) || (r.UpdatedAt.Equal(picked.UpdatedAt) && r.CreatedAt.After(picked.CreatedAt)) {
+			picked = r
+		}
+	}
+	if picked == nil {
+		return "", ""
+	}
+	return strings.TrimSpace(*picked.DosenWaliID), strings.TrimSpace(picked.DosenWaliNama)
+}
+
 func (u *perwalianUsecase) UpdateClassReport(id string, report *model.ClassPerwalianReport, ownerNIM string) (*model.ClassPerwalianReport, error) {
 	if strings.TrimSpace(report.Kelas) == "" {
 		return nil, errors.New("kelas wajib diisi")
+	}
+	if strings.TrimSpace(ownerNIM) == "" {
+		return nil, accessDenied("identitas Ketua Kelas tidak ditemukan")
 	}
 	status, err := ketuaKelasStatus(report.Status)
 	if err != nil {
@@ -68,7 +104,7 @@ func (u *perwalianUsecase) UpdateClassReport(id string, report *model.ClassPerwa
 	if existing == nil {
 		return nil, notFound("laporan perwalian kelas tidak ditemukan")
 	}
-	if ownerNIM != "" && existing.KetuaKelasNIM != ownerNIM {
+	if existing.KetuaKelasNIM != ownerNIM {
 		return nil, accessDenied("laporan ini bukan milik Anda")
 	}
 	switch existing.Status {
@@ -154,17 +190,38 @@ func (u *perwalianUsecase) VerifyClassReport(id, keputusan, catatan, dosenWaliID
 	return u.repo.DecideClassReport(id, status, strings.TrimSpace(catatan), owner, ownerName)
 }
 
-// CanDosenWaliHandle: laporan boleh ditangani dosen wali bila sudah tercatat
-// atas namanya, atau belum ada dosen wali yang tercatat (keputusan pertama
-// akan mencatat dosen wali tersebut sebagai penanggung jawab).
-func CanDosenWaliHandle(report *model.ClassPerwalianReport, dosenWaliID string) bool {
-	return report.DosenWaliID == nil || *report.DosenWaliID == "" || *report.DosenWaliID == dosenWaliID
+func (u *perwalianUsecase) AssignDosenWali(id, dosenWaliID, dosenWaliNama string) (*model.ClassPerwalianReport, error) {
+	dosenWaliID = strings.TrimSpace(dosenWaliID)
+	dosenWaliNama = strings.TrimSpace(dosenWaliNama)
+	if dosenWaliID == "" {
+		return nil, errors.New("dosen wali wajib dipilih")
+	}
+	existing, err := u.repo.FindClassReportByID(id)
+	if err != nil {
+		return nil, err
+	}
+	if existing == nil {
+		return nil, notFound("laporan perwalian kelas tidak ditemukan")
+	}
+	return u.repo.AssignDosenWali(id, dosenWaliID, dosenWaliNama)
 }
 
-// CanDosenWaliSeeSession: notulen bimbingan berisi catatan akademik mahasiswa,
-// jadi Dosen Wali hanya melihat sesi miliknya (atau data lama tanpa pemilik).
+// CanDosenWaliHandle: fail-closed — Dosen Wali hanya boleh menangani laporan
+// yang sudah ditetapkan secara eksplisit kepadanya.
+func CanDosenWaliHandle(report *model.ClassPerwalianReport, dosenWaliID string) bool {
+	if report == nil || strings.TrimSpace(dosenWaliID) == "" {
+		return false
+	}
+	return report.DosenWaliID != nil && strings.TrimSpace(*report.DosenWaliID) != "" && *report.DosenWaliID == dosenWaliID
+}
+
+// CanDosenWaliSeeSession: fail-closed — notulen bimbingan hanya terlihat oleh
+// Dosen Wali pemiliknya (selain Kaprodi).
 func CanDosenWaliSeeSession(session *model.AdvisorSessionNote, dosenWaliID string) bool {
-	return session.DosenWaliID == nil || *session.DosenWaliID == "" || *session.DosenWaliID == dosenWaliID
+	if session == nil || strings.TrimSpace(dosenWaliID) == "" {
+		return false
+	}
+	return session.DosenWaliID != nil && strings.TrimSpace(*session.DosenWaliID) != "" && *session.DosenWaliID == dosenWaliID
 }
 
 func (u *perwalianUsecase) GetAdvisorSessions(kelas, status string) ([]*model.AdvisorSessionNote, error) {

@@ -4,11 +4,17 @@ import { isDemoMode, localResponse, toWholeHours } from '../demo-mode';
 import { storageSync, STORAGE_KEYS } from '@/lib/storage-sync';
 import { mockScholarshipRecipients, mockScholarshipWorkLogs } from '@/lib/mock-data';
 import type { ApiResponse } from '@/lib/types/api';
-import type { ScholarshipRecipient, ScholarshipStatus, ScholarshipWorkLog, WorkLogCategory } from '@/lib/types';
+import type { Role, ScholarshipRecipient, ScholarshipStatus, ScholarshipWorkLog, WorkLogCategory } from '@/lib/types';
 
 // Modul 2 - Beasiswa & Jam Karya.
-// Mode demo (tanpa token): data di localStorage. Mode login: hanya backend;
-// error backend diteruskan ke pemanggil apa adanya.
+// Mode demo (tanpa token): data di localStorage dengan aturan akses yang sama
+// seperti backend. Mode login: hanya backend; error backend diteruskan apa adanya.
+
+export interface BeasiswaDemoActor {
+  role?: Role;
+  userId?: string;
+  nim?: string;
+}
 
 export interface BeasiswaRecapData {
   total_penerima: number;
@@ -54,32 +60,65 @@ const localLogs = () => storageSync.get<ScholarshipWorkLog[]>(STORAGE_KEYS.BEASI
 
 const logHours = (log: ScholarshipWorkLog) => Number(log.jumlah_jam ?? log.durasi_jam ?? 0);
 
-/** Mode demo: hitung ulang jam penerima dari log lokal (meniru trigger DB). */
+function assertBeasiswaRole(actor: BeasiswaDemoActor | undefined, allowed: Role[]) {
+  if (actor?.role && !allowed.includes(actor.role)) {
+    throw new Error('Akses ditolak: Anda tidak memiliki wewenang untuk tindakan ini.');
+  }
+}
+
+function verifierCanHandleLocal(rec: ScholarshipRecipient | undefined, userId?: string): boolean {
+  if (!rec) return false;
+  if (!rec.dosen_verifikator_id || !rec.dosen_verifikator_id.trim()) return false;
+  return Boolean(userId) && rec.dosen_verifikator_id === userId;
+}
+
+/** Mode demo: hitung ulang jam penerima dari log lokal (meniru trigger DB + auto-SELESAI). */
 function recalcLocalRecipient(penerimaId: string | undefined) {
   if (!penerimaId) return;
+  const current = localRecipients().find((r) => r.id === penerimaId);
+  if (!current) return;
   const logs = localLogs().filter((l) => (l.penerima_id || l.recipient_id) === penerimaId);
   const verified = logs.filter((l) => l.status === 'TERVERIFIKASI').reduce((acc, l) => acc + logHours(l), 0);
   const pending = logs.filter((l) => l.status === 'MENUNGGU').reduce((acc, l) => acc + logHours(l), 0);
+  const patch: Partial<ScholarshipRecipient> = {
+    jam_terverifikasi: verified,
+    jam_menunggu: pending,
+    is_berisiko: current.kewajiban_jam > 0 && verified < current.kewajiban_jam * 0.5,
+  };
+  if (current.status === 'AKTIF' && current.kewajiban_jam > 0 && verified >= current.kewajiban_jam) {
+    patch.status = 'SELESAI';
+  }
   storageSync.update<ScholarshipRecipient>(
     STORAGE_KEYS.BEASISWA_RECIPIENTS,
     penerimaId,
-    { jam_terverifikasi: verified, jam_menunggu: pending },
+    patch,
     mockScholarshipRecipients
   );
 }
 
 export const beasiswaService = {
-  getRecipients: async (params?: { status?: string }): Promise<ApiResponse<ScholarshipRecipient[]>> => {
+  getRecipients: async (
+    params?: { status?: string },
+    actor?: BeasiswaDemoActor
+  ): Promise<ApiResponse<ScholarshipRecipient[]>> => {
     if (isDemoMode()) {
-      return localResponse(localRecipients().filter((r) => !params?.status || r.status === params.status));
+      assertBeasiswaRole(actor, ['MAHASISWA', 'ADMIN_PRODI', 'KAPRODI', 'DOSEN_VERIFIKATOR']);
+      let list = localRecipients().filter((r) => !params?.status || r.status === params.status);
+      if (actor?.role === 'MAHASISWA') {
+        list = list.filter((r) => Boolean(actor.nim) && r.mahasiswa_nim === actor.nim);
+      } else if (actor?.role === 'DOSEN_VERIFIKATOR') {
+        list = list.filter((r) => verifierCanHandleLocal(r, actor.userId));
+      }
+      return localResponse(list);
     }
     const res = await apiRequest<ScholarshipRecipient[]>(API_ENDPOINTS.BEASISWA.RECIPIENTS, { params });
     return { ...res, data: Array.isArray(res.data) ? res.data : [] };
   },
 
-  createRecipient: async (data: RecipientInput): Promise<ApiResponse<ScholarshipRecipient>> => {
+  createRecipient: async (data: RecipientInput, actor?: BeasiswaDemoActor): Promise<ApiResponse<ScholarshipRecipient>> => {
     const body = { ...data, kewajiban_jam: toWholeHours(data.kewajiban_jam) };
     if (isDemoMode()) {
+      assertBeasiswaRole(actor, ['ADMIN_PRODI']);
       // Aturan yang sama dengan server (beasiswa_access_usecase.go).
       if (!(body.kewajiban_jam > 0)) throw new Error('Kewajiban jam karya harus lebih dari 0.');
       const sameText = (a?: string, b?: string) => (a || '').trim().toLowerCase() === (b || '').trim().toLowerCase();
@@ -110,8 +149,13 @@ export const beasiswaService = {
     return apiRequest<ScholarshipRecipient>(API_ENDPOINTS.BEASISWA.RECIPIENT_CREATE, { method: 'POST', body });
   },
 
-  updateRecipientStatus: async (id: string, status: ScholarshipStatus): Promise<ApiResponse<ScholarshipRecipient>> => {
+  updateRecipientStatus: async (
+    id: string,
+    status: ScholarshipStatus,
+    actor?: BeasiswaDemoActor
+  ): Promise<ApiResponse<ScholarshipRecipient>> => {
     if (isDemoMode()) {
+      assertBeasiswaRole(actor, ['ADMIN_PRODI']);
       const current = localRecipients().find((r) => r.id === id);
       if (!current) throw new Error('Penerima beasiswa tidak ditemukan.');
       if (current.status !== status) {
@@ -138,18 +182,62 @@ export const beasiswaService = {
     });
   },
 
-  getWorkLogs: async (params?: {
-    penerima_id?: string;
-    mahasiswa_nim?: string;
-    status?: string;
-  }): Promise<ApiResponse<ScholarshipWorkLog[]>> => {
+  /** Menunjuk atau mengganti dosen verifikator penerima beasiswa (khusus Kaprodi). */
+  assignVerifier: async (
+    id: string,
+    verifikatorId: string,
+    verifikatorNama: string,
+    actor?: BeasiswaDemoActor
+  ): Promise<ApiResponse<ScholarshipRecipient>> => {
+    if (!verifikatorId.trim()) {
+      throw new Error('Dosen verifikator wajib dipilih.');
+    }
     if (isDemoMode()) {
-      const list = localLogs().filter(
+      assertBeasiswaRole(actor, ['KAPRODI']);
+      const current = localRecipients().find((r) => r.id === id);
+      if (!current) throw new Error('Penerima beasiswa tidak ditemukan.');
+      const list = storageSync.update<ScholarshipRecipient>(
+        STORAGE_KEYS.BEASISWA_RECIPIENTS,
+        id,
+        { dosen_verifikator_id: verifikatorId, dosen_verifikator_nama: verifikatorNama },
+        mockScholarshipRecipients
+      );
+      const found = list.find((r) => r.id === id);
+      if (!found) throw new Error('Penerima beasiswa tidak ditemukan.');
+      return localResponse(found, 'Mode demo: dosen verifikator ditetapkan lokal');
+    }
+    return apiRequest<ScholarshipRecipient>(API_ENDPOINTS.BEASISWA.RECIPIENT_VERIFIER(id), {
+      method: 'PATCH',
+      body: { dosen_verifikator_id: verifikatorId, dosen_verifikator_nama: verifikatorNama },
+    });
+  },
+
+  getWorkLogs: async (
+    params?: {
+      penerima_id?: string;
+      mahasiswa_nim?: string;
+      status?: string;
+    },
+    actor?: BeasiswaDemoActor
+  ): Promise<ApiResponse<ScholarshipWorkLog[]>> => {
+    if (isDemoMode()) {
+      assertBeasiswaRole(actor, ['MAHASISWA', 'ADMIN_PRODI', 'KAPRODI', 'DOSEN_VERIFIKATOR']);
+      let list = localLogs().filter(
         (l) =>
           (!params?.penerima_id || (l.penerima_id || l.recipient_id) === params.penerima_id) &&
           (!params?.mahasiswa_nim || l.mahasiswa_nim === params.mahasiswa_nim) &&
           (!params?.status || l.status === params.status)
       );
+      if (actor?.role === 'MAHASISWA') {
+        list = list.filter((l) => Boolean(actor.nim) && l.mahasiswa_nim === actor.nim);
+      } else if (actor?.role === 'DOSEN_VERIFIKATOR') {
+        const allowed = new Set(
+          localRecipients()
+            .filter((r) => verifierCanHandleLocal(r, actor.userId))
+            .map((r) => r.id)
+        );
+        list = list.filter((l) => allowed.has(l.penerima_id || l.recipient_id || ''));
+      }
       return localResponse(list);
     }
     const res = await apiRequest<ScholarshipWorkLog[]>(API_ENDPOINTS.BEASISWA.LOGS, { params });
@@ -158,12 +246,17 @@ export const beasiswaService = {
 
   /** NIM & nama mahasiswa disalin server dari data penerima; tidak perlu dikirim. */
   createWorkLog: async (
-    data: WorkLogInput & { penerima_id: string; mahasiswa_nim?: string; mahasiswa_nama?: string }
+    data: WorkLogInput & { penerima_id: string; mahasiswa_nim?: string; mahasiswa_nama?: string },
+    actor?: BeasiswaDemoActor
   ): Promise<ApiResponse<ScholarshipWorkLog>> => {
     const body = { ...data, jumlah_jam: toWholeHours(data.jumlah_jam) };
     if (isDemoMode()) {
+      assertBeasiswaRole(actor, ['MAHASISWA']);
       const recipient = localRecipients().find((r) => r.id === data.penerima_id);
       if (!recipient) throw new Error('Data penerima beasiswa tidak ditemukan.');
+      if (actor?.nim && recipient.mahasiswa_nim !== actor.nim) {
+        throw new Error('Data beasiswa ini bukan milik Anda.');
+      }
       if (recipient.status !== 'AKTIF') throw new Error('Beasiswa tidak aktif; log jam karya tidak dapat ditambahkan.');
       const log: ScholarshipWorkLog = {
         ...body,
@@ -181,11 +274,15 @@ export const beasiswaService = {
   },
 
   /** Mengubah log MENUNGGU/DITOLAK; status kembali MENUNGGU untuk diverifikasi ulang. */
-  updateWorkLog: async (id: string, data: WorkLogInput): Promise<ApiResponse<ScholarshipWorkLog>> => {
+  updateWorkLog: async (id: string, data: WorkLogInput, actor?: BeasiswaDemoActor): Promise<ApiResponse<ScholarshipWorkLog>> => {
     const body = { ...data, jumlah_jam: toWholeHours(data.jumlah_jam) };
     if (isDemoMode()) {
+      assertBeasiswaRole(actor, ['MAHASISWA']);
       const current = localLogs().find((l) => l.id === id);
       if (!current) throw new Error('Log jam karya tidak ditemukan.');
+      if (actor?.nim && current.mahasiswa_nim !== actor.nim) {
+        throw new Error('Log jam karya ini bukan milik Anda.');
+      }
       if (current.status === 'TERVERIFIKASI') throw new Error('Log yang sudah terverifikasi tidak dapat diubah.');
       const list = storageSync.update<ScholarshipWorkLog>(
         STORAGE_KEYS.BEASISWA_LOGS,
@@ -199,10 +296,19 @@ export const beasiswaService = {
     return apiRequest<ScholarshipWorkLog>(API_ENDPOINTS.BEASISWA.LOG_UPDATE(id), { method: 'PUT', body });
   },
 
-  verifyWorkLog: async (id: string, payload: VerifyWorkLogInput): Promise<ApiResponse<ScholarshipWorkLog>> => {
+  verifyWorkLog: async (
+    id: string,
+    payload: VerifyWorkLogInput,
+    actor?: BeasiswaDemoActor
+  ): Promise<ApiResponse<ScholarshipWorkLog>> => {
     if (isDemoMode()) {
+      assertBeasiswaRole(actor, ['DOSEN_VERIFIKATOR']);
       const current = localLogs().find((l) => l.id === id);
       if (!current) throw new Error('Log jam karya tidak ditemukan.');
+      const recipient = localRecipients().find((r) => r.id === (current.penerima_id || current.recipient_id));
+      if (!verifierCanHandleLocal(recipient, actor?.userId)) {
+        throw new Error('Mahasiswa ini tidak ditetapkan kepada Anda sebagai dosen verifikator.');
+      }
       if (current.status !== 'MENUNGGU') throw new Error('Hanya log berstatus MENUNGGU yang dapat diverifikasi.');
       const list = storageSync.update<ScholarshipWorkLog>(
         STORAGE_KEYS.BEASISWA_LOGS,
@@ -221,12 +327,18 @@ export const beasiswaService = {
     return apiRequest<ScholarshipWorkLog>(API_ENDPOINTS.BEASISWA.LOG_VERIFY(id), { method: 'POST', body: payload });
   },
 
-  getRecap: async (): Promise<ApiResponse<BeasiswaRecapData>> => {
+  getRecap: async (actor?: BeasiswaDemoActor): Promise<ApiResponse<BeasiswaRecapData>> => {
     if (!isDemoMode()) {
       return apiRequest<BeasiswaRecapData>(API_ENDPOINTS.BEASISWA.RECAP);
     }
-    const recs = localRecipients();
-    const logs = localLogs();
+    assertBeasiswaRole(actor, ['ADMIN_PRODI', 'KAPRODI', 'DOSEN_VERIFIKATOR']);
+    let recs = localRecipients();
+    let logs = localLogs();
+    if (actor?.role === 'DOSEN_VERIFIKATOR') {
+      recs = recs.filter((r) => verifierCanHandleLocal(r, actor.userId));
+      const allowed = new Set(recs.map((r) => r.id));
+      logs = logs.filter((l) => allowed.has(l.penerima_id || l.recipient_id || ''));
+    }
     return localResponse({
       total_penerima: recs.length,
       aktif: recs.filter((r) => r.status === 'AKTIF').length,

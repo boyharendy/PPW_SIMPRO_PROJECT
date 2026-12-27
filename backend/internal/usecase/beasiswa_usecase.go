@@ -15,6 +15,8 @@ type BeasiswaUsecase interface {
 	GetRecipients(status, verifikatorID string) ([]*model.ScholarshipRecipient, error)
 	CreateRecipient(rec *model.ScholarshipRecipient) (*model.ScholarshipRecipient, error)
 	UpdateRecipientStatus(id, status string) (*model.ScholarshipRecipient, error)
+	// AssignVerifier menunjuk atau mengganti dosen verifikator penerima (khusus Kaprodi).
+	AssignVerifier(id, verifikatorID, verifikatorNama string) (*model.ScholarshipRecipient, error)
 	GetWorkLogs(penerimaID, nim, status, verifikatorID string) ([]*model.WorkLog, error)
 	// CreateWorkLog dan UpdateWorkLog menerima ownerNIM (NIM mahasiswa yang
 	// login) agar log hanya bisa dibuat/diubah untuk beasiswa miliknya sendiri.
@@ -95,6 +97,22 @@ func (u *beasiswaUsecase) UpdateRecipientStatus(id, status string) (*model.Schol
 		return nil, err
 	}
 	return u.repo.UpdateRecipientStatus(id, status)
+}
+
+func (u *beasiswaUsecase) AssignVerifier(id, verifikatorID, verifikatorNama string) (*model.ScholarshipRecipient, error) {
+	verifikatorID = strings.TrimSpace(verifikatorID)
+	verifikatorNama = strings.TrimSpace(verifikatorNama)
+	if verifikatorID == "" {
+		return nil, errors.New("dosen verifikator wajib dipilih")
+	}
+	existing, err := u.repo.FindRecipientByID(id)
+	if err != nil {
+		return nil, err
+	}
+	if existing == nil {
+		return nil, notFound("penerima beasiswa tidak ditemukan")
+	}
+	return u.repo.AssignVerifier(id, verifikatorID, verifikatorNama)
 }
 
 func (u *beasiswaUsecase) CreateWorkLog(log *model.WorkLog, ownerNIM string) (*model.WorkLog, error) {

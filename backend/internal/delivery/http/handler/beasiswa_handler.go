@@ -10,11 +10,17 @@ import (
 )
 
 type BeasiswaHandler struct {
-	usecase usecase.BeasiswaUsecase
+	usecase    usecase.BeasiswaUsecase
+	lookupName func(userID string) (string, error)
 }
 
 func NewBeasiswaHandler(uc usecase.BeasiswaUsecase) *BeasiswaHandler {
 	return &BeasiswaHandler{usecase: uc}
+}
+
+func (h *BeasiswaHandler) WithNameLookup(fn func(userID string) (string, error)) *BeasiswaHandler {
+	h.lookupName = fn
+	return h
 }
 
 func (h *BeasiswaHandler) GetRecipients(c *gin.Context) {
@@ -76,6 +82,26 @@ func (h *BeasiswaHandler) UpdateRecipientStatus(c *gin.Context) {
 		return
 	}
 	response.Success(c, http.StatusOK, "Status penerima beasiswa berhasil diperbarui", updated)
+}
+
+func (h *BeasiswaHandler) AssignVerifier(c *gin.Context) {
+	var req model.AssignVerifierRequest
+	if err := c.ShouldBindJSON(&req); err != nil {
+		response.BadRequest(c, "Format penetapan dosen verifikator tidak valid", err.Error())
+		return
+	}
+	nama := req.DosenVerifikatorNama
+	if h.lookupName != nil {
+		if found, err := h.lookupName(req.DosenVerifikatorID); err == nil && found != "" {
+			nama = found
+		}
+	}
+	updated, err := h.usecase.AssignVerifier(c.Param("id"), req.DosenVerifikatorID, nama)
+	if err != nil {
+		writeUsecaseError(c, err)
+		return
+	}
+	response.Success(c, http.StatusOK, "Dosen verifikator penerima beasiswa berhasil ditetapkan", updated)
 }
 
 func (h *BeasiswaHandler) GetWorkLogs(c *gin.Context) {

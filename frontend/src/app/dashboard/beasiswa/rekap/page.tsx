@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useMemo } from 'react';
 import Link from 'next/link';
 import PageHeader from '@/components/ui/PageHeader';
 import DataTable from '@/components/ui/DataTable';
@@ -34,13 +34,17 @@ import {
 } from 'lucide-react';
 
 export default function RekapBeasiswaPage() {
-  const { currentRole } = useUser();
+  const { user, currentRole } = useUser();
   const { isAuthenticated } = useApp();
   const [loadError, setLoadError] = useState<string | null>(null);
   const canAccessRecap =
     currentRole === 'ADMIN_PRODI' ||
     currentRole === 'KAPRODI' ||
     currentRole === 'DOSEN_VERIFIKATOR';
+  const demoActor = useMemo(
+    () => ({ role: currentRole, userId: user?.id }),
+    [currentRole, user?.id]
+  );
 
   const [recipients, setRecipients] = useState<ScholarshipRecipient[]>([]);
   const [loading, setLoading] = useState(true);
@@ -52,8 +56,12 @@ export default function RekapBeasiswaPage() {
 
   useEffect(() => {
     let active = true;
+    if (!canAccessRecap) {
+      setLoading(false);
+      return;
+    }
     beasiswaService
-      .getRecipients()
+      .getRecipients(undefined, demoActor)
       .then((res) => {
         if (!active) return;
         setRecipients(res.data);
@@ -68,7 +76,7 @@ export default function RekapBeasiswaPage() {
     return () => {
       active = false;
     };
-  }, [isAuthenticated]);
+  }, [isAuthenticated, canAccessRecap, demoActor]);
 
   const [selectedAtRiskStudent, setSelectedAtRiskStudent] = useState<ScholarshipRecipient | null>(null);
   const [warningMessage, setWarningMessage] = useState('');
@@ -182,7 +190,7 @@ export default function RekapBeasiswaPage() {
       key: 'persen',
       header: 'Persentase & Status Risiko',
       render: (row: ScholarshipRecipient) => {
-        const pct = Math.min(100, Math.round((row.jam_terverifikasi / row.kewajiban_jam) * 100));
+        const pct = row.kewajiban_jam > 0 ? Math.min(100, Math.round((row.jam_terverifikasi / row.kewajiban_jam) * 100)) : 0;
         return (
           <div className="space-y-1 min-w-[140px]">
             <div className="flex items-center justify-between text-xs">

@@ -50,6 +50,11 @@ type VerifyWorkLogRequest struct {
 	VerifikatorNama    string `json:"verifikator_nama"`
 }
 
+type AssignVerifierRequest struct {
+	DosenVerifikatorID   string `json:"dosen_verifikator_id" binding:"required"`
+	DosenVerifikatorNama string `json:"dosen_verifikator_nama"`
+}
+
 type BeasiswaRecap struct {
 	TotalPenerima         int `json:"total_penerima"`
 	Aktif                 int `json:"aktif"`

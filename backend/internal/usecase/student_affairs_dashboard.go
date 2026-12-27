@@ -119,7 +119,7 @@ func (u *studentAffairsDashboard) loaders(role model.Role) []func(StudentAffairs
 	case model.RoleKaprodi:
 		return list{u.classReports, u.scholarships, u.violations, u.ukm, u.himpunan, u.certificates}
 	case model.RoleAdminProdi:
-		return list{u.classReports, u.scholarships, u.ukm, u.certificates}
+		return list{u.scholarships, u.ukm, u.certificates}
 	case model.RoleDosen:
 		return list{u.violations, u.ukm, u.certificates}
 	case model.RoleDosenWali:
@@ -172,6 +172,9 @@ func (u *studentAffairsDashboard) classReports(v StudentAffairsViewer, p *affair
 		}
 		total++
 		at, class := lastChange(r.UpdatedAt, r.CreatedAt), "Kelas "+r.Kelas+", "+r.TahunAkademik+"."
+		if v.Role == model.RoleKaprodi && (r.DosenWaliID == nil || strings.TrimSpace(*r.DosenWaliID) == "") {
+			p.add("class-unassigned", r.ID, at, notifAction, "Laporan perwalian belum ada Dosen Wali", class, link)
+		}
 		switch r.Status {
 		case "TERKIRIM":
 			waiting++
@@ -207,7 +210,7 @@ func (u *studentAffairsDashboard) scholarships(v StudentAffairsViewer, p *affair
 		p.fail(m)
 		return
 	}
-	active, risky := 0, 0
+	active, risky, unassigned := 0, 0, 0
 	for _, r := range recipients {
 		if r.Status != "AKTIF" {
 			continue
@@ -216,8 +219,20 @@ func (u *studentAffairsDashboard) scholarships(v StudentAffairsViewer, p *affair
 		if r.IsBerisiko {
 			risky++
 		}
+		if r.DosenVerifikatorID == nil || strings.TrimSpace(*r.DosenVerifikatorID) == "" {
+			unassigned++
+			if v.Role == model.RoleKaprodi {
+				at := lastChange(r.UpdatedAt, r.CreatedAt)
+				p.add("sch-unassigned", r.ID, at, notifAction, "Penerima beasiswa belum ada verifikator",
+					r.MahasiswaNama+" ("+r.MahasiswaNIM+") - "+r.JenisBeasiswa+".", "/dashboard/beasiswa")
+			}
+		}
 	}
-	p.metrics = append(p.metrics, withCount(m, active, fmt.Sprintf("Aktif, %d berisiko kurang jam", risky)))
+	desc := fmt.Sprintf("Aktif, %d berisiko kurang jam", risky)
+	if unassigned > 0 && (v.Role == model.RoleKaprodi || v.Role == model.RoleAdminProdi) {
+		desc = fmt.Sprintf("%s, %d belum ada verifikator", desc, unassigned)
+	}
+	p.metrics = append(p.metrics, withCount(m, active, desc))
 }
 
 func (u *studentAffairsDashboard) workLogs(v StudentAffairsViewer, p *affairsPart) {

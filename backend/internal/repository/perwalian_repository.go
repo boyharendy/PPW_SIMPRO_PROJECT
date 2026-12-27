@@ -17,6 +17,7 @@ type PerwalianRepository interface {
 	CreateClassReport(report *model.ClassPerwalianReport) (*model.ClassPerwalianReport, error)
 	VerifyClassReport(id, catatan string) (*model.ClassPerwalianReport, error)
 	DecideClassReport(id, status, catatan string, dosenWaliID *string, dosenWaliNama string) (*model.ClassPerwalianReport, error)
+	AssignDosenWali(id, dosenWaliID, dosenWaliNama string) (*model.ClassPerwalianReport, error)
 	FindClassReportByID(id string) (*model.ClassPerwalianReport, error)
 	UpdateClassReport(id string, report *model.ClassPerwalianReport) (*model.ClassPerwalianReport, error)
 	FindAllAdvisorSessions(kelas, status string) ([]*model.AdvisorSessionNote, error)
@@ -97,6 +98,25 @@ func (r *supabasePerwalianRepository) VerifyClassReport(id, catatan string) (*mo
 	var updated []*model.ClassPerwalianReport
 	if err := r.client.Update("laporan_perwalian_kelas", map[string]string{"id": fmt.Sprintf("eq.%s", id)}, payload, &updated); err != nil {
 		return nil, fmt.Errorf("gagal memverifikasi laporan kelas: %w", err)
+	}
+	if len(updated) == 0 {
+		return nil, errors.New("laporan perwalian kelas tidak ditemukan")
+	}
+	return updated[0], nil
+}
+
+func (r *supabasePerwalianRepository) AssignDosenWali(id, dosenWaliID, dosenWaliNama string) (*model.ClassPerwalianReport, error) {
+	if !isUUIDString(dosenWaliID) {
+		return nil, errors.New("ID dosen wali harus berupa UUID yang valid")
+	}
+	payload := map[string]interface{}{
+		"dosen_wali_id":   dosenWaliID,
+		"dosen_wali_nama": dosenWaliNama,
+		"updated_at":      time.Now().UTC().Format(time.RFC3339),
+	}
+	var updated []*model.ClassPerwalianReport
+	if err := r.client.Update("laporan_perwalian_kelas", map[string]string{"id": fmt.Sprintf("eq.%s", id)}, payload, &updated); err != nil {
+		return nil, fmt.Errorf("gagal menetapkan dosen wali: %w", err)
 	}
 	if len(updated) == 0 {
 		return nil, errors.New("laporan perwalian kelas tidak ditemukan")
@@ -318,6 +338,23 @@ func (r *memoryPerwalianRepository) VerifyClassReport(id, catatan string) (*mode
 			rep.CatatanVerifikasiDosen = &catatan
 			rep.DiverifikasiAt = &now
 			rep.UpdatedAt = now
+			return rep, nil
+		}
+	}
+	return nil, errors.New("laporan perwalian kelas tidak ditemukan")
+}
+
+func (r *memoryPerwalianRepository) AssignDosenWali(id, dosenWaliID, dosenWaliNama string) (*model.ClassPerwalianReport, error) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	for _, rep := range r.reports {
+		if rep.ID == id {
+			owner := dosenWaliID
+			rep.DosenWaliID = &owner
+			if strings.TrimSpace(dosenWaliNama) != "" {
+				rep.DosenWaliNama = dosenWaliNama
+			}
+			rep.UpdatedAt = time.Now()
 			return rep, nil
 		}
 	}

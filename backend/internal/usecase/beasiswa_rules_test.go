@@ -84,4 +84,27 @@ func TestBeasiswa_VerifierSeesOnlyAssignedStudents(t *testing.T) {
 	if _, err := uc.VerifyWorkLog(log.ID, req, assigned); err != nil {
 		t.Fatalf("assigned verifier must be able to verify: %v", err)
 	}
+
+	// Fail-closed: penerima tanpa verifikator tidak terlihat dan tidak bisa diverifikasi.
+	unassignedRec, err := uc.CreateRecipient(&model.ScholarshipRecipient{MahasiswaNIM: "2300000032", MahasiswaNama: "Tanpa Verifikator", JenisBeasiswa: "KIP", Periode: "P1", KewajibanJam: 10})
+	if err != nil {
+		t.Fatalf("create unassigned recipient: %v", err)
+	}
+	unassignedLog, err := uc.CreateWorkLog(&model.WorkLog{PenerimaID: unassignedRec.ID, JumlahJam: 2, DeskripsiKegiatan: "Uji"}, "")
+	if err != nil {
+		t.Fatalf("create unassigned work log: %v", err)
+	}
+	if list, _ := uc.GetRecipients("", "verif-b"); func() bool {
+		for _, r := range list {
+			if r.ID == unassignedRec.ID {
+				return true
+			}
+		}
+		return false
+	}() {
+		t.Fatal("verifier must not see unassigned recipient (fail-closed)")
+	}
+	if _, err := uc.VerifyWorkLog(unassignedLog.ID, req, "verif-b"); !errors.Is(err, usecase.ErrAccessDenied) {
+		t.Fatalf("verifier must be denied on unassigned recipient, got %v", err)
+	}
 }

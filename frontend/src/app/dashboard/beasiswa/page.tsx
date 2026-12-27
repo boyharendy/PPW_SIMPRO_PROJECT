@@ -36,7 +36,7 @@ import {
 } from 'lucide-react';
 
 export default function BeasiswaListPage() {
-  const { currentRole } = useUser();
+  const { user, currentRole } = useUser();
   const { isAuthenticated } = useApp();
   const [loadError, setLoadError] = useState<string | null>(null);
   const [actionError, setActionError] = useState<string | null>(null);
@@ -44,8 +44,13 @@ export default function BeasiswaListPage() {
     currentRole === 'ADMIN_PRODI' ||
     currentRole === 'KAPRODI' ||
     currentRole === 'DOSEN_VERIFIKATOR';
-  const canVerify = currentRole === 'DOSEN_VERIFIKATOR' || currentRole === 'KAPRODI';
-  const canManageRecipients = currentRole === 'ADMIN_PRODI' || currentRole === 'KAPRODI';
+  const canVerify = currentRole === 'DOSEN_VERIFIKATOR';
+  const canManageRecipients = currentRole === 'ADMIN_PRODI';
+  const canAssignVerifier = currentRole === 'KAPRODI';
+  const demoActor = useMemo(
+    () => ({ role: currentRole, userId: user?.id }),
+    [currentRole, user?.id]
+  );
   const [recipients, setRecipients] = useState<ScholarshipRecipient[]>([]);
   const [loading, setLoading] = useState(true);
   const [selectedRecipient, setSelectedRecipient] = useState<ScholarshipRecipient | null>(null);
@@ -67,13 +72,18 @@ export default function BeasiswaListPage() {
   const [dosenVerifikatorId, setDosenVerifikatorId] = useState('');
   const [accountVerifikator, setAccountVerifikator] = useState<{ id: string; nama: string }[]>([]);
 
-  // Edit status state inside modal detail
+  // Edit status state (Admin Prodi) & assign verifier state (Kaprodi) inside modal detail
   const [editingStatus, setEditingStatus] = useState<ScholarshipStatus>('AKTIF');
+  const [assigningVerifierKey, setAssigningVerifierKey] = useState('');
 
   useEffect(() => {
     let active = true;
+    if (!canAccessPage) {
+      setLoading(false);
+      return;
+    }
     beasiswaService
-      .getRecipients()
+      .getRecipients(undefined, demoActor)
       .then((res) => {
         if (!active) return;
         setRecipients(res.data);
@@ -88,12 +98,12 @@ export default function BeasiswaListPage() {
     return () => {
       active = false;
     };
-  }, [isAuthenticated]);
+  }, [isAuthenticated, canAccessPage, demoActor]);
 
   // Pilihan dosen verifikator berasal dari akun berperan Dosen Verifikator (saat login)
   // dan verifikator yang sudah tercatat pada data penerima.
   useEffect(() => {
-    if (!isAuthenticated || !canManageRecipients) return;
+    if (!isAuthenticated || (!canManageRecipients && !canAssignVerifier)) return;
     let active = true;
     userService
       .getUsers({ limit: 200 })
@@ -111,7 +121,7 @@ export default function BeasiswaListPage() {
     return () => {
       active = false;
     };
-  }, [isAuthenticated, canManageRecipients]);
+  }, [isAuthenticated, canManageRecipients, canAssignVerifier]);
 
   const verifikatorOptions = useMemo(() => {
     const byKey = new Map<string, { id: string; nama: string }>();
@@ -166,7 +176,7 @@ export default function BeasiswaListPage() {
         kewajiban_jam: kewajiban,
         dosen_verifikator_nama: dosenVerifikatorNama,
         dosen_verifikator_id: dosenVerifikatorId || undefined,
-      });
+      }, demoActor);
       setRecipients((prev) => [saved, ...prev]);
       setActionError(null);
       setShowAddModal(false);
@@ -180,9 +190,9 @@ export default function BeasiswaListPage() {
   };
 
   const handleUpdateStatus = async () => {
-    if (!selectedRecipient) return;
+    if (!selectedRecipient || !canManageRecipients) return;
     try {
-      const { data: updated } = await beasiswaService.updateRecipientStatus(selectedRecipient.id, editingStatus);
+      const { data: updated } = await beasiswaService.updateRecipientStatus(selectedRecipient.id, editingStatus, demoActor);
       setRecipients((prev) => prev.map((r) => r.id === updated.id ? updated : r));
       setSelectedRecipient(updated);
       setActionError(null);
@@ -190,6 +200,25 @@ export default function BeasiswaListPage() {
       setTimeout(() => setNotification(null), 5000);
     } catch (err) {
       setActionError(`Gagal memperbarui status: ${getErrorMessage(err)}`);
+    }
+  };
+
+  const handleAssignVerifier = async () => {
+    if (!selectedRecipient || !canAssignVerifier) return;
+    const chosen = verifikatorOptions.find((v) => v.key === assigningVerifierKey && Boolean(v.id));
+    if (!chosen) {
+      setActionError('Pilih akun dosen verifikator yang valid.');
+      return;
+    }
+    try {
+      const { data: updated } = await beasiswaService.assignVerifier(selectedRecipient.id, chosen.id, chosen.nama, demoActor);
+      setRecipients((prev) => prev.map((r) => (r.id === updated.id ? updated : r)));
+      setSelectedRecipient(updated);
+      setActionError(null);
+      setNotification(`Dosen verifikator untuk ${selectedRecipient.mahasiswa_nama} ditetapkan kepada ${chosen.nama}.`);
+      setTimeout(() => setNotification(null), 5000);
+    } catch (err) {
+      setActionError(`Gagal menetapkan dosen verifikator: ${getErrorMessage(err)}`);
     }
   };
 
@@ -222,7 +251,14 @@ export default function BeasiswaListPage() {
       render: (row: ScholarshipRecipient) => (
         <div className="space-y-0.5">
           <span className="text-xs font-medium text-slate-700">{row.periode}</span>
-          <p className="text-[11px] text-slate-500">Verifikator: {row.dosen_verifikator_nama}</p>
+          {row.dosen_verifikator_id ? (
+            <p className="text-[11px] text-slate-500">Verifikator: {row.dosen_verifikator_nama || row.dosen_verifikator_id}</p>
+          ) : (
+            <span className="inline-flex items-center gap-1 text-[10px] font-bold text-rose-700 bg-rose-50 border border-rose-200 px-2 py-0.5 rounded-full">
+              <AlertTriangle className="h-3 w-3" />
+              Belum ada verifikator
+            </span>
+          )}
         </div>
       ),
     },
@@ -230,7 +266,7 @@ export default function BeasiswaListPage() {
       key: 'progres',
       header: 'Pemenuhan Jam Karya',
       render: (row: ScholarshipRecipient) => {
-        const percent = Math.min(100, Math.round((row.jam_terverifikasi / row.kewajiban_jam) * 100));
+        const percent = row.kewajiban_jam > 0 ? Math.min(100, Math.round((row.jam_terverifikasi / row.kewajiban_jam) * 100)) : 0;
         return (
           <div className="space-y-1.5 min-w-[160px]">
             <div className="flex items-center justify-between text-xs">
@@ -273,6 +309,8 @@ export default function BeasiswaListPage() {
             setActionError(null);
             setSelectedRecipient(row);
             setEditingStatus(row.status);
+            const matched = verifikatorOptions.find((v) => v.id && v.id === row.dosen_verifikator_id);
+            setAssigningVerifierKey(matched?.key ?? '');
           }}
           className="p-1.5 rounded-lg border border-slate-200 text-slate-600 hover:bg-slate-50 text-xs font-semibold flex items-center gap-1 transition-colors"
         >
@@ -505,8 +543,8 @@ export default function BeasiswaListPage() {
                 </div>
               )}
 
-              {/* Status Update Control for Admin / Kaprodi */}
-              {(currentRole === 'ADMIN_PRODI' || currentRole === 'KAPRODI') && (
+              {/* Status Update Control for Admin Prodi */}
+              {canManageRecipients && (
                 <div className="p-3.5 bg-blue-50/60 border border-blue-200 rounded-xl space-y-2">
                   <span className="font-bold text-slate-800 block text-xs">Ubah Status Penerima Beasiswa:</span>
                   <div className="flex items-center gap-2">
@@ -536,6 +574,34 @@ export default function BeasiswaListPage() {
                       : targetReached
                       ? 'Kewajiban jam sudah terpenuhi; penerima dapat ditandai SELESAI.'
                       : `SELESAI hanya dapat dipilih setelah ${selectedRecipient.kewajiban_jam} jam terverifikasi.`}
+                  </p>
+                </div>
+              )}
+
+              {/* Assign / Change Verifier Control for Kaprodi */}
+              {canAssignVerifier && (
+                <div className="p-3.5 bg-indigo-50/60 border border-indigo-200 rounded-xl space-y-2">
+                  <span className="font-bold text-slate-800 block text-xs">Tetapkan / Ganti Dosen Verifikator (Khusus Kaprodi):</span>
+                  <div className="flex items-center gap-2 flex-wrap">
+                    <select
+                      value={assigningVerifierKey}
+                      onChange={(e) => setAssigningVerifierKey(e.target.value)}
+                      className="rounded-lg border border-slate-300 p-1.5 text-xs bg-white font-medium text-slate-800"
+                    >
+                      <option value="">— Pilih dosen verifikator —</option>
+                      {verifikatorOptions.filter((v) => Boolean(v.id)).map((v) => (
+                        <option key={v.key} value={v.key}>{v.nama}</option>
+                      ))}
+                    </select>
+                    <button
+                      onClick={handleAssignVerifier}
+                      className="px-3 py-1.5 rounded-lg bg-indigo-600 text-white text-xs font-semibold hover:bg-indigo-700 shadow-xs"
+                    >
+                      Simpan Verifikator
+                    </button>
+                  </div>
+                  <p className="text-[11px] text-slate-500">
+                    Penerima tanpa verifikator hanya terlihat oleh Admin Prodi dan Kaprodi sampai ditugaskan.
                   </p>
                 </div>
               )}

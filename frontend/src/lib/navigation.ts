@@ -68,14 +68,14 @@ export const NAV_ITEMS: NavItem[] = [
     title: 'Laporan Perwalian',
     href: '/dashboard/perwalian',
     icon: 'Users',
-    roles: ['KETUA_KELAS', 'DOSEN_WALI', 'KAPRODI', 'ADMIN_PRODI'],
+    roles: ['KETUA_KELAS', 'DOSEN_WALI', 'KAPRODI'],
     category: 'Laporan Perwalian',
   },
   {
     title: 'Rekap & Isu Perwalian',
     href: '/dashboard/perwalian/rekap',
     icon: 'PieChart',
-    roles: ['KAPRODI', 'DOSEN_WALI', 'ADMIN_PRODI'],
+    roles: ['KAPRODI'],
     category: 'Laporan Perwalian',
   },
 
@@ -98,7 +98,7 @@ export const NAV_ITEMS: NavItem[] = [
     title: 'Verifikasi Jam Karya',
     href: '/dashboard/beasiswa/verifikasi',
     icon: 'FileCheck',
-    roles: ['DOSEN_VERIFIKATOR', 'KAPRODI'],
+    roles: ['DOSEN_VERIFIKATOR'],
     category: 'Beasiswa & Jam Karya',
   },
   {

@@ -20,6 +20,7 @@ type BeasiswaRepository interface {
 	VerifyWorkLog(id, status, catatan, verifikatorNama string) (*model.WorkLog, error)
 	FindRecipientByID(id string) (*model.ScholarshipRecipient, error)
 	UpdateRecipientStatus(id, status string) (*model.ScholarshipRecipient, error)
+	AssignVerifier(id, verifikatorID, verifikatorNama string) (*model.ScholarshipRecipient, error)
 	FindWorkLogByID(id string) (*model.WorkLog, error)
 	UpdateWorkLog(id string, log *model.WorkLog) (*model.WorkLog, error)
 }
@@ -166,6 +167,25 @@ func (r *supabaseBeasiswaRepository) UpdateRecipientStatus(id, status string) (*
 	match := map[string]string{"id": fmt.Sprintf("eq.%s", id)}
 	if err := r.client.Update("beasiswa_penerima", match, map[string]interface{}{"status": status}, &updated); err != nil {
 		return nil, fmt.Errorf("gagal memperbarui status penerima beasiswa: %w", err)
+	}
+	if len(updated) == 0 {
+		return nil, errors.New("penerima beasiswa tidak ditemukan")
+	}
+	return updated[0], nil
+}
+
+func (r *supabaseBeasiswaRepository) AssignVerifier(id, verifikatorID, verifikatorNama string) (*model.ScholarshipRecipient, error) {
+	if !isUUIDString(verifikatorID) {
+		return nil, errors.New("ID dosen verifikator harus berupa UUID yang valid")
+	}
+	payload := map[string]interface{}{
+		"dosen_verifikator_id":   verifikatorID,
+		"dosen_verifikator_nama": verifikatorNama,
+		"updated_at":             time.Now().UTC().Format(time.RFC3339),
+	}
+	var updated []*model.ScholarshipRecipient
+	if err := r.client.Update("beasiswa_penerima", map[string]string{"id": fmt.Sprintf("eq.%s", id)}, payload, &updated); err != nil {
+		return nil, fmt.Errorf("gagal menetapkan dosen verifikator: %w", err)
 	}
 	if len(updated) == 0 {
 		return nil, errors.New("penerima beasiswa tidak ditemukan")
@@ -365,6 +385,23 @@ func (r *memoryBeasiswaRepository) UpdateRecipientStatus(id, status string) (*mo
 	for _, rec := range r.recipients {
 		if rec.ID == id {
 			rec.Status = status
+			rec.UpdatedAt = time.Now()
+			return rec, nil
+		}
+	}
+	return nil, errors.New("penerima beasiswa tidak ditemukan")
+}
+
+func (r *memoryBeasiswaRepository) AssignVerifier(id, verifikatorID, verifikatorNama string) (*model.ScholarshipRecipient, error) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	for _, rec := range r.recipients {
+		if rec.ID == id {
+			vid := verifikatorID
+			rec.DosenVerifikatorID = &vid
+			if strings.TrimSpace(verifikatorNama) != "" {
+				rec.DosenVerifikatorNama = verifikatorNama
+			}
 			rec.UpdatedAt = time.Now()
 			return rec, nil
 		}

@@ -10,11 +10,17 @@ import (
 )
 
 type PerwalianHandler struct {
-	usecase usecase.PerwalianUsecase
+	usecase    usecase.PerwalianUsecase
+	lookupName func(userID string) (string, error)
 }
 
 func NewPerwalianHandler(uc usecase.PerwalianUsecase) *PerwalianHandler {
 	return &PerwalianHandler{usecase: uc}
+}
+
+func (h *PerwalianHandler) WithNameLookup(fn func(userID string) (string, error)) *PerwalianHandler {
+	h.lookupName = fn
+	return h
 }
 
 func (h *PerwalianHandler) GetClassReports(c *gin.Context) {
@@ -68,7 +74,9 @@ func (h *PerwalianHandler) CreateClassReport(c *gin.Context) {
 		return
 	}
 	req.ID = ""
-	optionalUUID(&req.DosenWaliID)
+	// Dosen wali diwariskan server dari laporan terakhir kelas yang sama; abaikan input client.
+	req.DosenWaliID = nil
+	req.DosenWaliNama = ""
 	if scoped {
 		req.KetuaKelasNIM = nim
 	}
@@ -119,6 +127,26 @@ func (h *PerwalianHandler) VerifyClassReport(c *gin.Context) {
 	response.Success(c, http.StatusOK, msg, updated)
 }
 
+func (h *PerwalianHandler) AssignDosenWali(c *gin.Context) {
+	var req model.AssignDosenWaliRequest
+	if err := c.ShouldBindJSON(&req); err != nil {
+		response.BadRequest(c, "Format penetapan dosen wali tidak valid", err.Error())
+		return
+	}
+	nama := req.DosenWaliNama
+	if h.lookupName != nil {
+		if found, err := h.lookupName(req.DosenWaliID); err == nil && found != "" {
+			nama = found
+		}
+	}
+	updated, err := h.usecase.AssignDosenWali(c.Param("id"), req.DosenWaliID, nama)
+	if err != nil {
+		writeUsecaseError(c, err)
+		return
+	}
+	response.Success(c, http.StatusOK, "Dosen wali laporan perwalian berhasil ditetapkan", updated)
+}
+
 func (h *PerwalianHandler) GetAdvisorSessions(c *gin.Context) {
 	dosenWaliID, waliScoped, ok := scopedUserID(c, model.RoleDosenWali)
 	if !ok {
@@ -148,10 +176,8 @@ func (h *PerwalianHandler) CreateAdvisorSession(c *gin.Context) {
 		return
 	}
 	req.ID = ""
-	optionalUUID(&req.DosenWaliID)
-	if req.DosenWaliID == nil {
-		req.DosenWaliID = currentUserUUID(c)
-	}
+	// Sesi bimbingan selalu terikat ke ID akun yang login (abaikan input client).
+	req.DosenWaliID = currentUserUUID(c)
 	req.DosenWaliNama = actorName(c, req.DosenWaliNama)
 	created, err := h.usecase.CreateAdvisorSession(&req)
 	if err != nil {
