@@ -153,27 +153,6 @@ INSERT INTO student_certificates (
     status, diverifikasi_oleh, diverifikasi_at, created_at
 ) VALUES
 (
-    'c6000000-0000-0000-0000-000000000001',
-    '220101001',
-    'Muhammad Farel',
-    2022,
-    'BAHASA',
-    'TOEFL ITP (Institutional Testing Program)',
-    'ETS - Indonesian International Education Foundation (IIEF)',
-    'ETS-ITP-2024-88912',
-    '587',
-    587.00,
-    '2024-02-15',
-    '2026-02-15',
-    FALSE,
-    '/docs/sertifikat-toefl-farel.pdf',
-    'sertifikat-toefl-farel.pdf',
-    'TERVERIFIKASI',
-    'Dr. Ahmad Fauzi, M.T. (Dosen Verifikator)',
-    '2024-02-20T10:00:00Z',
-    '2024-02-18T09:00:00Z'
-),
-(
     'c6000000-0000-0000-0000-000000000002',
     '220101020',
     'Dewi Lestari',

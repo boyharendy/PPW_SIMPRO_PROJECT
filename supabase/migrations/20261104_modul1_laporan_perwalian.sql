@@ -122,16 +122,6 @@ INSERT INTO laporan_perwalian_kelas
      mahasiswa_perhatian, status)
 VALUES
     (
-        'IF-2022-A', 2022, 'GANJIL', '2024/2025',
-        '220101001', 'Muhammad Farel', 'Dr. Ahmad Fauzi, M.T.',
-        'Perkuliahan berjalan lancar. Mayoritas mahasiswa aktif dan antusias.',
-        'Beberapa mahasiswa kesulitan memahami materi Basis Data Lanjut dan Kriptografi.',
-        'Proyektor ruang B-204 sering mati mendadak sehingga mengganggu presentasi.',
-        'Mohon materi perkuliahan diunggah ke portal tepat waktu H-1 sebelum kuliah.',
-        '[{"nim":"220101015","nama":"Rizky Amelia","isu":"Kehadiran hanya 55%","persentase_kehadiran":55,"catatan":"Perlu teguran dari dosen wali"},{"nim":"220101028","nama":"Deni Kurniawan","isu":"IPK di bawah 2.5","persentase_kehadiran":80,"catatan":"Perlu bimbingan akademik intensif"}]',
-        'TERVERIFIKASI'
-    ),
-    (
         'SI-2023-B', 2023, 'GANJIL', '2024/2025',
         '230201012', 'Anisa Putri Maharani', 'Siti Rahmawati, M.Kom.',
         'Kondisi kelas baik, namun terdapat beberapa mahasiswa yang kurang aktif diskusi.',
@@ -158,15 +148,6 @@ INSERT INTO sesi_bimbingan_perwalian
      tanggal_sesi, total_mahasiswa, hadir_mahasiswa, topik_bahasan,
      catatan_per_mahasiswa, rekomendasi, rencana_tindak_lanjut, status)
 VALUES
-    (
-        'Dr. Ahmad Fauzi, M.T.', 'IF-2022-A', 2022, 'GANJIL', '2024/2025', 'TENGAH_SEMESTER',
-        '2024-10-15', 35, 33,
-        'Evaluasi Kemajuan Akademik dan Bimbingan Rencana Studi Semester',
-        '[{"nim":"220101001","nama":"Muhammad Farel","catatan":"Perkembangan studi sangat baik, IPK memuaskan.","status_akademik":"Lancar","hadir":true},{"nim":"220101015","nama":"Rizky Amelia","catatan":"Kehadiran rendah, perlu perhatian khusus.","status_akademik":"Perlu Monitoring","hadir":false}]',
-        'Tingkatkan keterlibatan mahasiswa dalam kegiatan akademik dan pengayaan.',
-        'Konsultasi lanjutan terjadwal pada pekan ke-12 perkuliahan.',
-        'SELESAI'
-    ),
     (
         'Siti Rahmawati, M.Kom.', 'SI-2023-B', 2023, 'GANJIL', '2024/2025', 'AWAL_SEMESTER',
         '2024-09-05', 32, 30,

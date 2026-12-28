@@ -211,21 +211,6 @@ INSERT INTO ukm_memberships (
     diverifikasi_at, catatan, created_at
 ) VALUES
 (
-    'b4100000-0000-0000-0000-000000000001',
-    'b4000000-0000-0000-0000-000000000001',
-    'Cyber Security & Forensic Community (CSFC)',
-    '220101001',
-    'Muhammad Farel',
-    2022,
-    'KORDINATOR_DIVISI',
-    '2024/2025',
-    'TERVERIFIKASI',
-    'Dr. Ahmad Fauzi, M.T.',
-    '2024-09-10T10:00:00Z',
-    'Keanggotaan dan struktur kepengurusan divisi terverifikasi.',
-    '2024-09-05T08:00:00Z'
-),
-(
     'b4100000-0000-0000-0000-000000000002',
     'b4000000-0000-0000-0000-000000000002',
     'Sistem Informasi Badminton Club (SIBC)',
