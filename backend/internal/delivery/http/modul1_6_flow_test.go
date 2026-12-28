@@ -145,10 +145,11 @@ func TestModul1_6_UkmMembershipNoDuplicates(t *testing.T) {
 	}{
 		{"pending registration", owner, map[string]interface{}{"ukm_id": "ukm-1"}, http.StatusConflict},
 		{"unknown UKM", other, map[string]interface{}{"ukm_id": "ukm-tidak-ada"}, http.StatusNotFound},
-		{"first registration", other, map[string]interface{}{"ukm_id": "ukm-1", "mahasiswa_nama": "Mahasiswa Lain"}, http.StatusCreated},
-		{"second registration", other, map[string]interface{}{"ukm_id": "ukm-1"}, http.StatusConflict},
-		{"pembina of other UKM", otherPembina, map[string]interface{}{"ukm_id": "ukm-1", "mahasiswa_nim": "2300000001"}, http.StatusForbidden},
-		{"own pembina", ownPembina, map[string]interface{}{"ukm_id": "ukm-1", "mahasiswa_nim": "2300000001"}, http.StatusCreated},
+		{"missing angkatan", other, map[string]interface{}{"ukm_id": "ukm-1", "mahasiswa_nama": "Mahasiswa Lain"}, http.StatusBadRequest},
+		{"first registration", other, map[string]interface{}{"ukm_id": "ukm-1", "mahasiswa_nama": "Mahasiswa Lain", "angkatan": 2023}, http.StatusCreated},
+		{"second registration", other, map[string]interface{}{"ukm_id": "ukm-1", "angkatan": 2023}, http.StatusConflict},
+		{"pembina of other UKM", otherPembina, map[string]interface{}{"ukm_id": "ukm-1", "mahasiswa_nim": "2300000001", "angkatan": 2023}, http.StatusForbidden},
+		{"own pembina", ownPembina, map[string]interface{}{"ukm_id": "ukm-1", "mahasiswa_nim": "2300000001", "angkatan": 2023}, http.StatusCreated},
 	}
 	for _, tc := range cases {
 		if w := doJSONReq(r, http.MethodPost, "/api/v1/ukm/memberships", tc.token, tc.body); w.Code != tc.want {

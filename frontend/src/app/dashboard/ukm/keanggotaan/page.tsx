@@ -9,7 +9,7 @@ import StatusBadge from '@/components/ui/StatusBadge';
 import StatCard from '@/components/ui/StatCard';
 import Modal from '@/components/ui/Modal';
 import { useApp, useUser } from '@/lib/context';
-import { ukmService } from '@/lib/api';
+import { ukmService, userService } from '@/lib/api';
 import { getErrorMessage } from '@/lib/api/demo-mode';
 import { currentAcademicYear } from '@/lib/academic-period';
 import { DEMO_STUDENT } from '@/lib/demo-identity';
@@ -22,6 +22,10 @@ import {
   XCircle,
   Search,
 } from 'lucide-react';
+
+const FIELD = 'w-full rounded-lg border border-slate-300 p-2 text-sm';
+/** Isian identitas yang mengikuti akun: tampil, tetapi tidak bisa diubah. */
+const LOCKED_FIELD = `${FIELD} bg-slate-100 text-slate-600 cursor-not-allowed`;
 
 function KeanggotaanUkmContent() {
   const { currentRole, user } = useUser();
@@ -46,13 +50,38 @@ function KeanggotaanUkmContent() {
   const [statusFilter, setStatusFilter] = useState<'ALL' | 'MENUNGGU' | 'TERVERIFIKASI' | 'DITOLAK'>('ALL');
   const [searchQuery, setSearchQuery] = useState('');
 
-  // Form states
+  // Form states. Saat login sebagai mahasiswa, identitas pendaftar diambil dari
+  // akun (server juga menetapkannya dari akun); isian contoh hanya di mode demo.
+  const pakaiAkun = isAuthenticated && currentRole === 'MAHASISWA';
   const [selectedUkmId, setSelectedUkmId] = useState(initialUkmId || '');
-  const [nim, setNim] = useState<string>(DEMO_STUDENT.nim);
-  const [nama, setNama] = useState<string>(DEMO_STUDENT.nama);
-  const [angkatan, setAngkatan] = useState('2022');
+  const [nim, setNim] = useState<string>(() => (isAuthenticated ? '' : DEMO_STUDENT.nim));
+  const [nama, setNama] = useState<string>(() => (isAuthenticated ? '' : DEMO_STUDENT.nama));
+  const [angkatan, setAngkatan] = useState(() => (isAuthenticated ? '' : '2022'));
+  const [angkatanDariAkun, setAngkatanDariAkun] = useState(false);
+  const [akunError, setAkunError] = useState<string | null>(null);
   const [jabatan, setJabatan] = useState<UkmPosition>('ANGGOTA');
   const [periode, setPeriode] = useState(currentAcademicYear);
+
+  useEffect(() => {
+    if (!pakaiAkun) return;
+    let active = true;
+    userService
+      .getMyProfile()
+      .then(({ data }) => {
+        if (!active) return;
+        setNim(data.nomor_induk ?? '');
+        setNama(data.nama_lengkap ?? '');
+        setAngkatan(data.angkatan ? String(data.angkatan) : '');
+        setAngkatanDariAkun(Boolean(data.angkatan));
+        setAkunError(null);
+      })
+      .catch((err) => {
+        if (active) setAkunError(`Gagal memuat data akun Anda: ${getErrorMessage(err)}`);
+      });
+    return () => {
+      active = false;
+    };
+  }, [pakaiAkun]);
 
   useEffect(() => {
     let active = true;
@@ -131,13 +160,23 @@ function KeanggotaanUkmContent() {
       return;
     }
 
-    // Saat login sebagai mahasiswa, NIM & status ditetapkan server dari akun.
+    if (pakaiAkun && (!nim || !nama)) {
+      setJoinError(akunError ?? 'Data akun Anda belum termuat. Tunggu sebentar atau muat ulang halaman.');
+      return;
+    }
+    const tahunAngkatan = Number(angkatan);
+    if (!Number.isInteger(tahunAngkatan) || tahunAngkatan < 2000 || tahunAngkatan > new Date().getFullYear()) {
+      setJoinError('Isi angkatan dengan tahun masuk Anda, misalnya 2023.');
+      return;
+    }
+
+    // Saat login sebagai mahasiswa, NIM, nama, angkatan & status ditetapkan server dari akun.
     const newMembership: Partial<UkmMembership> = {
       ukm_id: targetUkm.id,
       ukm_nama: targetUkm.nama_ukm,
       mahasiswa_nim: nim,
       mahasiswa_nama: nama,
-      angkatan: parseInt(angkatan) || 2022,
+      angkatan: tahunAngkatan,
       jabatan,
       periode_kepengurusan: periode,
     };
@@ -431,14 +470,17 @@ function KeanggotaanUkmContent() {
             </select>
           </div>
 
+          <InlineAlert message={pakaiAkun ? akunError : null} />
+
           <div className="grid grid-cols-3 gap-3">
             <div>
               <label className="block text-xs font-bold text-slate-700 mb-1">NIM Mahasiswa</label>
               <input
                 type="text"
                 value={nim}
+                readOnly={pakaiAkun}
                 onChange={(e) => setNim(e.target.value)}
-                className="w-full rounded-lg border border-slate-300 p-2 text-sm"
+                className={pakaiAkun ? LOCKED_FIELD : FIELD}
               />
             </div>
             <div>
@@ -446,20 +488,33 @@ function KeanggotaanUkmContent() {
               <input
                 type="text"
                 value={nama}
+                readOnly={pakaiAkun}
                 onChange={(e) => setNama(e.target.value)}
-                className="w-full rounded-lg border border-slate-300 p-2 text-sm"
+                className={pakaiAkun ? LOCKED_FIELD : FIELD}
               />
             </div>
             <div>
-              <label className="block text-xs font-bold text-slate-700 mb-1">Angkatan</label>
+              <label className="block text-xs font-bold text-slate-700 mb-1">
+                Angkatan{pakaiAkun && !angkatanDariAkun ? ' *' : ''}
+              </label>
               <input
                 type="number"
                 value={angkatan}
+                readOnly={pakaiAkun && angkatanDariAkun}
+                min={2000}
+                placeholder="mis. 2023"
                 onChange={(e) => setAngkatan(e.target.value)}
-                className="w-full rounded-lg border border-slate-300 p-2 text-sm"
+                className={pakaiAkun && angkatanDariAkun ? LOCKED_FIELD : FIELD}
               />
             </div>
           </div>
+          {pakaiAkun && (
+            <p className="-mt-2 text-xs text-slate-500">
+              {angkatanDariAkun
+                ? 'NIM, nama, dan angkatan diambil dari akun Anda. Hubungi Admin Prodi bila ada yang keliru.'
+                : 'NIM dan nama diambil dari akun Anda. Angkatan belum tercatat di akun, isi dengan tahun masuk Anda.'}
+            </p>
+          )}
 
           <div className="grid grid-cols-2 gap-3">
             <div>
@@ -497,7 +552,8 @@ function KeanggotaanUkmContent() {
             </button>
             <button
               onClick={handleJoinSubmit}
-              className="px-4 py-2 rounded-lg bg-blue-600 text-white text-sm font-semibold hover:bg-blue-700"
+              disabled={pakaiAkun && !nim}
+              className="px-4 py-2 rounded-lg bg-blue-600 text-white text-sm font-semibold hover:bg-blue-700 disabled:cursor-not-allowed disabled:opacity-50"
             >
               Kirim Pendaftaran
             </button>

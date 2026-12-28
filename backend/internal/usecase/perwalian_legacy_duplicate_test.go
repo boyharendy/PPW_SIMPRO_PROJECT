@@ -93,7 +93,15 @@ func TestPerwalian_KelasHanyaProdiSI(t *testing.T) {
 	if got.Angkatan != 2030 {
 		t.Fatalf("angkatan harus mengikuti kode kelas (2030), got %d", got.Angkatan)
 	}
-	sess, err := uc.CreateAdvisorSession(&model.AdvisorSessionNote{Kelas: "SI-2031-B", Angkatan: 2020, TopikBahasan: "Uji"})
+	// Sesi hanya untuk kelas binaan: SI-2031-B ditugaskan kepada Dosen Wali uji.
+	waliID := "66666666-6666-4666-8666-666666666666"
+	if _, err := repo.CreateClassReport(&model.ClassPerwalianReport{
+		Kelas: "SI-2031-B", Semester: "GENAP", TahunAkademik: "2030/2031", KetuaKelasNIM: "2399000031",
+		Status: "TERKIRIM", DosenWaliID: &waliID,
+	}); err != nil {
+		t.Fatal(err)
+	}
+	sess, err := uc.CreateAdvisorSession(&model.AdvisorSessionNote{Kelas: " si-2031-b ", Angkatan: 2020, TopikBahasan: "Uji", DosenWaliID: &waliID})
 	if err != nil || sess.Angkatan != 2031 {
 		t.Fatalf("angkatan sesi harus mengikuti kode kelas (2031), got %v / %v", sess, err)
 	}

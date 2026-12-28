@@ -45,12 +45,11 @@ func sameNama(a, b string) bool {
 	return norm(a) != "" && norm(a) == norm(b)
 }
 
-// requireMahasiswa memastikan NIM milik akun mahasiswa yang terdaftar, masih aktif,
-// dan namanya sesuai isian form. Nama ikut dicek agar NIM yang salah ketik tetapi
-// kebetulan milik mahasiswa lain tidak lolos diam-diam. akibat menjelaskan apa yang
-// tertolak bila mahasiswanya sudah tidak aktif. Tanpa direktori (pengujian unit),
-// pemeriksaan dilewati dan profil nil.
-func requireMahasiswa(dir repository.MahasiswaDirectory, nim, nama, akibat string) (*repository.MahasiswaProfile, error) {
+// findMahasiswaAktif memastikan NIM milik akun mahasiswa yang terdaftar dan masih
+// aktif, lalu mengembalikan profilnya. akibat menjelaskan apa yang tertolak bila
+// mahasiswanya sudah tidak aktif. Tanpa direktori (pengujian unit), pemeriksaan
+// dilewati dan profil nil.
+func findMahasiswaAktif(dir repository.MahasiswaDirectory, nim, akibat string) (*repository.MahasiswaProfile, error) {
 	if dir == nil {
 		return nil, nil
 	}
@@ -65,6 +64,18 @@ func requireMahasiswa(dir repository.MahasiswaDirectory, nim, nama, akibat strin
 	if profile.NonAktif() {
 		return nil, fmt.Errorf("mahasiswa NIM %s sudah tidak aktif (%s), %s", nim, profile.StatusLabel(), akibat)
 	}
+	return profile, nil
+}
+
+// requireMahasiswa seperti findMahasiswaAktif, ditambah nama harus sesuai isian
+// form. Dipakai saat staf mengetik NIM: nama ikut dicek agar NIM yang salah ketik
+// tetapi kebetulan milik mahasiswa lain tidak lolos diam-diam.
+func requireMahasiswa(dir repository.MahasiswaDirectory, nim, nama, akibat string) (*repository.MahasiswaProfile, error) {
+	profile, err := findMahasiswaAktif(dir, nim, akibat)
+	if err != nil || profile == nil {
+		return nil, err
+	}
+	nim = strings.TrimSpace(nim)
 	if profile.Nama != "" && !sameNama(profile.Nama, nama) {
 		return nil, fmt.Errorf("nama tidak sesuai dengan akun NIM %s (tercatat: %s). Periksa kembali NIM atau nama mahasiswa", nim, profile.Nama)
 	}

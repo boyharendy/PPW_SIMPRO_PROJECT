@@ -17,8 +17,9 @@ type PelanggaranUsecase interface {
 	// GetDosenOptions mengembalikan akun aktif berperan Dosen Verifikator atau Dosen Wali.
 	GetDosenOptions(peran string) ([]DosenOption, error)
 	GetSanctionLogs(violationID, nim, status string, actor ViolationActor) ([]*model.SanctionActivityLog, error)
-	// CreateSanctionLog menerima ownerNIM (NIM mahasiswa yang login, kosong
-	// untuk dosen) agar mahasiswa hanya bisa melapor untuk pelanggarannya sendiri.
+	// CreateSanctionLog menerima ownerNIM (NIM mahasiswa yang login) agar mahasiswa
+	// hanya bisa melapor untuk pelanggarannya sendiri. ownerNIM kosong ditolak:
+	// dosen tidak boleh mengisi log yang lalu ia verifikasi sendiri.
 	CreateSanctionLog(log *model.SanctionActivityLog, ownerNIM string, actor ViolationActor) (*model.SanctionActivityLog, error)
 	VerifySanctionLog(id string, req *model.VerifySanctionRequest, actor ViolationActor) (*model.SanctionActivityLog, error)
 	GetRetentionLogs() ([]*model.ViolationRetentionLog, error)
@@ -230,6 +231,10 @@ func (u *pelanggaranUsecase) GetSanctionLogs(violationID, nim, status string, ac
 }
 
 func (u *pelanggaranUsecase) CreateSanctionLog(log *model.SanctionActivityLog, ownerNIM string, actor ViolationActor) (*model.SanctionActivityLog, error) {
+	ownerNIM = strings.TrimSpace(ownerNIM)
+	if ownerNIM == "" {
+		return nil, accessDenied("log pelaksanaan sanksi hanya dapat dikirim oleh mahasiswa pemilik kasus")
+	}
 	if strings.TrimSpace(log.ViolationID) == "" || log.DurasiJam <= 0 || strings.TrimSpace(log.Lokasi) == "" {
 		return nil, errors.New("violation_id, durasi jam (> 0), dan lokasi pelaksanaan wajib diisi")
 	}
@@ -243,7 +248,7 @@ func (u *pelanggaranUsecase) CreateSanctionLog(log *model.SanctionActivityLog, o
 	if err != nil {
 		return nil, err
 	}
-	if ownerNIM != "" && violation.MahasiswaNIM != ownerNIM {
+	if strings.TrimSpace(violation.MahasiswaNIM) != ownerNIM {
 		return nil, accessDenied("data pelanggaran ini bukan milik Anda")
 	}
 	if !CanSeeViolation(violation, actor) {

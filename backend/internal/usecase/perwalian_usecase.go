@@ -404,7 +404,37 @@ func (u *perwalianUsecase) CreateAdvisorSession(session *model.AdvisorSessionNot
 		return nil, err
 	}
 	session.Kelas, session.Angkatan = kelas, angkatan
+	if err := u.ensureKelasBinaan(kelas, optionalID(session.DosenWaliID)); err != nil {
+		return nil, err
+	}
 	return u.repo.CreateAdvisorSession(session)
+}
+
+// ensureKelasBinaan: Dosen Wali hanya mencatat sesi untuk kelas yang sedang
+// ditugaskan kepadanya, yaitu Dosen Wali pada laporan terbaru kelas itu yang sudah
+// punya Dosen Wali. Dosen Wali lama yang sudah diganti Kaprodi tidak lagi bisa
+// mencatat sesi untuk kelas tersebut.
+func (u *perwalianUsecase) ensureKelasBinaan(kelas, dosenWaliID string) error {
+	if dosenWaliID == "" {
+		return accessDenied("identitas Dosen Wali tidak dapat diverifikasi")
+	}
+	list, err := u.repo.FindAllClassReports("", "")
+	if err != nil {
+		return err
+	}
+	var current *model.ClassPerwalianReport
+	for _, r := range list {
+		if !strings.EqualFold(strings.TrimSpace(r.Kelas), kelas) || optionalID(r.DosenWaliID) == "" {
+			continue
+		}
+		if current == nil || r.CreatedAt.After(current.CreatedAt) {
+			current = r
+		}
+	}
+	if current == nil || optionalID(current.DosenWaliID) != dosenWaliID {
+		return accessDenied(fmt.Sprintf("kelas %s bukan kelas perwalian Anda. Sesi bimbingan hanya dapat dicatat untuk kelas yang ditugaskan Kaprodi kepada Anda", kelas))
+	}
+	return nil
 }
 
 func (u *perwalianUsecase) GetRecap(semester, tahunAkademik string) (*model.PerwalianRecap, error) {

@@ -28,9 +28,33 @@ func setupMahasiswaRouter(t *testing.T) (http.Handler, string) {
 		PerwalianHandler:   handler.NewPerwalianHandler(usecase.NewPerwalianUsecase(repository.NewMemoryPerwalianRepository(), akun)),
 		BeasiswaHandler:    handler.NewBeasiswaHandler(usecase.NewBeasiswaUsecase(repository.NewMemoryBeasiswaRepository(), akun)),
 		PelanggaranHandler: handler.NewPelanggaranHandler(usecase.NewPelanggaranUsecase(repository.NewMemoryPelanggaranRepository(), akun)),
-		StudentDirectory:   repository.NewMemoryStudentDirectory(map[string]string{"u-ketua-pw2": "230201012"}),
+		UkmHandler:         handler.NewUkmHandler(usecase.NewUkmUsecase(repository.NewMemoryUkmRepository(), akun)),
+		StudentDirectory:   repository.NewMemoryStudentDirectory(map[string]string{"u-ketua-pw2": "230201012", "u-budi": violatorNIM}),
 	})
 	return r, cfg.JWTSecret
+}
+
+func TestModul4_PendaftaranUkmMemakaiIdentitasAkun(t *testing.T) {
+	r, secret := setupMahasiswaRouter(t)
+	budi := makeUserToken(t, secret, "u-budi", model.RoleMahasiswa)
+	admin := makeRoleToken(t, secret, model.RoleAdminProdi)
+
+	// Form masih berisi identitas demo: server memakai akun Budi.
+	w := doJSONReq(r, http.MethodPost, "/api/v1/ukm/memberships", budi, map[string]interface{}{
+		"ukm_id": "ukm-1", "mahasiswa_nim": "220101001", "mahasiswa_nama": "Muhammad Farel", "angkatan": 2030,
+	})
+	expectStatus(t, w, "pendaftaran mandiri", http.StatusCreated, "")
+	var m model.UkmMembership
+	decodeData(t, w, &m)
+	if m.MahasiswaNIM != violatorNIM || m.MahasiswaNama != "Budi Darmawan" || m.Angkatan != 2022 || m.Status != "MENUNGGU" {
+		t.Fatalf("identitas anggota harus mengikuti akun, got %q %q %d %s", m.MahasiswaNIM, m.MahasiswaNama, m.Angkatan, m.Status)
+	}
+
+	// Staf yang mendaftarkan: NIM salah ketik ditolak.
+	w = doJSONReq(r, http.MethodPost, "/api/v1/ukm/memberships", admin, map[string]interface{}{
+		"ukm_id": "ukm-1", "mahasiswa_nim": "2302010120", "mahasiswa_nama": "Anisa Putri Maharani",
+	})
+	expectStatus(t, w, "pendaftaran staf NIM salah", http.StatusBadRequest, "tidak terdaftar sebagai akun mahasiswa")
 }
 
 func expectStatus(t *testing.T, w *httptest.ResponseRecorder, label string, code int, want string) {

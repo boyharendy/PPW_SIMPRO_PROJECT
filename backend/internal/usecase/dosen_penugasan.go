@@ -26,15 +26,6 @@ func dosenRoleLabel(role model.Role) string {
 	return string(role)
 }
 
-func firstDosenDirectory(dirs []repository.DosenRoleDirectory) repository.DosenRoleDirectory {
-	for _, d := range dirs {
-		if d != nil {
-			return d
-		}
-	}
-	return nil
-}
-
 // requireDosenRole memastikan akun yang ditunjuk terdaftar, aktif, dan sudah
 // memegang peran yang dibutuhkan (diberikan lewat Pengaturan Peran). Nama yang
 // dikembalikan berasal dari profil akun, bukan isian form. Tanpa direktori

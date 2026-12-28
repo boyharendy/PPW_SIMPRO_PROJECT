@@ -123,7 +123,7 @@ func TestPenugasan_VerifikatorBeasiswaWajibBerperan(t *testing.T) {
 // belum berperan tetap bisa disunting selama pembinanya tidak diganti.
 func TestPenugasan_PembinaUkmWajibBerperan(t *testing.T) {
 	repo := repository.NewMemoryUkmRepository()
-	uc := usecase.NewUkmUsecase(repo, newFakeDosen())
+	uc := usecase.NewUkmUsecase(repo, usecase.AccountSources{Dosen: newFakeDosen()})
 
 	_, err := uc.CreateDirectory(&model.UkmDirectory{KodeUkm: "UJI", NamaUkm: "UKM Uji", DosenPembinaID: strPtr(dosenBiasaID)})
 	wantRoleError(t, err, "belum punya peran Dosen Pembina")

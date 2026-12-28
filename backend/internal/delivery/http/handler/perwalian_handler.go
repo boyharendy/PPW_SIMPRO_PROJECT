@@ -196,7 +196,8 @@ func (h *PerwalianHandler) CreateAdvisorSession(c *gin.Context) {
 	req.DosenWaliNama = actorName(c, req.DosenWaliNama)
 	created, err := h.usecase.CreateAdvisorSession(&req)
 	if err != nil {
-		response.BadRequest(c, err.Error(), nil)
+		// 403 bila kelas bukan kelas perwalian dosen ini, 400 bila isian tidak valid.
+		writeUsecaseError(c, err)
 		return
 	}
 	response.Success(c, http.StatusCreated, "Notulen sesi bimbingan perwalian berhasil disimpan", created)

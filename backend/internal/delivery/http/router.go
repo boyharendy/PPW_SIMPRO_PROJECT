@@ -463,7 +463,9 @@ func SetupRouter(params RouterParams) *gin.Engine {
 				pelanggaran.GET("/dosen", allow(model.RoleKaprodi, model.RoleDosen, model.RoleDosenWali, model.RoleDosenVerifikator), params.PelanggaranHandler.GetDosenOptions)
 				pelanggaran.PATCH("/:id/penugasan", allow(model.RoleKaprodi), params.PelanggaranHandler.UpdateAssignment)
 				pelanggaran.GET("/sanctions", allow(model.RoleKaprodi, model.RoleDosen, model.RoleDosenWali, model.RoleDosenVerifikator, model.RoleMahasiswa), params.PelanggaranHandler.GetSanctionLogs)
-				pelanggaran.POST("/sanctions", allow(model.RoleMahasiswa, model.RoleKaprodi, model.RoleDosen, model.RoleDosenWali, model.RoleDosenVerifikator), params.PelanggaranHandler.CreateSanctionLog)
+				// Log pelaksanaan sanksi hanya dikirim mahasiswa pemilik kasus; dosen yang
+				// memverifikasi tidak boleh mengisi log lalu menyetujuinya sendiri.
+				pelanggaran.POST("/sanctions", allow(model.RoleMahasiswa), params.PelanggaranHandler.CreateSanctionLog)
 				pelanggaran.POST("/sanctions/:id/verify", allow(model.RoleDosenVerifikator, model.RoleDosenWali, model.RoleKaprodi), resolveActor, params.PelanggaranHandler.VerifySanctionLog)
 				pelanggaran.GET("/retention-logs", allow(model.RoleKaprodi, model.RoleDosenVerifikator), params.PelanggaranHandler.GetRetentionLogs)
 				pelanggaran.POST("/retention-purge", allow(model.RoleKaprodi), resolveActor, params.PelanggaranHandler.PurgeInactiveStudent)

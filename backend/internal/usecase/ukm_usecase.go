@@ -3,6 +3,7 @@ package usecase
 import (
 	"errors"
 	"strings"
+	"time"
 
 	"simpro-backend/internal/model"
 	"simpro-backend/internal/repository"
@@ -16,9 +17,10 @@ type UkmUsecase interface {
 	// GetPembinaOptions mengembalikan akun aktif berperan Dosen Pembina.
 	GetPembinaOptions() ([]DosenOption, error)
 	GetMemberships(ukmID, nim, status string) ([]*model.UkmMembership, error)
-	// CreateMembership: pembinaID diisi bila Dosen Pembina yang mendaftarkan,
+	// CreateMembership: ownerNIM diisi bila mahasiswa mendaftar sendiri (identitas
+	// diambil dari akunnya); pembinaID diisi bila Dosen Pembina yang mendaftarkan,
 	// agar hanya UKM binaannya yang bisa ditambah anggota.
-	CreateMembership(m *model.UkmMembership, pembinaID string) (*model.UkmMembership, error)
+	CreateMembership(m *model.UkmMembership, ownerNIM, pembinaID string) (*model.UkmMembership, error)
 	VerifyMembership(id string, req *model.VerifyUkmMembershipRequest, pembinaID string) (*model.UkmMembership, error)
 	// PembinaUkmIDs mengembalikan id UKM yang dibina oleh dosen pembina tersebut.
 	PembinaUkmIDs(pembinaID string) (map[string]bool, error)
@@ -26,14 +28,16 @@ type UkmUsecase interface {
 }
 
 type ukmUsecase struct {
-	repo  repository.UkmRepository
-	dosen repository.DosenRoleDirectory
+	repo      repository.UkmRepository
+	dosen     repository.DosenRoleDirectory
+	mahasiswa repository.MahasiswaDirectory
 }
 
-// NewUkmUsecase: dosen (opsional) memastikan dosen pembina UKM memang memegang
-// peran DOSEN_PEMBINA, sehingga ia bisa memverifikasi anggota UKM-nya.
-func NewUkmUsecase(repo repository.UkmRepository, dosen ...repository.DosenRoleDirectory) UkmUsecase {
-	return &ukmUsecase{repo: repo, dosen: firstDosenDirectory(dosen)}
+// NewUkmUsecase: akun (opsional) memastikan dosen pembina UKM memang memegang
+// peran DOSEN_PEMBINA, dan identitas anggota mengikuti akun mahasiswanya.
+func NewUkmUsecase(repo repository.UkmRepository, akun ...AccountSources) UkmUsecase {
+	a := firstAccountSources(akun)
+	return &ukmUsecase{repo: repo, dosen: a.Dosen, mahasiswa: a.Mahasiswa}
 }
 
 func (u *ukmUsecase) GetPembinaOptions() ([]DosenOption, error) {
@@ -97,8 +101,13 @@ func (u *ukmUsecase) GetMemberships(ukmID, nim, status string) ([]*model.UkmMemb
 	return u.repo.FindAllMemberships(ukmID, nim, status)
 }
 
-func (u *ukmUsecase) CreateMembership(m *model.UkmMembership, pembinaID string) (*model.UkmMembership, error) {
-	if strings.TrimSpace(m.UkmID) == "" || strings.TrimSpace(m.MahasiswaNIM) == "" {
+func (u *ukmUsecase) CreateMembership(m *model.UkmMembership, ownerNIM, pembinaID string) (*model.UkmMembership, error) {
+	ownerNIM = strings.TrimSpace(ownerNIM)
+	if ownerNIM != "" {
+		m.MahasiswaNIM = ownerNIM
+	}
+	m.MahasiswaNIM = strings.TrimSpace(m.MahasiswaNIM)
+	if strings.TrimSpace(m.UkmID) == "" || m.MahasiswaNIM == "" {
 		return nil, errors.New("ukm_id dan NIM mahasiswa wajib diisi")
 	}
 	dir, err := u.findDirectory(m.UkmID)
@@ -111,8 +120,32 @@ func (u *ukmUsecase) CreateMembership(m *model.UkmMembership, pembinaID string) 
 	if dir.StatusAktif != "" && dir.StatusAktif != "AKTIF" {
 		return nil, invalidState("UKM ini sedang tidak aktif dan belum menerima anggota baru")
 	}
+	// Identitas anggota mengikuti akun mahasiswa. Pendaftaran mandiri memakai akun
+	// yang login (isian form diabaikan); pendaftaran oleh staf wajib NIM dan nama
+	// yang cocok dengan akun, agar salah ketik NIM tidak mendaftarkan mahasiswa lain.
+	var profile *repository.MahasiswaProfile
+	if ownerNIM != "" {
+		profile, err = findMahasiswaAktif(u.mahasiswa, m.MahasiswaNIM, "sehingga tidak dapat mendaftar UKM")
+	} else {
+		profile, err = requireMahasiswa(u.mahasiswa, m.MahasiswaNIM, m.MahasiswaNama, "sehingga tidak dapat didaftarkan ke UKM")
+	}
+	if err != nil {
+		return nil, err
+	}
+	if profile != nil {
+		if profile.Nama != "" {
+			m.MahasiswaNama = profile.Nama
+		}
+		if profile.Angkatan != nil && *profile.Angkatan > 0 {
+			m.Angkatan = *profile.Angkatan
+		}
+	}
 	if err := u.ensureNotRegistered(m.UkmID, m.MahasiswaNIM); err != nil {
 		return nil, err
+	}
+	// Angkatan dipakai rekap partisipasi per angkatan, jadi harus tahun masuk yang wajar.
+	if m.Angkatan < 2000 || m.Angkatan > time.Now().Year() {
+		return nil, errors.New("angkatan wajib diisi dengan tahun masuk mahasiswa, misalnya 2023")
 	}
 	m.UkmNama = dir.NamaUkm
 	return u.repo.CreateMembership(m)

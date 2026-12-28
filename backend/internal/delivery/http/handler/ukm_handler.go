@@ -109,9 +109,11 @@ func (h *UkmHandler) CreateMembership(c *gin.Context) {
 		return
 	}
 	req.ID = ""
+	ownerNIM := ""
 	if scoped {
-		// Mahasiswa hanya dapat mendaftarkan dirinya sendiri dan tidak dapat
-		// memverifikasi pendaftarannya.
+		// Mahasiswa hanya dapat mendaftarkan dirinya sendiri (NIM, nama, dan
+		// angkatan dari akunnya) dan tidak dapat memverifikasi pendaftarannya.
+		ownerNIM = nim
 		req.MahasiswaNIM = nim
 		req.Status = "MENUNGGU"
 		req.DiverifikasiOleh = nil
@@ -121,7 +123,7 @@ func (h *UkmHandler) CreateMembership(c *gin.Context) {
 	if !ok {
 		return
 	}
-	created, err := h.usecase.CreateMembership(&req, pembinaID)
+	created, err := h.usecase.CreateMembership(&req, ownerNIM, pembinaID)
 	if err != nil {
 		writeUsecaseError(c, err)
 		return

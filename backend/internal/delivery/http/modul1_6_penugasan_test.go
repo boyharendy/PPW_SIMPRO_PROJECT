@@ -32,7 +32,7 @@ func setupPenugasanRouter(t *testing.T) (http.Handler, string) {
 		PerwalianHandler:   handler.NewPerwalianHandler(usecase.NewPerwalianUsecase(repository.NewMemoryPerwalianRepository(), usecase.AccountSources{Dosen: dosen})),
 		BeasiswaHandler:    handler.NewBeasiswaHandler(usecase.NewBeasiswaUsecase(repository.NewMemoryBeasiswaRepository(), usecase.AccountSources{Dosen: dosen})),
 		PelanggaranHandler: handler.NewPelanggaranHandler(usecase.NewPelanggaranUsecase(repository.NewMemoryPelanggaranRepository(), usecase.AccountSources{Dosen: dosen})),
-		UkmHandler:         handler.NewUkmHandler(usecase.NewUkmUsecase(repository.NewMemoryUkmRepository(), dosen)),
+		UkmHandler:         handler.NewUkmHandler(usecase.NewUkmUsecase(repository.NewMemoryUkmRepository(), usecase.AccountSources{Dosen: dosen})),
 		StudentDirectory:   repository.NewMemoryStudentDirectory(map[string]string{"u-pelanggar": violatorNIM}),
 	})
 	return r, cfg.JWTSecret
