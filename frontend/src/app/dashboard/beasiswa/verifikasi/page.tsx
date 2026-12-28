@@ -185,8 +185,8 @@ export default function VerifikasiJamKaryaPage() {
       header: 'Mahasiswa',
       render: (row: ScholarshipWorkLog) => (
         <div className="space-y-0.5">
-          <span className="font-bold text-slate-800 text-xs sm:text-sm">{row.mahasiswa_nama}</span>
-          <p className="text-[11px] text-slate-500 font-mono">NIM: {row.mahasiswa_nim}</p>
+          <span className="font-bold text-slate-800 text-sm">{row.mahasiswa_nama}</span>
+          <p className="text-xs text-slate-500 font-mono">NIM: {row.mahasiswa_nim}</p>
         </div>
       ),
     },
@@ -195,8 +195,8 @@ export default function VerifikasiJamKaryaPage() {
       header: 'Tanggal & Durasi',
       render: (row: ScholarshipWorkLog) => (
         <div className="space-y-0.5">
-          <span className="text-xs font-semibold text-slate-800">{formatDate(row.tanggal_kegiatan)}</span>
-          <p className="text-[11px] text-slate-500 font-mono">
+          <span className="text-sm font-semibold text-slate-800">{formatDate(row.tanggal_kegiatan)}</span>
+          <p className="text-xs text-slate-500 font-mono">
             {row.jumlah_jam} Jam
           </p>
         </div>
@@ -207,10 +207,10 @@ export default function VerifikasiJamKaryaPage() {
       header: 'Kategori & Uraian',
       render: (row: ScholarshipWorkLog) => (
         <div className="space-y-1 max-w-sm">
-          <span className="text-[10px] font-bold bg-slate-100 text-slate-700 px-2 py-0.5 rounded border border-slate-200">
+          <span className="text-xs font-bold bg-slate-100 text-slate-700 px-2 py-0.5 rounded border border-slate-200">
             {(row.kategori ?? '').replace('_', ' ')}
           </span>
-          <p className="text-xs text-slate-700 line-clamp-2">{row.deskripsi_kegiatan}</p>
+          <p className="text-sm text-slate-700 line-clamp-2">{row.deskripsi_kegiatan}</p>
           
         </div>
       ),
@@ -225,13 +225,13 @@ export default function VerifikasiJamKaryaPage() {
               setSelectedLog(row);
               setActionType('APPROVE');
             }}
-            className="text-[11px] text-blue-600 hover:text-blue-800 hover:underline flex items-center gap-1 font-semibold"
+            className="text-xs text-blue-600 hover:text-blue-800 hover:underline flex items-center gap-1 font-semibold"
           >
             <FileText className="h-3.5 w-3.5" />
             <span>Lihat Lampiran</span>
           </button>
         ) : (
-          <span className="text-xs text-slate-400">Tidak ada bukti</span>
+          <span className="text-sm text-slate-400">Tidak ada bukti</span>
         )
       ),
     },
@@ -253,7 +253,7 @@ export default function VerifikasiJamKaryaPage() {
                 setDecisionError(null);
                 setNotes('Kegiatan terverifikasi valid dan sesuai penugasan prodi.');
               }}
-              className="px-2.5 py-1 rounded-lg bg-emerald-600 text-white hover:bg-emerald-700 text-xs font-semibold flex items-center gap-1 shadow-xs transition-colors"
+              className="px-2.5 py-1 rounded-lg bg-emerald-600 text-white hover:bg-emerald-700 text-sm font-semibold flex items-center gap-1 shadow-xs transition-colors"
             >
               <CheckCircle2 className="h-3.5 w-3.5" />
               <span>Setujui</span>
@@ -265,7 +265,7 @@ export default function VerifikasiJamKaryaPage() {
                 setDecisionError(null);
                 setNotes('');
               }}
-              className="px-2.5 py-1 rounded-lg bg-rose-600 text-white hover:bg-rose-700 text-xs font-semibold flex items-center gap-1 shadow-xs transition-colors"
+              className="px-2.5 py-1 rounded-lg bg-rose-600 text-white hover:bg-rose-700 text-sm font-semibold flex items-center gap-1 shadow-xs transition-colors"
             >
               <XCircle className="h-3.5 w-3.5" />
               <span>Tolak</span>
@@ -277,7 +277,7 @@ export default function VerifikasiJamKaryaPage() {
               setSelectedLog(row);
               setActionType(row.status === 'TERVERIFIKASI' ? 'APPROVE' : 'REJECT');
             }}
-            className="p-1.5 rounded-lg border border-slate-200 text-slate-600 hover:bg-slate-50 text-xs font-semibold flex items-center gap-1 transition-colors"
+            className="p-1.5 rounded-lg border border-slate-200 text-slate-600 hover:bg-slate-50 text-sm font-semibold flex items-center gap-1 transition-colors"
           >
             <Eye className="h-3.5 w-3.5" />
             <span>Riwayat</span>
@@ -292,21 +292,21 @@ export default function VerifikasiJamKaryaPage() {
       <div className="p-8 rounded-xl border border-rose-200 bg-rose-50 text-center max-w-2xl mx-auto my-12 space-y-4">
         <Lock className="h-12 w-12 text-rose-500 mx-auto" />
         <h3 className="text-lg font-bold text-rose-900">Akses Dibatasi — Khusus Dosen Verifikator</h3>
-        <p className="text-xs sm:text-sm text-rose-700 leading-relaxed">
+        <p className="text-sm text-rose-700 leading-relaxed">
           Halaman <strong>Verifikasi Jam Karya Mahasiswa</strong> hanya dapat diakses oleh <strong>Dosen Verifikator</strong>.
         </p>
         <div className="pt-2 flex items-center justify-center gap-2.5 flex-wrap">
           {currentRole === 'MAHASISWA' && (
             <Link
               href="/dashboard/beasiswa/jam-karya"
-              className="inline-flex items-center gap-2 rounded-lg bg-blue-600 px-4 py-2 text-xs font-semibold text-white hover:bg-blue-700 transition-colors"
+              className="inline-flex items-center gap-2 rounded-lg bg-blue-600 px-4 py-2 text-sm font-semibold text-white hover:bg-blue-700 transition-colors"
             >
               <span>Buka Pencatatan Jam Karya Saya</span>
             </Link>
           )}
           <Link
             href="/dashboard"
-            className="inline-flex items-center gap-2 rounded-lg border border-slate-300 bg-white px-4 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-50 transition-colors"
+            className="inline-flex items-center gap-2 rounded-lg border border-slate-300 bg-white px-4 py-2 text-sm font-semibold text-slate-700 hover:bg-slate-50 transition-colors"
           >
             <ArrowLeft className="h-4 w-4" />
             <span>Kembali ke Dashboard Utama</span>
@@ -318,7 +318,7 @@ export default function VerifikasiJamKaryaPage() {
 
   return (
     <div className="space-y-6">
-      <div className="flex items-center gap-2 text-xs font-semibold text-slate-500">
+      <div className="flex items-center gap-2 text-sm font-semibold text-slate-500">
         <Link href="/dashboard/beasiswa" className="hover:text-blue-600 flex items-center gap-1 transition-colors">
           <ArrowLeft className="h-3.5 w-3.5" />
           <span>Kembali ke Daftar Beasiswa</span>
@@ -332,7 +332,7 @@ export default function VerifikasiJamKaryaPage() {
           selectedIds.length > 0 && activeTab === 'MENUNGGU' ? (
             <button
               onClick={handleBatchApprove}
-              className="inline-flex items-center gap-1.5 rounded-lg bg-emerald-600 px-4 py-2 text-xs font-semibold text-white hover:bg-emerald-700 shadow-xs transition-colors"
+              className="inline-flex items-center gap-1.5 rounded-lg bg-emerald-600 px-4 py-2 text-sm font-semibold text-white hover:bg-emerald-700 shadow-xs transition-colors"
             >
               <CheckCircle2 className="h-4 w-4" />
               <span>Setujui {selectedIds.length} Entri Terpilih</span>
@@ -345,7 +345,7 @@ export default function VerifikasiJamKaryaPage() {
       <InlineAlert message={loadError} onDismiss={() => setLoadError(null)} />
 
       {toastMessage && (
-        <div className="p-3.5 rounded-xl bg-emerald-50 border border-emerald-200 text-emerald-900 text-xs sm:text-sm flex items-center justify-between shadow-xs">
+        <div className="p-3.5 rounded-xl bg-emerald-50 border border-emerald-200 text-emerald-900 text-sm flex items-center justify-between shadow-xs">
           <div className="flex items-center gap-2">
             <CheckCircle className="h-4 w-4 text-emerald-600 flex-shrink-0" />
             <span className="font-medium">{toastMessage}</span>
@@ -382,46 +382,46 @@ export default function VerifikasiJamKaryaPage() {
           <div className="flex items-center gap-2 flex-wrap">
             <button
               onClick={() => setActiveTab('MENUNGGU')}
-              className={`px-3 py-1.5 rounded-lg text-xs font-semibold transition-colors flex items-center gap-1.5 ${
+              className={`px-3 py-1.5 rounded-lg text-sm font-semibold transition-colors flex items-center gap-1.5 ${
                 activeTab === 'MENUNGGU'
                   ? 'bg-blue-600 text-white shadow-xs'
                   : 'bg-slate-100 text-slate-700 hover:bg-slate-200'
               }`}
             >
               <span>Menunggu Verifikasi</span>
-              <span className={`text-[10px] px-1.5 py-0.2 rounded-full ${activeTab === 'MENUNGGU' ? 'bg-white text-blue-700 font-bold' : 'bg-slate-300 text-slate-800'}`}>
+              <span className={`text-xs px-1.5 py-0.2 rounded-full ${activeTab === 'MENUNGGU' ? 'bg-white text-blue-700 font-bold' : 'bg-slate-300 text-slate-800'}`}>
                 {pendingLogs.length}
               </span>
             </button>
             <button
               onClick={() => setActiveTab('TERVERIFIKASI')}
-              className={`px-3 py-1.5 rounded-lg text-xs font-semibold transition-colors flex items-center gap-1.5 ${
+              className={`px-3 py-1.5 rounded-lg text-sm font-semibold transition-colors flex items-center gap-1.5 ${
                 activeTab === 'TERVERIFIKASI'
                   ? 'bg-blue-600 text-white shadow-xs'
                   : 'bg-slate-100 text-slate-700 hover:bg-slate-200'
               }`}
             >
               <span>Telah Disetujui</span>
-              <span className={`text-[10px] px-1.5 py-0.2 rounded-full ${activeTab === 'TERVERIFIKASI' ? 'bg-white text-blue-700 font-bold' : 'bg-slate-300 text-slate-800'}`}>
+              <span className={`text-xs px-1.5 py-0.2 rounded-full ${activeTab === 'TERVERIFIKASI' ? 'bg-white text-blue-700 font-bold' : 'bg-slate-300 text-slate-800'}`}>
                 {verifiedLogs.length}
               </span>
             </button>
             <button
               onClick={() => setActiveTab('DITOLAK')}
-              className={`px-3 py-1.5 rounded-lg text-xs font-semibold transition-colors flex items-center gap-1.5 ${
+              className={`px-3 py-1.5 rounded-lg text-sm font-semibold transition-colors flex items-center gap-1.5 ${
                 activeTab === 'DITOLAK'
                   ? 'bg-blue-600 text-white shadow-xs'
                   : 'bg-slate-100 text-slate-700 hover:bg-slate-200'
               }`}
             >
               <span>Ditolak / Revisi</span>
-              <span className={`text-[10px] px-1.5 py-0.2 rounded-full ${activeTab === 'DITOLAK' ? 'bg-white text-blue-700 font-bold' : 'bg-slate-300 text-slate-800'}`}>
+              <span className={`text-xs px-1.5 py-0.2 rounded-full ${activeTab === 'DITOLAK' ? 'bg-white text-blue-700 font-bold' : 'bg-slate-300 text-slate-800'}`}>
                 {rejectedLogs.length}
               </span>
             </button>
             <button
               onClick={() => setActiveTab('ALL')}
-              className={`px-3 py-1.5 rounded-lg text-xs font-semibold transition-colors ${
+              className={`px-3 py-1.5 rounded-lg text-sm font-semibold transition-colors ${
                 activeTab === 'ALL'
                   ? 'bg-blue-600 text-white shadow-xs'
                   : 'bg-slate-100 text-slate-700 hover:bg-slate-200'
@@ -451,16 +451,16 @@ export default function VerifikasiJamKaryaPage() {
               : `Detail Riwayat Verifikasi — ${selectedLog.mahasiswa_nama}`
           }
         >
-          <div className="space-y-4 max-h-[78vh] overflow-y-auto pr-1 text-xs sm:text-sm">
+          <div className="space-y-4 max-h-[78vh] overflow-y-auto pr-1 text-sm">
             <div className="p-3.5 bg-slate-50 border border-slate-200 rounded-xl space-y-1.5">
               <div className="flex items-center justify-between">
                 <span className="font-bold text-slate-900 text-sm">{selectedLog.mahasiswa_nama}</span>
-                <span className="text-slate-500 font-mono text-xs">NIM: {selectedLog.mahasiswa_nim}</span>
+                <span className="text-slate-500 font-mono text-sm">NIM: {selectedLog.mahasiswa_nim}</span>
               </div>
-              <p className="text-slate-600 text-xs">
+              <p className="text-slate-600 text-sm">
                 Tanggal: <strong>{formatDate(selectedLog.tanggal_kegiatan || selectedLog.tanggal || '')}</strong> • Durasi: <strong>{selectedLog.jumlah_jam ?? selectedLog.durasi_jam} Jam</strong>
               </p>
-              <p className="text-slate-600 text-xs">
+              <p className="text-slate-600 text-sm">
                 Kategori: <strong>{(selectedLog.kategori || selectedLog.kategori_kegiatan || '').replace('_', ' ')}</strong>
               </p>
             </div>
@@ -482,7 +482,7 @@ export default function VerifikasiJamKaryaPage() {
             {selectedLog.status === 'MENUNGGU' ? (
               <div className="space-y-3 pt-2 border-t border-slate-100">
                 {decisionError && (
-                  <div className="p-2.5 rounded-lg bg-rose-50 border border-rose-200 text-rose-800 text-xs flex items-center gap-2">
+                  <div className="p-2.5 rounded-lg bg-rose-50 border border-rose-200 text-rose-800 text-sm flex items-center gap-2">
                     <AlertCircle className="h-4 w-4 text-rose-600 shrink-0" />
                     <span>{decisionError}</span>
                   </div>
@@ -524,20 +524,20 @@ export default function VerifikasiJamKaryaPage() {
                         ? 'Contoh: Kegiatan terverifikasi sah dan sesuai dengan kebutuhan prodi.'
                         : 'Jelaskan kekurangan atau kesalahan agar mahasiswa dapat memperbaiki lampiran...'
                     }
-                    className="w-full rounded-lg border border-slate-300 p-2 text-xs bg-white"
+                    className="w-full rounded-lg border border-slate-300 p-2 text-sm bg-white"
                   />
                 </div>
 
                 <div className="flex justify-end gap-2 pt-2">
                   <button
                     onClick={() => setSelectedLog(null)}
-                    className="px-3.5 py-2 rounded-lg border border-slate-300 text-slate-700 text-xs font-semibold hover:bg-slate-50"
+                    className="px-3.5 py-2 rounded-lg border border-slate-300 text-slate-700 text-sm font-semibold hover:bg-slate-50"
                   >
                     Batal
                   </button>
                   <button
                     onClick={handleDecision}
-                    className={`px-4 py-2 rounded-lg text-white text-xs font-semibold shadow-xs transition-colors ${
+                    className={`px-4 py-2 rounded-lg text-white text-sm font-semibold shadow-xs transition-colors ${
                       actionType === 'APPROVE' ? 'bg-emerald-600 hover:bg-emerald-700' : 'bg-rose-600 hover:bg-rose-700'
                     }`}
                   >
@@ -546,16 +546,16 @@ export default function VerifikasiJamKaryaPage() {
                 </div>
               </div>
             ) : (
-              <div className="p-3 bg-slate-50 rounded-lg border border-slate-200 text-xs space-y-1">
+              <div className="p-3 bg-slate-50 rounded-lg border border-slate-200 text-sm space-y-1">
                 <span className="font-bold text-slate-800">Catatan Hasil Verifikasi:</span>
                 <p className="text-slate-700">{selectedLog.catatan_verifikator || '-'}</p>
-                <p className="text-[10px] text-slate-500 pt-1">
+                <p className="text-xs text-slate-500 pt-1">
                   Diverifikasi oleh: <strong>{selectedLog.dosen_verifikator_nama || selectedLog.diverifikasi_oleh || 'Dosen Verifikator'}</strong> pada {selectedLog.diverifikasi_at ? formatDate(selectedLog.diverifikasi_at) : '-'}
                 </p>
                 <div className="flex justify-end pt-2">
                   <button
                     onClick={() => setSelectedLog(null)}
-                    className="px-4 py-1.5 rounded-lg bg-slate-800 text-white text-xs font-semibold hover:bg-slate-900"
+                    className="px-4 py-1.5 rounded-lg bg-slate-800 text-white text-sm font-semibold hover:bg-slate-900"
                   >
                     Tutup
                   </button>

@@ -221,8 +221,8 @@ export default function BeasiswaListPage() {
       header: 'Mahasiswa Penerima',
       render: (row: ScholarshipRecipient) => (
         <div className="space-y-0.5">
-          <span className="font-bold text-slate-800 text-xs sm:text-sm">{row.mahasiswa_nama}</span>
-          <p className="text-[11px] text-slate-500 font-mono">
+          <span className="font-bold text-slate-800 text-sm">{row.mahasiswa_nama}</span>
+          <p className="text-xs text-slate-500 font-mono">
             NIM: {row.mahasiswa_nim} • Angkatan {row.angkatan}
           </p>
         </div>
@@ -233,8 +233,8 @@ export default function BeasiswaListPage() {
       header: 'Jenis & Pemberi Beasiswa',
       render: (row: ScholarshipRecipient) => (
         <div className="space-y-0.5">
-          <span className="font-semibold text-blue-700 text-xs">{row.jenis_beasiswa}</span>
-          <p className="text-[11px] text-slate-500">{row.pemberi_beasiswa}</p>
+          <span className="font-semibold text-blue-700 text-sm">{row.jenis_beasiswa}</span>
+          <p className="text-xs text-slate-500">{row.pemberi_beasiswa}</p>
         </div>
       ),
     },
@@ -243,11 +243,11 @@ export default function BeasiswaListPage() {
       header: 'Periode & Dosen Verifikator',
       render: (row: ScholarshipRecipient) => (
         <div className="space-y-0.5">
-          <span className="text-xs font-medium text-slate-700">{row.periode}</span>
+          <span className="text-sm font-medium text-slate-700">{row.periode}</span>
           {row.dosen_verifikator_id ? (
-            <p className="text-[11px] text-slate-500">Verifikator: {row.dosen_verifikator_nama || row.dosen_verifikator_id}</p>
+            <p className="text-xs text-slate-500">Verifikator: {row.dosen_verifikator_nama || row.dosen_verifikator_id}</p>
           ) : (
-            <span className="inline-flex items-center gap-1 text-[10px] font-bold text-rose-700 bg-rose-50 border border-rose-200 px-2 py-0.5 rounded-full">
+            <span className="inline-flex items-center gap-1 text-xs font-bold text-rose-700 bg-rose-50 border border-rose-200 px-2 py-0.5 rounded-full">
               <AlertTriangle className="h-3 w-3" />
               Belum ada verifikator
             </span>
@@ -262,7 +262,7 @@ export default function BeasiswaListPage() {
         const percent = row.kewajiban_jam > 0 ? Math.min(100, Math.round((row.jam_terverifikasi / row.kewajiban_jam) * 100)) : 0;
         return (
           <div className="space-y-1.5 min-w-[160px]">
-            <div className="flex items-center justify-between text-xs">
+            <div className="flex items-center justify-between text-sm">
               <span className="font-bold text-slate-800">
                 {row.jam_terverifikasi} / {row.kewajiban_jam} Jam
               </span>
@@ -279,7 +279,7 @@ export default function BeasiswaListPage() {
               />
             </div>
             {row.is_berisiko && (
-              <span className="inline-flex items-center gap-1 text-[10px] font-bold text-rose-700 bg-rose-50 border border-rose-200 px-2 py-0.5 rounded-full">
+              <span className="inline-flex items-center gap-1 text-xs font-bold text-rose-700 bg-rose-50 border border-rose-200 px-2 py-0.5 rounded-full">
                 <AlertTriangle className="h-3 w-3" />
                 Risiko Tidak Terpenuhi
               </span>
@@ -305,7 +305,7 @@ export default function BeasiswaListPage() {
             const matched = verifikatorOptions.find((v) => v.id && v.id === row.dosen_verifikator_id);
             setAssigningVerifierKey(matched?.key ?? '');
           }}
-          className="p-1.5 rounded-lg border border-slate-200 text-slate-600 hover:bg-slate-50 text-xs font-semibold flex items-center gap-1 transition-colors"
+          className="p-1.5 rounded-lg border border-slate-200 text-slate-600 hover:bg-slate-50 text-sm font-semibold flex items-center gap-1 transition-colors"
         >
           <Eye className="h-3.5 w-3.5" />
           <span>Detail</span>
@@ -319,7 +319,7 @@ export default function BeasiswaListPage() {
       <div className="p-8 rounded-xl border border-rose-200 bg-rose-50 text-center max-w-2xl mx-auto my-12 space-y-4">
         <Lock className="h-12 w-12 text-rose-500 mx-auto" />
         <h3 className="text-lg font-bold text-rose-900">Akses Dibatasi — Khusus Pengelola &amp; Verifikator Beasiswa</h3>
-        <p className="text-xs sm:text-sm text-rose-700 leading-relaxed">
+        <p className="text-sm text-rose-700 leading-relaxed">
           Daftar seluruh mahasiswa penerima beasiswa hanya dapat diakses oleh <strong>Admin Prodi</strong>,{' '}
           <strong>Kaprodi</strong>, dan <strong>Dosen Verifikator</strong>.
         </p>
@@ -327,7 +327,7 @@ export default function BeasiswaListPage() {
           {currentRole === 'MAHASISWA' && (
             <Link
               href="/dashboard/beasiswa/jam-karya"
-              className="inline-flex items-center gap-2 rounded-lg bg-blue-600 px-4 py-2 text-xs font-semibold text-white hover:bg-blue-700 transition-colors"
+              className="inline-flex items-center gap-2 rounded-lg bg-blue-600 px-4 py-2 text-sm font-semibold text-white hover:bg-blue-700 transition-colors"
             >
               <Clock className="h-4 w-4" />
               <span>Buka Pencatatan Jam Karya Saya</span>
@@ -335,7 +335,7 @@ export default function BeasiswaListPage() {
           )}
           <Link
             href="/dashboard"
-            className="inline-flex items-center gap-2 rounded-lg border border-slate-300 bg-white px-4 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-50 transition-colors"
+            className="inline-flex items-center gap-2 rounded-lg border border-slate-300 bg-white px-4 py-2 text-sm font-semibold text-slate-700 hover:bg-slate-50 transition-colors"
           >
             <ArrowLeft className="h-4 w-4" />
             <span>Kembali ke Dashboard Utama</span>
@@ -354,7 +354,7 @@ export default function BeasiswaListPage() {
           <div className="flex items-center gap-2 flex-wrap">
             <Link
               href="/dashboard/beasiswa/rekap"
-              className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-3.5 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-50 shadow-xs transition-colors"
+              className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-3.5 py-2 text-sm font-semibold text-slate-700 hover:bg-slate-50 shadow-xs transition-colors"
             >
               <PieChart className="h-4 w-4 text-blue-600" />
               <span>Rekap Pemenuhan Jam</span>
@@ -362,7 +362,7 @@ export default function BeasiswaListPage() {
             {canVerify && (
               <Link
                 href="/dashboard/beasiswa/verifikasi"
-                className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-3.5 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-50 shadow-xs transition-colors"
+                className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-3.5 py-2 text-sm font-semibold text-slate-700 hover:bg-slate-50 shadow-xs transition-colors"
               >
                 <FileCheck className="h-4 w-4 text-emerald-600" />
                 <span>Verifikasi Jam Karya</span>
@@ -371,7 +371,7 @@ export default function BeasiswaListPage() {
             {canManageRecipients && (
               <button
                 onClick={() => { setActionError(null); setShowAddModal(true); }}
-                className="inline-flex items-center gap-1.5 rounded-lg bg-blue-600 px-4 py-2 text-xs font-semibold text-white hover:bg-blue-700 shadow-xs transition-colors"
+                className="inline-flex items-center gap-1.5 rounded-lg bg-blue-600 px-4 py-2 text-sm font-semibold text-white hover:bg-blue-700 shadow-xs transition-colors"
               >
                 <Plus className="h-4 w-4" />
                 <span>Tambah Penerima Beasiswa</span>
@@ -385,7 +385,7 @@ export default function BeasiswaListPage() {
       <InlineAlert message={loadError} onDismiss={() => setLoadError(null)} />
 
       {notification && (
-        <div className="p-3.5 rounded-xl bg-emerald-50 border border-emerald-200 text-emerald-900 text-xs sm:text-sm flex items-center justify-between shadow-xs">
+        <div className="p-3.5 rounded-xl bg-emerald-50 border border-emerald-200 text-emerald-900 text-sm flex items-center justify-between shadow-xs">
           <div className="flex items-center gap-2">
             <CheckCircle className="h-4 w-4 text-emerald-600 flex-shrink-0" />
             <span className="font-medium">{notification}</span>
@@ -426,7 +426,7 @@ export default function BeasiswaListPage() {
       <div className="rounded-xl border border-slate-200 bg-white p-6 shadow-xs space-y-4">
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 border-b border-slate-100 pb-4">
           <div className="flex items-center gap-2 flex-wrap">
-            <span className="text-xs font-semibold text-slate-500 flex items-center gap-1">
+            <span className="text-sm font-semibold text-slate-500 flex items-center gap-1">
               <Filter className="h-3.5 w-3.5" />
               Filter:
             </span>
@@ -437,7 +437,7 @@ export default function BeasiswaListPage() {
                 <button
                   key={st}
                   onClick={() => setSelectedStatus(st)}
-                  className={`px-3 py-1 rounded text-xs font-semibold transition-colors ${
+                  className={`px-3 py-1 rounded text-sm font-semibold transition-colors ${
                     selectedStatus === st
                       ? 'bg-white text-blue-700 shadow-xs'
                       : 'text-slate-600 hover:text-slate-900'
@@ -452,7 +452,7 @@ export default function BeasiswaListPage() {
             <select
               value={selectedJenis}
               onChange={(e) => setSelectedJenis(e.target.value)}
-              className="rounded-lg border border-slate-300 p-1.5 text-xs text-slate-700 bg-white"
+              className="rounded-lg border border-slate-300 p-1.5 text-sm text-slate-700 bg-white"
             >
               <option value="ALL">Semua Jenis Beasiswa</option>
               <option value="KIP Kuliah">KIP Kuliah Merdeka</option>
@@ -462,7 +462,7 @@ export default function BeasiswaListPage() {
             </select>
           </div>
 
-          <p className="text-xs text-slate-500">
+          <p className="text-sm text-slate-500">
             Menampilkan <strong>{filteredRecipients.length}</strong> mahasiswa penerima
           </p>
         </div>
@@ -482,12 +482,12 @@ export default function BeasiswaListPage() {
           onClose={() => { setActionError(null); setSelectedRecipient(null); }}
           title={`Profil Beasiswa — ${selectedRecipient.mahasiswa_nama}`}
         >
-          <div className="space-y-4 max-h-[78vh] overflow-y-auto pr-1 text-xs sm:text-sm">
+          <div className="space-y-4 max-h-[78vh] overflow-y-auto pr-1 text-sm">
             <InlineAlert message={actionError} onDismiss={() => setActionError(null)} />
             <div className="flex items-center justify-between pb-3 border-b border-slate-100">
               <div>
                 <h4 className="font-bold text-slate-900 text-sm">{selectedRecipient.mahasiswa_nama}</h4>
-                <p className="text-slate-500 text-xs font-mono">
+                <p className="text-slate-500 text-sm font-mono">
                   NIM: {selectedRecipient.mahasiswa_nim} • Angkatan {selectedRecipient.angkatan} • {selectedRecipient.program_studi}
                 </p>
               </div>
@@ -498,25 +498,25 @@ export default function BeasiswaListPage() {
             <div className="grid grid-cols-4 gap-2.5 p-3.5 bg-slate-50 border border-slate-200 rounded-xl text-center">
               <div>
                 <span className="text-lg font-black text-slate-800">{selectedRecipient.kewajiban_jam}</span>
-                <p className="text-[10px] text-slate-500 font-semibold">Kewajiban Jam</p>
+                <p className="text-xs text-slate-500 font-semibold">Kewajiban Jam</p>
               </div>
               <div>
                 <span className="text-lg font-black text-emerald-600">{selectedRecipient.jam_terverifikasi}</span>
-                <p className="text-[10px] text-slate-500 font-semibold">Disetujui Dosen</p>
+                <p className="text-xs text-slate-500 font-semibold">Disetujui Dosen</p>
               </div>
               <div>
                 <span className="text-lg font-black text-amber-600">{selectedRecipient.jam_menunggu}</span>
-                <p className="text-[10px] text-slate-500 font-semibold">Menunggu Verifikasi</p>
+                <p className="text-xs text-slate-500 font-semibold">Menunggu Verifikasi</p>
               </div>
               <div>
                 <span className="text-lg font-black text-slate-700">
                   {Math.max(0, selectedRecipient.kewajiban_jam - selectedRecipient.jam_terverifikasi)}
                 </span>
-                <p className="text-[10px] text-slate-500 font-semibold">Sisa Jam</p>
+                <p className="text-xs text-slate-500 font-semibold">Sisa Jam</p>
               </div>
             </div>
 
-            <div className="space-y-2 text-xs">
+            <div className="space-y-2 text-sm">
               <div className="p-3 bg-white border border-slate-200 rounded-lg space-y-1">
                 <p className="text-slate-700"><strong>Jenis Beasiswa:</strong> {selectedRecipient.jenis_beasiswa}</p>
                 <p className="text-slate-700"><strong>Lembaga Pemberi:</strong> {selectedRecipient.pemberi_beasiswa}</p>
@@ -527,7 +527,7 @@ export default function BeasiswaListPage() {
               {selectedRecipient.is_berisiko && (
                 <div className="p-3 bg-rose-50 border border-rose-200 rounded-lg flex items-start gap-2">
                   <AlertTriangle className="h-4 w-4 text-rose-600 flex-shrink-0 mt-0.5" />
-                  <div className="text-xs text-rose-800">
+                  <div className="text-sm text-rose-800">
                     <p className="font-bold">Peringatan Risiko Jam Karya!</p>
                     <p className="mt-0.5">
                       Mahasiswa ini memiliki tingkat penyelesaian jam karya yang rendah menjelang akhir periode semester. Dosen verifikator disarankan menghubungi mahasiswa untuk menyusun rencana pemenuhan jam.
@@ -539,13 +539,13 @@ export default function BeasiswaListPage() {
               {/* Status Update Control for Admin Prodi */}
               {canManageRecipients && (
                 <div className="p-3.5 bg-blue-50/60 border border-blue-200 rounded-xl space-y-2">
-                  <span className="font-bold text-slate-800 block text-xs">Ubah Status Penerima Beasiswa:</span>
+                  <span className="font-bold text-slate-800 block text-sm">Ubah Status Penerima Beasiswa:</span>
                   <div className="flex items-center gap-2">
                     <select
                       value={editingStatus}
                       onChange={(e) => setEditingStatus(e.target.value as ScholarshipStatus)}
                       disabled={isFinal}
-                      className="rounded-lg border border-slate-300 p-1.5 text-xs bg-white font-medium text-slate-800"
+                      className="rounded-lg border border-slate-300 p-1.5 text-sm bg-white font-medium text-slate-800"
                     >
                       <option value="AKTIF">AKTIF (Sedang Menjalankan)</option>
                       <option value="SELESAI" disabled={!targetReached}>
@@ -556,12 +556,12 @@ export default function BeasiswaListPage() {
                     <button
                       onClick={handleUpdateStatus}
                       disabled={isFinal || editingStatus === selectedRecipient.status}
-                      className="px-3 py-1.5 rounded-lg bg-blue-600 text-white text-xs font-semibold hover:bg-blue-700 shadow-xs disabled:opacity-50 disabled:cursor-not-allowed"
+                      className="px-3 py-1.5 rounded-lg bg-blue-600 text-white text-sm font-semibold hover:bg-blue-700 shadow-xs disabled:opacity-50 disabled:cursor-not-allowed"
                     >
                       Simpan Perubahan
                     </button>
                   </div>
-                  <p className="text-[11px] text-slate-500">
+                  <p className="text-xs text-slate-500">
                     {isFinal
                       ? 'Beasiswa sudah SELESAI dan statusnya tidak dapat diubah lagi.'
                       : targetReached
@@ -574,12 +574,12 @@ export default function BeasiswaListPage() {
               {/* Assign / Change Verifier Control for Kaprodi */}
               {canAssignVerifier && (
                 <div className="p-3.5 bg-indigo-50/60 border border-indigo-200 rounded-xl space-y-2">
-                  <span className="font-bold text-slate-800 block text-xs">Tetapkan / Ganti Dosen Verifikator (Khusus Kaprodi):</span>
+                  <span className="font-bold text-slate-800 block text-sm">Tetapkan / Ganti Dosen Verifikator (Khusus Kaprodi):</span>
                   <div className="flex items-center gap-2 flex-wrap">
                     <select
                       value={assigningVerifierKey}
                       onChange={(e) => setAssigningVerifierKey(e.target.value)}
-                      className="rounded-lg border border-slate-300 p-1.5 text-xs bg-white font-medium text-slate-800"
+                      className="rounded-lg border border-slate-300 p-1.5 text-sm bg-white font-medium text-slate-800"
                     >
                       <option value="">— Pilih dosen verifikator —</option>
                       {verifikatorOptions.filter((v) => Boolean(v.id)).map((v) => (
@@ -588,12 +588,12 @@ export default function BeasiswaListPage() {
                     </select>
                     <button
                       onClick={handleAssignVerifier}
-                      className="px-3 py-1.5 rounded-lg bg-indigo-600 text-white text-xs font-semibold hover:bg-indigo-700 shadow-xs"
+                      className="px-3 py-1.5 rounded-lg bg-indigo-600 text-white text-sm font-semibold hover:bg-indigo-700 shadow-xs"
                     >
                       Simpan Verifikator
                     </button>
                   </div>
-                  <p className="text-[11px] text-slate-500">
+                  <p className="text-xs text-slate-500">
                     Penerima tanpa verifikator hanya terlihat oleh Admin Prodi dan Kaprodi sampai ditugaskan.
                   </p>
                 </div>
@@ -603,7 +603,7 @@ export default function BeasiswaListPage() {
             <div className="flex justify-end pt-3 border-t border-slate-100">
               <button
                 onClick={() => setSelectedRecipient(null)}
-                className="px-4 py-2 rounded-lg bg-slate-800 text-white text-xs font-semibold hover:bg-slate-900 transition-colors"
+                className="px-4 py-2 rounded-lg bg-slate-800 text-white text-sm font-semibold hover:bg-slate-900 transition-colors"
               >
                 Tutup
               </button>
@@ -618,9 +618,9 @@ export default function BeasiswaListPage() {
         onClose={() => { setActionError(null); setShowAddModal(false); }}
         title="Tambah Mahasiswa Penerima Beasiswa"
       >
-        <div className="space-y-4 max-h-[78vh] overflow-y-auto pr-1 text-xs sm:text-sm">
+        <div className="space-y-4 max-h-[78vh] overflow-y-auto pr-1 text-sm">
           <InlineAlert message={actionError} onDismiss={() => setActionError(null)} />
-          <p className="text-slate-600 text-xs">
+          <p className="text-slate-600 text-sm">
             Admin Prodi menyimpan data mahasiswa penerima beasiswa beserta kewajiban jam karya per semester dan menetapkan dosen verifikator.
           </p>
 
@@ -632,7 +632,7 @@ export default function BeasiswaListPage() {
                 value={nim}
                 onChange={(e) => setNim(e.target.value)}
                 placeholder="2302010..."
-                className="w-full rounded-lg border border-slate-300 p-2 text-xs bg-white"
+                className="w-full rounded-lg border border-slate-300 p-2 text-sm bg-white"
               />
             </div>
             <div>
@@ -642,7 +642,7 @@ export default function BeasiswaListPage() {
                 value={nama}
                 onChange={(e) => setNama(e.target.value)}
                 placeholder="Nama Lengkap Mahasiswa"
-                className="w-full rounded-lg border border-slate-300 p-2 text-xs bg-white"
+                className="w-full rounded-lg border border-slate-300 p-2 text-sm bg-white"
               />
             </div>
           </div>
@@ -654,7 +654,7 @@ export default function BeasiswaListPage() {
                 type="number"
                 value={angkatan}
                 onChange={(e) => setAngkatan(e.target.value)}
-                className="w-full rounded-lg border border-slate-300 p-2 text-xs bg-white"
+                className="w-full rounded-lg border border-slate-300 p-2 text-sm bg-white"
               />
             </div>
             <div>
@@ -665,7 +665,7 @@ export default function BeasiswaListPage() {
                 step={1}
                 value={kewajibanJam}
                 onChange={(e) => setKewajibanJam(e.target.value)}
-                className="w-full rounded-lg border border-slate-300 p-2 text-xs bg-white"
+                className="w-full rounded-lg border border-slate-300 p-2 text-sm bg-white"
               />
             </div>
           </div>
@@ -677,7 +677,7 @@ export default function BeasiswaListPage() {
               value={jenisBeasiswa}
               onChange={(e) => setJenisBeasiswa(e.target.value)}
               placeholder="Contoh: KIP Kuliah Merdeka, Beasiswa Bank Indonesia"
-              className="w-full rounded-lg border border-slate-300 p-2 text-xs bg-white"
+              className="w-full rounded-lg border border-slate-300 p-2 text-sm bg-white"
             />
           </div>
 
@@ -688,7 +688,7 @@ export default function BeasiswaListPage() {
               value={pemberi}
               onChange={(e) => setPemberi(e.target.value)}
               placeholder="Contoh: Kemendikbudristek, Bank Indonesia, Djarum Foundation"
-              className="w-full rounded-lg border border-slate-300 p-2 text-xs bg-white"
+              className="w-full rounded-lg border border-slate-300 p-2 text-sm bg-white"
             />
           </div>
 
@@ -699,7 +699,7 @@ export default function BeasiswaListPage() {
                 type="text"
                 value={periode}
                 onChange={(e) => setPeriode(e.target.value)}
-                className="w-full rounded-lg border border-slate-300 p-2 text-xs bg-white"
+                className="w-full rounded-lg border border-slate-300 p-2 text-sm bg-white"
               />
             </div>
             <div>
@@ -711,7 +711,7 @@ export default function BeasiswaListPage() {
                   setDosenVerifikatorNama(chosen?.nama || '');
                   setDosenVerifikatorId(chosen?.id || '');
                 }}
-                className="w-full rounded-lg border border-slate-300 p-2 text-xs bg-white"
+                className="w-full rounded-lg border border-slate-300 p-2 text-sm bg-white"
               >
                 <option value="">— Pilih dosen verifikator —</option>
                 {verifikatorOptions.map((v) => (
@@ -719,7 +719,7 @@ export default function BeasiswaListPage() {
                 ))}
               </select>
               {verifikatorOptions.length === 0 && (
-                <p className="mt-1 text-[10px] text-slate-500">Belum ada akun berperan Dosen Verifikator. Tetapkan perannya lewat Pengaturan Peran.</p>
+                <p className="mt-1 text-xs text-slate-500">Belum ada akun berperan Dosen Verifikator. Tetapkan perannya lewat Pengaturan Peran.</p>
               )}
             </div>
           </div>
@@ -727,13 +727,13 @@ export default function BeasiswaListPage() {
           <div className="flex justify-end gap-2 pt-3 border-t border-slate-100">
             <button
               onClick={() => setShowAddModal(false)}
-              className="px-3 py-2 rounded-lg border border-slate-300 text-slate-700 text-xs font-semibold hover:bg-slate-50"
+              className="px-3 py-2 rounded-lg border border-slate-300 text-slate-700 text-sm font-semibold hover:bg-slate-50"
             >
               Batal
             </button>
             <button
               onClick={handleAddRecipient}
-              className="px-4 py-2 rounded-lg bg-blue-600 text-white text-xs font-semibold hover:bg-blue-700 shadow-xs"
+              className="px-4 py-2 rounded-lg bg-blue-600 text-white text-sm font-semibold hover:bg-blue-700 shadow-xs"
             >
               Simpan Penerima Beasiswa
             </button>

@@ -232,8 +232,8 @@ export default function UkmListPage() {
       header: 'Nama UKM & Kode',
       render: (row: UkmDirectory) => (
         <div className="space-y-0.5">
-          <span className="font-bold text-slate-900 text-xs sm:text-sm">{row.nama_ukm}</span>
-          <p className="text-[11px] text-slate-500 font-mono">{row.kode_ukm}</p>
+          <span className="font-bold text-slate-900 text-sm">{row.nama_ukm}</span>
+          <p className="text-xs text-slate-500 font-mono">{row.kode_ukm}</p>
         </div>
       ),
     },
@@ -241,7 +241,7 @@ export default function UkmListPage() {
       key: 'kategori',
       header: 'Kategori',
       render: (row: UkmDirectory) => (
-        <span className="text-[11px] font-bold bg-blue-50 text-blue-700 border border-blue-200 px-2.5 py-0.5 rounded-full">
+        <span className="text-xs font-bold bg-blue-50 text-blue-700 border border-blue-200 px-2.5 py-0.5 rounded-full">
           {row.kategori}
         </span>
       ),
@@ -251,8 +251,8 @@ export default function UkmListPage() {
       header: 'Dosen Pembina & Ketua',
       render: (row: UkmDirectory) => (
         <div className="space-y-0.5">
-          <p className="text-xs font-semibold text-slate-800">Pembina: {row.dosen_pembina_nama}</p>
-          <p className="text-[11px] text-slate-500">Ketua: {row.ketua_nama} ({row.ketua_nim})</p>
+          <p className="text-sm font-semibold text-slate-800">Pembina: {row.dosen_pembina_nama}</p>
+          <p className="text-xs text-slate-500">Ketua: {row.ketua_nama} ({row.ketua_nim})</p>
         </div>
       ),
     },
@@ -260,7 +260,7 @@ export default function UkmListPage() {
       key: 'anggota',
       header: 'Anggota Aktif',
       render: (row: UkmDirectory) => (
-        <span className="font-extrabold text-blue-700 text-xs sm:text-sm">
+        <span className="font-extrabold text-blue-700 text-sm">
           {row.jumlah_anggota_aktif} Mahasiswa
         </span>
       ),
@@ -269,7 +269,7 @@ export default function UkmListPage() {
       key: 'jadwal',
       header: 'Jadwal Rutin',
       render: (row: UkmDirectory) => (
-        <span className="text-xs text-slate-600 line-clamp-1">{row.jadwal_rutin}</span>
+        <span className="text-sm text-slate-600 line-clamp-1">{row.jadwal_rutin}</span>
       ),
     },
     {
@@ -284,7 +284,7 @@ export default function UkmListPage() {
         <div className="flex items-center gap-1.5">
           <button
             onClick={() => setSelectedUkm(row)}
-            className="p-1.5 rounded-lg border border-slate-200 text-slate-600 hover:bg-slate-50 text-xs font-semibold flex items-center gap-1"
+            className="p-1.5 rounded-lg border border-slate-200 text-slate-600 hover:bg-slate-50 text-sm font-semibold flex items-center gap-1"
           >
             <Eye className="h-3.5 w-3.5" />
             <span>Profil</span>
@@ -292,7 +292,7 @@ export default function UkmListPage() {
           {canEditUkm(row) && (
             <button
               onClick={() => handleOpenEdit(row)}
-              className="p-1.5 rounded-lg border border-amber-200 bg-amber-50 text-amber-800 hover:bg-amber-100 text-xs font-semibold flex items-center gap-1"
+              className="p-1.5 rounded-lg border border-amber-200 bg-amber-50 text-amber-800 hover:bg-amber-100 text-sm font-semibold flex items-center gap-1"
               title="Ubah Data Direktori UKM"
             >
               <Pencil className="h-3.5 w-3.5" />
@@ -319,7 +319,7 @@ export default function UkmListPage() {
           <div className="flex items-center gap-2 flex-wrap">
             <Link
               href="/dashboard/ukm/keanggotaan"
-              className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-3.5 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-50 shadow-xs transition-colors"
+              className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-3.5 py-2 text-sm font-semibold text-slate-700 hover:bg-slate-50 shadow-xs transition-colors"
             >
               <Users className="h-4 w-4 text-blue-600" />
               <span>Keanggotaan UKM</span>
@@ -327,7 +327,7 @@ export default function UkmListPage() {
             {canManageUkm && (
               <Link
                 href="/dashboard/ukm/rekap"
-                className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-3.5 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-50 shadow-xs transition-colors"
+                className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-3.5 py-2 text-sm font-semibold text-slate-700 hover:bg-slate-50 shadow-xs transition-colors"
               >
                 <PieChart className="h-4 w-4 text-emerald-600" />
                 <span>Rekap Partisipasi</span>
@@ -336,7 +336,7 @@ export default function UkmListPage() {
             {canAddDirectory && (
               <button
                 onClick={handleOpenAdd}
-                className="inline-flex items-center gap-1.5 rounded-lg bg-blue-600 px-4 py-2 text-xs font-semibold text-white hover:bg-blue-700 shadow-xs transition-colors"
+                className="inline-flex items-center gap-1.5 rounded-lg bg-blue-600 px-4 py-2 text-sm font-semibold text-white hover:bg-blue-700 shadow-xs transition-colors"
               >
                 <Plus className="h-4 w-4" />
                 <span>Tambah UKM Baru</span>
@@ -382,13 +382,13 @@ export default function UkmListPage() {
       <div className="rounded-xl border border-slate-200 bg-white p-6 shadow-xs space-y-4">
         <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-3 border-b border-slate-100 pb-4">
           <div className="flex items-center gap-2 flex-wrap">
-            <span className="text-xs font-semibold text-slate-500">Kategori:</span>
+            <span className="text-sm font-semibold text-slate-500">Kategori:</span>
             <div className="flex flex-wrap items-center gap-1 bg-slate-100 p-1 rounded-lg">
               {['ALL', 'PENALARAN', 'OLAHRAGA', 'SENI', 'KEAGAMAAN', 'SOSIAL'].map((kat) => (
                 <button
                   key={kat}
                   onClick={() => setSelectedCategory(kat)}
-                  className={`px-3 py-1 rounded text-xs font-semibold transition-colors ${
+                  className={`px-3 py-1 rounded text-sm font-semibold transition-colors ${
                     selectedCategory === kat
                       ? 'bg-white text-blue-700 shadow-xs'
                       : 'text-slate-600 hover:text-slate-900'
@@ -407,7 +407,7 @@ export default function UkmListPage() {
               value={searchQuery}
               onChange={(e) => setSearchQuery(e.target.value)}
               placeholder="Cari UKM, kode, pembina, atau ketua..."
-              className="w-full rounded-lg border border-slate-200 bg-slate-50/60 pl-8 pr-3 py-1.5 text-xs text-slate-700 placeholder:text-slate-400 focus:bg-white focus:border-blue-400 focus:outline-none transition-colors"
+              className="w-full rounded-lg border border-slate-200 bg-slate-50/60 pl-8 pr-3 py-1.5 text-sm text-slate-700 placeholder:text-slate-400 focus:bg-white focus:border-blue-400 focus:outline-none transition-colors"
             />
           </div>
         </div>
@@ -425,9 +425,9 @@ export default function UkmListPage() {
         onClose={() => setShowAddModal(false)}
         title={editingUkm ? 'Ubah Data Direktori UKM' : 'Registrasi Direktori UKM Baru'}
       >
-        <div className="space-y-4 text-xs sm:text-sm">
+        <div className="space-y-4 text-sm">
           <InlineAlert message={formError} onDismiss={() => setFormError(null)} />
-          <p className="text-slate-600 text-xs">
+          <p className="text-slate-600 text-sm">
             Admin Prodi atau Dosen Pembina menginput atau memperbarui data direktori UKM, pembina, ketua, kontak, dan status keaktifan resmi di program studi.
           </p>
 
@@ -439,7 +439,7 @@ export default function UkmListPage() {
                 placeholder="Contoh: Mobile App Developer Club"
                 value={nama}
                 onChange={(e) => setNama(e.target.value)}
-                className="w-full rounded-lg border border-slate-300 p-2 text-xs"
+                className="w-full rounded-lg border border-slate-300 p-2 text-sm"
               />
             </div>
             <div>
@@ -449,7 +449,7 @@ export default function UkmListPage() {
                 placeholder="UKM-PEN-05"
                 value={kode}
                 onChange={(e) => setKode(e.target.value)}
-                className="w-full rounded-lg border border-slate-300 p-2 text-xs"
+                className="w-full rounded-lg border border-slate-300 p-2 text-sm"
               />
             </div>
           </div>
@@ -460,7 +460,7 @@ export default function UkmListPage() {
               <select
                 value={kategori}
                 onChange={(e) => setKategori(e.target.value as UkmCategory)}
-                className="w-full rounded-lg border border-slate-300 p-2 text-xs"
+                className="w-full rounded-lg border border-slate-300 p-2 text-sm"
               >
                 <option value="PENALARAN">Penalaran & Riset</option>
                 <option value="OLAHRAGA">Olahraga</option>
@@ -479,7 +479,7 @@ export default function UkmListPage() {
                   setPembinaId(e.target.value);
                   setPembina(chosen?.nama || '');
                 }}
-                className="w-full rounded-lg border border-slate-300 p-2 text-xs bg-white disabled:bg-slate-50 disabled:text-slate-500"
+                className="w-full rounded-lg border border-slate-300 p-2 text-sm bg-white disabled:bg-slate-50 disabled:text-slate-500"
               >
                 <option value="">— Pilih dosen pembina —</option>
                 {pembinaOptions.map((p) => (
@@ -487,10 +487,10 @@ export default function UkmListPage() {
                 ))}
               </select>
               {!pembinaId && pembina && (
-                <p className="mt-1 text-[10px] text-amber-700">Tercatat: {pembina} (belum terhubung ke akun dosen).</p>
+                <p className="mt-1 text-xs text-amber-700">Tercatat: {pembina} (belum terhubung ke akun dosen).</p>
               )}
               {canAddDirectory && pembinaOptions.length === 0 && (
-                <p className="mt-1 text-[10px] text-slate-500">Belum ada akun berperan Dosen Pembina. Tetapkan perannya lewat Pengaturan Peran.</p>
+                <p className="mt-1 text-xs text-slate-500">Belum ada akun berperan Dosen Pembina. Tetapkan perannya lewat Pengaturan Peran.</p>
               )}
             </div>
             <div>
@@ -498,7 +498,7 @@ export default function UkmListPage() {
               <select
                 value={statusAktif}
                 onChange={(e) => setStatusAktif(e.target.value as 'AKTIF' | 'NONAKTIF')}
-                className="w-full rounded-lg border border-slate-300 p-2 text-xs"
+                className="w-full rounded-lg border border-slate-300 p-2 text-sm"
               >
                 <option value="AKTIF">AKTIF (Terbuka Pendaftaran)</option>
                 <option value="NONAKTIF">NONAKTIF (Tidak Menerima)</option>
@@ -514,7 +514,7 @@ export default function UkmListPage() {
                 placeholder="2201010..."
                 value={ketuaNim}
                 onChange={(e) => setKetuaNim(e.target.value)}
-                className="w-full rounded-lg border border-slate-300 p-2 text-xs"
+                className="w-full rounded-lg border border-slate-300 p-2 text-sm"
               />
             </div>
             <div>
@@ -524,7 +524,7 @@ export default function UkmListPage() {
                 placeholder="Nama Mahasiswa"
                 value={ketuaNama}
                 onChange={(e) => setKetuaNama(e.target.value)}
-                className="w-full rounded-lg border border-slate-300 p-2 text-xs"
+                className="w-full rounded-lg border border-slate-300 p-2 text-sm"
               />
             </div>
           </div>
@@ -537,7 +537,7 @@ export default function UkmListPage() {
                 placeholder="ukm@univ.ac.id"
                 value={email}
                 onChange={(e) => setEmail(e.target.value)}
-                className="w-full rounded-lg border border-slate-300 p-2 text-xs"
+                className="w-full rounded-lg border border-slate-300 p-2 text-sm"
               />
             </div>
             <div>
@@ -547,7 +547,7 @@ export default function UkmListPage() {
                 placeholder="0812..."
                 value={telepon}
                 onChange={(e) => setTelepon(e.target.value)}
-                className="w-full rounded-lg border border-slate-300 p-2 text-xs"
+                className="w-full rounded-lg border border-slate-300 p-2 text-sm"
               />
             </div>
             <div>
@@ -557,7 +557,7 @@ export default function UkmListPage() {
                 placeholder="@nama_ukm"
                 value={instagram}
                 onChange={(e) => setInstagram(e.target.value)}
-                className="w-full rounded-lg border border-slate-300 p-2 text-xs"
+                className="w-full rounded-lg border border-slate-300 p-2 text-sm"
               />
             </div>
           </div>
@@ -569,7 +569,7 @@ export default function UkmListPage() {
               placeholder="Contoh: Setiap Sabtu pukul 13.00 WIB di Ruang Diskusi"
               value={jadwal}
               onChange={(e) => setJadwal(e.target.value)}
-              className="w-full rounded-lg border border-slate-300 p-2 text-xs"
+              className="w-full rounded-lg border border-slate-300 p-2 text-sm"
             />
           </div>
 
@@ -580,20 +580,20 @@ export default function UkmListPage() {
               placeholder="Jelaskan tujuan dan fokus kegiatan UKM..."
               value={deskripsi}
               onChange={(e) => setDeskripsi(e.target.value)}
-              className="w-full rounded-lg border border-slate-300 p-2 text-xs"
+              className="w-full rounded-lg border border-slate-300 p-2 text-sm"
             />
           </div>
 
           <div className="flex justify-end gap-2 pt-3 border-t border-slate-100">
             <button
               onClick={() => setShowAddModal(false)}
-              className="px-3 py-2 rounded-lg border border-slate-300 text-slate-700 text-xs font-semibold hover:bg-slate-50"
+              className="px-3 py-2 rounded-lg border border-slate-300 text-slate-700 text-sm font-semibold hover:bg-slate-50"
             >
               Batal
             </button>
             <button
               onClick={handleSaveUkm}
-              className="px-4 py-2 rounded-lg bg-blue-600 text-white text-xs font-semibold hover:bg-blue-700"
+              className="px-4 py-2 rounded-lg bg-blue-600 text-white text-sm font-semibold hover:bg-blue-700"
             >
               {editingUkm ? 'Simpan Perubahan' : 'Simpan UKM Baru'}
             </button>
@@ -608,20 +608,20 @@ export default function UkmListPage() {
           onClose={() => setSelectedUkm(null)}
           title={`Profil UKM: ${selectedUkm.nama_ukm}`}
         >
-          <div className="space-y-4 text-xs sm:text-sm">
+          <div className="space-y-4 text-sm">
             <div className="flex items-center justify-between pb-3 border-b border-slate-100">
               <div>
-                <p className="font-mono text-xs text-blue-600 font-bold">{selectedUkm.kode_ukm}</p>
+                <p className="font-mono text-sm text-blue-600 font-bold">{selectedUkm.kode_ukm}</p>
                 <h4 className="font-bold text-slate-900 text-base">{selectedUkm.nama_ukm}</h4>
               </div>
               <StatusBadge status={selectedUkm.status_aktif} size="md" />
             </div>
 
-            <p className="text-slate-600 text-xs bg-slate-50 p-3 rounded-lg border border-slate-200">
+            <p className="text-slate-600 text-sm bg-slate-50 p-3 rounded-lg border border-slate-200">
               {selectedUkm.deskripsi}
             </p>
 
-            <div className="grid grid-cols-2 gap-3 text-xs">
+            <div className="grid grid-cols-2 gap-3 text-sm">
               <div className="p-3 bg-white border border-slate-200 rounded-lg space-y-1">
                 <span className="font-bold text-slate-500 block">Dosen Pembina:</span>
                 <p className="font-bold text-slate-800">{selectedUkm.dosen_pembina_nama}</p>
@@ -632,7 +632,7 @@ export default function UkmListPage() {
               </div>
             </div>
 
-            <div className="p-3 bg-blue-50 border border-blue-200 rounded-lg space-y-1 text-xs">
+            <div className="p-3 bg-blue-50 border border-blue-200 rounded-lg space-y-1 text-sm">
               <span className="font-bold text-blue-900 block flex items-center gap-1.5">
                 <Calendar className="h-4 w-4 text-blue-700" />
                 Jadwal Latihan / Pertemuan Rutin:
@@ -640,7 +640,7 @@ export default function UkmListPage() {
               <p className="text-blue-800">{selectedUkm.jadwal_rutin || 'Jadwal belum diisi'}</p>
             </div>
 
-            <div className="border-t border-slate-100 pt-3 flex flex-wrap items-center gap-4 text-xs text-slate-600">
+            <div className="border-t border-slate-100 pt-3 flex flex-wrap items-center gap-4 text-sm text-slate-600">
               <span className="flex items-center gap-1">
                 <Mail className="h-3.5 w-3.5 text-slate-400" />
                 {selectedUkm.kontak_email || 'Email belum diisi'}
@@ -661,7 +661,7 @@ export default function UkmListPage() {
               {selectedUkm.status_aktif === 'AKTIF' && (
                 <Link
                   href={`/dashboard/ukm/keanggotaan?ukm_id=${selectedUkm.id}`}
-                  className="px-3.5 py-2 rounded-lg bg-blue-600 text-white text-xs font-semibold hover:bg-blue-700 flex items-center gap-1.5 shadow-xs"
+                  className="px-3.5 py-2 rounded-lg bg-blue-600 text-white text-sm font-semibold hover:bg-blue-700 flex items-center gap-1.5 shadow-xs"
                 >
                   <UserCheck className="h-4 w-4" />
                   <span>Daftar Jadi Anggota</span>
@@ -669,7 +669,7 @@ export default function UkmListPage() {
               )}
               <button
                 onClick={() => setSelectedUkm(null)}
-                className="px-4 py-2 rounded-lg bg-slate-800 text-white text-xs font-semibold hover:bg-slate-900 ml-auto"
+                className="px-4 py-2 rounded-lg bg-slate-800 text-white text-sm font-semibold hover:bg-slate-900 ml-auto"
               >
                 Tutup
               </button>

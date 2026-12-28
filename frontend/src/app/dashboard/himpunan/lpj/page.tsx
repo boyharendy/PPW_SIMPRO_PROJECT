@@ -366,7 +366,7 @@ export default function HimpunanLpjPage() {
       render: (row) => (
         <div className="max-w-md py-1">
           <p className="font-semibold text-slate-900 text-sm leading-snug">{row.proker_nama}</p>
-          <div className="flex items-center gap-2 mt-1 text-xs text-slate-500">
+          <div className="flex items-center gap-2 mt-1 text-sm text-slate-500">
             <span>
               Tgl: {formatDateShort(row.tanggal_pelaksanaan_mulai)} - {formatDateShort(row.tanggal_pelaksanaan_selesai)}
             </span>
@@ -376,13 +376,13 @@ export default function HimpunanLpjPage() {
               {row.jumlah_peserta_realisasi} Peserta
             </span>
             {row.nomor_revisi && row.nomor_revisi > 0 ? (
-              <span className="rounded bg-indigo-50 px-1.5 py-0.5 text-[10px] font-bold text-indigo-700 border border-indigo-200">
+              <span className="rounded bg-indigo-50 px-1.5 py-0.5 text-xs font-bold text-indigo-700 border border-indigo-200">
                 Revisi ke-{row.nomor_revisi}
               </span>
             ) : null}
           </div>
           {row.status === 'PERLU_REVISI' && (
-            <div className="mt-1.5 rounded border border-amber-200 bg-amber-50/70 p-2 text-[11px] text-amber-900">
+            <div className="mt-1.5 rounded border border-amber-200 bg-amber-50/70 p-2 text-xs text-amber-900">
               <span className="font-bold block">Catatan Perlu Revisi LPJ:</span>
               <span>{row.catatan_kaprodi || row.catatan_pembina || 'Harap perbaiki bukti pengeluaran.'}</span>
             </div>
@@ -394,9 +394,9 @@ export default function HimpunanLpjPage() {
       key: 'total_biaya_realisasi',
       header: 'Realisasi & Kuitansi',
       render: (row) => (
-        <div className="text-right whitespace-nowrap text-xs">
+        <div className="text-right whitespace-nowrap text-sm">
           <p className="font-bold text-slate-900">{formatRupiah(row.total_biaya_realisasi)}</p>
-          <div className="flex items-center justify-end gap-1 mt-0.5 text-[11px] text-slate-500">
+          <div className="flex items-center justify-end gap-1 mt-0.5 text-xs text-slate-500">
             <Receipt className="h-3 w-3 text-emerald-600" />
             <span>{row.bukti_kuitansi_count} Bukti Sah</span>
           </div>
@@ -407,18 +407,18 @@ export default function HimpunanLpjPage() {
       key: 'tanggal_pengumpulan',
       header: 'Tenggat & Keterlambatan',
       render: (row) => (
-        <div className="whitespace-nowrap text-xs">
+        <div className="whitespace-nowrap text-sm">
           <span className="font-semibold text-slate-800">
             Kumpul: {formatDateShort(row.tanggal_pengumpulan)}
           </span>
-          <p className="text-[11px] text-slate-400 mt-0.5">Tenggat: {formatDateShort(row.tenggat_pengumpulan)}</p>
+          <p className="text-xs text-slate-400 mt-0.5">Tenggat: {formatDateShort(row.tenggat_pengumpulan)}</p>
           {/* BPMN Boundary Event: Tenggat LPJ terlampaui -> Menandai keterlambatan LPJ (UC-14) */}
           {row.hari_keterlambatan > 0 ? (
-            <span className="inline-block mt-1 text-[10px] font-bold text-rose-700 bg-rose-50 px-1.5 py-0.5 rounded border border-rose-200">
+            <span className="inline-block mt-1 text-xs font-bold text-rose-700 bg-rose-50 px-1.5 py-0.5 rounded border border-rose-200">
               Keterlambatan Tercatat (+{row.hari_keterlambatan} Hari)
             </span>
           ) : (
-            <span className="inline-block mt-1 text-[10px] font-bold text-emerald-700 bg-emerald-50 px-1.5 py-0.5 rounded border border-emerald-200">
+            <span className="inline-block mt-1 text-xs font-bold text-emerald-700 bg-emerald-50 px-1.5 py-0.5 rounded border border-emerald-200">
               Tepat Waktu (Sebelum Tenggat)
             </span>
           )}
@@ -431,7 +431,7 @@ export default function HimpunanLpjPage() {
       render: (row) => (
         <div className="text-center whitespace-nowrap">
           <StatusBadge status={row.status} size="sm" />
-          <span className="block text-[10px] text-slate-400 mt-1">
+          <span className="block text-xs text-slate-400 mt-1">
             {row.status === 'DIAJUKAN' || row.status === 'DISETUJUI_PEMBINA'
               ? 'Menunggu Pengesahan Kaprodi'
               : row.status === 'DISETUJUI'
@@ -462,7 +462,7 @@ export default function HimpunanLpjPage() {
           {canSubmit && row.status === 'PERLU_REVISI' && (
             <button
               onClick={() => handleOpenRevisionModal(row)}
-              className="rounded-lg bg-amber-500 px-2.5 py-1 text-xs font-semibold text-white hover:bg-amber-600 transition-colors inline-flex items-center gap-1 shadow-xs"
+              className="rounded-lg bg-amber-500 px-2.5 py-1 text-sm font-semibold text-white hover:bg-amber-600 transition-colors inline-flex items-center gap-1 shadow-xs"
               title="Perbaiki LPJ Sesuai Catatan"
             >
               <RotateCcw className="h-3 w-3" />
@@ -471,7 +471,7 @@ export default function HimpunanLpjPage() {
           )}
           <Link
             href={`/dashboard/himpunan/analisis?proker_id=${row.proker_id}`}
-            className="rounded-lg bg-blue-50 px-2.5 py-1 text-xs font-semibold text-blue-700 hover:bg-blue-100 border border-blue-200 transition-colors inline-flex items-center gap-1"
+            className="rounded-lg bg-blue-50 px-2.5 py-1 text-sm font-semibold text-blue-700 hover:bg-blue-100 border border-blue-200 transition-colors inline-flex items-center gap-1"
           >
             Analisis Deviasi
             <ArrowRight className="h-3 w-3" />
@@ -495,7 +495,7 @@ export default function HimpunanLpjPage() {
               setIsSubmitModalOpen(true);
               setFormError(null);
             }}
-            className="rounded-lg bg-blue-600 px-4 py-2 text-xs font-semibold text-white hover:bg-blue-700 transition-colors inline-flex items-center gap-1.5 shadow-xs"
+            className="rounded-lg bg-blue-600 px-4 py-2 text-sm font-semibold text-white hover:bg-blue-700 transition-colors inline-flex items-center gap-1.5 shadow-xs"
           >
             <PlusCircle className="h-4 w-4" />
             Unggah LPJ Baru
@@ -505,7 +505,7 @@ export default function HimpunanLpjPage() {
       />
 
       {isSuccessAlert && (
-        <div className="rounded-xl border border-emerald-200 bg-emerald-50 p-4 text-xs text-emerald-800 flex items-center justify-between shadow-xs">
+        <div className="rounded-xl border border-emerald-200 bg-emerald-50 p-4 text-sm text-emerald-800 flex items-center justify-between shadow-xs">
           <div className="flex items-center gap-2">
             <CheckCircle2 className="h-4 w-4 text-emerald-600 shrink-0" />
             <span>{isSuccessAlert}</span>
@@ -526,7 +526,7 @@ export default function HimpunanLpjPage() {
               placeholder="Cari nama proker atau indikator capaian..."
               value={searchQuery}
               onChange={(e) => setSearchQuery(e.target.value)}
-              className="w-full rounded-lg border border-slate-200 pl-9 pr-3 py-2 text-xs text-slate-700 placeholder-slate-400 focus:border-blue-500 focus:outline-none"
+              className="w-full rounded-lg border border-slate-200 pl-9 pr-3 py-2 text-sm text-slate-700 placeholder-slate-400 focus:border-blue-500 focus:outline-none"
             />
           </div>
 
@@ -534,7 +534,7 @@ export default function HimpunanLpjPage() {
             <select
               value={selectedStatus}
               onChange={(e) => setSelectedStatus(e.target.value)}
-              className="w-full rounded-lg border border-slate-200 bg-white px-3 py-2 text-xs font-medium text-slate-700 focus:border-blue-500 focus:outline-none"
+              className="w-full rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm font-medium text-slate-700 focus:border-blue-500 focus:outline-none"
             >
               <option value="ALL">Semua Status LPJ</option>
               <option value="DIAJUKAN">Diajukan (Menunggu Pengesahan Kaprodi)</option>
@@ -559,7 +559,7 @@ export default function HimpunanLpjPage() {
         title="Formulir Pengunggahan LPJ Realisasi Kegiatan"
         size="lg"
       >
-        <form onSubmit={handleSubmitLpj} className="space-y-5 text-xs">
+        <form onSubmit={handleSubmitLpj} className="space-y-5 text-sm">
           {formError && (
             <div className="rounded-lg border border-rose-200 bg-rose-50 p-3 text-rose-800 flex items-start gap-2">
               <AlertTriangle className="h-4 w-4 text-rose-600 shrink-0 mt-0.5" />
@@ -576,7 +576,7 @@ export default function HimpunanLpjPage() {
                 required
                 value={selectedProposalId}
                 onChange={(e) => handleSelectProposal(e.target.value)}
-                className="w-full rounded-lg border border-slate-200 bg-white px-3 py-2 text-xs focus:border-blue-500 focus:outline-none"
+                className="w-full rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm focus:border-blue-500 focus:outline-none"
               >
                 <option value="">
                   {eligibleProposals.length > 0
@@ -600,7 +600,7 @@ export default function HimpunanLpjPage() {
                 required
                 value={tglMulai}
                 onChange={(e) => setTglMulai(e.target.value)}
-                className="w-full rounded-lg border border-slate-200 px-3 py-2 text-xs focus:border-blue-500 focus:outline-none"
+                className="w-full rounded-lg border border-slate-200 px-3 py-2 text-sm focus:border-blue-500 focus:outline-none"
               />
             </div>
 
@@ -613,7 +613,7 @@ export default function HimpunanLpjPage() {
                 required
                 value={tglSelesai}
                 onChange={(e) => setTglSelesai(e.target.value)}
-                className="w-full rounded-lg border border-slate-200 px-3 py-2 text-xs focus:border-blue-500 focus:outline-none"
+                className="w-full rounded-lg border border-slate-200 px-3 py-2 text-sm focus:border-blue-500 focus:outline-none"
               />
             </div>
 
@@ -628,7 +628,7 @@ export default function HimpunanLpjPage() {
                 placeholder="Jumlah peserta hadir riil"
                 value={jumlahPeserta || ''}
                 onChange={(e) => setJumlahPeserta(Number(e.target.value) || 0)}
-                className="w-full rounded-lg border border-slate-200 px-3 py-2 text-xs focus:border-blue-500 focus:outline-none"
+                className="w-full rounded-lg border border-slate-200 px-3 py-2 text-sm focus:border-blue-500 focus:outline-none"
               />
             </div>
 
@@ -642,7 +642,7 @@ export default function HimpunanLpjPage() {
                 required
                 value={kuitansiCount || ''}
                 onChange={(e) => setKuitansiCount(Number(e.target.value) || 1)}
-                className="w-full rounded-lg border border-slate-200 px-3 py-2 text-xs focus:border-blue-500 focus:outline-none"
+                className="w-full rounded-lg border border-slate-200 px-3 py-2 text-sm focus:border-blue-500 focus:outline-none"
               />
             </div>
 
@@ -656,7 +656,7 @@ export default function HimpunanLpjPage() {
                 placeholder="Uraikan perbandingan target proposal vs hasil riil lapangan..."
                 value={capaianIndikator}
                 onChange={(e) => setCapaianIndikator(e.target.value)}
-                className="w-full rounded-lg border border-slate-200 px-3 py-2 text-xs focus:border-blue-500 focus:outline-none"
+                className="w-full rounded-lg border border-slate-200 px-3 py-2 text-sm focus:border-blue-500 focus:outline-none"
               />
             </div>
 
@@ -668,7 +668,7 @@ export default function HimpunanLpjPage() {
                 type="file"
                 accept=".pdf,.zip,.docx"
                 onChange={handleBerkasChange}
-                className="w-full rounded-lg border border-slate-200 px-3 py-1.5 text-xs file:mr-2 file:rounded-md file:border-0 file:bg-blue-50 file:px-2.5 file:py-1 file:text-xs file:font-semibold file:text-blue-700 hover:file:bg-blue-100"
+                className="w-full rounded-lg border border-slate-200 px-3 py-1.5 text-sm file:mr-2 file:rounded-md file:border-0 file:bg-blue-50 file:px-2.5 file:py-1 file:text-xs file:font-semibold file:text-blue-700 hover:file:bg-blue-100"
               />
             </div>
           </div>
@@ -681,13 +681,13 @@ export default function HimpunanLpjPage() {
                   <DollarSign className="h-4 w-4 text-emerald-600" />
                   Rincian Realisasi Biaya per Pos
                 </h4>
-                <p className="text-[11px] text-slate-500">
+                <p className="text-xs text-slate-500">
                   Masukkan biaya aktual yang dikeluarkan berdasarkan bukti kuitansi bernomor.
                 </p>
               </div>
 
               <div className="overflow-x-auto rounded-lg border border-slate-200">
-                <table className="w-full text-left text-xs">
+                <table className="w-full text-left text-sm">
                   <thead className="bg-slate-50 text-slate-600 font-semibold border-b border-slate-200">
                     <tr>
                       <th className="px-3 py-2">Pos Anggaran</th>
@@ -700,7 +700,7 @@ export default function HimpunanLpjPage() {
                     {formBudgetLines.map((line, idx) => (
                       <tr key={line.id} className="hover:bg-slate-50">
                         <td className="px-3 py-2 font-medium text-slate-900">{line.pos_anggaran}</td>
-                        <td className="px-3 py-2 text-slate-500 text-[11px]">{line.kategori}</td>
+                        <td className="px-3 py-2 text-slate-500 text-xs">{line.kategori}</td>
                         <td className="px-3 py-2 text-right text-slate-600">
                           {formatRupiah(line.anggaran_proposal || line.anggaran_rencana)}
                         </td>
@@ -762,13 +762,13 @@ export default function HimpunanLpjPage() {
           title={`Formulir Perbaikan / Revisi LPJ (Revisi ke-${(revisingLpj.nomor_revisi || 0) + 1})`}
           size="lg"
         >
-          <form onSubmit={handleSubmitRevisionLpj} className="space-y-5 text-xs">
+          <form onSubmit={handleSubmitRevisionLpj} className="space-y-5 text-sm">
             <div className="rounded-lg border border-amber-300 bg-amber-50 p-3.5 text-amber-900 space-y-1">
-              <span className="font-bold flex items-center gap-1.5 text-xs">
+              <span className="font-bold flex items-center gap-1.5 text-sm">
                 <AlertTriangle className="h-4 w-4 text-amber-600 shrink-0" />
                 Catatan Kaprodi yang Harus Diperbaiki pada LPJ:
               </span>
-              <p className="text-xs italic pl-5.5">
+              <p className="text-sm italic pl-5.5">
                 &quot;{revisingLpj.catatan_kaprodi || revisingLpj.catatan_pembina || 'Harap perbaiki bukti pengeluaran.'}&quot;
               </p>
             </div>
@@ -787,7 +787,7 @@ export default function HimpunanLpjPage() {
                   type="text"
                   disabled
                   value={revisingLpj.proker_nama}
-                  className="w-full rounded-lg border border-slate-200 bg-slate-100 px-3 py-2 text-xs text-slate-600"
+                  className="w-full rounded-lg border border-slate-200 bg-slate-100 px-3 py-2 text-sm text-slate-600"
                 />
               </div>
 
@@ -801,7 +801,7 @@ export default function HimpunanLpjPage() {
                   required
                   value={kuitansiCount || ''}
                   onChange={(e) => setKuitansiCount(Number(e.target.value) || 1)}
-                  className="w-full rounded-lg border border-slate-200 px-3 py-2 text-xs focus:border-blue-500 focus:outline-none"
+                  className="w-full rounded-lg border border-slate-200 px-3 py-2 text-sm focus:border-blue-500 focus:outline-none"
                 />
               </div>
 
@@ -813,7 +813,7 @@ export default function HimpunanLpjPage() {
                   type="file"
                   accept=".pdf,.zip,.docx"
                   onChange={handleBerkasChange}
-                  className="w-full rounded-lg border border-slate-200 px-3 py-1.5 text-xs file:mr-2 file:rounded-md file:border-0 file:bg-blue-50 file:px-2.5 file:py-1 file:text-xs file:font-semibold file:text-blue-700 hover:file:bg-blue-100"
+                  className="w-full rounded-lg border border-slate-200 px-3 py-1.5 text-sm file:mr-2 file:rounded-md file:border-0 file:bg-blue-50 file:px-2.5 file:py-1 file:text-xs file:font-semibold file:text-blue-700 hover:file:bg-blue-100"
                 />
               </div>
 
@@ -827,7 +827,7 @@ export default function HimpunanLpjPage() {
                   placeholder="Jelaskan bukti fisik atau pos anggaran LPJ yang telah diperbaiki..."
                   value={revisionNotePengurus}
                   onChange={(e) => setRevisionNotePengurus(e.target.value)}
-                  className="w-full rounded-lg border border-slate-200 px-3 py-2 text-xs focus:border-blue-500 focus:outline-none"
+                  className="w-full rounded-lg border border-slate-200 px-3 py-2 text-sm focus:border-blue-500 focus:outline-none"
                 />
               </div>
             </div>
@@ -836,7 +836,7 @@ export default function HimpunanLpjPage() {
             <div className="border-t border-slate-200 pt-4 space-y-3">
               <h4 className="font-bold text-slate-900 text-sm">Sesuaikan Biaya Realisasi Aktual:</h4>
               <div className="overflow-x-auto rounded-lg border border-slate-200">
-                <table className="w-full text-left text-xs">
+                <table className="w-full text-left text-sm">
                   <thead className="bg-slate-50 text-slate-600 font-semibold border-b border-slate-200">
                     <tr>
                       <th className="px-3 py-2">Pos Anggaran</th>
@@ -909,27 +909,27 @@ export default function HimpunanLpjPage() {
           title={`Detail LPJ: ${selectedLpjDetail.proker_nama}`}
           size="lg"
         >
-          <div className="space-y-5 text-xs">
+          <div className="space-y-5 text-sm">
             <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 bg-slate-50 p-3.5 rounded-lg border border-slate-200">
               <div>
-                <span className="text-slate-400 block text-[10px] font-semibold uppercase">Pelaksanaan</span>
+                <span className="text-slate-400 block text-xs font-semibold uppercase">Pelaksanaan</span>
                 <span className="font-semibold text-slate-800">
                   {formatDateShort(selectedLpjDetail.tanggal_pelaksanaan_mulai)} -{' '}
                   {formatDateShort(selectedLpjDetail.tanggal_pelaksanaan_selesai)}
                 </span>
               </div>
               <div>
-                <span className="text-slate-400 block text-[10px] font-semibold uppercase">Peserta Hadir</span>
+                <span className="text-slate-400 block text-xs font-semibold uppercase">Peserta Hadir</span>
                 <span className="font-bold text-slate-900">{selectedLpjDetail.jumlah_peserta_realisasi} Orang</span>
               </div>
               <div>
-                <span className="text-slate-400 block text-[10px] font-semibold uppercase">Total Biaya Riil</span>
+                <span className="text-slate-400 block text-xs font-semibold uppercase">Total Biaya Riil</span>
                 <span className="font-bold text-emerald-700">
                   {formatRupiah(selectedLpjDetail.total_biaya_realisasi)}
                 </span>
               </div>
               <div>
-                <span className="text-slate-400 block text-[10px] font-semibold uppercase">Status LPJ</span>
+                <span className="text-slate-400 block text-xs font-semibold uppercase">Status LPJ</span>
                 <StatusBadge status={selectedLpjDetail.status} size="sm" />
               </div>
             </div>
@@ -961,18 +961,18 @@ export default function HimpunanLpjPage() {
               </div>
               <div className="space-y-2.5">
                 {selectedLpjDetail.audit_trail?.map((log) => (
-                  <div key={log.id} className="rounded-lg border border-slate-200 bg-slate-50/60 p-3 text-xs space-y-1">
+                  <div key={log.id} className="rounded-lg border border-slate-200 bg-slate-50/60 p-3 text-sm space-y-1">
                     <div className="flex items-center justify-between">
                       <span className="font-bold text-slate-800">{log.aksi.replace('_', ' ')}</span>
-                      <span className="text-[10px] text-slate-400">{formatDateTime(log.waktu)}</span>
+                      <span className="text-xs text-slate-400">{formatDateTime(log.waktu)}</span>
                     </div>
-                    <div className="text-[11px] text-slate-600 flex items-center gap-2">
+                    <div className="text-xs text-slate-600 flex items-center gap-2">
                       <span>Oleh: <strong>{log.aktor}</strong> ({log.peran})</span>
                       <span>&bull;</span>
                       <span>Status: <code className="text-slate-700">{log.status_sebelum}</code> &rarr; <code className="font-bold text-blue-700">{log.status_sesudah}</code></span>
                     </div>
                     {log.catatan && (
-                      <p className="text-[11px] text-slate-600 italic bg-white p-2 rounded border border-slate-200 mt-1">
+                      <p className="text-xs text-slate-600 italic bg-white p-2 rounded border border-slate-200 mt-1">
                         &quot;{log.catatan}&quot;
                       </p>
                     )}

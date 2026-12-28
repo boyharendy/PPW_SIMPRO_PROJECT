@@ -241,7 +241,7 @@ export default function RekapSertifikatPage() {
       render: (r) => (
         <div>
           <div className="font-semibold text-slate-800 text-sm">{r.mahasiswa_nama}</div>
-          <div className="text-xs text-slate-500 mt-0.5">
+          <div className="text-sm text-slate-500 mt-0.5">
             NIM: {r.mahasiswa_nim} • Angkatan {r.angkatan}
           </div>
         </div>
@@ -253,7 +253,7 @@ export default function RekapSertifikatPage() {
       render: (r) => (
         <div>
           <div className="font-semibold text-slate-800 text-sm">{r.jenis_sertifikasi}</div>
-          <div className="text-xs text-slate-500 mt-0.5">{r.lembaga_penerbit}</div>
+          <div className="text-sm text-slate-500 mt-0.5">{r.lembaga_penerbit}</div>
         </div>
       ),
     },
@@ -262,8 +262,8 @@ export default function RekapSertifikatPage() {
       header: 'Nomor & Skor',
       render: (r) => (
         <div>
-          <div className="text-xs text-slate-700 font-mono">{r.nomor_sertifikat}</div>
-          <div className="text-xs font-semibold text-blue-700 mt-0.5">Skor: {r.skor_level}</div>
+          <div className="text-sm text-slate-700 font-mono">{r.nomor_sertifikat}</div>
+          <div className="text-sm font-semibold text-blue-700 mt-0.5">Skor: {r.skor_level}</div>
         </div>
       ),
     },
@@ -271,7 +271,7 @@ export default function RekapSertifikatPage() {
       key: 'kedaluwarsa',
       header: 'Tanggal Kedaluwarsa',
       render: (r) => (
-        <span className="text-xs text-slate-700 font-medium">
+        <span className="text-sm text-slate-700 font-medium">
           {r.is_seumur_hidup
             ? 'Seumur Hidup'
             : r.tanggal_kedaluwarsa
@@ -318,14 +318,14 @@ export default function RekapSertifikatPage() {
       className: 'text-right min-w-[130px] whitespace-nowrap',
       render: (r) => {
         if (r.is_seumur_hidup) {
-          return <span className="text-xs text-slate-400 italic">Tidak kedaluwarsa</span>;
+          return <span className="text-sm text-slate-400 italic">Tidak kedaluwarsa</span>;
         }
         if (r.is_segera_kedaluwarsa || r.is_kedaluwarsa) {
           return (
             <button
               onClick={() => handleSendReminder(r)}
               disabled={r.notifikasi_kedaluwarsa_terkirim}
-              className={`h-8 px-3 text-xs font-medium rounded-lg inline-flex items-center gap-1.5 transition-all shadow-2xs ${
+              className={`h-8 px-3 text-sm font-medium rounded-lg inline-flex items-center gap-1.5 transition-all shadow-2xs ${
                 r.notifikasi_kedaluwarsa_terkirim
                   ? 'bg-slate-100 text-slate-400 border border-slate-200 cursor-not-allowed'
                   : 'bg-amber-500 hover:bg-amber-600 text-white'
@@ -336,7 +336,7 @@ export default function RekapSertifikatPage() {
             </button>
           );
         }
-        return <span className="text-xs text-slate-400">-</span>;
+        return <span className="text-sm text-slate-400">-</span>;
       },
     },
   ];
@@ -347,7 +347,7 @@ export default function RekapSertifikatPage() {
       <div className="flex items-center gap-2">
         <Link
           href="/dashboard/sertifikat"
-          className="text-xs text-slate-500 hover:text-slate-800 inline-flex items-center gap-1 font-medium"
+          className="text-sm text-slate-500 hover:text-slate-800 inline-flex items-center gap-1 font-medium"
         >
           <ArrowLeft size={14} /> Kembali ke Daftar Sertifikat
         </Link>
@@ -360,7 +360,7 @@ export default function RekapSertifikatPage() {
       />
 
       {toastMessage && (
-        <div className="p-3.5 rounded-xl bg-blue-50 border border-blue-200 text-blue-900 text-xs sm:text-sm flex items-center justify-between shadow-2xs">
+        <div className="p-3.5 rounded-xl bg-blue-50 border border-blue-200 text-blue-900 text-sm flex items-center justify-between shadow-2xs">
           <div className="flex items-center gap-2">
             <Bell size={16} className="text-blue-600 shrink-0" />
             <span>{toastMessage}</span>
@@ -410,7 +410,7 @@ export default function RekapSertifikatPage() {
       <div className="flex items-center gap-2 border-b border-slate-200 pb-2">
         <button
           onClick={() => setActiveSection('MASA_BERLAKU')}
-          className={`px-3.5 py-2 text-xs font-semibold rounded-lg transition-colors flex items-center gap-1.5 ${
+          className={`px-3.5 py-2 text-sm font-semibold rounded-lg transition-colors flex items-center gap-1.5 ${
             activeSection === 'MASA_BERLAKU'
               ? 'bg-blue-600 text-white shadow-xs'
               : 'text-slate-600 hover:bg-slate-100 hover:text-slate-900'
@@ -420,7 +420,7 @@ export default function RekapSertifikatPage() {
         </button>
         <button
           onClick={() => setActiveSection('ANGKATAN')}
-          className={`px-3.5 py-2 text-xs font-semibold rounded-lg transition-colors flex items-center gap-1.5 ${
+          className={`px-3.5 py-2 text-sm font-semibold rounded-lg transition-colors flex items-center gap-1.5 ${
             activeSection === 'ANGKATAN'
               ? 'bg-blue-600 text-white shadow-xs'
               : 'text-slate-600 hover:bg-slate-100 hover:text-slate-900'
@@ -430,7 +430,7 @@ export default function RekapSertifikatPage() {
         </button>
         <button
           onClick={() => setActiveSection('SKOR_BAHASA')}
-          className={`px-3.5 py-2 text-xs font-semibold rounded-lg transition-colors flex items-center gap-1.5 ${
+          className={`px-3.5 py-2 text-sm font-semibold rounded-lg transition-colors flex items-center gap-1.5 ${
             activeSection === 'SKOR_BAHASA'
               ? 'bg-blue-600 text-white shadow-xs'
               : 'text-slate-600 hover:bg-slate-100 hover:text-slate-900'
@@ -449,7 +449,7 @@ export default function RekapSertifikatPage() {
                 <button
                   key={m}
                   onClick={() => setFilterMasa(m)}
-                  className={`px-3 py-1.5 text-xs font-medium rounded-md transition-colors ${
+                  className={`px-3 py-1.5 text-sm font-medium rounded-md transition-colors ${
                     filterMasa === m
                       ? 'bg-blue-600 text-white shadow-xs'
                       : 'text-slate-600 hover:text-slate-900'
@@ -466,13 +466,13 @@ export default function RekapSertifikatPage() {
               ))}
             </div>
 
-            <span className="text-xs text-slate-500 font-medium">
+            <span className="text-sm text-slate-500 font-medium">
               Menampilkan {filteredMasaList.length} sertifikat terverifikasi
             </span>
           </div>
 
           {isLoading ? (
-            <div className="py-16 text-center text-slate-500 text-xs space-y-2">
+            <div className="py-16 text-center text-slate-500 text-sm space-y-2">
               <div className="w-6 h-6 border-2 border-blue-600 border-t-transparent rounded-full animate-spin mx-auto" />
               <p>Memuat data rekapitulasi sertifikat...</p>
             </div>
@@ -504,7 +504,7 @@ export default function RekapSertifikatPage() {
                 <div>
                   <div className="text-2xl font-bold text-slate-900">
                     {stat.mahasiswa_memiliki_sertifikat}
-                    <span className="text-xs font-normal text-slate-500 ml-1">
+                    <span className="text-sm font-normal text-slate-500 ml-1">
                       / {stat.total_mahasiswa} Mahasiswa
                     </span>
                   </div>
@@ -516,13 +516,13 @@ export default function RekapSertifikatPage() {
                   </div>
                 </div>
 
-                <div className="pt-2 border-t border-slate-100 grid grid-cols-2 gap-2 text-xs text-slate-600">
+                <div className="pt-2 border-t border-slate-100 grid grid-cols-2 gap-2 text-sm text-slate-600">
                   <div>
-                    <span className="text-slate-400 block text-[11px]">Sertifikat Bahasa:</span>
+                    <span className="text-slate-400 block text-xs">Sertifikat Bahasa:</span>
                     <strong className="text-slate-800">{stat.sertifikat_bahasa} Berkas</strong>
                   </div>
                   <div>
-                    <span className="text-slate-400 block text-[11px]">Sertifikat Profesi:</span>
+                    <span className="text-slate-400 block text-xs">Sertifikat Profesi:</span>
                     <strong className="text-slate-800">{stat.sertifikat_profesi} Berkas</strong>
                   </div>
                 </div>
@@ -536,7 +536,7 @@ export default function RekapSertifikatPage() {
               Tabel Rekapitulasi Kepemilikan Sertifikat Resmi Program Studi
             </h4>
             <div className="overflow-x-auto">
-              <table className="w-full text-xs text-left">
+              <table className="w-full text-sm text-left">
                 <thead className="bg-slate-50 text-slate-600 font-semibold border-b border-slate-200">
                   <tr>
                     <th className="py-2.5 px-3">Tahun Angkatan</th>
@@ -575,7 +575,7 @@ export default function RekapSertifikatPage() {
               Rekapitulasi Sertifikat Terverifikasi per Jenis Sertifikasi
             </h4>
             <div className="overflow-x-auto">
-              <table className="w-full text-xs text-left">
+              <table className="w-full text-sm text-left">
                 <thead className="bg-slate-50 text-slate-600 font-semibold border-b border-slate-200">
                   <tr>
                     <th className="py-2.5 px-3">Jenis Sertifikasi</th>
@@ -598,7 +598,7 @@ export default function RekapSertifikatPage() {
                         <td className="py-2.5 px-3 font-semibold text-slate-800">{item.jenis}</td>
                         <td className="py-2.5 px-3">
                           <span
-                            className={`px-2 py-0.5 rounded-full text-[10px] font-bold border ${
+                            className={`px-2 py-0.5 rounded-full text-xs font-bold border ${
                               item.kategori === 'BAHASA'
                                 ? 'bg-blue-50 text-blue-700 border-blue-200'
                                 : 'bg-purple-50 text-purple-700 border-purple-200'
@@ -631,11 +631,11 @@ export default function RekapSertifikatPage() {
             <div className="flex items-center justify-between">
               <div>
                 <h4 className="text-sm font-bold text-slate-900">Distribusi Skor TOEFL / TOEIC</h4>
-                <p className="text-xs text-slate-500 mt-0.5">
+                <p className="text-sm text-slate-500 mt-0.5">
                   Standar minimal kelulusan prodi: skor TOEFL ITP ≥ 450
                 </p>
               </div>
-              <span className="text-xs font-semibold px-2.5 py-1 rounded-md bg-blue-50 text-blue-700 border border-blue-200">
+              <span className="text-sm font-semibold px-2.5 py-1 rounded-md bg-blue-50 text-blue-700 border border-blue-200">
                 {bahasaCerts.length} Peserta Terdata
               </span>
             </div>
@@ -643,7 +643,7 @@ export default function RekapSertifikatPage() {
             <div className="space-y-3 pt-2">
               {toeflDistribution.map((item) => (
                 <div key={item.label} className="space-y-1">
-                  <div className="flex justify-between text-xs">
+                  <div className="flex justify-between text-sm">
                     <span className="font-medium text-slate-700">{item.label}</span>
                     <span className="font-bold text-slate-900">
                       {item.count} Mahasiswa ({item.pct}%)
@@ -662,7 +662,7 @@ export default function RekapSertifikatPage() {
 
           <div className="card p-5 space-y-4">
             <h4 className="text-sm font-bold text-slate-900">Kebijakan Kelayakan Sertifikasi Kelulusan</h4>
-            <div className="space-y-3 text-xs text-slate-600">
+            <div className="space-y-3 text-sm text-slate-600">
               <div className="p-3 rounded-lg bg-slate-50 border border-slate-200 space-y-1">
                 <p className="font-bold text-slate-800">1. Sertifikat Kemampuan Bahasa Asing</p>
                 <p>

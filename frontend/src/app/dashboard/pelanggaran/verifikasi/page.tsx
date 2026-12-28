@@ -132,12 +132,12 @@ export default function VerifikasiSanksiPage() {
       <div className="p-8 rounded-xl border border-rose-200 bg-rose-50 text-center max-w-xl mx-auto my-12 space-y-4">
         <Lock className="h-10 w-10 text-rose-500 mx-auto" />
         <h3 className="text-lg font-bold text-rose-900">Akses Terbatas</h3>
-        <p className="text-xs sm:text-sm text-rose-700">
+        <p className="text-sm text-rose-700">
           Halaman verifikasi sanksi hanya dapat diakses oleh Dosen Verifikator, Dosen Wali, dan Kaprodi.
         </p>
         <Link
           href={currentRole === 'MAHASISWA' ? '/dashboard/pelanggaran/sanksi-saya' : '/dashboard'}
-          className="inline-flex items-center gap-2 rounded-lg border border-rose-200 bg-white px-4 py-2 text-xs font-semibold text-rose-700 hover:bg-rose-100/50"
+          className="inline-flex items-center gap-2 rounded-lg border border-rose-200 bg-white px-4 py-2 text-sm font-semibold text-rose-700 hover:bg-rose-100/50"
         >
           <ArrowLeft className="h-4 w-4" />
           <span>{currentRole === 'MAHASISWA' ? 'Buka Sanksi Sosial Saya' : 'Kembali ke Dashboard'}</span>
@@ -154,10 +154,10 @@ export default function VerifikasiSanksiPage() {
         const linked = violations.find((v) => v.id === row.violation_id);
         return (
           <div className="space-y-0.5">
-            <span className="font-bold text-slate-800 text-xs sm:text-sm">{row.mahasiswa_nama}</span>
-            <p className="text-[11px] text-slate-500 font-mono">NIM: {row.mahasiswa_nim}</p>
+            <span className="font-bold text-slate-800 text-sm">{row.mahasiswa_nama}</span>
+            <p className="text-xs text-slate-500 font-mono">NIM: {row.mahasiswa_nim}</p>
             {linked && (
-              <p className="text-[10px] text-slate-500 line-clamp-1 max-w-[200px]" title={linked.judul_kasus}>
+              <p className="text-xs text-slate-500 line-clamp-1 max-w-[200px]" title={linked.judul_kasus}>
                 Kasus: {linked.judul_kasus} ({linked.jam_sanksi_terpenuhi}/{linked.total_jam_sanksi} Jam)
               </p>
             )}
@@ -170,8 +170,8 @@ export default function VerifikasiSanksiPage() {
       header: 'Tanggal & Durasi',
       render: (row: SanctionActivityLog) => (
         <div className="space-y-0.5">
-          <span className="text-xs font-semibold text-slate-800">{formatDate(row.tanggal)}</span>
-          <p className="text-[11px] font-bold text-blue-700">{row.durasi_jam} Jam Sanksi</p>
+          <span className="text-sm font-semibold text-slate-800">{formatDate(row.tanggal)}</span>
+          <p className="text-xs font-bold text-blue-700">{row.durasi_jam} Jam Sanksi</p>
         </div>
       ),
     },
@@ -180,12 +180,12 @@ export default function VerifikasiSanksiPage() {
       header: 'Lokasi & Uraian Aktivitas',
       render: (row: SanctionActivityLog) => (
         <div className="space-y-1 max-w-sm">
-          <span className="text-[10px] font-bold bg-slate-100 text-slate-700 px-2 py-0.5 rounded border border-slate-200">
+          <span className="text-xs font-bold bg-slate-100 text-slate-700 px-2 py-0.5 rounded border border-slate-200">
             {row.lokasi}
           </span>
-          <p className="text-xs text-slate-700 line-clamp-2">{row.uraian_kegiatan}</p>
+          <p className="text-sm text-slate-700 line-clamp-2">{row.uraian_kegiatan}</p>
           {row.catatan_verifikator && (
-            <p className={`text-[10px] truncate ${row.status === 'DITOLAK' ? 'text-rose-700' : 'text-emerald-700'}`}>
+            <p className={`text-xs truncate ${row.status === 'DITOLAK' ? 'text-rose-700' : 'text-emerald-700'}`}>
               Catatan: {row.catatan_verifikator}
             </p>
           )}
@@ -199,13 +199,13 @@ export default function VerifikasiSanksiPage() {
         row.bukti_url ? (
           <button
             onClick={() => setDetailLog(row)}
-            className="text-[11px] text-blue-600 hover:underline inline-flex items-center gap-1 font-semibold"
+            className="text-xs text-blue-600 hover:underline inline-flex items-center gap-1 font-semibold"
           >
             <FileText className="h-3.5 w-3.5" />
             <span>Lihat Lampiran</span>
           </button>
         ) : (
-          <span className="text-xs text-slate-400">Tidak ada</span>
+          <span className="text-sm text-slate-400">Tidak ada</span>
         )
       ),
     },
@@ -221,7 +221,7 @@ export default function VerifikasiSanksiPage() {
         <div className="flex items-center gap-1.5 flex-wrap">
           <button
             onClick={() => setDetailLog(row)}
-            className="p-1.5 rounded-lg border border-slate-200 text-slate-700 hover:bg-slate-50 text-xs font-semibold inline-flex items-center gap-1"
+            className="p-1.5 rounded-lg border border-slate-200 text-slate-700 hover:bg-slate-50 text-sm font-semibold inline-flex items-center gap-1"
             title="Lihat detail & bukti pelaksanaan"
           >
             <Eye className="h-3.5 w-3.5" />
@@ -231,14 +231,14 @@ export default function VerifikasiSanksiPage() {
             <>
               <button
                 onClick={() => openDecisionModal(row, 'APPROVE')}
-                className="p-1.5 rounded-lg bg-emerald-600 text-white hover:bg-emerald-700 text-xs font-semibold inline-flex items-center gap-1"
+                className="p-1.5 rounded-lg bg-emerald-600 text-white hover:bg-emerald-700 text-sm font-semibold inline-flex items-center gap-1"
               >
                 <CheckCircle2 className="h-3.5 w-3.5" />
                 <span>Verifikasi</span>
               </button>
               <button
                 onClick={() => openDecisionModal(row, 'REJECT')}
-                className="p-1.5 rounded-lg bg-rose-600 text-white hover:bg-rose-700 text-xs font-semibold inline-flex items-center gap-1"
+                className="p-1.5 rounded-lg bg-rose-600 text-white hover:bg-rose-700 text-sm font-semibold inline-flex items-center gap-1"
               >
                 <XCircle className="h-3.5 w-3.5" />
                 <span>Tolak</span>
@@ -248,7 +248,7 @@ export default function VerifikasiSanksiPage() {
           {canDecide && row.status !== 'MENUNGGU' && (
             <button
               onClick={() => openDecisionModal(row, row.status === 'TERVERIFIKASI' ? 'REJECT' : 'APPROVE')}
-              className="p-1.5 rounded-lg border border-amber-200 bg-amber-50 text-amber-800 hover:bg-amber-100 text-xs font-semibold inline-flex items-center gap-1"
+              className="p-1.5 rounded-lg border border-amber-200 bg-amber-50 text-amber-800 hover:bg-amber-100 text-sm font-semibold inline-flex items-center gap-1"
               title="Ubah keputusan verifikasi"
             >
               <RefreshCw className="h-3 w-3" />
@@ -264,7 +264,7 @@ export default function VerifikasiSanksiPage() {
     <div className="space-y-6">
       <InlineAlert message={pageError} onDismiss={() => setPageError(null)} />
 
-      <div className="flex items-center gap-2 text-xs font-semibold text-slate-500">
+      <div className="flex items-center gap-2 text-sm font-semibold text-slate-500">
         <Link href="/dashboard/pelanggaran" className="hover:text-blue-600 flex items-center gap-1">
           <ArrowLeft className="h-3.5 w-3.5" />
           <span>Kembali ke Data Pelanggaran</span>
@@ -277,7 +277,7 @@ export default function VerifikasiSanksiPage() {
       />
 
       {toastMessage && (
-        <div className="p-3.5 rounded-xl bg-emerald-50 border border-emerald-200 text-emerald-800 text-xs sm:text-sm flex items-center justify-between shadow-xs">
+        <div className="p-3.5 rounded-xl bg-emerald-50 border border-emerald-200 text-emerald-800 text-sm flex items-center justify-between shadow-xs">
           <div className="flex items-center gap-2">
             <CheckCircle2 className="h-4 w-4 text-emerald-600 flex-shrink-0" />
             <span>{toastMessage}</span>
@@ -325,7 +325,7 @@ export default function VerifikasiSanksiPage() {
               <button
                 key={item.key}
                 onClick={() => setStatusFilter(item.key as typeof statusFilter)}
-                className={`px-3 py-1.5 rounded-lg text-xs font-semibold transition-colors ${
+                className={`px-3 py-1.5 rounded-lg text-sm font-semibold transition-colors ${
                   statusFilter === item.key
                     ? 'bg-slate-900 text-white shadow-xs'
                     : 'bg-slate-100 text-slate-600 hover:bg-slate-200/70'
@@ -359,13 +359,13 @@ export default function VerifikasiSanksiPage() {
           onClose={() => setSelectedLog(null)}
           title={actionType === 'APPROVE' ? 'Konfirmasi Verifikasi Jam Sanksi' : 'Tolak Laporan Sanksi'}
         >
-          <div className="space-y-4 text-xs sm:text-sm">
+          <div className="space-y-4 text-sm">
             <div className="p-3 bg-slate-50 border border-slate-200 rounded-lg space-y-1">
               <p className="font-bold text-slate-800">{selectedLog.mahasiswa_nama} ({selectedLog.mahasiswa_nim})</p>
-              <p className="text-slate-600 text-xs">
+              <p className="text-slate-600 text-sm">
                 Tanggal: {formatDate(selectedLog.tanggal)} • Beban: {selectedLog.durasi_jam} Jam di {selectedLog.lokasi}
               </p>
-              <p className="text-slate-600 text-xs">Aktivitas: {selectedLog.uraian_kegiatan}</p>
+              <p className="text-slate-600 text-sm">Aktivitas: {selectedLog.uraian_kegiatan}</p>
             </div>
 
             {canDecide && (
@@ -376,7 +376,7 @@ export default function VerifikasiSanksiPage() {
                     setActionType('APPROVE');
                     setFormError(null);
                   }}
-                  className={`flex-1 py-2 rounded-lg text-xs font-semibold border transition-colors ${
+                  className={`flex-1 py-2 rounded-lg text-sm font-semibold border transition-colors ${
                     actionType === 'APPROVE'
                       ? 'bg-emerald-50 border-emerald-500 text-emerald-800'
                       : 'bg-white border-slate-200 text-slate-600'
@@ -390,7 +390,7 @@ export default function VerifikasiSanksiPage() {
                     setActionType('REJECT');
                     setFormError(null);
                   }}
-                  className={`flex-1 py-2 rounded-lg text-xs font-semibold border transition-colors ${
+                  className={`flex-1 py-2 rounded-lg text-sm font-semibold border transition-colors ${
                     actionType === 'REJECT'
                       ? 'bg-rose-50 border-rose-500 text-rose-800'
                       : 'bg-white border-slate-200 text-slate-600'
@@ -413,21 +413,21 @@ export default function VerifikasiSanksiPage() {
                   if (formError) setFormError(null);
                 }}
                 placeholder={actionType === 'APPROVE' ? 'Catatan verifikasi...' : 'Wajib isi alasan penolakan...'}
-                className="w-full rounded-lg border border-slate-300 p-2 text-xs"
+                className="w-full rounded-lg border border-slate-300 p-2 text-sm"
               />
-              {formError && <p className="text-[11px] text-rose-600 font-semibold mt-1">{formError}</p>}
+              {formError && <p className="text-xs text-rose-600 font-semibold mt-1">{formError}</p>}
             </div>
 
             <div className="flex justify-end gap-2 pt-3 border-t border-slate-100">
               <button
                 onClick={() => setSelectedLog(null)}
-                className="px-3 py-2 rounded-lg border border-slate-300 text-slate-700 text-xs font-semibold hover:bg-slate-50"
+                className="px-3 py-2 rounded-lg border border-slate-300 text-slate-700 text-sm font-semibold hover:bg-slate-50"
               >
                 Batal
               </button>
               <button
                 onClick={handleDecision}
-                className={`px-4 py-2 rounded-lg text-white text-xs font-semibold ${
+                className={`px-4 py-2 rounded-lg text-white text-sm font-semibold ${
                   actionType === 'APPROVE' ? 'bg-emerald-600 hover:bg-emerald-700' : 'bg-rose-600 hover:bg-rose-700'
                 }`}
               >

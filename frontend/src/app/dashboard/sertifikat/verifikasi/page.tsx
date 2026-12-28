@@ -156,7 +156,7 @@ export default function VerifikasiSertifikatPage() {
       render: (r) => (
         <div>
           <div className="font-semibold text-slate-800 text-sm">{r.mahasiswa_nama}</div>
-          <div className="text-xs text-slate-500 mt-0.5">
+          <div className="text-sm text-slate-500 mt-0.5">
             NIM: {r.mahasiswa_nim} • Angkatan {r.angkatan}
           </div>
         </div>
@@ -168,7 +168,7 @@ export default function VerifikasiSertifikatPage() {
       render: (r) => (
         <div className="max-w-xs">
           <div className="font-semibold text-slate-800 text-sm leading-snug">{r.jenis_sertifikasi}</div>
-          <div className="text-xs text-slate-500 mt-0.5">{r.lembaga_penerbit}</div>
+          <div className="text-sm text-slate-500 mt-0.5">{r.lembaga_penerbit}</div>
         </div>
       ),
     },
@@ -178,7 +178,7 @@ export default function VerifikasiSertifikatPage() {
       render: (r) => (
         <div>
           <span
-            className={`px-2 py-0.5 rounded text-[11px] font-semibold border ${
+            className={`px-2 py-0.5 rounded text-xs font-semibold border ${
               r.kategori === 'BAHASA'
                 ? 'bg-blue-50 text-blue-700 border-blue-100'
                 : 'bg-purple-50 text-purple-700 border-purple-100'
@@ -186,7 +186,7 @@ export default function VerifikasiSertifikatPage() {
           >
             {r.kategori === 'BAHASA' ? 'Bahasa Asing' : 'Profesi'}
           </span>
-          <div className="text-xs font-semibold text-slate-800 mt-1 font-mono">
+          <div className="text-sm font-semibold text-slate-800 mt-1 font-mono">
             Skor: {r.skor_level}
           </div>
         </div>
@@ -197,8 +197,8 @@ export default function VerifikasiSertifikatPage() {
       header: 'Nomor & Terbit',
       render: (r) => (
         <div>
-          <div className="text-xs text-slate-700 font-mono">{r.nomor_sertifikat}</div>
-          <div className="text-[11px] text-slate-500 mt-0.5">
+          <div className="text-sm text-slate-700 font-mono">{r.nomor_sertifikat}</div>
+          <div className="text-xs text-slate-500 mt-0.5">
             Terbit: {formatDateShort(r.tanggal_terbit)}
           </div>
         </div>
@@ -223,7 +223,7 @@ export default function VerifikasiSertifikatPage() {
                 setCatatanPerbaikan('');
                 setActionError(null);
               }}
-              className="h-8 px-3 text-xs font-medium rounded-lg border border-blue-600 bg-blue-600 text-white hover:bg-blue-700 inline-flex items-center gap-1.5 shadow-2xs transition-all"
+              className="h-8 px-3 text-sm font-medium rounded-lg border border-blue-600 bg-blue-600 text-white hover:bg-blue-700 inline-flex items-center gap-1.5 shadow-2xs transition-all"
             >
               <CheckCircle2 size={13} /> Telaah Berkas
             </button>
@@ -235,7 +235,7 @@ export default function VerifikasiSertifikatPage() {
                 setCatatanPerbaikan(r.catatan_perbaikan || '');
                 setActionError(null);
               }}
-              className="h-8 px-3 text-xs font-medium rounded-lg border border-slate-200 bg-white text-slate-700 hover:bg-slate-50 inline-flex items-center gap-1.5 shadow-2xs transition-all"
+              className="h-8 px-3 text-sm font-medium rounded-lg border border-slate-200 bg-white text-slate-700 hover:bg-slate-50 inline-flex items-center gap-1.5 shadow-2xs transition-all"
             >
               <Eye size={13} /> Riwayat
             </button>
@@ -251,7 +251,7 @@ export default function VerifikasiSertifikatPage() {
       <div className="flex items-center gap-2">
         <Link
           href="/dashboard/sertifikat"
-          className="text-xs text-slate-500 hover:text-slate-800 inline-flex items-center gap-1 font-medium"
+          className="text-sm text-slate-500 hover:text-slate-800 inline-flex items-center gap-1 font-medium"
         >
           <ArrowLeft size={14} /> Kembali ke Daftar Sertifikat
         </Link>
@@ -263,7 +263,7 @@ export default function VerifikasiSertifikatPage() {
       />
 
       {!canVerify && (
-        <div className="p-4 rounded-xl bg-amber-50 border border-amber-200 text-amber-900 text-xs sm:text-sm flex items-start gap-2.5">
+        <div className="p-4 rounded-xl bg-amber-50 border border-amber-200 text-amber-900 text-sm flex items-start gap-2.5">
           <AlertCircle size={18} className="text-amber-600 shrink-0 mt-0.5" />
           <div>
             <p className="font-bold">Akses Terbatas — Khusus Dosen Verifikator &amp; Kaprodi</p>
@@ -276,7 +276,7 @@ export default function VerifikasiSertifikatPage() {
 
       {feedbackToast && (
         <div
-          className={`p-3.5 rounded-xl border text-xs sm:text-sm flex items-center justify-between shadow-2xs ${
+          className={`p-3.5 rounded-xl border text-sm flex items-center justify-between shadow-2xs ${
             feedbackToast.type === 'success'
               ? 'bg-emerald-50 border-emerald-200 text-emerald-800'
               : feedbackToast.type === 'info'
@@ -335,7 +335,7 @@ export default function VerifikasiSertifikatPage() {
             <div className="inline-flex rounded-lg border border-slate-200 p-0.5 bg-slate-50">
               <button
                 onClick={() => setActiveTab('MENUNGGU')}
-                className={`px-3 py-1.5 text-xs font-medium rounded-md transition-colors ${
+                className={`px-3 py-1.5 text-sm font-medium rounded-md transition-colors ${
                   activeTab === 'MENUNGGU'
                     ? 'bg-blue-600 text-white shadow-xs'
                     : 'text-slate-600 hover:text-slate-900'
@@ -345,7 +345,7 @@ export default function VerifikasiSertifikatPage() {
               </button>
               <button
                 onClick={() => setActiveTab('TERVERIFIKASI')}
-                className={`px-3 py-1.5 text-xs font-medium rounded-md transition-colors ${
+                className={`px-3 py-1.5 text-sm font-medium rounded-md transition-colors ${
                   activeTab === 'TERVERIFIKASI'
                     ? 'bg-blue-600 text-white shadow-xs'
                     : 'text-slate-600 hover:text-slate-900'
@@ -355,7 +355,7 @@ export default function VerifikasiSertifikatPage() {
               </button>
               <button
                 onClick={() => setActiveTab('DITOLAK')}
-                className={`px-3 py-1.5 text-xs font-medium rounded-md transition-colors ${
+                className={`px-3 py-1.5 text-sm font-medium rounded-md transition-colors ${
                   activeTab === 'DITOLAK'
                     ? 'bg-blue-600 text-white shadow-xs'
                     : 'text-slate-600 hover:text-slate-900'
@@ -365,7 +365,7 @@ export default function VerifikasiSertifikatPage() {
               </button>
               <button
                 onClick={() => setActiveTab('SEMUA')}
-                className={`px-3 py-1.5 text-xs font-medium rounded-md transition-colors ${
+                className={`px-3 py-1.5 text-sm font-medium rounded-md transition-colors ${
                   activeTab === 'SEMUA'
                     ? 'bg-blue-600 text-white shadow-xs'
                     : 'text-slate-600 hover:text-slate-900'
@@ -380,7 +380,7 @@ export default function VerifikasiSertifikatPage() {
                 <button
                   key={cat}
                   onClick={() => setSelectedCategory(cat)}
-                  className={`px-2.5 py-1 text-xs font-medium rounded-md transition-colors ${
+                  className={`px-2.5 py-1 text-sm font-medium rounded-md transition-colors ${
                     selectedCategory === cat
                       ? 'bg-white text-slate-800 shadow-2xs font-semibold'
                       : 'text-slate-600 hover:text-slate-900'
@@ -400,17 +400,17 @@ export default function VerifikasiSertifikatPage() {
                 value={search}
                 onChange={(e) => setSearch(e.target.value)}
                 placeholder="Cari mahasiswa atau nomor..."
-                className="w-full rounded-lg border border-slate-300 pl-8 pr-3 py-1.5 text-xs text-slate-800 placeholder-slate-400 focus:outline-none focus:border-blue-500"
+                className="w-full rounded-lg border border-slate-300 pl-8 pr-3 py-1.5 text-sm text-slate-800 placeholder-slate-400 focus:outline-none focus:border-blue-500"
               />
             </div>
-            <span className="text-xs text-slate-500 font-medium whitespace-nowrap">
+            <span className="text-sm text-slate-500 font-medium whitespace-nowrap">
               Menampilkan {filtered.length} pengajuan sertifikat
             </span>
           </div>
         </div>
 
         {isLoading ? (
-          <div className="py-16 text-center text-slate-500 text-xs space-y-2">
+          <div className="py-16 text-center text-slate-500 text-sm space-y-2">
             <div className="w-6 h-6 border-2 border-blue-600 border-t-transparent rounded-full animate-spin mx-auto" />
             <p>Memuat antrean verifikasi...</p>
           </div>
@@ -418,7 +418,7 @@ export default function VerifikasiSertifikatPage() {
           <div className="py-14 text-center rounded-xl border border-dashed border-slate-200 bg-slate-50/50 space-y-2">
             <FileCheck className="h-8 w-8 text-slate-300 mx-auto" />
             <p className="text-sm font-semibold text-slate-700">Tidak ada pengajuan sertifikat</p>
-            <p className="text-xs text-slate-500">
+            <p className="text-sm text-slate-500">
               Tidak ada berkas yang sesuai dengan filter atau kata kunci pencarian saat ini.
             </p>
             {(selectedCategory !== 'ALL' || search.trim() !== '') && (
@@ -428,7 +428,7 @@ export default function VerifikasiSertifikatPage() {
                   setSelectedCategory('ALL');
                   setSearch('');
                 }}
-                className="mt-2 inline-flex items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-3 py-1.5 text-xs font-semibold text-blue-700 hover:bg-blue-50 transition-colors"
+                className="mt-2 inline-flex items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-3 py-1.5 text-sm font-semibold text-blue-700 hover:bg-blue-50 transition-colors"
               >
                 <RefreshCw size={12} /> Reset Filter
               </button>
@@ -453,13 +453,13 @@ export default function VerifikasiSertifikatPage() {
         {verifyModal && (
           <div className="space-y-4">
             {actionError && (
-              <div className="p-2.5 rounded-lg bg-rose-50 border border-rose-200 text-rose-700 text-xs flex items-center gap-2">
+              <div className="p-2.5 rounded-lg bg-rose-50 border border-rose-200 text-rose-700 text-sm flex items-center gap-2">
                 <AlertCircle size={14} className="shrink-0" />
                 <span>{actionError}</span>
               </div>
             )}
 
-            <div className="p-3.5 rounded-xl bg-slate-50 border border-slate-200 text-xs text-slate-600 space-y-2">
+            <div className="p-3.5 rounded-xl bg-slate-50 border border-slate-200 text-sm text-slate-600 space-y-2">
               <div className="flex justify-between">
                 <span className="text-slate-400">Mahasiswa Pengunggah:</span>
                 <span className="font-semibold text-slate-800">
@@ -526,7 +526,7 @@ export default function VerifikasiSertifikatPage() {
                     value={catatan}
                     onChange={(e) => setCatatan(e.target.value)}
                     placeholder="Tulis alasan jika sertifikat ditolak (contoh: nomor tidak valid, scan terpotong)..."
-                    className="input-field resize-none text-xs"
+                    className="input-field resize-none text-sm"
                   />
                 </div>
                 <div>
@@ -538,7 +538,7 @@ export default function VerifikasiSertifikatPage() {
                     value={catatanPerbaikan}
                     onChange={(e) => setCatatanPerbaikan(e.target.value)}
                     placeholder="Contoh: Unggah ulang berkas scan resolusi tinggi dengan stempel lembaga..."
-                    className="input-field text-xs"
+                    className="input-field text-sm"
                   />
                 </div>
 
@@ -547,7 +547,7 @@ export default function VerifikasiSertifikatPage() {
                     type="button"
                     onClick={() => handleDecision('DITOLAK')}
                     disabled={isSaving}
-                    className="btn-danger text-xs px-3.5 py-2 inline-flex items-center gap-1.5"
+                    className="btn-danger text-sm px-3.5 py-2 inline-flex items-center gap-1.5"
                   >
                     <XCircle size={14} /> Tolak Berkas
                   </button>
@@ -555,7 +555,7 @@ export default function VerifikasiSertifikatPage() {
                     type="button"
                     onClick={() => handleDecision('TERVERIFIKASI')}
                     disabled={isSaving}
-                    className="btn-success text-xs px-3.5 py-2 inline-flex items-center gap-1.5"
+                    className="btn-success text-sm px-3.5 py-2 inline-flex items-center gap-1.5"
                   >
                     <CheckCircle2 size={14} /> Setujui &amp; Kunci Sertifikat
                   </button>
@@ -564,11 +564,11 @@ export default function VerifikasiSertifikatPage() {
             ) : (
               <div className="space-y-2">
                 {verifyModal.alasan_penolakan && (
-                  <div className="p-3 rounded-lg bg-rose-50 border border-rose-200 text-rose-800 text-xs">
+                  <div className="p-3 rounded-lg bg-rose-50 border border-rose-200 text-rose-800 text-sm">
                     <p className="font-bold mb-0.5">Alasan Penolakan:</p>
                     <p>{verifyModal.alasan_penolakan}</p>
                     {verifyModal.catatan_perbaikan && (
-                      <p className="mt-1 text-[11px] text-slate-600 italic">
+                      <p className="mt-1 text-xs text-slate-600 italic">
                         Instruksi Perbaikan: {verifyModal.catatan_perbaikan}
                       </p>
                     )}
@@ -578,7 +578,7 @@ export default function VerifikasiSertifikatPage() {
                   <button
                     type="button"
                     onClick={() => setVerifyModal(null)}
-                    className="btn-primary text-xs px-4 py-2"
+                    className="btn-primary text-sm px-4 py-2"
                   >
                     Tutup
                   </button>

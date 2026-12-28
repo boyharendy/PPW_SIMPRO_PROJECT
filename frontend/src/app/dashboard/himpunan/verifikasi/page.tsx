@@ -165,7 +165,7 @@ export default function HimpunanVerifikasiPage() {
       render: (row) => (
         <div className="max-w-md py-1">
           <p className="font-semibold text-slate-900 text-sm leading-snug">{row.proker_nama}</p>
-          <div className="flex items-center gap-2 mt-1 text-xs text-slate-500">
+          <div className="flex items-center gap-2 mt-1 text-sm text-slate-500">
             <span className="font-mono bg-slate-100 px-1.5 py-0.5 rounded border border-slate-200">
               {row.nomor_surat}
             </span>
@@ -178,9 +178,9 @@ export default function HimpunanVerifikasiPage() {
       key: 'total_anggaran_proposal',
       header: 'Pagu Proposal',
       render: (row) => (
-        <div className="text-right whitespace-nowrap text-xs">
+        <div className="text-right whitespace-nowrap text-sm">
           <p className="font-bold text-slate-900">{formatRupiah(row.total_anggaran_proposal)}</p>
-          <p className="text-[11px] text-slate-500 mt-0.5">{row.anggaran_per_pos?.length || 0} Pos Anggaran</p>
+          <p className="text-xs text-slate-500 mt-0.5">{row.anggaran_per_pos?.length || 0} Pos Anggaran</p>
         </div>
       ),
     },
@@ -190,7 +190,7 @@ export default function HimpunanVerifikasiPage() {
       render: (row) => (
         <div className="text-center whitespace-nowrap">
           <StatusBadge status={row.status} size="sm" />
-          <span className="block text-[10px] text-slate-400 mt-1">
+          <span className="block text-xs text-slate-400 mt-1">
             {row.status === 'DIAJUKAN'
               ? 'Menunggu Persetujuan Kaprodi'
               : row.status === 'DISETUJUI'
@@ -211,7 +211,7 @@ export default function HimpunanVerifikasiPage() {
               setSelectedProposalForReview(row);
               setReviewNote(row.catatan_kaprodi || row.catatan_pembina || '');
             }}
-            className="rounded-lg bg-blue-50 px-3 py-1.5 text-xs font-semibold text-blue-700 hover:bg-blue-100 border border-blue-200 transition-colors inline-flex items-center gap-1.5 shadow-xs"
+            className="rounded-lg bg-blue-50 px-3 py-1.5 text-sm font-semibold text-blue-700 hover:bg-blue-100 border border-blue-200 transition-colors inline-flex items-center gap-1.5 shadow-xs"
           >
             <ShieldCheck className="h-4 w-4" />
             Tinjau &amp; Verifikasi
@@ -229,7 +229,7 @@ export default function HimpunanVerifikasiPage() {
       render: (row) => (
         <div className="max-w-md py-1">
           <p className="font-semibold text-slate-900 text-sm leading-snug">{row.proker_nama}</p>
-          <div className="flex items-center gap-2 mt-1 text-xs text-slate-500">
+          <div className="flex items-center gap-2 mt-1 text-sm text-slate-500">
             <span>
               {formatDateShort(row.tanggal_pelaksanaan_mulai)} - {formatDateShort(row.tanggal_pelaksanaan_selesai)}
             </span>
@@ -243,9 +243,9 @@ export default function HimpunanVerifikasiPage() {
       key: 'total_biaya_realisasi',
       header: 'Realisasi Biaya Riil',
       render: (row) => (
-        <div className="text-right whitespace-nowrap text-xs">
+        <div className="text-right whitespace-nowrap text-sm">
           <p className="font-bold text-slate-900">{formatRupiah(row.total_biaya_realisasi)}</p>
-          <p className="text-[11px] text-slate-500 mt-0.5">{row.bukti_kuitansi_count} Kuitansi Sah</p>
+          <p className="text-xs text-slate-500 mt-0.5">{row.bukti_kuitansi_count} Kuitansi Sah</p>
         </div>
       ),
     },
@@ -255,7 +255,7 @@ export default function HimpunanVerifikasiPage() {
       render: (row) => (
         <div className="text-center whitespace-nowrap">
           <StatusBadge status={row.status} size="sm" />
-          <span className="block text-[10px] text-slate-400 mt-1">
+          <span className="block text-xs text-slate-400 mt-1">
             {row.status === 'DIAJUKAN'
               ? 'Menunggu Pengesahan Kaprodi'
               : row.status === 'DISETUJUI'
@@ -276,7 +276,7 @@ export default function HimpunanVerifikasiPage() {
               setSelectedLpjForReview(row);
               setReviewNote(row.catatan_kaprodi || row.catatan_pembina || '');
             }}
-            className="rounded-lg bg-blue-50 px-3 py-1.5 text-xs font-semibold text-blue-700 hover:bg-blue-100 border border-blue-200 transition-colors inline-flex items-center gap-1.5 shadow-xs"
+            className="rounded-lg bg-blue-50 px-3 py-1.5 text-sm font-semibold text-blue-700 hover:bg-blue-100 border border-blue-200 transition-colors inline-flex items-center gap-1.5 shadow-xs"
           >
             <ShieldCheck className="h-4 w-4" />
             Tinjau LPJ
@@ -301,7 +301,7 @@ export default function HimpunanVerifikasiPage() {
       />
 
       {isSuccessToast && (
-        <div className="rounded-xl border border-emerald-200 bg-emerald-50 p-4 text-xs text-emerald-800 flex items-center justify-between shadow-xs">
+        <div className="rounded-xl border border-emerald-200 bg-emerald-50 p-4 text-sm text-emerald-800 flex items-center justify-between shadow-xs">
           <div className="flex items-center gap-2">
             <CheckCircle2 className="h-4 w-4 text-emerald-600 shrink-0" />
             <span>{isSuccessToast}</span>
@@ -317,22 +317,22 @@ export default function HimpunanVerifikasiPage() {
         <h4 className="text-xs font-bold text-slate-900 uppercase tracking-wider mb-3">
           Siklus Otorisasi Program Kerja Himpunan:
         </h4>
-        <div className="grid grid-cols-1 md:grid-cols-3 gap-4 text-xs">
+        <div className="grid grid-cols-1 md:grid-cols-3 gap-4 text-sm">
           <div className="rounded-lg border border-slate-200 bg-slate-50/60 p-3">
-            <span className="font-bold text-slate-800 block text-xs">1. Pengurus Himpunan</span>
-            <p className="text-[11px] text-slate-500 mt-1">
+            <span className="font-bold text-slate-800 block text-sm">1. Pengurus Himpunan</span>
+            <p className="text-xs text-slate-500 mt-1">
               Mengisi proposal terstruktur atau mengunggah LPJ &amp; kuitansi sah.
             </p>
           </div>
           <div className="rounded-lg border border-emerald-200 bg-emerald-50/50 p-3">
-            <span className="font-bold text-emerald-900 block text-xs">2. Ketua Program Studi (Kaprodi)</span>
-            <p className="text-[11px] text-emerald-700 mt-1">
+            <span className="font-bold text-emerald-900 block text-sm">2. Ketua Program Studi (Kaprodi)</span>
+            <p className="text-xs text-emerald-700 mt-1">
               Verifikasi kelayakan substansi, keselarasan rincian anggaran, alokasi dana prodi, dan pengesahan sah.
             </p>
           </div>
           <div className="rounded-lg border border-slate-200 bg-slate-50/60 p-3">
-            <span className="font-bold text-slate-800 block text-xs">3. Rekap &amp; Analisis Deviasi</span>
-            <p className="text-[11px] text-slate-500 mt-1">
+            <span className="font-bold text-slate-800 block text-sm">3. Rekap &amp; Analisis Deviasi</span>
+            <p className="text-xs text-slate-500 mt-1">
               Otomatis terhitung ke dalam analisis deviasi biaya/jadwal proker dan evaluasi akreditasi prodi.
             </p>
           </div>
@@ -344,7 +344,7 @@ export default function HimpunanVerifikasiPage() {
         <div className="flex gap-4">
           <button
             onClick={() => setActiveTab('PROPOSAL')}
-            className={`pb-3 text-xs font-bold transition-all border-b-2 inline-flex items-center gap-2 ${
+            className={`pb-3 text-sm font-bold transition-all border-b-2 inline-flex items-center gap-2 ${
               activeTab === 'PROPOSAL'
                 ? 'border-blue-600 text-blue-600'
                 : 'border-transparent text-slate-500 hover:text-slate-800'
@@ -355,7 +355,7 @@ export default function HimpunanVerifikasiPage() {
           </button>
           <button
             onClick={() => setActiveTab('LPJ')}
-            className={`pb-3 text-xs font-bold transition-all border-b-2 inline-flex items-center gap-2 ${
+            className={`pb-3 text-sm font-bold transition-all border-b-2 inline-flex items-center gap-2 ${
               activeTab === 'LPJ'
                 ? 'border-blue-600 text-blue-600'
                 : 'border-transparent text-slate-500 hover:text-slate-800'
@@ -393,7 +393,7 @@ export default function HimpunanVerifikasiPage() {
           title={`Tinjauan Verifikasi Proposal: ${selectedProposalForReview.proker_nama}`}
           size="lg"
         >
-          <div className="space-y-5 text-xs">
+          <div className="space-y-5 text-sm">
             {reviewError && (
               <div className="rounded-lg border border-rose-200 bg-rose-50 p-3 text-rose-800 flex items-start gap-2">
                 <AlertCircle className="h-4 w-4 text-rose-600 shrink-0 mt-0.5" />
@@ -403,23 +403,23 @@ export default function HimpunanVerifikasiPage() {
 
             <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 bg-slate-50 p-3.5 rounded-lg border border-slate-200">
               <div>
-                <span className="text-slate-400 block text-[10px] font-semibold uppercase">Nomor Surat</span>
+                <span className="text-slate-400 block text-xs font-semibold uppercase">Nomor Surat</span>
                 <span className="font-mono font-bold text-slate-800">{selectedProposalForReview.nomor_surat}</span>
               </div>
               <div>
-                <span className="text-slate-400 block text-[10px] font-semibold uppercase">Tgl Diajukan</span>
+                <span className="text-slate-400 block text-xs font-semibold uppercase">Tgl Diajukan</span>
                 <span className="font-semibold text-slate-800">
                   {formatDateShort(selectedProposalForReview.tanggal_pengajuan)}
                 </span>
               </div>
               <div>
-                <span className="text-slate-400 block text-[10px] font-semibold uppercase">Total Anggaran</span>
+                <span className="text-slate-400 block text-xs font-semibold uppercase">Total Anggaran</span>
                 <span className="font-bold text-blue-700">
                   {formatRupiah(selectedProposalForReview.total_anggaran_proposal)}
                 </span>
               </div>
               <div>
-                <span className="text-slate-400 block text-[10px] font-semibold uppercase">Tahap Review</span>
+                <span className="text-slate-400 block text-xs font-semibold uppercase">Tahap Review</span>
                 <StatusBadge status={selectedProposalForReview.status} size="sm" />
               </div>
             </div>
@@ -437,7 +437,7 @@ export default function HimpunanVerifikasiPage() {
             <div>
               <h5 className="font-bold text-slate-900 mb-2">Pemeriksaan Rincian Pos Anggaran:</h5>
               <div className="overflow-x-auto rounded-lg border border-slate-200">
-                <table className="w-full text-left text-xs">
+                <table className="w-full text-left text-sm">
                   <thead className="bg-slate-50 text-slate-600 font-semibold border-b border-slate-200">
                     <tr>
                       <th className="px-3 py-2">Pos Anggaran</th>
@@ -454,7 +454,7 @@ export default function HimpunanVerifikasiPage() {
                       return (
                         <tr key={b.id} className="hover:bg-slate-50">
                           <td className="px-3 py-2 font-medium text-slate-900">{b.pos_anggaran}</td>
-                          <td className="px-3 py-2 text-slate-500 text-[11px]">{b.kategori}</td>
+                          <td className="px-3 py-2 text-slate-500 text-xs">{b.kategori}</td>
                           <td className="px-3 py-2 text-right text-slate-600">{formatRupiah(b.anggaran_rencana)}</td>
                           <td className="px-3 py-2 text-right font-semibold text-slate-900">{formatRupiah(prop)}</td>
                           <td className="px-3 py-2 text-right font-medium">
@@ -472,7 +472,7 @@ export default function HimpunanVerifikasiPage() {
 
             {/* Previous Notes */}
             {(selectedProposalForReview.catatan_kaprodi || selectedProposalForReview.catatan_pembina) && (
-              <div className="rounded-lg bg-blue-50/60 p-3 border border-blue-200 text-xs">
+              <div className="rounded-lg bg-blue-50/60 p-3 border border-blue-200 text-sm">
                 <span className="font-semibold text-blue-900">Catatan Kaprodi:</span>
                 <p className="mt-1 text-blue-800 italic">&quot;{selectedProposalForReview.catatan_kaprodi || selectedProposalForReview.catatan_pembina}&quot;</p>
               </div>
@@ -481,15 +481,15 @@ export default function HimpunanVerifikasiPage() {
             {/* Riwayat Jejak Audit & Keputusan (NF-09) */}
             {selectedProposalForReview.audit_trail && selectedProposalForReview.audit_trail.length > 0 && (
               <div className="rounded-lg border border-slate-200 p-3 bg-slate-50/70">
-                <span className="font-bold text-slate-800 block mb-2 text-[11px] uppercase tracking-wider">
+                <span className="font-bold text-slate-800 block mb-2 text-xs uppercase tracking-wider">
                   Riwayat Audit &amp; Keputusan Sebelumnya:
                 </span>
                 <div className="space-y-2">
                   {selectedProposalForReview.audit_trail.map((log) => (
-                    <div key={log.id} className="p-2 rounded bg-white border border-slate-200 text-[11px]">
+                    <div key={log.id} className="p-2 rounded bg-white border border-slate-200 text-xs">
                       <div className="flex items-center justify-between font-semibold">
                         <span className="text-slate-800">{log.aktor} ({log.peran})</span>
-                        <span className="text-slate-400 font-mono text-[10px]">{formatDateTime(log.waktu)}</span>
+                        <span className="text-slate-400 font-mono text-xs">{formatDateTime(log.waktu)}</span>
                       </div>
                       <div className="mt-1 text-slate-600">
                         <span className="font-medium text-blue-700">Aksi: {log.aksi}</span> &bull; 
@@ -511,7 +511,7 @@ export default function HimpunanVerifikasiPage() {
                 placeholder="Berikan arahan, koreksi mata anggaran, atau rekomendasi..."
                 value={reviewNote}
                 onChange={(e) => setReviewNote(e.target.value)}
-                className="w-full rounded-lg border border-slate-200 px-3 py-2 text-xs focus:border-blue-500 focus:outline-none"
+                className="w-full rounded-lg border border-slate-200 px-3 py-2 text-sm focus:border-blue-500 focus:outline-none"
               />
 
               <div className="flex flex-wrap items-center justify-end gap-2.5 pt-2">
@@ -557,7 +557,7 @@ export default function HimpunanVerifikasiPage() {
           title={`Tinjauan Verifikasi LPJ: ${selectedLpjForReview.proker_nama}`}
           size="lg"
         >
-          <div className="space-y-5 text-xs">
+          <div className="space-y-5 text-sm">
             {reviewError && (
               <div className="rounded-lg border border-rose-200 bg-rose-50 p-3 text-rose-800 flex items-start gap-2">
                 <AlertCircle className="h-4 w-4 text-rose-600 shrink-0 mt-0.5" />
@@ -567,19 +567,19 @@ export default function HimpunanVerifikasiPage() {
 
             <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 bg-slate-50 p-3.5 rounded-lg border border-slate-200">
               <div>
-                <span className="text-slate-400 block text-[10px] font-semibold uppercase">Realisasi Biaya</span>
+                <span className="text-slate-400 block text-xs font-semibold uppercase">Realisasi Biaya</span>
                 <span className="font-bold text-slate-800">
                   {formatRupiah(selectedLpjForReview.total_biaya_realisasi)}
                 </span>
               </div>
               <div>
-                <span className="text-slate-400 block text-[10px] font-semibold uppercase">Bukti Kuitansi</span>
+                <span className="text-slate-400 block text-xs font-semibold uppercase">Bukti Kuitansi</span>
                 <span className="font-bold text-emerald-700">
                   {selectedLpjForReview.bukti_kuitansi_count} Berkas Sah
                 </span>
               </div>
               <div>
-                <span className="text-slate-400 block text-[10px] font-semibold uppercase">Keterlambatan</span>
+                <span className="text-slate-400 block text-xs font-semibold uppercase">Keterlambatan</span>
                 <span
                   className={`font-bold ${
                     selectedLpjForReview.hari_keterlambatan > 0 ? 'text-rose-700' : 'text-emerald-700'
@@ -591,7 +591,7 @@ export default function HimpunanVerifikasiPage() {
                 </span>
               </div>
               <div>
-                <span className="text-slate-400 block text-[10px] font-semibold uppercase">Status LPJ</span>
+                <span className="text-slate-400 block text-xs font-semibold uppercase">Status LPJ</span>
                 <StatusBadge status={selectedLpjForReview.status} size="sm" />
               </div>
             </div>
@@ -624,11 +624,11 @@ export default function HimpunanVerifikasiPage() {
               return (
                 <div className="rounded-lg border border-indigo-200 bg-indigo-50/40 p-4 space-y-3">
                   <div className="flex items-center justify-between">
-                    <span className="font-bold text-indigo-950 flex items-center gap-1.5 text-xs">
+                    <span className="font-bold text-indigo-950 flex items-center gap-1.5 text-sm">
                       <ShieldCheck className="h-4 w-4 text-indigo-600" />
                       Hasil Analisis Kesesuaian Anggaran &amp; Jadwal:
                     </span>
-                    <span className={`px-2 py-0.5 rounded text-[10px] font-bold border ${
+                    <span className={`px-2 py-0.5 rounded text-xs font-bold border ${
                       Math.abs(diffPercent) > 15
                         ? 'bg-rose-100 text-rose-800 border-rose-300'
                         : isOverBudget
@@ -641,15 +641,15 @@ export default function HimpunanVerifikasiPage() {
 
                   <div className="grid grid-cols-3 gap-3 text-center bg-white p-2.5 rounded border border-indigo-100">
                     <div>
-                      <span className="text-[10px] text-slate-500 block">Rencana Proposal</span>
+                      <span className="text-xs text-slate-500 block">Rencana Proposal</span>
                       <span className="font-bold text-slate-800">{formatRupiah(totalRencana)}</span>
                     </div>
                     <div>
-                      <span className="text-[10px] text-slate-500 block">Realisasi LPJ</span>
+                      <span className="text-xs text-slate-500 block">Realisasi LPJ</span>
                       <span className="font-bold text-slate-900">{formatRupiah(selectedLpjForReview.total_biaya_realisasi)}</span>
                     </div>
                     <div>
-                      <span className="text-[10px] text-slate-500 block">Selisih Anggaran</span>
+                      <span className="text-xs text-slate-500 block">Selisih Anggaran</span>
                       <span className={`font-bold ${diffNominal > 0 ? 'text-amber-700' : diffNominal < 0 ? 'text-emerald-700' : 'text-slate-700'}`}>
                         {diffNominal > 0 ? `+${formatRupiah(diffNominal)}` : diffNominal < 0 ? formatRupiah(diffNominal) : 'Rp 0'} ({diffPercent > 0 ? `+${diffPercent}%` : `${diffPercent}%`})
                       </span>
@@ -658,7 +658,7 @@ export default function HimpunanVerifikasiPage() {
 
                   {/* Pos Anggaran Realization Table */}
                   <div className="overflow-x-auto rounded border border-indigo-100 bg-white">
-                    <table className="w-full text-left text-[11px]">
+                    <table className="w-full text-left text-xs">
                       <thead className="bg-indigo-50/50 text-indigo-900 font-semibold border-b border-indigo-100">
                         <tr>
                           <th className="px-2.5 py-1.5">Pos Anggaran</th>
@@ -690,7 +690,7 @@ export default function HimpunanVerifikasiPage() {
                   </div>
 
                   {/* Boundary Timer Alert (UC-14) */}
-                  <div className="flex items-center justify-between text-[11px] pt-1">
+                  <div className="flex items-center justify-between text-xs pt-1">
                     <span className="text-slate-600">
                       Tenggat LPJ (Batas 14 Hari Kalender): <strong>{formatDateShort(selectedLpjForReview.tenggat_pengumpulan)}</strong>
                     </span>
@@ -705,15 +705,15 @@ export default function HimpunanVerifikasiPage() {
             {/* Riwayat Jejak Audit & Keputusan (NF-09) */}
             {selectedLpjForReview.audit_trail && selectedLpjForReview.audit_trail.length > 0 && (
               <div className="rounded-lg border border-slate-200 p-3 bg-slate-50/70">
-                <span className="font-bold text-slate-800 block mb-2 text-[11px] uppercase tracking-wider">
+                <span className="font-bold text-slate-800 block mb-2 text-xs uppercase tracking-wider">
                   Riwayat Audit &amp; Keputusan Sebelumnya:
                 </span>
                 <div className="space-y-2">
                   {selectedLpjForReview.audit_trail.map((log) => (
-                    <div key={log.id} className="p-2 rounded bg-white border border-slate-200 text-[11px]">
+                    <div key={log.id} className="p-2 rounded bg-white border border-slate-200 text-xs">
                       <div className="flex items-center justify-between font-semibold">
                         <span className="text-slate-800">{log.aktor} ({log.peran})</span>
-                        <span className="text-slate-400 font-mono text-[10px]">{formatDateTime(log.waktu)}</span>
+                        <span className="text-slate-400 font-mono text-xs">{formatDateTime(log.waktu)}</span>
                       </div>
                       <div className="mt-1 text-slate-600">
                         <span className="font-medium text-blue-700">Aksi: {log.aksi}</span> &bull; 
@@ -735,7 +735,7 @@ export default function HimpunanVerifikasiPage() {
                 placeholder="Berikan evaluasi terhadap kesesuaian kuitansi, bukti pelaksanaan, atau pengesahan LPJ..."
                 value={reviewNote}
                 onChange={(e) => setReviewNote(e.target.value)}
-                className="w-full rounded-lg border border-slate-200 px-3 py-2 text-xs focus:border-blue-500 focus:outline-none"
+                className="w-full rounded-lg border border-slate-200 px-3 py-2 text-sm focus:border-blue-500 focus:outline-none"
               />
 
               <div className="flex flex-wrap items-center justify-end gap-2.5 pt-2">

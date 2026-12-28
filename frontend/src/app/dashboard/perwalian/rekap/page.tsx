@@ -207,13 +207,13 @@ export default function RekapPerwalianPage() {
       header: 'Isu / Keluhan Berulang',
       render: (row: ExtendedIssue) => (
         <div className="space-y-1">
-          <p className="font-bold text-slate-800 text-xs sm:text-sm">{row.isu}</p>
+          <p className="font-bold text-slate-800 text-sm">{row.isu}</p>
           <div className="flex items-center gap-2">
-            <span className="inline-block text-[10px] font-semibold text-slate-600 bg-slate-100 border border-slate-200 px-2 py-0.5 rounded">
+            <span className="inline-block text-xs font-semibold text-slate-600 bg-slate-100 border border-slate-200 px-2 py-0.5 rounded">
               Kategori: {row.kategori}
             </span>
             {row.rencana_aksi && (
-              <span className="text-[10px] text-blue-600 line-clamp-1 italic max-w-xs">
+              <span className="text-xs text-blue-600 line-clamp-1 italic max-w-xs">
                 Tindak Lanjut: {row.rencana_aksi}
               </span>
             )}
@@ -225,7 +225,7 @@ export default function RekapPerwalianPage() {
       key: 'kemunculan',
       header: 'Frekuensi Kemunculan',
       render: (row: ExtendedIssue) => (
-        <span className="font-extrabold text-blue-700 text-xs sm:text-sm bg-blue-50 border border-blue-200 px-3 py-1 rounded-lg inline-block">
+        <span className="font-extrabold text-blue-700 text-sm bg-blue-50 border border-blue-200 px-3 py-1 rounded-lg inline-block">
           {row.jumlah_kemunculan} Kelas
         </span>
       ),
@@ -236,7 +236,7 @@ export default function RekapPerwalianPage() {
       render: (row: ExtendedIssue) => (
         <div className="flex flex-wrap gap-1 max-w-xs">
           {row.kelas_terdampak.map((k) => (
-            <span key={k} className="text-[11px] font-semibold bg-slate-100 text-slate-700 px-2 py-0.5 rounded border border-slate-200">
+            <span key={k} className="text-xs font-semibold bg-slate-100 text-slate-700 px-2 py-0.5 rounded border border-slate-200">
               {k}
             </span>
           ))}
@@ -248,7 +248,7 @@ export default function RekapPerwalianPage() {
       header: 'Tingkat Urgensi',
       render: (row: ExtendedIssue) => (
         <span
-          className={`text-[11px] font-bold px-2.5 py-1 rounded-full border inline-block ${
+          className={`text-xs font-bold px-2.5 py-1 rounded-full border inline-block ${
             row.tingkat_urgensi === 'TINGGI'
               ? 'bg-rose-50 text-rose-700 border-rose-200'
               : row.tingkat_urgensi === 'SEDANG'
@@ -270,12 +270,12 @@ export default function RekapPerwalianPage() {
               setSelectedIssue(row);
               setActionInput(row.rencana_aksi || '');
             }}
-            className="px-2.5 py-1 rounded-lg border border-blue-200 bg-blue-50 text-blue-700 hover:bg-blue-100 text-xs font-semibold transition-colors"
+            className="px-2.5 py-1 rounded-lg border border-blue-200 bg-blue-50 text-blue-700 hover:bg-blue-100 text-sm font-semibold transition-colors"
           >
             Atur Tindakan
           </button>
         ) : (
-          <span className="text-[11px] text-slate-500 italic">Khusus Kaprodi</span>
+          <span className="text-xs text-slate-500 italic">Khusus Kaprodi</span>
         )
       ),
     },
@@ -286,14 +286,14 @@ export default function RekapPerwalianPage() {
       <div className="p-8 rounded-xl border border-rose-200 bg-rose-50 text-center max-w-2xl mx-auto my-12 space-y-4">
         <Lock className="h-12 w-12 text-rose-500 mx-auto" />
         <h3 className="text-lg font-bold text-rose-900">Akses Dibatasi — Khusus Kaprodi</h3>
-        <p className="text-xs sm:text-sm text-rose-700 leading-relaxed">
+        <p className="text-sm text-rose-700 leading-relaxed">
           Halaman <strong>Rekapitulasi &amp; Analisis Isu Perwalian</strong> hanya dapat diakses oleh <strong>Kaprodi</strong>.
           Dosen Wali dapat mengekspor PDF/Word kelas bimbingannya dari halaman Laporan Perwalian.
         </p>
         <div className="pt-2">
           <Link
             href={currentRole === 'KETUA_KELAS' || currentRole === 'DOSEN_WALI' ? '/dashboard/perwalian' : '/dashboard'}
-            className="inline-flex items-center gap-2 rounded-lg bg-blue-600 px-4 py-2 text-xs font-semibold text-white hover:bg-blue-700 transition-colors"
+            className="inline-flex items-center gap-2 rounded-lg bg-blue-600 px-4 py-2 text-sm font-semibold text-white hover:bg-blue-700 transition-colors"
           >
             <ArrowLeft className="h-4 w-4" />
             <span>{currentRole === 'KETUA_KELAS' || currentRole === 'DOSEN_WALI' ? 'Kembali ke Laporan Perwalian' : 'Kembali ke Dashboard Utama'}</span>
@@ -305,7 +305,7 @@ export default function RekapPerwalianPage() {
 
   return (
     <div className="space-y-6">
-      <div className="flex items-center gap-2 text-xs font-semibold text-slate-500">
+      <div className="flex items-center gap-2 text-sm font-semibold text-slate-500">
         <Link href="/dashboard/perwalian" className="hover:text-blue-600 flex items-center gap-1 transition-colors">
           <ArrowLeft className="h-3.5 w-3.5" />
           <span>Kembali ke Laporan Perwalian</span>
@@ -321,7 +321,7 @@ export default function RekapPerwalianPage() {
           <div className="flex items-center gap-2 flex-wrap">
             <button
               onClick={() => setShowOfficialDocModal(true)}
-              className="inline-flex items-center gap-1.5 rounded-lg border border-slate-300 bg-white px-3.5 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-50 shadow-xs transition-colors"
+              className="inline-flex items-center gap-1.5 rounded-lg border border-slate-300 bg-white px-3.5 py-2 text-sm font-semibold text-slate-700 hover:bg-slate-50 shadow-xs transition-colors"
             >
               <FileText className="h-4 w-4 text-slate-600" />
               <span>Preview Dokumen Resmi</span>
@@ -329,7 +329,7 @@ export default function RekapPerwalianPage() {
             <button
               onClick={() => handleExport('PDF')}
               disabled={isExporting}
-              className="inline-flex items-center gap-1.5 rounded-lg border border-rose-200 bg-white px-3.5 py-2 text-xs font-semibold text-rose-700 hover:bg-rose-50 shadow-xs transition-colors"
+              className="inline-flex items-center gap-1.5 rounded-lg border border-rose-200 bg-white px-3.5 py-2 text-sm font-semibold text-rose-700 hover:bg-rose-50 shadow-xs transition-colors"
             >
               <FileDown className="h-4 w-4 text-rose-600" />
               <span>Export PDF Resmi</span>
@@ -337,7 +337,7 @@ export default function RekapPerwalianPage() {
             <button
               onClick={() => handleExport('WORD')}
               disabled={isExporting}
-              className="inline-flex items-center gap-1.5 rounded-lg bg-blue-600 px-4 py-2 text-xs font-semibold text-white hover:bg-blue-700 shadow-xs transition-colors"
+              className="inline-flex items-center gap-1.5 rounded-lg bg-blue-600 px-4 py-2 text-sm font-semibold text-white hover:bg-blue-700 shadow-xs transition-colors"
             >
               <FileText className="h-4 w-4 text-white" />
               <span>Export Word (.docx)</span>
@@ -348,7 +348,7 @@ export default function RekapPerwalianPage() {
 
       {/* Export Notice */}
       {exportNotice && (
-        <div className="p-3.5 rounded-xl bg-emerald-50 border border-emerald-200 text-emerald-900 text-xs sm:text-sm flex items-center justify-between shadow-xs">
+        <div className="p-3.5 rounded-xl bg-emerald-50 border border-emerald-200 text-emerald-900 text-sm flex items-center justify-between shadow-xs">
           <div className="flex items-center gap-2">
             <CheckCircle className="h-4 w-4 text-emerald-600 flex-shrink-0" />
             <span className="font-medium">{exportNotice}</span>
@@ -393,17 +393,17 @@ export default function RekapPerwalianPage() {
               <AlertTriangle className="h-5 w-5 text-amber-500" />
               <span>Rekapitulasi Isu Berulang Antarkelas (Kaprodi View)</span>
             </h3>
-            <p className="text-xs text-slate-500 mt-1">
+            <p className="text-sm text-slate-500 mt-1">
               Sistem mendeteksi dan mengelompokkan keluhan berulang terkait perkuliahan, praktikum, sarana lab, dan kehadiran mahasiswa dari seluruh laporan kelas.
             </p>
           </div>
           <div className="flex items-center gap-2 flex-wrap">
             <div className="flex items-center gap-1.5">
-              <span className="text-xs text-slate-500 font-medium">Kategori:</span>
+              <span className="text-sm text-slate-500 font-medium">Kategori:</span>
               <select
                 value={filterKategori}
                 onChange={(e) => setFilterKategori(e.target.value)}
-                className="rounded-lg border border-slate-300 p-1.5 text-xs text-slate-700 bg-white"
+                className="rounded-lg border border-slate-300 p-1.5 text-sm text-slate-700 bg-white"
               >
                 <option value="ALL">Semua Kategori</option>
                 <option value="FASILITAS">Fasilitas & Lab</option>
@@ -413,11 +413,11 @@ export default function RekapPerwalianPage() {
               </select>
             </div>
             <div className="flex items-center gap-1.5">
-              <span className="text-xs text-slate-500 font-medium">Periode:</span>
+              <span className="text-sm text-slate-500 font-medium">Periode:</span>
               <select
                 value={selectedSemester}
                 onChange={(e) => setSelectedSemester(e.target.value)}
-                className="rounded-lg border border-slate-300 p-1.5 text-xs font-semibold text-slate-700 bg-white"
+                className="rounded-lg border border-slate-300 p-1.5 text-sm font-semibold text-slate-700 bg-white"
               >
                 {periodOptions.map((key) => (
                   <option key={key} value={key}>{periodKeyLabel(key)}</option>
@@ -443,16 +443,16 @@ export default function RekapPerwalianPage() {
               <FileText className="h-5 w-5 text-blue-600" />
               <span>Dokumen Kompilasi Laporan Perwalian Terpadu</span>
             </h3>
-            <p className="text-xs text-slate-500 mt-1">
+            <p className="text-sm text-slate-500 mt-1">
               Penggabungan komprehensif antara Laporan Ketua Kelas yang telah diverifikasi dan Notulen Sesi Bimbingan Dosen Wali per kelas.
             </p>
           </div>
           <div className="flex items-center gap-2">
-            <span className="text-xs text-slate-500 font-medium">Filter Angkatan:</span>
+            <span className="text-sm text-slate-500 font-medium">Filter Angkatan:</span>
             <select
               value={filterAngkatan}
               onChange={(e) => setFilterAngkatan(e.target.value)}
-              className="rounded-lg border border-slate-300 p-1.5 text-xs text-slate-700 bg-white font-semibold"
+              className="rounded-lg border border-slate-300 p-1.5 text-sm text-slate-700 bg-white font-semibold"
             >
               <option value="ALL">Semua Angkatan</option>
               {angkatanOptions.map((a) => (
@@ -472,7 +472,7 @@ export default function RekapPerwalianPage() {
                     <h4 className="text-sm font-bold text-slate-900">
                       Kelas: {report.kelas} — Angkatan {report.angkatan}
                     </h4>
-                    <p className="text-xs text-slate-500">
+                    <p className="text-sm text-slate-500">
                       Ketua Kelas: <strong>{report.ketua_kelas_nama}</strong> (NIM {report.ketua_kelas_nim}) • Dosen Wali: <strong>{report.dosen_wali_nama}</strong>
                     </p>
                   </div>
@@ -480,7 +480,7 @@ export default function RekapPerwalianPage() {
                     <StatusBadge status={report.status} size="sm" />
                     <button
                       onClick={() => handleExport('PDF')}
-                      className="px-2.5 py-1 text-xs font-semibold text-blue-700 bg-white border border-blue-200 rounded-lg hover:bg-blue-50 flex items-center gap-1 shadow-xs transition-colors"
+                      className="px-2.5 py-1 text-sm font-semibold text-blue-700 bg-white border border-blue-200 rounded-lg hover:bg-blue-50 flex items-center gap-1 shadow-xs transition-colors"
                     >
                       <Printer className="h-3 w-3" />
                       <span>Cetak Lembar Kelas</span>
@@ -488,7 +488,7 @@ export default function RekapPerwalianPage() {
                   </div>
                 </div>
 
-                <div className="grid grid-cols-1 md:grid-cols-2 gap-4 text-xs">
+                <div className="grid grid-cols-1 md:grid-cols-2 gap-4 text-sm">
                   <div className="p-3.5 bg-white rounded-xl border border-slate-200 space-y-2">
                     <span className="font-bold text-blue-800 block border-b border-slate-100 pb-1.5">
                       Bagian 1: Laporan Evaluasi Ketua Kelas
@@ -499,11 +499,11 @@ export default function RekapPerwalianPage() {
                     <p className="text-slate-700"><strong>Aspirasi Mahasiswa:</strong> {report.aspirasi_mahasiswa}</p>
                     {report.mahasiswa_perhatian.length > 0 && (
                       <div className="pt-1.5 border-t border-slate-100">
-                        <span className="font-bold text-amber-700 block text-[11px] mb-1">
+                        <span className="font-bold text-amber-700 block text-xs mb-1">
                           Perhatian Khusus ({report.mahasiswa_perhatian.length} Mahasiswa):
                         </span>
                         {report.mahasiswa_perhatian.map((m, idx) => (
-                          <p key={idx} className="text-[11px] text-slate-600">
+                          <p key={idx} className="text-xs text-slate-600">
                             • {m.nama} ({m.nim}): {m.isu} (Kehadiran: {m.persentase_kehadiran}%)
                           </p>
                         ))}
@@ -536,7 +536,7 @@ export default function RekapPerwalianPage() {
                 </div>
 
                 {report.catatan_verifikasi_dosen && (
-                  <div className="p-3 rounded-lg bg-emerald-50 border border-emerald-200 text-xs">
+                  <div className="p-3 rounded-lg bg-emerald-50 border border-emerald-200 text-sm">
                     <span className="font-bold text-emerald-900">Pengesahan Dosen Wali: </span>
                     <span className="text-emerald-800">{report.catatan_verifikasi_dosen}</span>
                   </div>
@@ -554,13 +554,13 @@ export default function RekapPerwalianPage() {
           onClose={() => setSelectedIssue(null)}
           title={`Penetapan Tindak Lanjut Isu — ${selectedIssue.kategori}`}
         >
-          <div className="space-y-4 text-xs sm:text-sm">
+          <div className="space-y-4 text-sm">
             <div className="p-3.5 bg-amber-50 border border-amber-200 rounded-xl space-y-1.5">
               <p className="font-bold text-slate-800 text-sm">{selectedIssue.isu}</p>
-              <p className="text-slate-600 text-xs">
+              <p className="text-slate-600 text-sm">
                 Dilaporkan oleh <strong>{selectedIssue.jumlah_kemunculan} kelas</strong>: {selectedIssue.kelas_terdampak.join(', ')}
               </p>
-              <p className="text-[11px] text-amber-800 font-semibold">Tingkat Urgensi: {selectedIssue.tingkat_urgensi}</p>
+              <p className="text-xs text-amber-800 font-semibold">Tingkat Urgensi: {selectedIssue.tingkat_urgensi}</p>
             </div>
 
             <div>
@@ -572,20 +572,20 @@ export default function RekapPerwalianPage() {
                 value={actionInput}
                 onChange={(e) => setActionInput(e.target.value)}
                 placeholder="Tuliskan tindakan yang akan diambil, misal: Koordinasi dengan Kepala Lab, Pembahasan dalam Rapat Senat Prodi, dsb..."
-                className="w-full rounded-lg border border-slate-300 p-2 text-xs"
+                className="w-full rounded-lg border border-slate-300 p-2 text-sm"
               />
             </div>
 
             <div className="flex justify-end gap-2 pt-3 border-t border-slate-100">
               <button
                 onClick={() => setSelectedIssue(null)}
-                className="px-3 py-2 rounded-lg border border-slate-300 text-slate-700 text-xs font-semibold hover:bg-slate-50"
+                className="px-3 py-2 rounded-lg border border-slate-300 text-slate-700 text-sm font-semibold hover:bg-slate-50"
               >
                 Batal
               </button>
               <button
                 onClick={handleSaveIssueAction}
-                className="px-4 py-2 rounded-lg bg-blue-600 text-white text-xs font-semibold hover:bg-blue-700 shadow-xs"
+                className="px-4 py-2 rounded-lg bg-blue-600 text-white text-sm font-semibold hover:bg-blue-700 shadow-xs"
               >
                 Simpan Tindak Lanjut
               </button>
@@ -601,7 +601,7 @@ export default function RekapPerwalianPage() {
           onClose={() => setShowOfficialDocModal(false)}
           title="Preview Dokumen Kompilasi Laporan Perwalian Resmi"
         >
-          <div className="space-y-5 max-h-[78vh] overflow-y-auto pr-1 text-xs">
+          <div className="space-y-5 max-h-[78vh] overflow-y-auto pr-1 text-sm">
             {/* Kop Surat Dokumen Resmi */}
             <div className="p-4 bg-white border border-slate-300 rounded-xl space-y-3 font-serif">
               <div className="text-center border-b-2 border-slate-800 pb-3">
@@ -611,7 +611,7 @@ export default function RekapPerwalianPage() {
                 <h4 className="text-xs font-bold uppercase text-slate-800">
                   PROGRAM STUDI SARJANA SISTEM INFORMASI
                 </h4>
-                <p className="text-[10px] text-slate-500 font-sans mt-0.5">
+                <p className="text-xs text-slate-500 font-sans mt-0.5">
                   Jl. Telekomunikasi No. 1 • SIMPRO Manajemen Mutu & Kemahasiswaan
                 </p>
               </div>
@@ -620,12 +620,12 @@ export default function RekapPerwalianPage() {
                 <h5 className="font-bold text-xs uppercase tracking-wide text-slate-900">
                   LAPORAN KOMPILASI PERWALIAN MAHASISWA
                 </h5>
-                <p className="text-[11px] text-slate-600">
+                <p className="text-xs text-slate-600">
                   Periode {selectedSemester ? periodKeyLabel(selectedSemester) : '-'}
                 </p>
               </div>
 
-              <div className="font-sans space-y-2 text-[11px] text-slate-700">
+              <div className="font-sans space-y-2 text-xs text-slate-700">
                 <p>
                   <strong>1. Ringkasan Kepatuhan:</strong>{' '}
                   {periodReports.length > 0
@@ -642,7 +642,7 @@ export default function RekapPerwalianPage() {
                 </p>
               </div>
 
-              <div className="pt-6 font-sans flex justify-between text-center text-[11px] text-slate-800">
+              <div className="pt-6 font-sans flex justify-between text-center text-xs text-slate-800">
                 <div>
                   <p>Mengetahui,</p>
                   <p className="font-bold mt-12">{isKaprodi && user?.nama_lengkap ? user.nama_lengkap : '(.................................)'}</p>
@@ -659,7 +659,7 @@ export default function RekapPerwalianPage() {
             <div className="flex justify-end gap-2 pt-2 border-t border-slate-100">
               <button
                 onClick={() => setShowOfficialDocModal(false)}
-                className="px-3.5 py-2 rounded-lg border border-slate-300 text-slate-700 text-xs font-semibold hover:bg-slate-50"
+                className="px-3.5 py-2 rounded-lg border border-slate-300 text-slate-700 text-sm font-semibold hover:bg-slate-50"
               >
                 Tutup
               </button>
@@ -667,7 +667,7 @@ export default function RekapPerwalianPage() {
                 onClick={() => {
                   window.print();
                 }}
-                className="px-4 py-2 rounded-lg bg-blue-600 text-white text-xs font-semibold hover:bg-blue-700 flex items-center gap-1.5 shadow-xs"
+                className="px-4 py-2 rounded-lg bg-blue-600 text-white text-sm font-semibold hover:bg-blue-700 flex items-center gap-1.5 shadow-xs"
               >
                 <Printer className="h-4 w-4" />
                 <span>Cetak Dokumen Sekarang</span>

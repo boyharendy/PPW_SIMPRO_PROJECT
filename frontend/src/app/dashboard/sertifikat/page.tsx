@@ -486,8 +486,8 @@ export default function SertifikatPage() {
             {r.mahasiswa_nama.charAt(0)}
           </div>
           <div className="min-w-[9rem]">
-            <div className="font-semibold text-slate-900 text-xs sm:text-sm leading-snug">{r.mahasiswa_nama}</div>
-            <div className="text-[11px] text-slate-500 font-mono mt-0.5 whitespace-nowrap">
+            <div className="font-semibold text-slate-900 text-sm leading-snug">{r.mahasiswa_nama}</div>
+            <div className="text-xs text-slate-500 font-mono mt-0.5 whitespace-nowrap">
               {r.mahasiswa_nim} · {r.angkatan}
             </div>
           </div>
@@ -499,10 +499,10 @@ export default function SertifikatPage() {
       header: 'Sertifikasi & Kategori',
       render: (r) => (
         <div className="space-y-1 max-w-xs">
-          <div className="font-semibold text-slate-900 text-xs sm:text-sm leading-snug">{r.jenis_sertifikasi}</div>
+          <div className="font-semibold text-slate-900 text-sm leading-snug">{r.jenis_sertifikasi}</div>
           <div className="flex items-center gap-1.5 flex-wrap">
             <span
-              className={`px-2 py-0.5 rounded-full text-[10px] font-bold border ${
+              className={`px-2 py-0.5 rounded-full text-xs font-bold border ${
                 r.kategori === 'BAHASA'
                   ? 'bg-blue-50 text-blue-700 border-blue-200'
                   : 'bg-purple-50 text-purple-700 border-purple-200'
@@ -510,9 +510,9 @@ export default function SertifikatPage() {
             >
               {r.kategori === 'BAHASA' ? 'Bahasa Asing' : 'Profesi & Kompetensi'}
             </span>
-            <span className="text-[11px] text-slate-500 truncate">{r.lembaga_penerbit}</span>
+            <span className="text-xs text-slate-500 truncate">{r.lembaga_penerbit}</span>
           </div>
-          <div className="flex items-center gap-1.5 flex-wrap text-[11px]">
+          <div className="flex items-center gap-1.5 flex-wrap text-xs">
             <span className="font-mono text-slate-600">{r.nomor_sertifikat}</span>
             <span className="inline-flex items-center font-bold text-blue-700 bg-blue-50 px-1.5 py-0.5 rounded-md border border-blue-200">
               Skor: {r.skor_level}
@@ -525,28 +525,28 @@ export default function SertifikatPage() {
       key: 'masa_berlaku',
       header: 'Masa Berlaku',
       render: (r) => (
-        <div className="space-y-1 text-xs">
+        <div className="space-y-1 text-sm">
           {r.is_seumur_hidup ? (
-            <span className="inline-flex items-center gap-1 text-[11px] font-semibold text-emerald-700 bg-emerald-50 px-2 py-0.5 rounded-full border border-emerald-200">
+            <span className="inline-flex items-center gap-1 text-xs font-semibold text-emerald-700 bg-emerald-50 px-2 py-0.5 rounded-full border border-emerald-200">
               <Check size={11} /> Seumur Hidup
             </span>
           ) : !r.tanggal_kedaluwarsa ? (
-            <span className="text-[11px] text-slate-400">Tanggal belum diisi</span>
+            <span className="text-xs text-slate-400">Tanggal belum diisi</span>
           ) : (
             <div>
               <div className="text-slate-700 font-medium">
                 s.d. {formatDateShort(r.tanggal_kedaluwarsa)}
               </div>
               {r.is_kedaluwarsa ? (
-                <span className="inline-block mt-0.5 text-[10px] font-bold text-rose-700 bg-rose-50 px-2 py-0.5 rounded border border-rose-200">
+                <span className="inline-block mt-0.5 text-xs font-bold text-rose-700 bg-rose-50 px-2 py-0.5 rounded border border-rose-200">
                   Kedaluwarsa
                 </span>
               ) : r.is_segera_kedaluwarsa ? (
-                <span className="inline-block mt-0.5 text-[10px] font-bold text-amber-700 bg-amber-50 px-2 py-0.5 rounded border border-amber-200">
+                <span className="inline-block mt-0.5 text-xs font-bold text-amber-700 bg-amber-50 px-2 py-0.5 rounded border border-amber-200">
                   &lt; 30 Hari Lagi
                 </span>
               ) : (
-                <span className="inline-block mt-0.5 text-[10px] text-slate-500">Masa Aktif Sah</span>
+                <span className="inline-block mt-0.5 text-xs text-slate-500">Masa Aktif Sah</span>
               )}
             </div>
           )}
@@ -567,7 +567,7 @@ export default function SertifikatPage() {
           <button
             type="button"
             onClick={() => setDetailModal(r)}
-            className="h-7 px-2.5 text-xs font-semibold rounded-lg border border-slate-200 bg-white text-slate-700 hover:bg-slate-50 hover:text-slate-900 inline-flex items-center gap-1 transition-all shadow-2xs"
+            className="h-7 px-2.5 text-sm font-semibold rounded-lg border border-slate-200 bg-white text-slate-700 hover:bg-slate-50 hover:text-slate-900 inline-flex items-center gap-1 transition-all shadow-2xs"
             title="Lihat Detail Sertifikat"
           >
             <Eye size={12} /> Detail
@@ -576,7 +576,7 @@ export default function SertifikatPage() {
             <button
               type="button"
               onClick={() => openEditForm(r)}
-              className="h-7 px-2.5 text-xs font-semibold rounded-lg border border-blue-200 bg-blue-50 text-blue-700 hover:bg-blue-100 inline-flex items-center gap-1 transition-all shadow-2xs"
+              className="h-7 px-2.5 text-sm font-semibold rounded-lg border border-blue-200 bg-blue-50 text-blue-700 hover:bg-blue-100 inline-flex items-center gap-1 transition-all shadow-2xs"
               title={r.status === 'DITOLAK' ? 'Perbaiki Sertifikat' : 'Lanjutkan Edit'}
             >
               <Edit3 size={12} /> {r.status === 'DITOLAK' ? 'Perbaiki' : 'Edit'}
@@ -586,7 +586,7 @@ export default function SertifikatPage() {
             <button
               type="button"
               onClick={() => setDeleteTarget(r)}
-              className="h-7 px-2 text-xs font-semibold rounded-lg border border-rose-200 bg-rose-50 text-rose-700 hover:bg-rose-100 inline-flex items-center gap-1 transition-all shadow-2xs"
+              className="h-7 px-2 text-sm font-semibold rounded-lg border border-rose-200 bg-rose-50 text-rose-700 hover:bg-rose-100 inline-flex items-center gap-1 transition-all shadow-2xs"
               title="Hapus Draf Sertifikat"
             >
               <Trash2 size={12} />
@@ -602,7 +602,7 @@ export default function SertifikatPage() {
                 setCatatanPerbaikan('');
                 setVerifyError(null);
               }}
-              className="h-7 px-2.5 text-xs font-semibold rounded-lg border border-emerald-200 bg-emerald-50 text-emerald-700 hover:bg-emerald-100 inline-flex items-center gap-1 transition-all shadow-2xs"
+              className="h-7 px-2.5 text-sm font-semibold rounded-lg border border-emerald-200 bg-emerald-50 text-emerald-700 hover:bg-emerald-100 inline-flex items-center gap-1 transition-all shadow-2xs"
               title="Verifikasi Validitas"
             >
               <ShieldCheck size={12} /> Verifikasi
@@ -633,19 +633,19 @@ export default function SertifikatPage() {
             {canVerify && (
               <Link
                 href="/dashboard/sertifikat/verifikasi"
-                className="rounded-lg border border-slate-200 bg-white px-3.5 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-50 transition-colors inline-flex items-center gap-1.5 shadow-xs"
+                className="rounded-lg border border-slate-200 bg-white px-3.5 py-2 text-sm font-semibold text-slate-700 hover:bg-slate-50 transition-colors inline-flex items-center gap-1.5 shadow-xs"
               >
                 <ShieldCheck className="h-4 w-4 text-blue-600" />
                 Verifikasi
                 {pendingCount > 0 && (
-                  <span className="rounded-full bg-amber-100 px-1.5 text-[10px] font-bold text-amber-800">{pendingCount}</span>
+                  <span className="rounded-full bg-amber-100 px-1.5 text-xs font-bold text-amber-800">{pendingCount}</span>
                 )}
               </Link>
             )}
             {canSeeRecap && (
               <Link
                 href="/dashboard/sertifikat/rekap"
-                className="rounded-lg border border-slate-200 bg-white px-3.5 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-50 transition-colors inline-flex items-center gap-1.5 shadow-xs"
+                className="rounded-lg border border-slate-200 bg-white px-3.5 py-2 text-sm font-semibold text-slate-700 hover:bg-slate-50 transition-colors inline-flex items-center gap-1.5 shadow-xs"
               >
                 <FileCheck className="h-4 w-4 text-blue-600" />
                 Rekap &amp; Masa Berlaku
@@ -655,7 +655,7 @@ export default function SertifikatPage() {
               <button
                 type="button"
                 onClick={openNewForm}
-                className="rounded-lg bg-blue-600 px-4 py-2 text-xs font-semibold text-white hover:bg-blue-700 transition-colors inline-flex items-center gap-1.5 shadow-xs"
+                className="rounded-lg bg-blue-600 px-4 py-2 text-sm font-semibold text-white hover:bg-blue-700 transition-colors inline-flex items-center gap-1.5 shadow-xs"
               >
                 <Plus className="h-4 w-4" />
                 Unggah Sertifikat Baru
@@ -672,7 +672,7 @@ export default function SertifikatPage() {
       {/* Feedback Toast */}
       {toast && (
         <div
-          className={`p-3.5 rounded-xl border text-xs sm:text-sm flex items-center justify-between shadow-xs ${
+          className={`p-3.5 rounded-xl border text-sm flex items-center justify-between shadow-xs ${
             toast.type === 'success'
               ? 'bg-emerald-50 border-emerald-200 text-emerald-900'
               : toast.type === 'error'
@@ -740,7 +740,7 @@ export default function SertifikatPage() {
           {/* Toolbar Pencarian & Filter Terstandar */}
           <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-3 border-b border-slate-100 pb-4">
             <div className="flex items-center gap-2 flex-wrap">
-              <span className="text-xs font-semibold text-slate-500 flex items-center gap-1">
+              <span className="text-sm font-semibold text-slate-500 flex items-center gap-1">
                 <Filter className="h-3.5 w-3.5" />
                 Filter:
               </span>
@@ -751,7 +751,7 @@ export default function SertifikatPage() {
                   <button
                     key={cat}
                     onClick={() => setSelectedCategory(cat)}
-                    className={`px-3 py-1 rounded text-xs font-semibold transition-colors ${
+                    className={`px-3 py-1 rounded text-sm font-semibold transition-colors ${
                       selectedCategory === cat
                         ? 'bg-white text-blue-700 shadow-xs'
                         : 'text-slate-600 hover:text-slate-900'
@@ -766,7 +766,7 @@ export default function SertifikatPage() {
               <select
                 value={selectedStatus}
                 onChange={(e) => setSelectedStatus(e.target.value)}
-                className="rounded-lg border border-slate-300 p-1.5 text-xs text-slate-700 bg-white focus:outline-none focus:border-blue-500"
+                className="rounded-lg border border-slate-300 p-1.5 text-sm text-slate-700 bg-white focus:outline-none focus:border-blue-500"
               >
                 <option value="ALL">Semua Status Validasi</option>
                 <option value="MENUNGGU">Menunggu Validasi</option>
@@ -785,10 +785,10 @@ export default function SertifikatPage() {
                   value={search}
                   onChange={(e) => setSearch(e.target.value)}
                   placeholder={isMahasiswa ? 'Cari nama atau nomor sertifikat...' : 'Cari mahasiswa, NIM, atau nomor...'}
-                  className="w-full rounded-lg border border-slate-300 pl-8 pr-3 py-1.5 text-xs text-slate-800 placeholder-slate-400 focus:outline-none focus:border-blue-500"
+                  className="w-full rounded-lg border border-slate-300 pl-8 pr-3 py-1.5 text-sm text-slate-800 placeholder-slate-400 focus:outline-none focus:border-blue-500"
                 />
               </div>
-              <span className="text-xs text-slate-500 whitespace-nowrap hidden sm:inline">
+              <span className="text-sm text-slate-500 whitespace-nowrap hidden sm:inline">
                 Menampilkan <strong>{filteredCertificates.length}</strong> data
               </span>
             </div>
@@ -796,7 +796,7 @@ export default function SertifikatPage() {
 
           {/* Tabel Sertifikat */}
           {isLoading ? (
-            <div className="py-16 text-center text-slate-500 text-xs space-y-2">
+            <div className="py-16 text-center text-slate-500 text-sm space-y-2">
               <div className="w-6 h-6 border-2 border-blue-600 border-t-transparent rounded-full animate-spin mx-auto" />
               <p>Memuat data sertifikat mahasiswa...</p>
             </div>
@@ -804,14 +804,14 @@ export default function SertifikatPage() {
             <div className="py-14 text-center rounded-xl border border-dashed border-slate-200 bg-slate-50/50 space-y-2">
               <FileBadge className="h-8 w-8 text-slate-300 mx-auto" />
               <p className="text-sm font-semibold text-slate-700">Data sertifikat tidak ditemukan</p>
-              <p className="text-xs text-slate-500">
+              <p className="text-sm text-slate-500">
                 Belum ada berkas yang sesuai dengan filter atau kata kunci pencarian saat ini.
               </p>
               {(selectedCategory !== 'ALL' || selectedStatus !== 'ALL' || search.trim() !== '') && (
                 <button
                   type="button"
                   onClick={resetFilters}
-                  className="mt-2 inline-flex items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-3 py-1.5 text-xs font-semibold text-blue-700 hover:bg-blue-50 transition-colors"
+                  className="mt-2 inline-flex items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-3 py-1.5 text-sm font-semibold text-blue-700 hover:bg-blue-50 transition-colors"
                 >
                   <RefreshCw size={12} /> Reset Filter
                 </button>
@@ -838,7 +838,7 @@ export default function SertifikatPage() {
         {detailModal && (
           <div className="space-y-4">
             {detailModal.status === 'DITOLAK' && (
-              <div className="p-3.5 rounded-xl bg-rose-50 border border-rose-200 text-rose-800 text-xs space-y-1">
+              <div className="p-3.5 rounded-xl bg-rose-50 border border-rose-200 text-rose-800 text-sm space-y-1">
                 <div className="flex items-center gap-1.5 font-bold">
                   <XCircle size={15} />
                   <span>Catatan Penolakan oleh Dosen Verifikator:</span>
@@ -847,7 +847,7 @@ export default function SertifikatPage() {
                   {detailModal.alasan_penolakan || 'Dokumen scan tidak terbaca jelas atau nomor registrasi tidak valid.'}
                 </p>
                 {detailModal.catatan_perbaikan && (
-                  <p className="text-slate-600 pl-5 text-[11px] italic">
+                  <p className="text-slate-600 pl-5 text-xs italic">
                     Saran: {detailModal.catatan_perbaikan}
                   </p>
                 )}
@@ -855,7 +855,7 @@ export default function SertifikatPage() {
             )}
 
             {detailModal.status === 'TERVERIFIKASI' && (
-              <div className="p-3 rounded-lg bg-emerald-50 border border-emerald-200 text-emerald-800 text-xs flex items-center gap-2">
+              <div className="p-3 rounded-lg bg-emerald-50 border border-emerald-200 text-emerald-800 text-sm flex items-center gap-2">
                 <CheckCircle2 size={15} className="shrink-0" />
                 <span>
                   Sertifikat telah terverifikasi sah. Berkas terkunci dan tidak dapat diubah tanpa izin prodi.
@@ -863,7 +863,7 @@ export default function SertifikatPage() {
               </div>
             )}
 
-            <div className="p-3.5 rounded-xl bg-slate-50 border border-slate-200 text-xs text-slate-600 space-y-2">
+            <div className="p-3.5 rounded-xl bg-slate-50 border border-slate-200 text-sm text-slate-600 space-y-2">
               <div className="flex justify-between">
                 <span className="text-slate-400">Nama Mahasiswa:</span>
                 <span className="font-semibold text-slate-800">{detailModal.mahasiswa_nama}</span>
@@ -934,7 +934,7 @@ export default function SertifikatPage() {
                 <button
                   type="button"
                   onClick={() => openEditForm(detailModal)}
-                  className="rounded-lg bg-blue-600 px-3.5 py-2 text-xs font-semibold text-white hover:bg-blue-700 transition-colors flex items-center gap-1.5 shadow-xs"
+                  className="rounded-lg bg-blue-600 px-3.5 py-2 text-sm font-semibold text-white hover:bg-blue-700 transition-colors flex items-center gap-1.5 shadow-xs"
                 >
                   <RefreshCw size={13} /> Perbaiki &amp; Ajukan Ulang
                 </button>
@@ -944,14 +944,14 @@ export default function SertifikatPage() {
                   <button
                     type="button"
                     onClick={() => setDeleteTarget(detailModal)}
-                    className="rounded-lg border border-rose-200 bg-rose-50 px-3.5 py-2 text-xs font-semibold text-rose-700 hover:bg-rose-100 transition-colors flex items-center gap-1.5"
+                    className="rounded-lg border border-rose-200 bg-rose-50 px-3.5 py-2 text-sm font-semibold text-rose-700 hover:bg-rose-100 transition-colors flex items-center gap-1.5"
                   >
                     <Trash2 size={13} /> Hapus Draf
                   </button>
                   <button
                     type="button"
                     onClick={() => openEditForm(detailModal)}
-                    className="rounded-lg bg-blue-600 px-3.5 py-2 text-xs font-semibold text-white hover:bg-blue-700 transition-colors flex items-center gap-1.5 shadow-xs"
+                    className="rounded-lg bg-blue-600 px-3.5 py-2 text-sm font-semibold text-white hover:bg-blue-700 transition-colors flex items-center gap-1.5 shadow-xs"
                   >
                     <Edit3 size={13} /> Lanjutkan Draf
                   </button>
@@ -960,7 +960,7 @@ export default function SertifikatPage() {
               <button
                 type="button"
                 onClick={() => setDetailModal(null)}
-                className="rounded-lg border border-slate-200 bg-white px-4 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-50 transition-colors"
+                className="rounded-lg border border-slate-200 bg-white px-4 py-2 text-sm font-semibold text-slate-700 hover:bg-slate-50 transition-colors"
               >
                 Tutup
               </button>
@@ -980,7 +980,7 @@ export default function SertifikatPage() {
       >
         {verifyModal && (
           <div className="space-y-4">
-            <div className="p-3.5 rounded-xl bg-slate-50 border border-slate-200 text-xs text-slate-700 space-y-1.5">
+            <div className="p-3.5 rounded-xl bg-slate-50 border border-slate-200 text-sm text-slate-700 space-y-1.5">
               <div className="font-bold text-slate-900 text-sm">{verifyModal.jenis_sertifikasi}</div>
               <div className="text-slate-500">
                 Oleh: <strong>{verifyModal.mahasiswa_nama}</strong> ({verifyModal.mahasiswa_nim})
@@ -995,7 +995,7 @@ export default function SertifikatPage() {
             </div>
 
             {verifyError && (
-              <div className="p-2.5 rounded-lg bg-rose-50 border border-rose-200 text-rose-700 text-xs flex items-center gap-2">
+              <div className="p-2.5 rounded-lg bg-rose-50 border border-rose-200 text-rose-700 text-sm flex items-center gap-2">
                 <AlertTriangle size={14} className="shrink-0" />
                 <span>{verifyError}</span>
               </div>
@@ -1010,7 +1010,7 @@ export default function SertifikatPage() {
                     setVerifyDecision('TERVERIFIKASI');
                     setVerifyError(null);
                   }}
-                  className={`p-3 rounded-lg border text-xs font-semibold flex items-center justify-center gap-2 transition-all ${
+                  className={`p-3 rounded-lg border text-sm font-semibold flex items-center justify-center gap-2 transition-all ${
                     verifyDecision === 'TERVERIFIKASI'
                       ? 'border-emerald-500 bg-emerald-50 text-emerald-800 ring-2 ring-emerald-200'
                       : 'border-slate-200 text-slate-600 hover:bg-slate-50'
@@ -1025,7 +1025,7 @@ export default function SertifikatPage() {
                     setVerifyDecision('DITOLAK');
                     setVerifyError(null);
                   }}
-                  className={`p-3 rounded-lg border text-xs font-semibold flex items-center justify-center gap-2 transition-all ${
+                  className={`p-3 rounded-lg border text-sm font-semibold flex items-center justify-center gap-2 transition-all ${
                     verifyDecision === 'DITOLAK'
                       ? 'border-rose-500 bg-rose-50 text-rose-800 ring-2 ring-rose-200'
                       : 'border-slate-200 text-slate-600 hover:bg-slate-50'
@@ -1048,7 +1048,7 @@ export default function SertifikatPage() {
                     value={catatanPenolakan}
                     onChange={(e) => setCatatanPenolakan(e.target.value)}
                     placeholder="Contoh: Dokumen scan buram, nomor sertifikat tidak terlacak di pangkalan data penerbit."
-                    className="w-full rounded-lg border border-slate-300 p-2 text-xs text-slate-800 focus:outline-none focus:border-rose-500"
+                    className="w-full rounded-lg border border-slate-300 p-2 text-sm text-slate-800 focus:outline-none focus:border-rose-500"
                     required
                   />
                 </div>
@@ -1061,7 +1061,7 @@ export default function SertifikatPage() {
                     value={catatanPerbaikan}
                     onChange={(e) => setCatatanPerbaikan(e.target.value)}
                     placeholder="Contoh: Silakan unggah ulang scan dokumen asli dengan resolusi minimal 300 DPI."
-                    className="w-full rounded-lg border border-slate-300 p-2 text-xs text-slate-800 focus:outline-none focus:border-blue-500"
+                    className="w-full rounded-lg border border-slate-300 p-2 text-sm text-slate-800 focus:outline-none focus:border-blue-500"
                   />
                 </div>
               </div>
@@ -1071,7 +1071,7 @@ export default function SertifikatPage() {
               <button
                 type="button"
                 onClick={() => setVerifyModal(null)}
-                className="rounded-lg border border-slate-200 bg-white px-4 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-50"
+                className="rounded-lg border border-slate-200 bg-white px-4 py-2 text-sm font-semibold text-slate-700 hover:bg-slate-50"
               >
                 Batal
               </button>
@@ -1079,7 +1079,7 @@ export default function SertifikatPage() {
                 type="button"
                 onClick={submitVerification}
                 disabled={isSaving}
-                className={`rounded-lg px-4 py-2 text-xs font-semibold text-white shadow-xs transition-colors ${
+                className={`rounded-lg px-4 py-2 text-sm font-semibold text-white shadow-xs transition-colors ${
                   verifyDecision === 'TERVERIFIKASI'
                     ? 'bg-emerald-600 hover:bg-emerald-700'
                     : 'bg-rose-600 hover:bg-rose-700'
@@ -1103,7 +1103,7 @@ export default function SertifikatPage() {
       >
         <div className="space-y-4 max-h-[75vh] overflow-y-auto pr-1">
           {rejectionNotice && (
-            <div className="p-3 rounded-lg bg-amber-50 border border-amber-200 text-amber-800 text-xs">
+            <div className="p-3 rounded-lg bg-amber-50 border border-amber-200 text-amber-800 text-sm">
               <p className="font-bold flex items-center gap-1 mb-0.5">
                 <AlertTriangle size={13} /> Catatan Perbaikan Sebelumnya:
               </p>
@@ -1112,7 +1112,7 @@ export default function SertifikatPage() {
           )}
 
           {formError && (
-            <div className="p-2.5 rounded-lg bg-rose-50 border border-rose-200 text-rose-700 text-xs flex items-center gap-2">
+            <div className="p-2.5 rounded-lg bg-rose-50 border border-rose-200 text-rose-700 text-sm flex items-center gap-2">
               <AlertTriangle size={14} className="shrink-0" />
               <span>{formError}</span>
             </div>
@@ -1127,7 +1127,7 @@ export default function SertifikatPage() {
                 onChange={(e) => setMhsNama(e.target.value)}
                 readOnly={isMahasiswa}
                 placeholder="Nama lengkap mahasiswa"
-                className={`w-full rounded-lg border p-2 text-xs text-slate-800 focus:outline-none focus:border-blue-500 ${isMahasiswa ? 'border-slate-200 bg-slate-50' : 'border-slate-300'}`}
+                className={`w-full rounded-lg border p-2 text-sm text-slate-800 focus:outline-none focus:border-blue-500 ${isMahasiswa ? 'border-slate-200 bg-slate-50' : 'border-slate-300'}`}
                 required
               />
             </div>
@@ -1139,7 +1139,7 @@ export default function SertifikatPage() {
                 onChange={(e) => setMhsNim(e.target.value)}
                 readOnly={isMahasiswa}
                 placeholder="Contoh: 220101001"
-                className={`w-full rounded-lg border p-2 text-xs focus:outline-none focus:border-blue-500 ${isMahasiswa ? 'border-slate-200 bg-slate-50 text-slate-600' : 'border-slate-300 text-slate-800'}`}
+                className={`w-full rounded-lg border p-2 text-sm focus:outline-none focus:border-blue-500 ${isMahasiswa ? 'border-slate-200 bg-slate-50 text-slate-600' : 'border-slate-300 text-slate-800'}`}
                 required={!nimFromAccount}
               />
             </div>
@@ -1151,7 +1151,7 @@ export default function SertifikatPage() {
               <select
                 value={kategori}
                 onChange={(e) => setKategori(e.target.value as CertificateCategory)}
-                className="w-full rounded-lg border border-slate-300 p-2 text-xs text-slate-700 bg-white focus:outline-none focus:border-blue-500"
+                className="w-full rounded-lg border border-slate-300 p-2 text-sm text-slate-700 bg-white focus:outline-none focus:border-blue-500"
               >
                 <option value="BAHASA">Bahasa Asing (TOEFL, IELTS, dll)</option>
                 <option value="PROFESI_KOMPETENSI">Profesi &amp; Kompetensi (BNSP, Industri)</option>
@@ -1162,7 +1162,7 @@ export default function SertifikatPage() {
               <select
                 value={angkatan}
                 onChange={(e) => setAngkatan(Number(e.target.value))}
-                className="w-full rounded-lg border border-slate-300 p-2 text-xs text-slate-700 bg-white focus:outline-none focus:border-blue-500"
+                className="w-full rounded-lg border border-slate-300 p-2 text-sm text-slate-700 bg-white focus:outline-none focus:border-blue-500"
               >
                 <option value={2024}>2024</option>
                 <option value={2023}>2023</option>
@@ -1179,7 +1179,7 @@ export default function SertifikatPage() {
               value={jenisSertifikasi}
               onChange={(e) => setJenisSertifikasi(e.target.value)}
               placeholder="Contoh: TOEFL ITP, AWS Certified Cloud Practitioner, Junior Web Developer BNSP"
-              className="w-full rounded-lg border border-slate-300 p-2 text-xs text-slate-800 focus:outline-none focus:border-blue-500"
+              className="w-full rounded-lg border border-slate-300 p-2 text-sm text-slate-800 focus:outline-none focus:border-blue-500"
               required
             />
           </div>
@@ -1192,7 +1192,7 @@ export default function SertifikatPage() {
                 value={lembagaPenerbit}
                 onChange={(e) => setLembagaPenerbit(e.target.value)}
                 placeholder="Contoh: ETS, BNSP, Microsoft"
-                className="w-full rounded-lg border border-slate-300 p-2 text-xs text-slate-800 focus:outline-none focus:border-blue-500"
+                className="w-full rounded-lg border border-slate-300 p-2 text-sm text-slate-800 focus:outline-none focus:border-blue-500"
                 required
               />
             </div>
@@ -1203,7 +1203,7 @@ export default function SertifikatPage() {
                 value={nomorSertifikat}
                 onChange={(e) => setNomorSertifikat(e.target.value)}
                 placeholder="Contoh: FTS-ITP-2024-88912"
-                className="w-full rounded-lg border border-slate-300 p-2 text-xs text-slate-800 font-mono focus:outline-none focus:border-blue-500"
+                className="w-full rounded-lg border border-slate-300 p-2 text-sm text-slate-800 font-mono focus:outline-none focus:border-blue-500"
                 required
               />
             </div>
@@ -1217,7 +1217,7 @@ export default function SertifikatPage() {
                 value={skorLevel}
                 onChange={(e) => setSkorLevel(e.target.value)}
                 placeholder="Contoh: 520, Band 6.5, Kompeten"
-                className="w-full rounded-lg border border-slate-300 p-2 text-xs text-slate-800 focus:outline-none focus:border-blue-500"
+                className="w-full rounded-lg border border-slate-300 p-2 text-sm text-slate-800 focus:outline-none focus:border-blue-500"
                 required
               />
             </div>
@@ -1229,7 +1229,7 @@ export default function SertifikatPage() {
                 value={nilaiNumerik}
                 onChange={(e) => setNilaiNumerik(e.target.value)}
                 placeholder="Contoh: 520"
-                className="w-full rounded-lg border border-slate-300 p-2 text-xs text-slate-800 focus:outline-none focus:border-blue-500"
+                className="w-full rounded-lg border border-slate-300 p-2 text-sm text-slate-800 focus:outline-none focus:border-blue-500"
               />
             </div>
           </div>
@@ -1241,7 +1241,7 @@ export default function SertifikatPage() {
                 type="date"
                 value={tanggalTerbit}
                 onChange={(e) => setTanggalTerbit(e.target.value)}
-                className="w-full rounded-lg border border-slate-300 p-2 text-xs text-slate-800 focus:outline-none focus:border-blue-500"
+                className="w-full rounded-lg border border-slate-300 p-2 text-sm text-slate-800 focus:outline-none focus:border-blue-500"
                 required
               />
             </div>
@@ -1254,7 +1254,7 @@ export default function SertifikatPage() {
                 disabled={isSeumurHidup}
                 value={tanggalKedaluwarsa}
                 onChange={(e) => setTanggalKedaluwarsa(e.target.value)}
-                className={`w-full rounded-lg border border-slate-300 p-2 text-xs text-slate-800 focus:outline-none focus:border-blue-500 ${
+                className={`w-full rounded-lg border border-slate-300 p-2 text-sm text-slate-800 focus:outline-none focus:border-blue-500 ${
                   isSeumurHidup ? 'bg-slate-100 text-slate-400 cursor-not-allowed' : ''
                 }`}
               />
@@ -1292,10 +1292,10 @@ export default function SertifikatPage() {
               />
               <label htmlFor="certFile" className="cursor-pointer block">
                 <Upload className="h-7 w-7 text-blue-600 mx-auto mb-1.5" />
-                <span className="text-xs font-semibold text-blue-600 hover:underline">
+                <span className="text-sm font-semibold text-blue-600 hover:underline">
                   {fileObj ? fileObj.name : 'Pilih dokumen dari perangkat Anda'}
                 </span>
-                <p className="text-[11px] text-slate-400 mt-1">
+                <p className="text-xs text-slate-400 mt-1">
                   {fileObj
                     ? fileObj.dataUrl
                       ? `${(fileObj.size / 1024).toFixed(1)} KB · siap diunggah`
@@ -1304,7 +1304,7 @@ export default function SertifikatPage() {
                 </p>
               </label>
             </div>
-            {fileError && <p className="text-xs text-rose-600 font-medium">{fileError}</p>}
+            {fileError && <p className="text-sm text-rose-600 font-medium">{fileError}</p>}
           </div>
 
           <div className="flex items-center justify-between pt-3 border-t border-slate-100">
@@ -1312,7 +1312,7 @@ export default function SertifikatPage() {
               type="button"
               onClick={() => handleSave('DRAF')}
               disabled={isSaving}
-              className="rounded-lg border border-slate-200 bg-white px-3.5 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-50 transition-colors shadow-2xs"
+              className="rounded-lg border border-slate-200 bg-white px-3.5 py-2 text-sm font-semibold text-slate-700 hover:bg-slate-50 transition-colors shadow-2xs"
             >
               Simpan sebagai Draf
             </button>
@@ -1320,7 +1320,7 @@ export default function SertifikatPage() {
               <button
                 type="button"
                 onClick={() => setFormModalOpen(false)}
-                className="rounded-lg border border-slate-200 bg-white px-3.5 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-50"
+                className="rounded-lg border border-slate-200 bg-white px-3.5 py-2 text-sm font-semibold text-slate-700 hover:bg-slate-50"
               >
                 Batal
               </button>
@@ -1328,7 +1328,7 @@ export default function SertifikatPage() {
                 type="button"
                 onClick={() => handleSave('MENUNGGU')}
                 disabled={isSaving}
-                className="rounded-lg bg-blue-600 px-4 py-2 text-xs font-semibold text-white hover:bg-blue-700 transition-colors shadow-xs"
+                className="rounded-lg bg-blue-600 px-4 py-2 text-sm font-semibold text-white hover:bg-blue-700 transition-colors shadow-xs"
               >
                 {editingCertId ? 'Simpan & Ajukan Ulang' : 'Ajukan untuk Verifikasi'}
               </button>
@@ -1348,7 +1348,7 @@ export default function SertifikatPage() {
       >
         {deleteTarget && (
           <div className="space-y-4">
-            <div className="p-3.5 rounded-xl bg-rose-50 border border-rose-200 text-rose-900 text-xs space-y-1">
+            <div className="p-3.5 rounded-xl bg-rose-50 border border-rose-200 text-rose-900 text-sm space-y-1">
               <p className="font-bold flex items-center gap-1.5">
                 <AlertTriangle size={14} className="text-rose-600 shrink-0" />
                 Tindakan ini tidak dapat dibatalkan
@@ -1363,7 +1363,7 @@ export default function SertifikatPage() {
               <button
                 type="button"
                 onClick={() => setDeleteTarget(null)}
-                className="rounded-lg border border-slate-200 bg-white px-4 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-50"
+                className="rounded-lg border border-slate-200 bg-white px-4 py-2 text-sm font-semibold text-slate-700 hover:bg-slate-50"
               >
                 Batal
               </button>
@@ -1371,7 +1371,7 @@ export default function SertifikatPage() {
                 type="button"
                 onClick={confirmDeleteCertificate}
                 disabled={isSaving}
-                className="rounded-lg bg-rose-600 px-4 py-2 text-xs font-semibold text-white hover:bg-rose-700 transition-colors inline-flex items-center gap-1.5 shadow-xs"
+                className="rounded-lg bg-rose-600 px-4 py-2 text-sm font-semibold text-white hover:bg-rose-700 transition-colors inline-flex items-center gap-1.5 shadow-xs"
               >
                 <Trash2 size={13} /> Hapus Draf
               </button>

@@ -90,12 +90,12 @@ export default function RetensiPelanggaranPage() {
       <div className="p-8 rounded-xl border border-rose-200 bg-rose-50 text-center max-w-xl mx-auto my-12 space-y-4">
         <Lock className="h-10 w-10 text-rose-500 mx-auto" />
         <h3 className="text-lg font-bold text-rose-900">Akses Terbatas</h3>
-        <p className="text-xs sm:text-sm text-rose-700">
+        <p className="text-sm text-rose-700">
           Log Retensi &amp; Penghapusan Data Pelanggaran hanya dapat diakses oleh Ketua Program Studi (Kaprodi).
         </p>
         <Link
           href="/dashboard"
-          className="inline-flex items-center gap-2 rounded-lg border border-rose-200 bg-white px-4 py-2 text-xs font-semibold text-rose-700 hover:bg-rose-100/50"
+          className="inline-flex items-center gap-2 rounded-lg border border-rose-200 bg-white px-4 py-2 text-sm font-semibold text-rose-700 hover:bg-rose-100/50"
         >
           <ArrowLeft className="h-4 w-4" />
           <span>Kembali ke Dashboard</span>
@@ -109,14 +109,14 @@ export default function RetensiPelanggaranPage() {
       key: 'tanggal',
       header: 'Waktu Hapus',
       render: (row: ViolationRetentionLog) => (
-        <span className="font-mono text-xs font-bold text-slate-800">{row.tanggal_hapus}</span>
+        <span className="font-mono text-sm font-bold text-slate-800">{row.tanggal_hapus}</span>
       ),
     },
     {
       key: 'alasan',
       header: 'Status SIAKAD',
       render: (row: ViolationRetentionLog) => (
-        <span className="text-[11px] font-bold bg-purple-50 text-purple-700 border border-purple-200 px-2 py-0.5 rounded">
+        <span className="text-xs font-bold bg-purple-50 text-purple-700 border border-purple-200 px-2 py-0.5 rounded">
           {row.alasan_status}
         </span>
       ),
@@ -134,14 +134,14 @@ export default function RetensiPelanggaranPage() {
       key: 'operator',
       header: 'Otorisator',
       render: (row: ViolationRetentionLog) => (
-        <span className="text-xs text-slate-700 font-semibold">{row.operator}</span>
+        <span className="text-sm text-slate-700 font-semibold">{row.operator}</span>
       ),
     },
     {
       key: 'audit',
       header: 'Catatan Audit',
       render: (row: ViolationRetentionLog) => (
-        <p className="text-xs text-slate-600 max-w-md">{row.catatan_audit}</p>
+        <p className="text-sm text-slate-600 max-w-md">{row.catatan_audit}</p>
       ),
     },
   ];
@@ -150,7 +150,7 @@ export default function RetensiPelanggaranPage() {
     <div className="space-y-6">
       <InlineAlert message={pageError} onDismiss={() => setPageError(null)} />
 
-      <div className="flex items-center gap-2 text-xs font-semibold text-slate-500">
+      <div className="flex items-center gap-2 text-sm font-semibold text-slate-500">
         <Link href="/dashboard/pelanggaran" className="hover:text-blue-600 flex items-center gap-1">
           <ArrowLeft className="h-3.5 w-3.5" />
           <span>Kembali ke Data Pelanggaran</span>
@@ -165,14 +165,14 @@ export default function RetensiPelanggaranPage() {
             <button
               onClick={handleRunRetentionSync}
               disabled={isProcessing}
-              className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-3.5 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-50 shadow-xs transition-colors disabled:opacity-60"
+              className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-3.5 py-2 text-sm font-semibold text-slate-700 hover:bg-slate-50 shadow-xs transition-colors disabled:opacity-60"
             >
               <RefreshCw className={`h-4 w-4 ${isProcessing ? 'animate-spin' : ''}`} />
               <span>{isProcessing ? 'Memeriksa SIAKAD...' : 'Sinkronisasi SIAKAD'}</span>
             </button>
             <button
               onClick={() => setShowPurgeModal(true)}
-              className="inline-flex items-center gap-1.5 rounded-lg bg-rose-600 px-3.5 py-2 text-xs font-semibold text-white hover:bg-rose-700 shadow-xs transition-colors"
+              className="inline-flex items-center gap-1.5 rounded-lg bg-rose-600 px-3.5 py-2 text-sm font-semibold text-white hover:bg-rose-700 shadow-xs transition-colors"
             >
               <Trash2 className="h-4 w-4" />
               <span>Hapus Data Non-Aktif</span>
@@ -182,7 +182,7 @@ export default function RetensiPelanggaranPage() {
       />
 
       {toastMsg && (
-        <div className="p-3.5 rounded-xl bg-emerald-50 border border-emerald-200 text-emerald-900 text-xs sm:text-sm flex items-center justify-between shadow-xs">
+        <div className="p-3.5 rounded-xl bg-emerald-50 border border-emerald-200 text-emerald-900 text-sm flex items-center justify-between shadow-xs">
           <div className="flex items-center gap-2">
             <CheckCircle2 className="h-4 w-4 text-emerald-600 flex-shrink-0" />
             <span>{toastMsg}</span>
@@ -192,7 +192,7 @@ export default function RetensiPelanggaranPage() {
       )}
 
       {/* Compact Policy Summary Strip */}
-      <div className="grid grid-cols-1 md:grid-cols-3 gap-3 text-xs">
+      <div className="grid grid-cols-1 md:grid-cols-3 gap-3 text-sm">
         <div className="rounded-xl border border-slate-200 bg-white p-3.5 flex items-center gap-2.5 shadow-xs">
           <ShieldAlert className="h-4 w-4 text-rose-600 shrink-0" />
           <span><strong>Lulus / Keluar:</strong> Data &amp; lampiran dihapus permanen</span>
@@ -214,7 +214,7 @@ export default function RetensiPelanggaranPage() {
             <ShieldCheck className="h-4 w-4 text-slate-700" />
             <span>Riwayat Penghapusan Data Permanen</span>
           </h3>
-          <span className="text-xs font-semibold text-slate-500">{logs.length} Catatan</span>
+          <span className="text-sm font-semibold text-slate-500">{logs.length} Catatan</span>
         </div>
         <DataTable
           data={logs}
@@ -229,8 +229,8 @@ export default function RetensiPelanggaranPage() {
         onClose={() => setShowPurgeModal(false)}
         title="Hapus Permanen Data Mahasiswa Non-Aktif"
       >
-        <div className="space-y-4 text-xs sm:text-sm">
-          <p className="text-xs text-slate-600">
+        <div className="space-y-4 text-sm">
+          <p className="text-sm text-slate-600">
             Hapus permanen seluruh catatan pelanggaran dan lampiran mahasiswa yang sudah tidak aktif di SIAKAD. Log audit hanya menyimpan hash anonim tanpa isi kasus.
           </p>
 
@@ -242,7 +242,7 @@ export default function RetensiPelanggaranPage() {
               onChange={(e) => setPurgeNim(e.target.value)}
               list="violation-nims"
               placeholder="Contoh: 220101088"
-              className="w-full rounded-lg border border-slate-300 p-2 text-xs"
+              className="w-full rounded-lg border border-slate-300 p-2 text-sm"
             />
             <datalist id="violation-nims">
               {violations.map((v) => (
@@ -258,7 +258,7 @@ export default function RetensiPelanggaranPage() {
             <select
               value={purgeStatus}
               onChange={(e) => setPurgeStatus(e.target.value as typeof purgeStatus)}
-              className="w-full rounded-lg border border-slate-300 p-2 text-xs"
+              className="w-full rounded-lg border border-slate-300 p-2 text-sm"
             >
               <option value="LULUS">Lulus</option>
               <option value="MENGUNDURKAN_DIRI">Mengundurkan Diri</option>
@@ -269,13 +269,13 @@ export default function RetensiPelanggaranPage() {
           <div className="flex justify-end gap-2 pt-3 border-t border-slate-100">
             <button
               onClick={() => setShowPurgeModal(false)}
-              className="px-3 py-2 rounded-lg border border-slate-300 text-slate-700 text-xs font-semibold hover:bg-slate-50"
+              className="px-3 py-2 rounded-lg border border-slate-300 text-slate-700 text-sm font-semibold hover:bg-slate-50"
             >
               Batal
             </button>
             <button
               onClick={handlePurgeSubmit}
-              className="px-4 py-2 rounded-lg bg-rose-600 text-white text-xs font-semibold hover:bg-rose-700"
+              className="px-4 py-2 rounded-lg bg-rose-600 text-white text-sm font-semibold hover:bg-rose-700"
             >
               Hapus Permanen &amp; Catat Log
             </button>

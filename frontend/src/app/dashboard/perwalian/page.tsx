@@ -582,8 +582,8 @@ export default function LaporanPerwalianPage() {
       header: 'Kelas & Angkatan',
       render: (row: ClassPerwalianReport) => (
         <div className="space-y-0.5">
-          <span className="font-bold text-slate-800 text-xs sm:text-sm">{row.kelas}</span>
-          <p className="text-[11px] text-slate-500">Angkatan {row.angkatan} • {row.tahun_akademik} {row.semester}</p>
+          <span className="font-bold text-slate-800 text-sm">{row.kelas}</span>
+          <p className="text-xs text-slate-500">Angkatan {row.angkatan} • {row.tahun_akademik} {row.semester}</p>
         </div>
       ),
     },
@@ -592,8 +592,8 @@ export default function LaporanPerwalianPage() {
       header: 'Ketua Kelas',
       render: (row: ClassPerwalianReport) => (
         <div className="space-y-0.5">
-          <p className="text-xs font-semibold text-slate-800">{row.ketua_kelas_nama}</p>
-          <p className="text-[11px] text-slate-500 font-mono">NIM: {row.ketua_kelas_nim}</p>
+          <p className="text-sm font-semibold text-slate-800">{row.ketua_kelas_nama}</p>
+          <p className="text-xs text-slate-500 font-mono">NIM: {row.ketua_kelas_nim}</p>
         </div>
       ),
     },
@@ -602,10 +602,10 @@ export default function LaporanPerwalianPage() {
       header: 'Dosen Wali Pembina',
       render: (row: ClassPerwalianReport) => (
         row.dosen_wali_id ? (
-          <span className="text-xs font-medium text-slate-700">{row.dosen_wali_nama || row.dosen_wali_id}</span>
+          <span className="text-sm font-medium text-slate-700">{row.dosen_wali_nama || row.dosen_wali_id}</span>
         ) : (
           <div className="flex flex-col items-start gap-1">
-            <span className="inline-flex items-center gap-1 text-[10px] font-bold text-rose-700 bg-rose-50 border border-rose-200 px-2 py-0.5 rounded-full">
+            <span className="inline-flex items-center gap-1 text-xs font-bold text-rose-700 bg-rose-50 border border-rose-200 px-2 py-0.5 rounded-full">
               <AlertCircle className="h-3 w-3" />
               Belum ada Dosen Wali
             </span>
@@ -618,12 +618,12 @@ export default function LaporanPerwalianPage() {
       header: 'Mahasiswa Perlu Perhatian',
       render: (row: ClassPerwalianReport) => (
         row.mahasiswa_perhatian.length > 0 ? (
-          <span className="inline-flex items-center gap-1 text-[11px] font-bold text-amber-700 bg-amber-50 border border-amber-200 px-2 py-0.5 rounded-full">
+          <span className="inline-flex items-center gap-1 text-xs font-bold text-amber-700 bg-amber-50 border border-amber-200 px-2 py-0.5 rounded-full">
             <AlertTriangle className="h-3 w-3" />
             {row.mahasiswa_perhatian.length} Mahasiswa
           </span>
         ) : (
-          <span className="text-[11px] text-slate-400">Nihil</span>
+          <span className="text-xs text-slate-400">Nihil</span>
         )
       ),
     },
@@ -639,7 +639,7 @@ export default function LaporanPerwalianPage() {
         <div className="flex items-center gap-1.5 flex-wrap">
           <button
             onClick={() => setSelectedReport(row)}
-            className="p-1.5 rounded-lg border border-slate-200 text-slate-600 hover:bg-slate-50 text-xs font-semibold flex items-center gap-1 transition-colors"
+            className="p-1.5 rounded-lg border border-slate-200 text-slate-600 hover:bg-slate-50 text-sm font-semibold flex items-center gap-1 transition-colors"
             title="Lihat Detail Laporan"
           >
             <Eye className="h-3.5 w-3.5" />
@@ -648,7 +648,7 @@ export default function LaporanPerwalianPage() {
           {(row.status === 'DRAF' || row.status === 'BELUM' || row.status === 'REVISI') && isKetuaKelas && (
             <button
               onClick={() => handleOpenEditClassReport(row)}
-              className="p-1.5 rounded-lg border border-blue-200 bg-blue-50 text-blue-700 hover:bg-blue-100 text-xs font-semibold flex items-center gap-1 transition-colors"
+              className="p-1.5 rounded-lg border border-blue-200 bg-blue-50 text-blue-700 hover:bg-blue-100 text-sm font-semibold flex items-center gap-1 transition-colors"
               title={row.status === 'REVISI' ? 'Perbaiki sesuai catatan Dosen Wali lalu kirim ulang' : 'Lanjutkan atau Kirim Laporan'}
             >
               <Pencil className="h-3.5 w-3.5" />
@@ -662,7 +662,7 @@ export default function LaporanPerwalianPage() {
                 setVerifyError(null);
                 setShowVerifyModal(true);
               }}
-              className="p-1.5 rounded-lg bg-emerald-600 text-white hover:bg-emerald-700 text-xs font-semibold flex items-center gap-1 shadow-xs transition-colors"
+              className="p-1.5 rounded-lg bg-emerald-600 text-white hover:bg-emerald-700 text-sm font-semibold flex items-center gap-1 shadow-xs transition-colors"
               title="Tinjau Laporan"
             >
               <FileCheck className="h-3.5 w-3.5" />
@@ -676,7 +676,7 @@ export default function LaporanPerwalianPage() {
                 setSelectedAdvisorKey(row.dosen_wali_id || '');
                 setAssignError(null);
               }}
-              className={`p-1.5 rounded-lg border text-xs font-semibold flex items-center gap-1 transition-colors ${
+              className={`p-1.5 rounded-lg border text-sm font-semibold flex items-center gap-1 transition-colors ${
                 row.dosen_wali_id
                   ? 'border-slate-200 bg-white text-slate-700 hover:bg-slate-50'
                   : 'border-rose-200 bg-rose-50 text-rose-700 hover:bg-rose-100'
@@ -688,7 +688,7 @@ export default function LaporanPerwalianPage() {
             </button>
           )}
           {row.status === 'TERVERIFIKASI' && (
-            <span className="inline-flex items-center gap-1 text-[10px] font-semibold text-emerald-700 bg-emerald-50 border border-emerald-200 px-2 py-1 rounded-lg">
+            <span className="inline-flex items-center gap-1 text-xs font-semibold text-emerald-700 bg-emerald-50 border border-emerald-200 px-2 py-1 rounded-lg">
               <Lock className="h-3 w-3" />
               Terkunci
             </span>
@@ -705,10 +705,10 @@ export default function LaporanPerwalianPage() {
       header: 'Sesi & Kelas',
       render: (row: DosenWaliSessionReport) => (
         <div className="space-y-0.5">
-          <span className="font-bold text-slate-800 text-xs sm:text-sm">
+          <span className="font-bold text-slate-800 text-sm">
             {row.sesi.replace('_', ' ')}
           </span>
-          <p className="text-[11px] text-slate-500">Kelas: <strong className="text-slate-700">{row.kelas}</strong> ({row.tahun_akademik})</p>
+          <p className="text-xs text-slate-500">Kelas: <strong className="text-slate-700">{row.kelas}</strong> ({row.tahun_akademik})</p>
         </div>
       ),
     },
@@ -716,14 +716,14 @@ export default function LaporanPerwalianPage() {
       key: 'dosen',
       header: 'Dosen Wali',
       render: (row: DosenWaliSessionReport) => (
-        <span className="text-xs font-medium text-slate-700">{row.dosen_wali_nama || <span className="text-slate-400">Belum ditetapkan</span>}</span>
+        <span className="text-sm font-medium text-slate-700">{row.dosen_wali_nama || <span className="text-slate-400">Belum ditetapkan</span>}</span>
       ),
     },
     {
       key: 'tanggal',
       header: 'Tanggal Sesi',
       render: (row: DosenWaliSessionReport) => (
-        <span className="text-xs text-slate-700 font-medium">{formatDate(row.tanggal_sesi)}</span>
+        <span className="text-sm text-slate-700 font-medium">{formatDate(row.tanggal_sesi)}</span>
       ),
     },
     {
@@ -733,10 +733,10 @@ export default function LaporanPerwalianPage() {
         const rate = row.total_mahasiswa > 0 ? Math.round((row.hadir_mahasiswa / row.total_mahasiswa) * 100) : 0;
         return (
           <div className="space-y-0.5">
-            <span className="text-xs font-bold text-emerald-700">
+            <span className="text-sm font-bold text-emerald-700">
               {row.hadir_mahasiswa} / {row.total_mahasiswa} Hadir
             </span>
-            <p className="text-[10px] text-slate-500">
+            <p className="text-xs text-slate-500">
               ({rate}% Tingkat Kehadiran)
             </p>
           </div>
@@ -748,8 +748,8 @@ export default function LaporanPerwalianPage() {
       header: 'Topik Bahasan & Rekomendasi',
       render: (row: DosenWaliSessionReport) => (
         <div className="space-y-0.5 max-w-sm">
-          <p className="text-xs font-semibold text-slate-800 line-clamp-1">{row.topik_bahasan}</p>
-          <p className="text-[11px] text-slate-500 line-clamp-1">{row.rekomendasi}</p>
+          <p className="text-sm font-semibold text-slate-800 line-clamp-1">{row.topik_bahasan}</p>
+          <p className="text-xs text-slate-500 line-clamp-1">{row.rekomendasi}</p>
         </div>
       ),
     },
@@ -764,7 +764,7 @@ export default function LaporanPerwalianPage() {
       render: (row: DosenWaliSessionReport) => (
         <button
           onClick={() => setSelectedSession(row)}
-          className="p-1.5 rounded-lg border border-slate-200 text-slate-600 hover:bg-slate-50 text-xs font-semibold flex items-center gap-1 transition-colors"
+          className="p-1.5 rounded-lg border border-slate-200 text-slate-600 hover:bg-slate-50 text-sm font-semibold flex items-center gap-1 transition-colors"
         >
           <Eye className="h-3.5 w-3.5" />
           <span>Lihat Notulen</span>
@@ -778,14 +778,14 @@ export default function LaporanPerwalianPage() {
       <div className="p-8 rounded-xl border border-rose-200 bg-rose-50 text-center max-w-2xl mx-auto my-12 space-y-4">
         <Lock className="h-12 w-12 text-rose-500 mx-auto" />
         <h3 className="text-lg font-bold text-rose-900">Akses Dibatasi — Khusus Peran Perwalian</h3>
-        <p className="text-xs sm:text-sm text-rose-700 leading-relaxed">
+        <p className="text-sm text-rose-700 leading-relaxed">
           Halaman <strong>Laporan Perwalian</strong> hanya dapat diakses oleh <strong>Ketua Kelas</strong>,{' '}
           <strong>Dosen Wali</strong>, dan <strong>Kaprodi</strong>. Peran Anda saat ini tidak memiliki kewenangan pada layanan ini.
         </p>
         <div className="pt-2">
           <Link
             href="/dashboard"
-            className="inline-flex items-center gap-2 rounded-lg bg-blue-600 px-4 py-2 text-xs font-semibold text-white hover:bg-blue-700 transition-colors"
+            className="inline-flex items-center gap-2 rounded-lg bg-blue-600 px-4 py-2 text-sm font-semibold text-white hover:bg-blue-700 transition-colors"
           >
             <ArrowLeft className="h-4 w-4" />
             Kembali ke Dashboard Utama
@@ -808,7 +808,7 @@ export default function LaporanPerwalianPage() {
             {canViewRecap && (
               <Link
                 href="/dashboard/perwalian/rekap"
-                className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-3.5 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-50 shadow-xs transition-colors"
+                className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-3.5 py-2 text-sm font-semibold text-slate-700 hover:bg-slate-50 shadow-xs transition-colors"
               >
                 <PieChart className="h-4 w-4 text-blue-600" />
                 <span>Rekap & Analisis Isu</span>
@@ -818,14 +818,14 @@ export default function LaporanPerwalianPage() {
               <>
                 <button
                   onClick={() => handleExportScoped('PDF')}
-                  className="inline-flex items-center gap-1.5 rounded-lg border border-rose-200 bg-white px-3.5 py-2 text-xs font-semibold text-rose-700 hover:bg-rose-50 shadow-xs transition-colors"
+                  className="inline-flex items-center gap-1.5 rounded-lg border border-rose-200 bg-white px-3.5 py-2 text-sm font-semibold text-rose-700 hover:bg-rose-50 shadow-xs transition-colors"
                 >
                   <Printer className="h-4 w-4 text-rose-600" />
                   <span>Ekspor PDF Bimbingan</span>
                 </button>
                 <button
                   onClick={() => handleExportScoped('WORD')}
-                  className="inline-flex items-center gap-1.5 rounded-lg border border-blue-200 bg-white px-3.5 py-2 text-xs font-semibold text-blue-700 hover:bg-blue-50 shadow-xs transition-colors"
+                  className="inline-flex items-center gap-1.5 rounded-lg border border-blue-200 bg-white px-3.5 py-2 text-sm font-semibold text-blue-700 hover:bg-blue-50 shadow-xs transition-colors"
                 >
                   <FileDown className="h-4 w-4 text-blue-600" />
                   <span>Ekspor Word Bimbingan</span>
@@ -835,7 +835,7 @@ export default function LaporanPerwalianPage() {
             {isKetuaKelas && !currentPeriodReport && (
               <button
                 onClick={handleOpenNewClassReport}
-                className="inline-flex items-center gap-1.5 rounded-lg bg-blue-600 px-4 py-2 text-xs font-semibold text-white hover:bg-blue-700 shadow-xs transition-colors"
+                className="inline-flex items-center gap-1.5 rounded-lg bg-blue-600 px-4 py-2 text-sm font-semibold text-white hover:bg-blue-700 shadow-xs transition-colors"
               >
                 <Plus className="h-4 w-4" />
                 <span>Isi Laporan Ketua Kelas</span>
@@ -844,14 +844,14 @@ export default function LaporanPerwalianPage() {
             {isKetuaKelas && currentPeriodReport && canContinueCurrent && (
               <button
                 onClick={() => handleOpenEditClassReport(currentPeriodReport)}
-                className="inline-flex items-center gap-1.5 rounded-lg bg-blue-600 px-4 py-2 text-xs font-semibold text-white hover:bg-blue-700 shadow-xs transition-colors"
+                className="inline-flex items-center gap-1.5 rounded-lg bg-blue-600 px-4 py-2 text-sm font-semibold text-white hover:bg-blue-700 shadow-xs transition-colors"
               >
                 {currentPeriodReport.status === 'REVISI' ? <RotateCcw className="h-4 w-4" /> : <FileText className="h-4 w-4" />}
                 <span>{currentPeriodReport.status === 'REVISI' ? 'Perbaiki Laporan Semester Ini' : 'Lanjutkan Draf Laporan'}</span>
               </button>
             )}
             {isKetuaKelas && currentPeriodReport && !canContinueCurrent && (
-              <span className="inline-flex items-center gap-1.5 rounded-lg border border-emerald-200 bg-emerald-50 px-3 py-2 text-xs font-semibold text-emerald-700">
+              <span className="inline-flex items-center gap-1.5 rounded-lg border border-emerald-200 bg-emerald-50 px-3 py-2 text-sm font-semibold text-emerald-700">
                 <CheckCircle2 className="h-4 w-4" />
                 {currentPeriodReport.status === 'TERKIRIM'
                   ? 'Laporan semester ini sedang ditinjau Dosen Wali'
@@ -865,7 +865,7 @@ export default function LaporanPerwalianPage() {
                   if (today && !formSessTanggal) setFormSessTanggal(toISODate(today));
                   setShowCreateSessionModal(true);
                 }}
-                className="inline-flex items-center gap-1.5 rounded-lg bg-emerald-600 px-4 py-2 text-xs font-semibold text-white hover:bg-emerald-700 shadow-xs transition-colors"
+                className="inline-flex items-center gap-1.5 rounded-lg bg-emerald-600 px-4 py-2 text-sm font-semibold text-white hover:bg-emerald-700 shadow-xs transition-colors"
               >
                 <Plus className="h-4 w-4" />
                 <span>Catat Sesi Bimbingan</span>
@@ -882,7 +882,7 @@ export default function LaporanPerwalianPage() {
       {isKetuaKelas && period && !loading && !loadError && !currentPeriodReport && (
         <div className="flex items-start gap-3 rounded-xl border border-amber-200 bg-amber-50 p-4 text-amber-900">
           <AlertTriangle className="h-5 w-5 shrink-0 text-amber-600" />
-          <div className="text-xs sm:text-sm">
+          <div className="text-sm">
             <p className="font-semibold">Laporan perwalian {period.label} belum diisi.</p>
             <p className="mt-0.5 text-amber-800">Isi kondisi kelas lalu kirim ke Dosen Wali agar kelas Anda tercatat di rekap prodi.</p>
           </div>
@@ -891,7 +891,7 @@ export default function LaporanPerwalianPage() {
       {isKetuaKelas && currentPeriodReport && (currentPeriodReport.status === 'DRAF' || currentPeriodReport.status === 'REVISI') && (
         <div className="flex items-start gap-3 rounded-xl border border-amber-200 bg-amber-50 p-4 text-amber-900">
           <RotateCcw className="h-5 w-5 shrink-0 text-amber-600" />
-          <div className="text-xs sm:text-sm">
+          <div className="text-sm">
             <p className="font-semibold">
               {currentPeriodReport.status === 'REVISI'
                 ? 'Laporan dikembalikan Dosen Wali untuk diperbaiki.'
@@ -905,7 +905,7 @@ export default function LaporanPerwalianPage() {
       )}
 
       {reminderToast && (
-        <div className="p-3.5 rounded-xl bg-blue-50 border border-blue-200 text-blue-900 text-xs sm:text-sm flex items-center justify-between shadow-xs">
+        <div className="p-3.5 rounded-xl bg-blue-50 border border-blue-200 text-blue-900 text-sm flex items-center justify-between shadow-xs">
           <div className="flex items-center gap-2.5">
             <CheckCircle className="h-4 w-4 text-blue-600 flex-shrink-0" />
             <span className="font-medium">{reminderToast}</span>
@@ -954,7 +954,7 @@ export default function LaporanPerwalianPage() {
             }`}
           >
             <span>Laporan Ketua Kelas</span>
-            <span className="text-[11px] px-2 py-0.5 rounded-full bg-slate-100 text-slate-700">
+            <span className="text-xs px-2 py-0.5 rounded-full bg-slate-100 text-slate-700">
               {classReports.length}
             </span>
           </button>
@@ -968,7 +968,7 @@ export default function LaporanPerwalianPage() {
               }`}
             >
               <span>Sesi Bimbingan Dosen Wali</span>
-              <span className="text-[11px] px-2 py-0.5 rounded-full bg-slate-100 text-slate-700">
+              <span className="text-xs px-2 py-0.5 rounded-full bg-slate-100 text-slate-700">
                 {dosenSessions.length}
               </span>
             </button>
@@ -984,7 +984,7 @@ export default function LaporanPerwalianPage() {
             >
               <span>Monitoring Kepatuhan & Tenggat</span>
               {classReports.filter((r) => r.status !== 'TERVERIFIKASI').length > 0 && (
-                <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-amber-100 text-amber-800 border border-amber-200">
+                <span className="text-xs font-bold px-2 py-0.5 rounded-full bg-amber-100 text-amber-800 border border-amber-200">
                   {classReports.filter((r) => r.status !== 'TERVERIFIKASI').length} Belum Lengkap
                 </span>
               )}
@@ -998,14 +998,14 @@ export default function LaporanPerwalianPage() {
         <div className="space-y-4">
           <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 bg-white p-4 rounded-xl border border-slate-200">
             <div className="flex items-center gap-2 flex-wrap">
-              <span className="text-xs font-semibold text-slate-500 flex items-center gap-1">
+              <span className="text-sm font-semibold text-slate-500 flex items-center gap-1">
                 <Filter className="h-3.5 w-3.5" />
                 Filter:
               </span>
               <select
                 value={selectedAngkatan}
                 onChange={(e) => setSelectedAngkatan(e.target.value)}
-                className="rounded-lg border border-slate-300 p-1.5 text-xs text-slate-700 bg-white"
+                className="rounded-lg border border-slate-300 p-1.5 text-sm text-slate-700 bg-white"
               >
                 <option value="ALL">Semua Angkatan</option>
                 <option value="2022">Angkatan 2022</option>
@@ -1016,7 +1016,7 @@ export default function LaporanPerwalianPage() {
               <select
                 value={selectedStatus}
                 onChange={(e) => setSelectedStatus(e.target.value)}
-                className="rounded-lg border border-slate-300 p-1.5 text-xs text-slate-700 bg-white"
+                className="rounded-lg border border-slate-300 p-1.5 text-sm text-slate-700 bg-white"
               >
                 <option value="ALL">Semua Status</option>
                 <option value="TERVERIFIKASI">Terverifikasi</option>
@@ -1025,7 +1025,7 @@ export default function LaporanPerwalianPage() {
                 {!isDosenWali && <option value="DRAF">Draf</option>}
               </select>
             </div>
-            <p className="text-xs text-slate-500">
+            <p className="text-sm text-slate-500">
               Menampilkan <strong>{filteredClassReports.length}</strong> laporan kelas
             </p>
           </div>
@@ -1062,13 +1062,13 @@ export default function LaporanPerwalianPage() {
           <div className="rounded-xl border border-blue-200 bg-gradient-to-r from-blue-50 to-indigo-50/40 p-6 shadow-xs">
             <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
               <div>
-                <span className="text-[11px] font-bold uppercase tracking-wider text-blue-700 bg-white border border-blue-200 px-2.5 py-1 rounded-full">
+                <span className="text-xs font-bold uppercase tracking-wider text-blue-700 bg-white border border-blue-200 px-2.5 py-1 rounded-full">
                   Periode {period?.label ?? 'semester berjalan'}
                 </span>
                 <h3 className="text-lg font-bold text-slate-900 mt-2">
                   Tenggat Pelaporan Perwalian Tengah Semester
                 </h3>
-                <p className="text-xs text-slate-600 mt-1 max-w-2xl">
+                <p className="text-sm text-slate-600 mt-1 max-w-2xl">
                   {deadlineISO ? (
                     <>
                       Batas akhir penyampaian laporan Ketua Kelas dan verifikasi Dosen Wali adalah{' '}
@@ -1089,7 +1089,7 @@ export default function LaporanPerwalianPage() {
                 <button
                   onClick={handleSendBroadcastReminder}
                   disabled={sendingReminder !== null}
-                  className="inline-flex items-center gap-1.5 px-4 py-2.5 rounded-lg bg-blue-600 text-white hover:bg-blue-700 disabled:opacity-60 disabled:cursor-not-allowed text-xs font-semibold shadow-xs transition-colors"
+                  className="inline-flex items-center gap-1.5 px-4 py-2.5 rounded-lg bg-blue-600 text-white hover:bg-blue-700 disabled:opacity-60 disabled:cursor-not-allowed text-sm font-semibold shadow-xs transition-colors"
                 >
                   <Send className="h-4 w-4" />
                   <span>{sendingReminder === 'ALL' ? 'Mengirim pengingat…' : 'Kirim Pengingat ke Semua Kelas Belum Selesai'}</span>
@@ -1103,14 +1103,14 @@ export default function LaporanPerwalianPage() {
             <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 border-b border-slate-100 pb-4">
               <div>
                 <h3 className="text-base font-bold text-slate-900">Matriks Kepatuhan Pengisian Laporan Perwalian</h3>
-                <p className="text-xs text-slate-500 mt-0.5">
+                <p className="text-sm text-slate-500 mt-0.5">
                   Monitoring kesiapan laporan per kelas, peran dosen wali, serta status verifikasi akhir.
                 </p>
               </div>
             </div>
 
             <div className="overflow-x-auto">
-              <table className="w-full text-left text-xs border border-slate-200 rounded-lg">
+              <table className="w-full text-left text-sm border border-slate-200 rounded-lg">
                 <thead className="bg-slate-50 text-slate-700 font-bold border-b border-slate-200">
                   <tr>
                     <th className="p-3">Kelas & Angkatan</th>
@@ -1143,11 +1143,11 @@ export default function LaporanPerwalianPage() {
                         {(() => {
                           const count = periodSessions.filter((s) => s.kelas === r.kelas).length;
                           return count > 0 ? (
-                            <span className="font-semibold text-emerald-700 bg-emerald-50 border border-emerald-200 px-2 py-0.5 rounded-full text-[11px]">
+                            <span className="font-semibold text-emerald-700 bg-emerald-50 border border-emerald-200 px-2 py-0.5 rounded-full text-xs">
                               Terselenggara ({count} Sesi)
                             </span>
                           ) : (
-                            <span className="font-semibold text-amber-700 bg-amber-50 border border-amber-200 px-2 py-0.5 rounded-full text-[11px]">
+                            <span className="font-semibold text-amber-700 bg-amber-50 border border-amber-200 px-2 py-0.5 rounded-full text-xs">
                               Belum ada sesi
                             </span>
                           );
@@ -1155,13 +1155,13 @@ export default function LaporanPerwalianPage() {
                       </td>
                       <td className="p-3 text-right">
                         {r.status === 'TERVERIFIKASI' ? (
-                          <span className="text-[11px] text-slate-400">Selesai</span>
+                          <span className="text-xs text-slate-400">Selesai</span>
                         ) : (
                           <button
                             onClick={() => handleSendReminder(r)}
                             disabled={sendingReminder !== null}
                             title={r.pengingat_terakhir_at ? `Terakhir: ${formatDateTime(r.pengingat_terakhir_at)}` : undefined}
-                            className="inline-flex items-center gap-1 px-3 py-1.5 rounded-lg border border-blue-200 bg-blue-50 text-blue-700 hover:bg-blue-100 disabled:opacity-60 disabled:cursor-not-allowed text-[11px] font-semibold transition-colors"
+                            className="inline-flex items-center gap-1 px-3 py-1.5 rounded-lg border border-blue-200 bg-blue-50 text-blue-700 hover:bg-blue-100 disabled:opacity-60 disabled:cursor-not-allowed text-xs font-semibold transition-colors"
                           >
                             <Send className="h-3 w-3" />
                             <span>{sendingReminder === r.id ? 'Mengirim…' : r.jumlah_pengingat ? 'Ingatkan Lagi' : 'Kirim Pengingat'}</span>
@@ -1182,7 +1182,7 @@ export default function LaporanPerwalianPage() {
               <span>Riwayat Pengingat</span>
             </h3>
             <div className="overflow-x-auto">
-              <table className="w-full text-left text-xs border border-slate-200 rounded-lg">
+              <table className="w-full text-left text-sm border border-slate-200 rounded-lg">
                 <thead className="bg-slate-50 text-slate-700 font-bold border-b border-slate-200">
                   <tr>
                     <th className="p-2.5">Pengingat Terakhir</th>
@@ -1200,12 +1200,12 @@ export default function LaporanPerwalianPage() {
                   )}
                   {reminderHistory.map((r) => (
                     <tr key={r.id} className="hover:bg-slate-50/50">
-                      <td className="p-2.5 font-mono text-[11px] text-slate-500">{formatDateTime(r.pengingat_terakhir_at)}</td>
+                      <td className="p-2.5 font-mono text-xs text-slate-500">{formatDateTime(r.pengingat_terakhir_at)}</td>
                       <td className="p-2.5 font-bold text-slate-800">{r.kelas}</td>
                       <td className="p-2.5">{r.status === 'TERVERIFIKASI' ? 'Laporan sudah terverifikasi' : reminderRecipient(r)}</td>
                       <td className="p-2.5 text-slate-600">{r.pengingat_oleh || '-'}</td>
                       <td className="p-2.5 text-right">
-                        <span className="inline-flex items-center gap-1 text-[11px] font-semibold text-emerald-700 bg-emerald-50 border border-emerald-200 px-2 py-0.5 rounded-full">
+                        <span className="inline-flex items-center gap-1 text-xs font-semibold text-emerald-700 bg-emerald-50 border border-emerald-200 px-2 py-0.5 rounded-full">
                           <CheckCircle2 className="h-3 w-3" />
                           {r.jumlah_pengingat || 1}x terkirim
                         </span>
@@ -1225,8 +1225,8 @@ export default function LaporanPerwalianPage() {
         onClose={() => setShowCreateClassModal(false)}
         title="Formulir Laporan Perwalian Kelas — Ketua Kelas"
       >
-        <div className="space-y-5 max-h-[78vh] overflow-y-auto pr-1 text-xs sm:text-sm">
-          <div className="p-3.5 bg-blue-50 border border-blue-200 rounded-xl text-blue-800 text-xs">
+        <div className="space-y-5 max-h-[78vh] overflow-y-auto pr-1 text-sm">
+          <div className="p-3.5 bg-blue-50 border border-blue-200 rounded-xl text-blue-800 text-sm">
             <p className="font-semibold">Petunjuk Pengisian:</p>
             <p className="mt-0.5">
               Ketua kelas menyampaikan kondisi umum kelas, kendala akademik maupun fasilitas, aspirasi mahasiswa, serta mencatat mahasiswa yang membutuhkan perhatian khusus. Laporan dapat disimpan sebagai draf atau langsung dikirimkan ke Dosen Wali untuk ditinjau dan diverifikasi.
@@ -1243,7 +1243,7 @@ export default function LaporanPerwalianPage() {
                   value={formKelas}
                   readOnly
                   title="Kelas mengikuti akun Ketua Kelas"
-                  className="w-full rounded-lg border border-slate-200 bg-slate-50 p-2 text-xs text-slate-700"
+                  className="w-full rounded-lg border border-slate-200 bg-slate-50 p-2 text-sm text-slate-700"
                 />
               ) : (
                 <>
@@ -1256,9 +1256,9 @@ export default function LaporanPerwalianPage() {
                       if (year) setFormAngkatan(year[1]);
                     }}
                     placeholder="Contoh: IF-2022-A"
-                    className="w-full rounded-lg border border-slate-300 p-2 text-xs bg-white"
+                    className="w-full rounded-lg border border-slate-300 p-2 text-sm bg-white"
                   />
-                  <p className="mt-1 text-[10px] text-slate-500">Format PRODI-ANGKATAN-ROMBEL sesuai kelas Anda.</p>
+                  <p className="mt-1 text-xs text-slate-500">Format PRODI-ANGKATAN-ROMBEL sesuai kelas Anda.</p>
                 </>
               )}
             </div>
@@ -1269,7 +1269,7 @@ export default function LaporanPerwalianPage() {
                 value={formAngkatan}
                 readOnly={Boolean(ownAngkatan)}
                 onChange={(e) => setFormAngkatan(e.target.value)}
-                className={`w-full rounded-lg border p-2 text-xs ${ownAngkatan ? 'border-slate-200 bg-slate-50 text-slate-700' : 'border-slate-300'}`}
+                className={`w-full rounded-lg border p-2 text-sm ${ownAngkatan ? 'border-slate-200 bg-slate-50 text-slate-700' : 'border-slate-300'}`}
               />
             </div>
           </div>
@@ -1281,7 +1281,7 @@ export default function LaporanPerwalianPage() {
               value={formKondisiUmum}
               onChange={(e) => setFormKondisiUmum(e.target.value)}
               placeholder="Jelaskan suasana kelas, tingkat keaktifan, interaksi antarmahasiswa, dan kehadiran rata-rata..."
-              className="w-full rounded-lg border border-slate-300 p-2 text-xs"
+              className="w-full rounded-lg border border-slate-300 p-2 text-sm"
             />
           </div>
 
@@ -1292,7 +1292,7 @@ export default function LaporanPerwalianPage() {
               value={formKendalaAkademik}
               onChange={(e) => setFormKendalaAkademik(e.target.value)}
               placeholder="Contoh: Kesulitan pemahaman materi basis data lanjut, jadwal praktikum bertabrakan dengan kuis..."
-              className="w-full rounded-lg border border-slate-300 p-2 text-xs"
+              className="w-full rounded-lg border border-slate-300 p-2 text-sm"
             />
           </div>
 
@@ -1303,7 +1303,7 @@ export default function LaporanPerwalianPage() {
               value={formKendalaNonAkademik}
               onChange={(e) => setFormKendalaNonAkademik(e.target.value)}
               placeholder="Contoh: AC laboratorium sering kurang dingin, koneksi WiFi di gedung lantai 3 sering putus..."
-              className="w-full rounded-lg border border-slate-300 p-2 text-xs"
+              className="w-full rounded-lg border border-slate-300 p-2 text-sm"
             />
           </div>
 
@@ -1314,7 +1314,7 @@ export default function LaporanPerwalianPage() {
               value={formAspirasi}
               onChange={(e) => setFormAspirasi(e.target.value)}
               placeholder="Contoh: Harapan penambahan kuota akses laboratorium komputer di malam hari menjelang evaluasi akhir..."
-              className="w-full rounded-lg border border-slate-300 p-2 text-xs"
+              className="w-full rounded-lg border border-slate-300 p-2 text-sm"
             />
           </div>
 
@@ -1322,18 +1322,18 @@ export default function LaporanPerwalianPage() {
           <div className="border-t border-slate-200 pt-4 space-y-3">
             <div className="flex items-center justify-between">
               <div>
-                <h4 className="text-xs font-bold text-slate-900 flex items-center gap-1.5">
+                <h4 className="text-sm font-bold text-slate-900 flex items-center gap-1.5">
                   <AlertTriangle className="h-4 w-4 text-amber-500" />
                   <span>Daftar Mahasiswa yang Memerlukan Perhatian Khusus</span>
                 </h4>
-                <p className="text-[11px] text-slate-500">
+                <p className="text-xs text-slate-500">
                   Cantumkan mahasiswa dengan kehadiran rendah (&lt;75%), kendala kesehatan, atau masalah akademik/personal.
                 </p>
               </div>
               <button
                 type="button"
                 onClick={addAttentionRow}
-                className="px-2.5 py-1 text-xs font-semibold text-blue-700 bg-blue-50 border border-blue-200 rounded-lg hover:bg-blue-100 flex items-center gap-1"
+                className="px-2.5 py-1 text-sm font-semibold text-blue-700 bg-blue-50 border border-blue-200 rounded-lg hover:bg-blue-100 flex items-center gap-1"
               >
                 <Plus className="h-3 w-3" />
                 <span>Tambah Mahasiswa</span>
@@ -1344,12 +1344,12 @@ export default function LaporanPerwalianPage() {
               {attentionList.map((item, idx) => (
                 <div key={idx} className="p-3 rounded-xl border border-slate-200 bg-slate-50/70 space-y-2">
                   <div className="flex items-center justify-between">
-                    <span className="text-[11px] font-bold text-slate-700">Mahasiswa #{idx + 1}</span>
+                    <span className="text-xs font-bold text-slate-700">Mahasiswa #{idx + 1}</span>
                     {attentionList.length > 1 && (
                       <button
                         type="button"
                         onClick={() => removeAttentionRow(idx)}
-                        className="text-rose-600 hover:text-rose-800 text-[11px] flex items-center gap-0.5"
+                        className="text-rose-600 hover:text-rose-800 text-xs flex items-center gap-0.5"
                       >
                         <Trash2 className="h-3 w-3" />
                         <span>Hapus</span>
@@ -1362,14 +1362,14 @@ export default function LaporanPerwalianPage() {
                       placeholder="NIM Mahasiswa"
                       value={item.nim}
                       onChange={(e) => updateAttentionRow(idx, 'nim', e.target.value)}
-                      className="w-full rounded-lg border border-slate-300 p-1.5 text-xs bg-white"
+                      className="w-full rounded-lg border border-slate-300 p-1.5 text-sm bg-white"
                     />
                     <input
                       type="text"
                       placeholder="Nama Mahasiswa"
                       value={item.nama}
                       onChange={(e) => updateAttentionRow(idx, 'nama', e.target.value)}
-                      className="w-full rounded-lg border border-slate-300 p-1.5 text-xs bg-white"
+                      className="w-full rounded-lg border border-slate-300 p-1.5 text-sm bg-white"
                     />
                   </div>
                   <div className="grid grid-cols-3 gap-2">
@@ -1379,7 +1379,7 @@ export default function LaporanPerwalianPage() {
                         placeholder="Isu / Masalah (mis. Kehadiran rendah, sakit berkepanjangan)"
                         value={item.isu}
                         onChange={(e) => updateAttentionRow(idx, 'isu', e.target.value)}
-                        className="w-full rounded-lg border border-slate-300 p-1.5 text-xs bg-white"
+                        className="w-full rounded-lg border border-slate-300 p-1.5 text-sm bg-white"
                       />
                     </div>
                     <div>
@@ -1388,7 +1388,7 @@ export default function LaporanPerwalianPage() {
                         placeholder="% Kehadiran"
                         value={item.persentase_kehadiran}
                         onChange={(e) => updateAttentionRow(idx, 'persentase_kehadiran', parseInt(e.target.value) || 0)}
-                        className="w-full rounded-lg border border-slate-300 p-1.5 text-xs bg-white"
+                        className="w-full rounded-lg border border-slate-300 p-1.5 text-sm bg-white"
                       />
                     </div>
                   </div>
@@ -1400,13 +1400,13 @@ export default function LaporanPerwalianPage() {
           <div className="flex justify-end gap-2.5 pt-3 border-t border-slate-100">
             <button
               onClick={() => handleSaveClassReport('DRAF')}
-              className="px-3.5 py-2 rounded-lg border border-slate-300 text-slate-700 text-xs font-semibold hover:bg-slate-50 transition-colors"
+              className="px-3.5 py-2 rounded-lg border border-slate-300 text-slate-700 text-sm font-semibold hover:bg-slate-50 transition-colors"
             >
               Simpan sebagai Draf
             </button>
             <button
               onClick={() => handleSaveClassReport('TERKIRIM')}
-              className="px-4 py-2 rounded-lg bg-blue-600 text-white text-xs font-semibold hover:bg-blue-700 shadow-xs transition-colors"
+              className="px-4 py-2 rounded-lg bg-blue-600 text-white text-sm font-semibold hover:bg-blue-700 shadow-xs transition-colors"
             >
               Kirim Resmi ke Dosen Wali
             </button>
@@ -1420,8 +1420,8 @@ export default function LaporanPerwalianPage() {
         onClose={() => setShowCreateSessionModal(false)}
         title="Formulir Laporan Sesi Perwalian — Dosen Wali"
       >
-        <div className="space-y-4 max-h-[78vh] overflow-y-auto pr-1 text-xs sm:text-sm">
-          <p className="text-slate-600 text-xs">
+        <div className="space-y-4 max-h-[78vh] overflow-y-auto pr-1 text-sm">
+          <p className="text-slate-600 text-sm">
             Dosen Wali mencatat sesi perwalian berkala: tanggal pelaksanaan, presensi mahasiswa, topik pembahasan, catatan bimbingan khusus per mahasiswa, rekomendasi akademik, dan rencana tindak lanjut.
           </p>
 
@@ -1435,7 +1435,7 @@ export default function LaporanPerwalianPage() {
                 value={formSessKelas}
                 onChange={(e) => setFormSessKelas(e.target.value.toUpperCase())}
                 placeholder="Contoh: IF-2022-A"
-                className="w-full rounded-lg border border-slate-300 p-2 text-xs bg-white"
+                className="w-full rounded-lg border border-slate-300 p-2 text-sm bg-white"
               />
               <datalist id="kelas-binaan-options">
                 {Array.from(new Set(classReports.map((r) => r.kelas))).map((k) => (
@@ -1448,7 +1448,7 @@ export default function LaporanPerwalianPage() {
               <select
                 value={formSessType}
                 onChange={(e) => setFormSessType(e.target.value as PerwalianSessionType)}
-                className="w-full rounded-lg border border-slate-300 p-2 text-xs bg-white"
+                className="w-full rounded-lg border border-slate-300 p-2 text-sm bg-white"
               >
                 <option value="AWAL_SEMESTER">Awal Semester (Penyusunan & Pengesahan KRS)</option>
                 <option value="TENGAH_SEMESTER">Tengah Semester (Evaluasi UTS & Kemajuan Studi)</option>
@@ -1464,7 +1464,7 @@ export default function LaporanPerwalianPage() {
                 type="date"
                 value={formSessTanggal}
                 onChange={(e) => setFormSessTanggal(e.target.value)}
-                className="w-full rounded-lg border border-slate-300 p-2 text-xs bg-white"
+                className="w-full rounded-lg border border-slate-300 p-2 text-sm bg-white"
               />
             </div>
             <div>
@@ -1473,7 +1473,7 @@ export default function LaporanPerwalianPage() {
                 type="number"
                 value={formSessTotalMhs}
                 onChange={(e) => setFormSessTotalMhs(e.target.value)}
-                className="w-full rounded-lg border border-slate-300 p-2 text-xs"
+                className="w-full rounded-lg border border-slate-300 p-2 text-sm"
               />
             </div>
             <div>
@@ -1482,7 +1482,7 @@ export default function LaporanPerwalianPage() {
                 type="number"
                 value={formSessHadirMhs}
                 onChange={(e) => setFormSessHadirMhs(e.target.value)}
-                className="w-full rounded-lg border border-slate-300 p-2 text-xs"
+                className="w-full rounded-lg border border-slate-300 p-2 text-sm"
               />
             </div>
           </div>
@@ -1494,7 +1494,7 @@ export default function LaporanPerwalianPage() {
               value={formSessTopik}
               onChange={(e) => setFormSessTopik(e.target.value)}
               placeholder="Contoh: Evaluasi capaian UTS, pembahasan strategi registrasi mata kuliah prasyarat, sosialisasi program magang industri..."
-              className="w-full rounded-lg border border-slate-300 p-2 text-xs"
+              className="w-full rounded-lg border border-slate-300 p-2 text-sm"
             />
           </div>
 
@@ -1502,13 +1502,13 @@ export default function LaporanPerwalianPage() {
           <div className="border-t border-slate-200 pt-3 space-y-3">
             <div className="flex items-center justify-between">
               <div>
-                <h4 className="text-xs font-bold text-slate-800">Catatan Khusus Bimbingan Mahasiswa</h4>
-                <p className="text-[11px] text-slate-500">Catat perkembangan khusus bagi mahasiswa yang membutuhkan perhatian.</p>
+                <h4 className="text-sm font-bold text-slate-800">Catatan Khusus Bimbingan Mahasiswa</h4>
+                <p className="text-xs text-slate-500">Catat perkembangan khusus bagi mahasiswa yang membutuhkan perhatian.</p>
               </div>
               <button
                 type="button"
                 onClick={addSessionStudentRow}
-                className="px-2 py-1 text-xs font-semibold text-emerald-700 bg-emerald-50 border border-emerald-200 rounded-lg hover:bg-emerald-100 flex items-center gap-1"
+                className="px-2 py-1 text-sm font-semibold text-emerald-700 bg-emerald-50 border border-emerald-200 rounded-lg hover:bg-emerald-100 flex items-center gap-1"
               >
                 <Plus className="h-3 w-3" />
                 <span>Tambah Catatan Mahasiswa</span>
@@ -1519,12 +1519,12 @@ export default function LaporanPerwalianPage() {
               {sessionStudentNotes.map((note, idx) => (
                 <div key={idx} className="p-2.5 rounded-lg border border-slate-200 bg-slate-50/70 space-y-2">
                   <div className="flex items-center justify-between">
-                    <span className="text-[11px] font-bold text-slate-700">Mahasiswa #{idx + 1}</span>
+                    <span className="text-xs font-bold text-slate-700">Mahasiswa #{idx + 1}</span>
                     {sessionStudentNotes.length > 1 && (
                       <button
                         type="button"
                         onClick={() => removeSessionStudentRow(idx)}
-                        className="text-rose-600 hover:text-rose-800 text-[11px]"
+                        className="text-rose-600 hover:text-rose-800 text-xs"
                       >
                         Hapus
                       </button>
@@ -1536,14 +1536,14 @@ export default function LaporanPerwalianPage() {
                       placeholder="NIM"
                       value={note.nim}
                       onChange={(e) => updateSessionStudentRow(idx, 'nim', e.target.value)}
-                      className="w-full rounded-lg border border-slate-300 p-1.5 text-xs bg-white"
+                      className="w-full rounded-lg border border-slate-300 p-1.5 text-sm bg-white"
                     />
                     <input
                       type="text"
                       placeholder="Nama Mahasiswa"
                       value={note.nama}
                       onChange={(e) => updateSessionStudentRow(idx, 'nama', e.target.value)}
-                      className="w-full rounded-lg border border-slate-300 p-1.5 text-xs bg-white"
+                      className="w-full rounded-lg border border-slate-300 p-1.5 text-sm bg-white"
                     />
                   </div>
                   <input
@@ -1551,7 +1551,7 @@ export default function LaporanPerwalianPage() {
                     placeholder="Catatan perkembangan akademik / personal..."
                     value={note.catatan}
                     onChange={(e) => updateSessionStudentRow(idx, 'catatan', e.target.value)}
-                    className="w-full rounded-lg border border-slate-300 p-1.5 text-xs bg-white"
+                    className="w-full rounded-lg border border-slate-300 p-1.5 text-sm bg-white"
                   />
                 </div>
               ))}
@@ -1565,7 +1565,7 @@ export default function LaporanPerwalianPage() {
               value={formSessRekomendasi}
               onChange={(e) => setFormSessRekomendasi(e.target.value)}
               placeholder="Contoh: Mahasiswa dengan IPK di bawah 3.00 dibatasi maksimal 20 SKS dan wajib mengikuti bimbingan per dua pekan..."
-              className="w-full rounded-lg border border-slate-300 p-2 text-xs"
+              className="w-full rounded-lg border border-slate-300 p-2 text-sm"
             />
           </div>
 
@@ -1576,20 +1576,20 @@ export default function LaporanPerwalianPage() {
               value={formSessTindakLanjut}
               onChange={(e) => setFormSessTindakLanjut(e.target.value)}
               placeholder="Contoh: Dosen wali berkoordinasi dengan dosen pengampu terkait monitoring tugas perbaikan..."
-              className="w-full rounded-lg border border-slate-300 p-2 text-xs"
+              className="w-full rounded-lg border border-slate-300 p-2 text-sm"
             />
           </div>
 
           <div className="flex justify-end gap-2 pt-3 border-t border-slate-100">
             <button
               onClick={() => setShowCreateSessionModal(false)}
-              className="px-3 py-2 rounded-lg border border-slate-300 text-slate-700 text-xs font-semibold hover:bg-slate-50"
+              className="px-3 py-2 rounded-lg border border-slate-300 text-slate-700 text-sm font-semibold hover:bg-slate-50"
             >
               Batal
             </button>
             <button
               onClick={handleSaveSession}
-              className="px-4 py-2 rounded-lg bg-emerald-600 text-white text-xs font-semibold hover:bg-emerald-700 shadow-xs"
+              className="px-4 py-2 rounded-lg bg-emerald-600 text-white text-sm font-semibold hover:bg-emerald-700 shadow-xs"
             >
               Simpan Sesi Perwalian
             </button>
@@ -1604,23 +1604,23 @@ export default function LaporanPerwalianPage() {
           onClose={() => setSelectedReport(null)}
           title={`Detail Laporan Perwalian — Kelas ${selectedReport.kelas}`}
         >
-          <div className="space-y-4 max-h-[78vh] overflow-y-auto pr-1 text-xs sm:text-sm">
+          <div className="space-y-4 max-h-[78vh] overflow-y-auto pr-1 text-sm">
             <div className="flex items-center justify-between pb-3 border-b border-slate-100">
               <div>
                 <h4 className="font-bold text-slate-900 text-sm">
                   {selectedReport.kelas} • Angkatan {selectedReport.angkatan}
                 </h4>
-                <p className="text-slate-500 text-xs">
+                <p className="text-slate-500 text-sm">
                   Ketua Kelas: <strong>{selectedReport.ketua_kelas_nama}</strong> ({selectedReport.ketua_kelas_nim})
                 </p>
-                <p className="text-slate-500 text-xs">
+                <p className="text-slate-500 text-sm">
                   Dosen Wali Pembina: <strong>{selectedReport.dosen_wali_nama || 'Belum ditetapkan'}</strong>
                 </p>
               </div>
               <StatusBadge status={selectedReport.status} size="md" />
             </div>
 
-            <div className="space-y-3 text-xs">
+            <div className="space-y-3 text-sm">
               <div>
                 <span className="font-bold text-slate-700 block mb-1">Kondisi Umum & Suasana Kelas:</span>
                 <p className="text-slate-700 bg-slate-50 p-2.5 rounded-lg border border-slate-200 leading-relaxed">
@@ -1660,11 +1660,11 @@ export default function LaporanPerwalianPage() {
                       <div key={idx} className="p-2.5 rounded-lg bg-amber-50/70 border border-amber-200 flex items-start justify-between">
                         <div>
                           <p className="font-bold text-slate-800">{m.nama} ({m.nim})</p>
-                          <p className="text-amber-800 text-[11px] mt-0.5">{m.isu}</p>
-                          {m.catatan && <p className="text-slate-600 text-[10px] italic mt-0.5">{m.catatan}</p>}
+                          <p className="text-amber-800 text-xs mt-0.5">{m.isu}</p>
+                          {m.catatan && <p className="text-slate-600 text-xs italic mt-0.5">{m.catatan}</p>}
                         </div>
                         {m.persentase_kehadiran && (
-                          <span className="text-[11px] font-bold text-rose-700 bg-white px-2 py-0.5 rounded border border-rose-200">
+                          <span className="text-xs font-bold text-rose-700 bg-white px-2 py-0.5 rounded border border-rose-200">
                             Kehadiran: {m.persentase_kehadiran}%
                           </span>
                         )}
@@ -1676,22 +1676,22 @@ export default function LaporanPerwalianPage() {
 
               {selectedReport.status === 'REVISI' && selectedReport.catatan_verifikasi_dosen && (
                 <div className="p-3.5 rounded-xl bg-amber-50 border border-amber-200 space-y-1">
-                  <span className="font-bold text-amber-900 block text-xs flex items-center gap-1.5">
+                  <span className="font-bold text-amber-900 block text-sm flex items-center gap-1.5">
                     <RotateCcw className="h-4 w-4 text-amber-700" />
                     Perlu Revisi — Catatan Dosen Wali:
                   </span>
-                  <p className="text-amber-800 text-xs leading-relaxed">{selectedReport.catatan_verifikasi_dosen}</p>
+                  <p className="text-amber-800 text-sm leading-relaxed">{selectedReport.catatan_verifikasi_dosen}</p>
                 </div>
               )}
 
               {selectedReport.catatan_verifikasi_dosen && selectedReport.status !== 'REVISI' && (
                 <div className="p-3.5 rounded-xl bg-emerald-50 border border-emerald-200 space-y-1">
-                  <span className="font-bold text-emerald-900 block text-xs flex items-center gap-1.5">
+                  <span className="font-bold text-emerald-900 block text-sm flex items-center gap-1.5">
                     <FileCheck className="h-4 w-4 text-emerald-700" />
                     Catatan Verifikasi Resmi Dosen Wali:
                   </span>
-                  <p className="text-emerald-800 text-xs leading-relaxed">{selectedReport.catatan_verifikasi_dosen}</p>
-                  <p className="text-[10px] text-emerald-600 pt-1">
+                  <p className="text-emerald-800 text-sm leading-relaxed">{selectedReport.catatan_verifikasi_dosen}</p>
+                  <p className="text-xs text-emerald-600 pt-1">
                     Diverifikasi pada: {selectedReport.diverifikasi_at ? formatDate(selectedReport.diverifikasi_at) : '-'}
                   </p>
                 </div>
@@ -1701,7 +1701,7 @@ export default function LaporanPerwalianPage() {
             <div className="flex justify-end pt-3 border-t border-slate-100">
               <button
                 onClick={() => setSelectedReport(null)}
-                className="px-4 py-2 rounded-lg bg-slate-800 text-white text-xs font-semibold hover:bg-slate-900 transition-colors"
+                className="px-4 py-2 rounded-lg bg-slate-800 text-white text-sm font-semibold hover:bg-slate-900 transition-colors"
               >
                 Tutup
               </button>
@@ -1716,12 +1716,12 @@ export default function LaporanPerwalianPage() {
         onClose={() => setShowVerifyModal(false)}
         title="Tinjau Laporan Perwalian Kelas — Dosen Wali"
       >
-        <div className="space-y-4 text-xs sm:text-sm">
+        <div className="space-y-4 text-sm">
           <div className="p-3 bg-slate-50 border border-slate-200 rounded-lg">
             <p className="text-slate-800">
               Meninjau laporan perwalian kelas <strong>{selectedReport?.kelas}</strong> yang diajukan oleh Ketua Kelas <strong>{selectedReport?.ketua_kelas_nama}</strong>.
             </p>
-            <p className="text-slate-500 text-[11px] mt-1">
+            <p className="text-slate-500 text-xs mt-1">
               Setelah disetujui, laporan masuk ke rekap resmi program studi untuk Kaprodi. Bila masih ada yang kurang, kembalikan ke Ketua Kelas dengan catatan revisi.
             </p>
           </div>
@@ -1735,27 +1735,27 @@ export default function LaporanPerwalianPage() {
               value={verifyNotes}
               onChange={(e) => setVerifyNotes(e.target.value)}
               placeholder="Tuliskan arahan, tindak lanjut prodi, atau catatan persetujuan untuk kelas ini..."
-              className="w-full rounded-lg border border-slate-300 p-2 text-xs"
+              className="w-full rounded-lg border border-slate-300 p-2 text-sm"
             />
           </div>
 
           <div className="flex justify-end gap-2 pt-3 border-t border-slate-100">
             <button
               onClick={() => setShowVerifyModal(false)}
-              className="px-3 py-2 rounded-lg border border-slate-300 text-slate-700 text-xs font-semibold hover:bg-slate-50"
+              className="px-3 py-2 rounded-lg border border-slate-300 text-slate-700 text-sm font-semibold hover:bg-slate-50"
             >
               Batal
             </button>
             <button
               onClick={() => handleVerify('REVISI')}
-              className="px-3 py-2 rounded-lg border border-amber-300 bg-amber-50 text-amber-800 text-xs font-semibold hover:bg-amber-100 inline-flex items-center gap-1.5"
+              className="px-3 py-2 rounded-lg border border-amber-300 bg-amber-50 text-amber-800 text-sm font-semibold hover:bg-amber-100 inline-flex items-center gap-1.5"
             >
               <RotateCcw className="h-3.5 w-3.5" />
               Kembalikan untuk Revisi
             </button>
             <button
               onClick={() => handleVerify('TERVERIFIKASI')}
-              className="px-4 py-2 rounded-lg bg-emerald-600 text-white text-xs font-semibold hover:bg-emerald-700 shadow-xs"
+              className="px-4 py-2 rounded-lg bg-emerald-600 text-white text-sm font-semibold hover:bg-emerald-700 shadow-xs"
             >
               Setujui & Verifikasi Laporan
             </button>
@@ -1770,19 +1770,19 @@ export default function LaporanPerwalianPage() {
           onClose={() => setSelectedSession(null)}
           title={`Notulen Sesi Perwalian — ${selectedSession.kelas} (${selectedSession.sesi.replace('_', ' ')})`}
         >
-          <div className="space-y-4 max-h-[78vh] overflow-y-auto pr-1 text-xs sm:text-sm">
+          <div className="space-y-4 max-h-[78vh] overflow-y-auto pr-1 text-sm">
             <div className="flex items-center justify-between pb-3 border-b border-slate-100">
               <div>
                 <h4 className="font-bold text-slate-900 text-sm">Dosen Wali: {selectedSession.dosen_wali_nama}</h4>
-                <p className="text-slate-500 text-xs">Tanggal Pelaksanaan: {formatDate(selectedSession.tanggal_sesi)}</p>
+                <p className="text-slate-500 text-sm">Tanggal Pelaksanaan: {formatDate(selectedSession.tanggal_sesi)}</p>
               </div>
               <StatusBadge status={selectedSession.status} size="md" />
             </div>
 
-            <div className="space-y-3 text-xs">
+            <div className="space-y-3 text-sm">
               <div className="p-3 bg-blue-50 border border-blue-200 rounded-lg">
                 <span className="font-bold text-blue-900 block">Tingkat Presensi Mahasiswa:</span>
-                <p className="text-blue-800 text-xs mt-0.5 font-medium">
+                <p className="text-blue-800 text-sm mt-0.5 font-medium">
                   Hadir {selectedSession.hadir_mahasiswa} dari {selectedSession.total_mahasiswa} mahasiswa ({selectedSession.total_mahasiswa > 0 ? Math.round((selectedSession.hadir_mahasiswa / selectedSession.total_mahasiswa) * 100) : 0}%)
                 </p>
               </div>
@@ -1802,11 +1802,11 @@ export default function LaporanPerwalianPage() {
                       <div key={idx} className="p-2 rounded-lg bg-slate-50 border border-slate-200">
                         <div className="flex items-center justify-between">
                           <p className="font-bold text-slate-800">{m.nama} ({m.nim})</p>
-                          <span className={`text-[10px] font-bold px-2 py-0.5 rounded ${m.hadir ? 'bg-emerald-100 text-emerald-800' : 'bg-rose-100 text-rose-800'}`}>
+                          <span className={`text-xs font-bold px-2 py-0.5 rounded ${m.hadir ? 'bg-emerald-100 text-emerald-800' : 'bg-rose-100 text-rose-800'}`}>
                             {m.hadir ? 'Hadir' : 'Tidak Hadir'}
                           </span>
                         </div>
-                        <p className="text-slate-600 text-xs mt-1">{m.catatan}</p>
+                        <p className="text-slate-600 text-sm mt-1">{m.catatan}</p>
                       </div>
                     ))}
                   </div>
@@ -1831,7 +1831,7 @@ export default function LaporanPerwalianPage() {
             <div className="flex justify-end pt-3 border-t border-slate-100">
               <button
                 onClick={() => setSelectedSession(null)}
-                className="px-4 py-2 rounded-lg bg-slate-800 text-white text-xs font-semibold hover:bg-slate-900 transition-colors"
+                className="px-4 py-2 rounded-lg bg-slate-800 text-white text-sm font-semibold hover:bg-slate-900 transition-colors"
               >
                 Tutup
               </button>
@@ -1851,8 +1851,8 @@ export default function LaporanPerwalianPage() {
           }}
           title={`Tetapkan Dosen Wali — Kelas ${assigningReport.kelas}`}
         >
-          <div className="space-y-4 text-xs sm:text-sm">
-            <p className="text-slate-600 text-xs">
+          <div className="space-y-4 text-sm">
+            <p className="text-slate-600 text-sm">
               Pilih Dosen Wali yang bertanggung jawab meninjau dan memverifikasi laporan kelas{' '}
               <strong>{assigningReport.kelas}</strong> ({assigningReport.semester} {assigningReport.tahun_akademik}).
               Laporan tanpa Dosen Wali hanya terlihat oleh Kaprodi hingga ditetapkan.
@@ -1863,7 +1863,7 @@ export default function LaporanPerwalianPage() {
               <select
                 value={selectedAdvisorKey}
                 onChange={(e) => setSelectedAdvisorKey(e.target.value)}
-                className="w-full rounded-lg border border-slate-300 p-2 text-xs bg-white"
+                className="w-full rounded-lg border border-slate-300 p-2 text-sm bg-white"
               >
                 <option value="">— Pilih Dosen Wali —</option>
                 {dosenWaliOptions.map((d) => (
@@ -1871,7 +1871,7 @@ export default function LaporanPerwalianPage() {
                 ))}
               </select>
               {dosenWaliOptions.length === 0 && (
-                <p className="mt-1 text-[10px] text-slate-500">
+                <p className="mt-1 text-xs text-slate-500">
                   Belum ada akun berperan Dosen Wali. Tetapkan perannya terlebih dahulu di Pengaturan Peran.
                 </p>
               )}
@@ -1883,13 +1883,13 @@ export default function LaporanPerwalianPage() {
                   setSelectedAdvisorKey('');
                   setAssignError(null);
                 }}
-                className="px-3.5 py-2 rounded-lg border border-slate-300 text-slate-700 text-xs font-semibold hover:bg-slate-50"
+                className="px-3.5 py-2 rounded-lg border border-slate-300 text-slate-700 text-sm font-semibold hover:bg-slate-50"
               >
                 Batal
               </button>
               <button
                 onClick={handleAssignDosenWali}
-                className="px-4 py-2 rounded-lg bg-blue-600 text-white text-xs font-semibold hover:bg-blue-700 shadow-xs"
+                className="px-4 py-2 rounded-lg bg-blue-600 text-white text-sm font-semibold hover:bg-blue-700 shadow-xs"
               >
                 Simpan Penetapan
               </button>

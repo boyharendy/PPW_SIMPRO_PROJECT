@@ -224,8 +224,8 @@ export default function PelanggaranListPage() {
       header: 'Kasus Pelanggaran & Nomor BA',
       render: (row: StudentViolation) => (
         <div className="space-y-1">
-          <p className="font-bold text-slate-800 text-xs sm:text-sm line-clamp-1">{row.judul_kasus}</p>
-          <p className="text-[11px] text-slate-500 font-mono">
+          <p className="font-bold text-slate-800 text-sm line-clamp-1">{row.judul_kasus}</p>
+          <p className="text-xs text-slate-500 font-mono">
             Dasar: <strong className="text-slate-700">{row.dasar_keputusan}</strong> • Tgl: {formatDate(row.tanggal_pelanggaran)}
           </p>
         </div>
@@ -236,8 +236,8 @@ export default function PelanggaranListPage() {
       header: 'Mahasiswa Terkait',
       render: (row: StudentViolation) => (
         <div className="space-y-0.5">
-          <span className="font-bold text-slate-800 text-xs">{row.mahasiswa_nama}</span>
-          <p className="text-[11px] text-slate-500">NIM: {row.mahasiswa_nim} • Angkatan {row.angkatan}</p>
+          <span className="font-bold text-slate-800 text-sm">{row.mahasiswa_nama}</span>
+          <p className="text-xs text-slate-500">NIM: {row.mahasiswa_nim} • Angkatan {row.angkatan}</p>
         </div>
       ),
     },
@@ -246,7 +246,7 @@ export default function PelanggaranListPage() {
       header: 'Jenis & Tingkat',
       render: (row: StudentViolation) => (
         <div className="space-y-1">
-          <span className="text-[10px] font-bold bg-slate-100 text-slate-700 px-2 py-0.5 rounded border border-slate-200">
+          <span className="text-xs font-bold bg-slate-100 text-slate-700 px-2 py-0.5 rounded border border-slate-200">
             {row.jenis_pelanggaran.replace('_', ' ')}
           </span>
           <div>
@@ -263,7 +263,7 @@ export default function PelanggaranListPage() {
         const pct = Math.min(100, Math.round((row.jam_sanksi_terpenuhi / row.total_jam_sanksi) * 100));
         return (
           <div className="space-y-1 min-w-[130px]">
-            <div className="flex items-center justify-between text-xs">
+            <div className="flex items-center justify-between text-sm">
               <span className="font-bold text-slate-800">
                 {row.jam_sanksi_terpenuhi} / {row.total_jam_sanksi} Jam
               </span>
@@ -277,7 +277,7 @@ export default function PelanggaranListPage() {
                 style={{ width: `${pct}%` }}
               />
             </div>
-            <p className="text-[10px] text-slate-500">Sisa: <strong className="text-amber-700">{sisa} Jam</strong></p>
+            <p className="text-xs text-slate-500">Sisa: <strong className="text-amber-700">{sisa} Jam</strong></p>
           </div>
         );
       },
@@ -293,7 +293,7 @@ export default function PelanggaranListPage() {
       render: (row: StudentViolation) => (
         <button
           onClick={() => setSelectedViolation(row)}
-          className="p-1.5 rounded-lg border border-slate-200 text-slate-600 hover:bg-slate-50 text-xs font-semibold flex items-center gap-1"
+          className="p-1.5 rounded-lg border border-slate-200 text-slate-600 hover:bg-slate-50 text-sm font-semibold flex items-center gap-1"
         >
           <Eye className="h-3.5 w-3.5" />
           <span>Detail</span>
@@ -310,13 +310,13 @@ export default function PelanggaranListPage() {
           <Lock className="h-7 w-7" />
         </div>
         <h3 className="text-lg font-bold text-rose-900">Akses Terbatas</h3>
-        <p className="text-xs sm:text-sm text-rose-700 leading-relaxed">
+        <p className="text-sm text-rose-700 leading-relaxed">
           Sesuai kebijakan kerahasiaan akademik dan UU Perlindungan Data Pribadi No. 27 Tahun 2022, data pelanggaran mahasiswa bersifat rahasia dan <strong>hanya dapat diakses</strong> oleh mahasiswa yang bersangkutan serta dosen terkait (Dosen Wali, Dosen Pencatat, Dosen Verifikator, dan Kaprodi).
         </p>
         <div className="pt-2">
           <Link
             href="/dashboard"
-            className="inline-flex items-center gap-2 rounded-lg border border-rose-200 bg-white px-4 py-2 text-xs font-semibold text-rose-700 hover:bg-rose-100/50 transition-colors"
+            className="inline-flex items-center gap-2 rounded-lg border border-rose-200 bg-white px-4 py-2 text-sm font-semibold text-rose-700 hover:bg-rose-100/50 transition-colors"
           >
             <ArrowLeft className="h-4 w-4" />
             <span>Kembali ke Dashboard Utama</span>
@@ -344,7 +344,7 @@ export default function PelanggaranListPage() {
             {currentRole === 'MAHASISWA' && (
               <Link
                 href="/dashboard/pelanggaran/sanksi-saya"
-                className="inline-flex items-center gap-1.5 rounded-lg bg-blue-600 px-3.5 py-2 text-xs font-semibold text-white hover:bg-blue-700 shadow-xs transition-colors"
+                className="inline-flex items-center gap-1.5 rounded-lg bg-blue-600 px-3.5 py-2 text-sm font-semibold text-white hover:bg-blue-700 shadow-xs transition-colors"
               >
                 <Clock className="h-4 w-4" />
                 <span>Sanksi Sosial Saya</span>
@@ -354,7 +354,7 @@ export default function PelanggaranListPage() {
               <>
                 <Link
                   href="/dashboard/pelanggaran/verifikasi"
-                  className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-3.5 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-50 shadow-xs transition-colors"
+                  className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-3.5 py-2 text-sm font-semibold text-slate-700 hover:bg-slate-50 shadow-xs transition-colors"
                 >
                   <CheckCircle2 className="h-4 w-4 text-emerald-600" />
                   <span>Verifikasi Sanksi</span>
@@ -362,7 +362,7 @@ export default function PelanggaranListPage() {
                 {currentRole === 'KAPRODI' && (
                   <Link
                     href="/dashboard/pelanggaran/retensi"
-                    className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-3.5 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-50 shadow-xs transition-colors"
+                    className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-3.5 py-2 text-sm font-semibold text-slate-700 hover:bg-slate-50 shadow-xs transition-colors"
                   >
                     <ShieldCheck className="h-4 w-4 text-slate-600" />
                     <span>Log Retensi</span>
@@ -370,7 +370,7 @@ export default function PelanggaranListPage() {
                 )}
                 <button
                   onClick={() => { setAddError(null); setShowAddModal(true); }}
-                  className="inline-flex items-center gap-1.5 rounded-lg bg-rose-600 px-4 py-2 text-xs font-semibold text-white hover:bg-rose-700 shadow-xs transition-colors"
+                  className="inline-flex items-center gap-1.5 rounded-lg bg-rose-600 px-4 py-2 text-sm font-semibold text-white hover:bg-rose-700 shadow-xs transition-colors"
                 >
                   <Plus className="h-4 w-4" />
                   <span>Catat Pelanggaran</span>
@@ -429,7 +429,7 @@ export default function PelanggaranListPage() {
               <button
                 key={item.key}
                 onClick={() => setStatusFilter(item.key as typeof statusFilter)}
-                className={`px-3 py-1.5 rounded-lg text-xs font-semibold transition-colors ${
+                className={`px-3 py-1.5 rounded-lg text-sm font-semibold transition-colors ${
                   statusFilter === item.key
                     ? 'bg-slate-900 text-white shadow-xs'
                     : 'bg-slate-100 text-slate-600 hover:bg-slate-200/70'
@@ -448,7 +448,7 @@ export default function PelanggaranListPage() {
             value={searchQuery}
             onChange={(e) => setSearchQuery(e.target.value)}
             placeholder="Cari kasus, nomor BA, NIM, atau nama..."
-            className="w-full rounded-lg border border-slate-200 bg-slate-50/60 pl-8 pr-3 py-1.5 text-xs text-slate-700 placeholder:text-slate-400 focus:bg-white focus:border-blue-400 focus:outline-none transition-colors"
+            className="w-full rounded-lg border border-slate-200 bg-slate-50/60 pl-8 pr-3 py-1.5 text-sm text-slate-700 placeholder:text-slate-400 focus:bg-white focus:border-blue-400 focus:outline-none transition-colors"
           />
         </div>
 
@@ -465,9 +465,9 @@ export default function PelanggaranListPage() {
         onClose={() => setShowAddModal(false)}
         title="Catat Pelanggaran Mahasiswa"
       >
-        <div className="space-y-4 text-xs sm:text-sm">
+        <div className="space-y-4 text-sm">
           <InlineAlert message={addError} onDismiss={() => setAddError(null)} />
-          <p className="text-slate-600 text-xs">
+          <p className="text-slate-600 text-sm">
             Catat pelanggaran tata tertib mahasiswa beserta kategori, tingkat pelanggaran, nomor berita acara keputusan, dan beban jam sanksi sosial.
           </p>
 
@@ -479,7 +479,7 @@ export default function PelanggaranListPage() {
                 value={nim}
                 onChange={(e) => setNim(e.target.value)}
                 placeholder="2201010..."
-                className="w-full rounded-lg border border-slate-300 p-2 text-xs"
+                className="w-full rounded-lg border border-slate-300 p-2 text-sm"
               />
             </div>
             <div>
@@ -489,7 +489,7 @@ export default function PelanggaranListPage() {
                 value={nama}
                 onChange={(e) => setNama(e.target.value)}
                 placeholder="Nama Mahasiswa"
-                className="w-full rounded-lg border border-slate-300 p-2 text-xs"
+                className="w-full rounded-lg border border-slate-300 p-2 text-sm"
               />
             </div>
           </div>
@@ -501,7 +501,7 @@ export default function PelanggaranListPage() {
                 type="number"
                 value={angkatan}
                 onChange={(e) => setAngkatan(e.target.value)}
-                className="w-full rounded-lg border border-slate-300 p-2 text-xs"
+                className="w-full rounded-lg border border-slate-300 p-2 text-sm"
               />
             </div>
             <div>
@@ -510,7 +510,7 @@ export default function PelanggaranListPage() {
                 type="date"
                 value={tanggal}
                 onChange={(e) => setTanggal(e.target.value)}
-                className="w-full rounded-lg border border-slate-300 p-2 text-xs"
+                className="w-full rounded-lg border border-slate-300 p-2 text-sm"
               />
             </div>
             <div>
@@ -519,7 +519,7 @@ export default function PelanggaranListPage() {
                 type="number"
                 value={jamSanksi}
                 onChange={(e) => setJamSanksi(e.target.value)}
-                className="w-full rounded-lg border border-slate-300 p-2 text-xs"
+                className="w-full rounded-lg border border-slate-300 p-2 text-sm"
               />
             </div>
           </div>
@@ -530,7 +530,7 @@ export default function PelanggaranListPage() {
               <select
                 value={jenis}
                 onChange={(e) => setJenis(e.target.value as ViolationType)}
-                className="w-full rounded-lg border border-slate-300 p-2 text-xs"
+                className="w-full rounded-lg border border-slate-300 p-2 text-sm"
               >
                 <option value="AKADEMIK">Akademik (Plagiarisme, Kecurangan Ujian)</option>
                 <option value="NON_AKADEMIK">Non-Akademik (Tata Tertib, Fasilitas)</option>
@@ -542,7 +542,7 @@ export default function PelanggaranListPage() {
               <select
                 value={tingkat}
                 onChange={(e) => setTingkat(e.target.value as ViolationLevel)}
-                className="w-full rounded-lg border border-slate-300 p-2 text-xs"
+                className="w-full rounded-lg border border-slate-300 p-2 text-sm"
               >
                 <option value="RINGAN">Ringan (Teguran & Sanksi Ringan)</option>
                 <option value="SEDANG">Sedang (Jam Sanksi Sosial 10–30 Jam)</option>
@@ -558,7 +558,7 @@ export default function PelanggaranListPage() {
                 id="pelanggaran-verifikator"
                 value={dosenVerifikatorId}
                 onChange={(e) => setDosenVerifikatorId(e.target.value)}
-                className="w-full rounded-lg border border-slate-300 p-2 text-xs"
+                className="w-full rounded-lg border border-slate-300 p-2 text-sm"
               >
                 <option value="">Pilih dosen verifikator</option>
                 {lecturers.map((l) => (
@@ -572,7 +572,7 @@ export default function PelanggaranListPage() {
                 id="pelanggaran-dosen-wali"
                 value={dosenWaliId}
                 onChange={(e) => setDosenWaliId(e.target.value)}
-                className="w-full rounded-lg border border-slate-300 p-2 text-xs"
+                className="w-full rounded-lg border border-slate-300 p-2 text-sm"
               >
                 <option value="">Belum ditetapkan</option>
                 {lecturers.map((l) => (
@@ -580,10 +580,10 @@ export default function PelanggaranListPage() {
                 ))}
               </select>
             </div>
-            <p className="sm:col-span-2 text-[11px] text-slate-500">
+            <p className="sm:col-span-2 text-xs text-slate-500">
               Kasus hanya terlihat oleh Anda sebagai pencatat, dosen yang dipilih di sini, dan Kaprodi. Pelaksanaan sanksi diverifikasi oleh dosen verifikator, dosen wali, atau Kaprodi.
             </p>
-            {lecturerError && <p className="sm:col-span-2 text-[11px] text-rose-600">{lecturerError}</p>}
+            {lecturerError && <p className="sm:col-span-2 text-xs text-rose-600">{lecturerError}</p>}
           </div>
 
           <div>
@@ -593,7 +593,7 @@ export default function PelanggaranListPage() {
               value={dasarKeputusan}
               onChange={(e) => setDasarKeputusan(e.target.value)}
               placeholder="Contoh: BA-KOMISI-ETIK/2024/X/012"
-              className="w-full rounded-lg border border-slate-300 p-2 text-xs"
+              className="w-full rounded-lg border border-slate-300 p-2 text-sm"
             />
           </div>
 
@@ -604,7 +604,7 @@ export default function PelanggaranListPage() {
               value={judul}
               onChange={(e) => setJudul(e.target.value)}
               placeholder="Ringkasan singkat kasus pelanggaran..."
-              className="w-full rounded-lg border border-slate-300 p-2 text-xs"
+              className="w-full rounded-lg border border-slate-300 p-2 text-sm"
             />
           </div>
 
@@ -615,20 +615,20 @@ export default function PelanggaranListPage() {
               value={uraian}
               onChange={(e) => setUraian(e.target.value)}
               placeholder="Jelaskan fakta kejadian dan bentuk sanksi sosial yang harus dijalankan mahasiswa..."
-              className="w-full rounded-lg border border-slate-300 p-2 text-xs"
+              className="w-full rounded-lg border border-slate-300 p-2 text-sm"
             />
           </div>
 
           <div className="flex justify-end gap-2 pt-3 border-t border-slate-100">
             <button
               onClick={() => setShowAddModal(false)}
-              className="px-3 py-2 rounded-lg border border-slate-300 text-slate-700 text-xs font-semibold hover:bg-slate-50"
+              className="px-3 py-2 rounded-lg border border-slate-300 text-slate-700 text-sm font-semibold hover:bg-slate-50"
             >
               Batal
             </button>
             <button
               onClick={handleAddViolation}
-              className="px-4 py-2 rounded-lg bg-rose-600 text-white text-xs font-semibold hover:bg-rose-700"
+              className="px-4 py-2 rounded-lg bg-rose-600 text-white text-sm font-semibold hover:bg-rose-700"
             >
               Simpan Pelanggaran
             </button>
@@ -643,16 +643,16 @@ export default function PelanggaranListPage() {
           onClose={() => setSelectedViolation(null)}
           title={`Detail Pelanggaran — ${selectedViolation.judul_kasus}`}
         >
-          <div className="space-y-4 text-xs sm:text-sm">
+          <div className="space-y-4 text-sm">
             <div className="flex items-center justify-between pb-3 border-b border-slate-100">
               <div>
                 <p className="font-bold text-slate-900">{selectedViolation.mahasiswa_nama} ({selectedViolation.mahasiswa_nim})</p>
-                <p className="text-slate-500 text-xs">Angkatan {selectedViolation.angkatan} • Status: {selectedViolation.status_mahasiswa}</p>
+                <p className="text-slate-500 text-sm">Angkatan {selectedViolation.angkatan} • Status: {selectedViolation.status_mahasiswa}</p>
               </div>
               <StatusBadge status={selectedViolation.status_sanksi} size="md" />
             </div>
 
-            <div className="space-y-3 text-xs">
+            <div className="space-y-3 text-sm">
               <div className="grid grid-cols-2 gap-2">
                 <div className="p-2.5 bg-slate-50 border border-slate-200 rounded-lg">
                   <span className="font-bold text-slate-500 block">Dasar Keputusan / Nomor BA:</span>
@@ -671,12 +671,12 @@ export default function PelanggaranListPage() {
 
               <div className="p-3 bg-blue-50 border border-blue-200 rounded-lg space-y-1">
                 <span className="font-bold text-blue-900 block">Status Pelaksanaan Jam Sanksi Sosial:</span>
-                <p className="text-blue-800 text-xs">
+                <p className="text-blue-800 text-sm">
                   Beban Sanksi: <strong>{selectedViolation.total_jam_sanksi} Jam</strong> • Terpenuhi: <strong>{selectedViolation.jam_sanksi_terpenuhi} Jam</strong> • Sisa: <strong>{Math.max(0, selectedViolation.total_jam_sanksi - selectedViolation.jam_sanksi_terpenuhi)} Jam</strong>
                 </p>
               </div>
 
-              <div className="p-2.5 bg-slate-50 border border-slate-200 rounded-lg text-slate-500 text-[11px] space-y-0.5">
+              <div className="p-2.5 bg-slate-50 border border-slate-200 rounded-lg text-slate-500 text-xs space-y-0.5">
                 <p>Dosen Pencatat: {selectedViolation.dosen_pencatat_nama}</p>
                 <p>Dosen Wali: {selectedViolation.dosen_wali_nama || 'Belum ditetapkan'}</p>
                 <p>Dosen Verifikator Sanksi: {selectedViolation.dosen_verifikator_nama}</p>
@@ -689,14 +689,14 @@ export default function PelanggaranListPage() {
                   {isVerifier && (
                     <Link
                       href="/dashboard/pelanggaran/verifikasi"
-                      className="text-[11px] font-semibold text-blue-600 hover:underline"
+                      className="text-xs font-semibold text-blue-600 hover:underline"
                     >
                       Buka Halaman Verifikasi →
                     </Link>
                   )}
                 </div>
                 {sanctionLogs.filter((l) => l.violation_id === selectedViolation.id).length === 0 ? (
-                  <p className="text-[11px] text-slate-400 italic bg-slate-50 p-2.5 rounded-lg border border-slate-200">
+                  <p className="text-xs text-slate-400 italic bg-slate-50 p-2.5 rounded-lg border border-slate-200">
                     Belum ada laporan pelaksanaan sanksi yang diunggah mahasiswa.
                   </p>
                 ) : (
@@ -714,11 +714,11 @@ export default function PelanggaranListPage() {
                               <span className="text-blue-700 font-bold">{log.durasi_jam} Jam</span>
                               <StatusBadge status={log.status} size="sm" />
                             </div>
-                            <p className="text-[11px] text-slate-500 truncate">{log.lokasi} • {log.uraian_kegiatan}</p>
+                            <p className="text-xs text-slate-500 truncate">{log.lokasi} • {log.uraian_kegiatan}</p>
                           </div>
                           <button
                             onClick={() => setPreviewSanctionLog(log)}
-                            className="shrink-0 inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg border border-blue-200 bg-blue-50 text-blue-700 hover:bg-blue-100 text-[11px] font-semibold"
+                            className="shrink-0 inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg border border-blue-200 bg-blue-50 text-blue-700 hover:bg-blue-100 text-xs font-semibold"
                           >
                             <FileText className="h-3.5 w-3.5" />
                             <span>Detail &amp; Bukti</span>
@@ -733,7 +733,7 @@ export default function PelanggaranListPage() {
             <div className="flex justify-end pt-3 border-t border-slate-100">
               <button
                 onClick={() => setSelectedViolation(null)}
-                className="px-4 py-2 rounded-lg bg-slate-800 text-white text-xs font-semibold hover:bg-slate-900"
+                className="px-4 py-2 rounded-lg bg-slate-800 text-white text-sm font-semibold hover:bg-slate-900"
               >
                 Tutup
               </button>

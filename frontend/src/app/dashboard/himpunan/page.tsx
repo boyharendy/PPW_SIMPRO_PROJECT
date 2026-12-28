@@ -116,7 +116,7 @@ export default function HimpunanDashboardPage() {
             <select
               value={selectedPeriod}
               onChange={(e) => setSelectedPeriod(e.target.value)}
-              className="rounded-lg border border-slate-200 bg-white px-3 py-2 text-xs font-semibold text-slate-700 shadow-xs focus:border-blue-500 focus:outline-none"
+              className="rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm font-semibold text-slate-700 shadow-xs focus:border-blue-500 focus:outline-none"
             >
               {periodOptions.map((per) => (
                 <option key={per} value={per}>
@@ -127,7 +127,7 @@ export default function HimpunanDashboardPage() {
             {isPengurus && (
               <Link
                 href="/dashboard/himpunan/proker"
-                className="rounded-lg bg-blue-600 px-4 py-2 text-xs font-semibold text-white hover:bg-blue-700 transition-colors inline-flex items-center gap-1.5 shadow-xs"
+                className="rounded-lg bg-blue-600 px-4 py-2 text-sm font-semibold text-white hover:bg-blue-700 transition-colors inline-flex items-center gap-1.5 shadow-xs"
               >
                 <PlusCircle className="h-4 w-4" />
                 Input Proker Baru
@@ -136,7 +136,7 @@ export default function HimpunanDashboardPage() {
             {isApprover && (
               <Link
                 href="/dashboard/himpunan/verifikasi"
-                className="rounded-lg bg-emerald-600 px-4 py-2 text-xs font-semibold text-white hover:bg-emerald-700 transition-colors inline-flex items-center gap-1.5 shadow-xs"
+                className="rounded-lg bg-emerald-600 px-4 py-2 text-sm font-semibold text-white hover:bg-emerald-700 transition-colors inline-flex items-center gap-1.5 shadow-xs"
               >
                 <FileCheck className="h-4 w-4" />
                 Antrean Verifikasi
@@ -178,7 +178,7 @@ export default function HimpunanDashboardPage() {
       <div className="rounded-xl border border-slate-200 bg-white p-6 shadow-xs space-y-4">
         <div className="border-b border-slate-100 pb-3">
           <h2 className="text-base font-bold text-slate-900">Alur Pengelolaan Program Kerja Himpunan</h2>
-          <p className="text-xs text-slate-500 mt-0.5">
+          <p className="text-sm text-slate-500 mt-0.5">
             Navigasi terintegrasi siklus pengelolaan program kerja himpunan HIMSI:
           </p>
         </div>
@@ -192,13 +192,13 @@ export default function HimpunanDashboardPage() {
               <div className="w-9 h-9 rounded-lg bg-blue-50 text-blue-600 flex items-center justify-center mb-3 group-hover:scale-105 transition-transform">
                 <Calendar className="h-5 w-5" />
               </div>
-              <span className="text-[10px] font-bold text-blue-600 uppercase tracking-wider">Perencanaan</span>
+              <span className="text-xs font-bold text-blue-600 uppercase tracking-wider">Perencanaan</span>
               <h3 className="font-semibold text-slate-900 text-sm mt-1">Input Proker</h3>
-              <p className="text-xs text-slate-500 mt-1 leading-relaxed">
+              <p className="text-sm text-slate-500 mt-1 leading-relaxed">
                 Rencana kegiatan, indikator capaian, dan rincian pos anggaran wajib.
               </p>
             </div>
-            <div className="mt-4 pt-3 border-t border-slate-100 flex items-center justify-between text-xs font-semibold text-blue-600">
+            <div className="mt-4 pt-3 border-t border-slate-100 flex items-center justify-between text-sm font-semibold text-blue-600">
               <span>Kelola Proker</span>
               <ChevronRight className="h-4 w-4 group-hover:translate-x-1 transition-transform" />
             </div>
@@ -212,13 +212,13 @@ export default function HimpunanDashboardPage() {
               <div className="w-9 h-9 rounded-lg bg-indigo-50 text-indigo-600 flex items-center justify-center mb-3 group-hover:scale-105 transition-transform">
                 <FileText className="h-5 w-5" />
               </div>
-              <span className="text-[10px] font-bold text-indigo-600 uppercase tracking-wider">Pengajuan</span>
+              <span className="text-xs font-bold text-indigo-600 uppercase tracking-wider">Pengajuan</span>
               <h3 className="font-semibold text-slate-900 text-sm mt-1">Proposal Kegiatan</h3>
-              <p className="text-xs text-slate-500 mt-1 leading-relaxed">
+              <p className="text-sm text-slate-500 mt-1 leading-relaxed">
                 Unggah proposal terstruktur dengan rincian anggaran & sumber dana otomatis.
               </p>
             </div>
-            <div className="mt-4 pt-3 border-t border-slate-100 flex items-center justify-between text-xs font-semibold text-indigo-600">
+            <div className="mt-4 pt-3 border-t border-slate-100 flex items-center justify-between text-sm font-semibold text-indigo-600">
               <span>Ajukan Proposal</span>
               <ChevronRight className="h-4 w-4 group-hover:translate-x-1 transition-transform" />
             </div>
@@ -232,13 +232,13 @@ export default function HimpunanDashboardPage() {
               <div className="w-9 h-9 rounded-lg bg-amber-50 text-amber-600 flex items-center justify-center mb-3 group-hover:scale-105 transition-transform">
                 <FileSpreadsheet className="h-5 w-5" />
               </div>
-              <span className="text-[10px] font-bold text-amber-600 uppercase tracking-wider">Pelaporan</span>
+              <span className="text-xs font-bold text-amber-600 uppercase tracking-wider">Pelaporan</span>
               <h3 className="font-semibold text-slate-900 text-sm mt-1">Pengunggahan LPJ</h3>
-              <p className="text-xs text-slate-500 mt-1 leading-relaxed">
+              <p className="text-sm text-slate-500 mt-1 leading-relaxed">
                 Pelaporan realisasi biaya, kuitansi sah, peserta, dan hari keterlambatan.
               </p>
             </div>
-            <div className="mt-4 pt-3 border-t border-slate-100 flex items-center justify-between text-xs font-semibold text-amber-600">
+            <div className="mt-4 pt-3 border-t border-slate-100 flex items-center justify-between text-sm font-semibold text-amber-600">
               <span>Unggah LPJ</span>
               <ChevronRight className="h-4 w-4 group-hover:translate-x-1 transition-transform" />
             </div>
@@ -252,13 +252,13 @@ export default function HimpunanDashboardPage() {
               <div className="w-9 h-9 rounded-lg bg-emerald-50 text-emerald-600 flex items-center justify-center mb-3 group-hover:scale-105 transition-transform">
                 <FileCheck className="h-5 w-5" />
               </div>
-              <span className="text-[10px] font-bold text-emerald-600 uppercase tracking-wider">Persetujuan</span>
+              <span className="text-xs font-bold text-emerald-600 uppercase tracking-wider">Persetujuan</span>
               <h3 className="font-semibold text-slate-900 text-sm mt-1">Verifikasi &amp; Pengesahan</h3>
-              <p className="text-xs text-slate-500 mt-1 leading-relaxed">
+              <p className="text-sm text-slate-500 mt-1 leading-relaxed">
                 Persetujuan dan pengesahan langsung oleh Ketua Program Studi (Kaprodi).
               </p>
             </div>
-            <div className="mt-4 pt-3 border-t border-slate-100 flex items-center justify-between text-xs font-semibold text-emerald-600">
+            <div className="mt-4 pt-3 border-t border-slate-100 flex items-center justify-between text-sm font-semibold text-emerald-600">
               <span>Proses Review</span>
               <ChevronRight className="h-4 w-4 group-hover:translate-x-1 transition-transform" />
             </div>
@@ -272,13 +272,13 @@ export default function HimpunanDashboardPage() {
               <div className="w-9 h-9 rounded-lg bg-purple-50 text-purple-600 flex items-center justify-center mb-3 group-hover:scale-105 transition-transform">
                 <PieChart className="h-5 w-5" />
               </div>
-              <span className="text-[10px] font-bold text-purple-600 uppercase tracking-wider">Evaluasi Mutu</span>
+              <span className="text-xs font-bold text-purple-600 uppercase tracking-wider">Evaluasi Mutu</span>
               <h3 className="font-semibold text-slate-900 text-sm mt-1">Analisis Deviasi</h3>
-              <p className="text-xs text-slate-500 mt-1 leading-relaxed">
+              <p className="text-sm text-slate-500 mt-1 leading-relaxed">
                 Komparasi Proker vs Proposal vs LPJ, batas toleransi deviasi 15%, &amp; evaluasi naratif.
               </p>
             </div>
-            <div className="mt-4 pt-3 border-t border-slate-100 flex items-center justify-between text-xs font-semibold text-purple-600">
+            <div className="mt-4 pt-3 border-t border-slate-100 flex items-center justify-between text-sm font-semibold text-purple-600">
               <span>Buka Analisis</span>
               <ChevronRight className="h-4 w-4 group-hover:translate-x-1 transition-transform" />
             </div>
@@ -293,11 +293,11 @@ export default function HimpunanDashboardPage() {
           <div className="flex items-center justify-between border-b border-slate-100 pb-3">
             <div>
               <h3 className="text-sm font-bold text-slate-900">Daftar Program Kerja Periode Ini</h3>
-              <p className="text-xs text-slate-500 mt-0.5">Ringkasan status siklus pengajuan proker hingga LPJ</p>
+              <p className="text-sm text-slate-500 mt-0.5">Ringkasan status siklus pengajuan proker hingga LPJ</p>
             </div>
             <Link
               href="/dashboard/himpunan/proker"
-              className="text-xs font-semibold text-blue-600 hover:text-blue-700 inline-flex items-center gap-1"
+              className="text-sm font-semibold text-blue-600 hover:text-blue-700 inline-flex items-center gap-1"
             >
               Lihat Detail Proker
               <ArrowRight className="h-3.5 w-3.5" />
@@ -305,7 +305,7 @@ export default function HimpunanDashboardPage() {
           </div>
 
           <div className="overflow-x-auto">
-            <table className="w-full text-left text-xs">
+            <table className="w-full text-left text-sm">
               <thead className="bg-slate-50 text-slate-500 font-semibold border-b border-slate-200">
                 <tr>
                   <th className="px-3.5 py-3">Nama Kegiatan</th>
@@ -318,7 +318,7 @@ export default function HimpunanDashboardPage() {
               <tbody className="divide-y divide-slate-100 text-slate-700">
                 {prokers.length === 0 && (
                   <tr>
-                    <td colSpan={5} className="px-3.5 py-6 text-center text-xs text-slate-400">
+                    <td colSpan={5} className="px-3.5 py-6 text-center text-sm text-slate-400">
                       Belum ada program kerja pada periode {selectedPeriod}.
                     </td>
                   </tr>
@@ -327,7 +327,7 @@ export default function HimpunanDashboardPage() {
                   <tr key={p.id} className="hover:bg-slate-50/80 transition-colors">
                     <td className="px-3.5 py-3 font-semibold text-slate-900 max-w-xs truncate">
                       {p.nama_kegiatan}
-                      <span className="block font-normal text-[11px] text-slate-500 truncate mt-0.5">
+                      <span className="block font-normal text-xs text-slate-500 truncate mt-0.5">
                         Indikator: {p.indikator_keberhasilan}
                       </span>
                     </td>
@@ -344,35 +344,35 @@ export default function HimpunanDashboardPage() {
                       {p.status === 'TERDAFTAR' ? (
                         <Link
                           href={`/dashboard/himpunan/proposal?proker_id=${p.id}`}
-                          className="rounded-md bg-blue-50 px-2.5 py-1 text-[11px] font-semibold text-blue-700 hover:bg-blue-100 border border-blue-200"
+                          className="rounded-md bg-blue-50 px-2.5 py-1 text-xs font-semibold text-blue-700 hover:bg-blue-100 border border-blue-200"
                         >
                           Ajukan Proposal
                         </Link>
                       ) : p.status === 'PROPOSAL_DIAJUKAN' ? (
                         <Link
                           href={`/dashboard/himpunan/proposal?proker_id=${p.id}`}
-                          className="rounded-md bg-indigo-50 px-2.5 py-1 text-[11px] font-semibold text-indigo-700 hover:bg-indigo-100 border border-indigo-200"
+                          className="rounded-md bg-indigo-50 px-2.5 py-1 text-xs font-semibold text-indigo-700 hover:bg-indigo-100 border border-indigo-200"
                         >
                           Pantau Proposal
                         </Link>
                       ) : p.status === 'PROPOSAL_DISETUJUI' ? (
                         <Link
                           href={`/dashboard/himpunan/lpj?proker_id=${p.id}`}
-                          className="rounded-md bg-amber-50 px-2.5 py-1 text-[11px] font-semibold text-amber-700 hover:bg-amber-100 border border-amber-200"
+                          className="rounded-md bg-amber-50 px-2.5 py-1 text-xs font-semibold text-amber-700 hover:bg-amber-100 border border-amber-200"
                         >
                           Unggah LPJ
                         </Link>
                       ) : p.status === 'LPJ_DIAJUKAN' ? (
                         <Link
                           href={`/dashboard/himpunan/lpj?proker_id=${p.id}`}
-                          className="rounded-md bg-amber-50 px-2.5 py-1 text-[11px] font-semibold text-amber-700 hover:bg-amber-100 border border-amber-200"
+                          className="rounded-md bg-amber-50 px-2.5 py-1 text-xs font-semibold text-amber-700 hover:bg-amber-100 border border-amber-200"
                         >
                           Pantau LPJ
                         </Link>
                       ) : (
                         <Link
                           href={`/dashboard/himpunan/analisis?proker_id=${p.id}`}
-                          className="rounded-md bg-slate-100 px-2.5 py-1 text-[11px] font-semibold text-slate-700 hover:bg-slate-200 border border-slate-200"
+                          className="rounded-md bg-slate-100 px-2.5 py-1 text-xs font-semibold text-slate-700 hover:bg-slate-200 border border-slate-200"
                         >
                           Lihat Deviasi
                         </Link>
@@ -393,27 +393,27 @@ export default function HimpunanDashboardPage() {
                 <ShieldCheck className="h-4 w-4 text-emerald-600" />
                 <h3 className="text-sm font-bold text-slate-900">Alur Verifikasi &amp; Pengesahan</h3>
               </div>
-              <span className="rounded-full bg-emerald-50 px-2 py-0.5 text-[10px] font-bold text-emerald-700 border border-emerald-200">
+              <span className="rounded-full bg-emerald-50 px-2 py-0.5 text-xs font-bold text-emerald-700 border border-emerald-200">
                 Oleh Kaprodi
               </span>
             </div>
 
-            <div className="space-y-3 text-xs">
+            <div className="space-y-3 text-sm">
               <div className="rounded-lg border border-slate-200 bg-slate-50/60 p-3 space-y-1.5">
                 <div className="flex items-center justify-between">
                   <span className="font-semibold text-slate-800">Verifikator: Ketua Program Studi (Kaprodi)</span>
-                  <span className="rounded bg-blue-100 px-1.5 py-0.5 text-[10px] font-bold text-blue-800">
+                  <span className="rounded bg-blue-100 px-1.5 py-0.5 text-xs font-bold text-blue-800">
                     {pendingApprovals} Menunggu
                   </span>
                 </div>
-                <p className="text-[11px] text-slate-500 leading-relaxed">
+                <p className="text-xs text-slate-500 leading-relaxed">
                   Memeriksa kelayakan kegiatan, rincian anggaran terstruktur, pagu dana prodi, dan pengesahan LPJ resmi.
                 </p>
               </div>
 
               <Link
                 href="/dashboard/himpunan/verifikasi"
-                className="w-full rounded-lg bg-blue-600 py-2 text-center text-xs font-semibold text-white hover:bg-blue-700 transition-colors block"
+                className="w-full rounded-lg bg-blue-600 py-2 text-center text-sm font-semibold text-white hover:bg-blue-700 transition-colors block"
               >
                 Buka Meja Verifikasi
               </Link>
@@ -426,12 +426,12 @@ export default function HimpunanDashboardPage() {
                 <AlertTriangle className="h-4 w-4 text-amber-600" />
                 <h3 className="text-sm font-bold text-slate-900">Pemantauan Deviasi Kegiatan</h3>
               </div>
-              <span className="text-[10px] text-slate-400 font-medium">Ambang: 15%</span>
+              <span className="text-xs text-slate-400 font-medium">Ambang: 15%</span>
             </div>
 
-            <div className="space-y-2.5 text-xs">
+            <div className="space-y-2.5 text-sm">
               {periodDeviations.length === 0 ? (
-                <p className="rounded-lg border border-dashed border-slate-200 p-3 text-center text-[11px] text-slate-400">
+                <p className="rounded-lg border border-dashed border-slate-200 p-3 text-center text-xs text-slate-400">
                   Belum ada realisasi LPJ untuk dipantau deviasinya pada periode {selectedPeriod}.
                 </p>
               ) : (
@@ -444,15 +444,15 @@ export default function HimpunanDashboardPage() {
                         : 'border-slate-200 bg-slate-50/50 text-slate-700'
                     }`}
                   >
-                    <p className="font-semibold text-xs">{d.nama_kegiatan}</p>
-                    <div className="mt-1 flex items-center justify-between text-[11px]">
+                    <p className="font-semibold text-sm">{d.nama_kegiatan}</p>
+                    <div className="mt-1 flex items-center justify-between text-xs">
                       <span>Deviasi Anggaran:</span>
                       <span className="font-bold">
                         {d.deviasi_anggaran_persen > 0 ? '+' : ''}
                         {d.deviasi_anggaran_persen}%
                       </span>
                     </div>
-                    <div className="mt-0.5 flex items-center justify-between text-[11px]">
+                    <div className="mt-0.5 flex items-center justify-between text-xs">
                       <span>Keterlambatan LPJ:</span>
                       <span className="font-bold">{d.hari_keterlambatan_lpj} Hari</span>
                     </div>

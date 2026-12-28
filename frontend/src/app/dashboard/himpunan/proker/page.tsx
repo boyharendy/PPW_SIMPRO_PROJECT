@@ -241,8 +241,8 @@ export default function HimpunanProkerPage() {
       render: (row) => (
         <div className="max-w-md py-1">
           <p className="font-semibold text-slate-900 text-sm leading-snug">{row.nama_kegiatan}</p>
-          <p className="text-xs text-slate-500 mt-1 line-clamp-2 leading-relaxed">{row.tujuan}</p>
-          <span className="inline-block mt-1.5 text-[10px] font-medium text-blue-700 bg-blue-50 px-2 py-0.5 rounded border border-blue-200">
+          <p className="text-sm text-slate-500 mt-1 line-clamp-2 leading-relaxed">{row.tujuan}</p>
+          <span className="inline-block mt-1.5 text-xs font-medium text-blue-700 bg-blue-50 px-2 py-0.5 rounded border border-blue-200">
             Target: {row.indikator_keberhasilan}
           </span>
         </div>
@@ -252,9 +252,9 @@ export default function HimpunanProkerPage() {
       key: 'periode_kepengurusan',
       header: 'Periode & Jadwal',
       render: (row) => (
-        <div className="whitespace-nowrap text-xs">
+        <div className="whitespace-nowrap text-sm">
           <span className="font-semibold text-slate-800">{row.periode_kepengurusan}</span>
-          <p className="text-slate-500 text-[11px] mt-0.5">
+          <p className="text-slate-500 text-xs mt-0.5">
             {formatDateShort(row.tanggal_rencana_mulai)} s.d. {formatDateShort(row.tanggal_rencana_selesai)}
           </p>
         </div>
@@ -264,9 +264,9 @@ export default function HimpunanProkerPage() {
       key: 'total_anggaran_rencana',
       header: 'Pagu Rencana & Pos',
       render: (row) => (
-        <div className="text-right whitespace-nowrap text-xs">
+        <div className="text-right whitespace-nowrap text-sm">
           <p className="font-bold text-slate-900">{formatRupiah(row.total_anggaran_rencana)}</p>
-          <p className="text-[11px] text-slate-500 mt-0.5">{row.anggaran_per_pos?.length || 0} Pos Terinci</p>
+          <p className="text-xs text-slate-500 mt-0.5">{row.anggaran_per_pos?.length || 0} Pos Terinci</p>
         </div>
       ),
     },
@@ -295,7 +295,7 @@ export default function HimpunanProkerPage() {
           {canSubmit && row.status === 'TERDAFTAR' && (
             <Link
               href={`/dashboard/himpunan/proposal?proker_id=${row.id}`}
-              className="rounded-lg bg-blue-50 px-2.5 py-1 text-xs font-semibold text-blue-700 hover:bg-blue-100 border border-blue-200 transition-colors inline-flex items-center gap-1"
+              className="rounded-lg bg-blue-50 px-2.5 py-1 text-sm font-semibold text-blue-700 hover:bg-blue-100 border border-blue-200 transition-colors inline-flex items-center gap-1"
             >
               Ajukan Proposal
               <ArrowRight className="h-3 w-3" />
@@ -304,7 +304,7 @@ export default function HimpunanProkerPage() {
           {canSubmit && row.status === 'PROPOSAL_DISETUJUI' && (
             <Link
               href={`/dashboard/himpunan/lpj?proker_id=${row.id}`}
-              className="rounded-lg bg-amber-50 px-2.5 py-1 text-xs font-semibold text-amber-700 hover:bg-amber-100 border border-amber-200 transition-colors inline-flex items-center gap-1"
+              className="rounded-lg bg-amber-50 px-2.5 py-1 text-sm font-semibold text-amber-700 hover:bg-amber-100 border border-amber-200 transition-colors inline-flex items-center gap-1"
             >
               Unggah LPJ
               <ArrowRight className="h-3 w-3" />
@@ -313,7 +313,7 @@ export default function HimpunanProkerPage() {
           {row.status === 'SELESAI' && (
             <Link
               href={`/dashboard/himpunan/analisis?proker_id=${row.id}`}
-              className="rounded-lg bg-slate-100 px-2.5 py-1 text-xs font-semibold text-slate-700 hover:bg-slate-200 border border-slate-200 transition-colors inline-flex items-center gap-1"
+              className="rounded-lg bg-slate-100 px-2.5 py-1 text-sm font-semibold text-slate-700 hover:bg-slate-200 border border-slate-200 transition-colors inline-flex items-center gap-1"
             >
               Lihat Deviasi
               <ArrowRight className="h-3 w-3" />
@@ -335,7 +335,7 @@ export default function HimpunanProkerPage() {
           canSubmit && (
           <button
             onClick={() => setIsCreateModalOpen(true)}
-            className="rounded-lg bg-blue-600 px-4 py-2 text-xs font-semibold text-white hover:bg-blue-700 transition-colors inline-flex items-center gap-1.5 shadow-xs"
+            className="rounded-lg bg-blue-600 px-4 py-2 text-sm font-semibold text-white hover:bg-blue-700 transition-colors inline-flex items-center gap-1.5 shadow-xs"
           >
             <PlusCircle className="h-4 w-4" />
             Input Program Kerja Baru
@@ -345,7 +345,7 @@ export default function HimpunanProkerPage() {
       />
 
       {isSuccessAlert && (
-        <div className="rounded-xl border border-emerald-200 bg-emerald-50 p-4 text-xs text-emerald-800 flex items-center justify-between shadow-xs">
+        <div className="rounded-xl border border-emerald-200 bg-emerald-50 p-4 text-sm text-emerald-800 flex items-center justify-between shadow-xs">
           <div className="flex items-center gap-2">
             <CheckCircle2 className="h-4 w-4 text-emerald-600 shrink-0" />
             <span>
@@ -368,7 +368,7 @@ export default function HimpunanProkerPage() {
               placeholder="Cari nama kegiatan atau target capaian..."
               value={searchQuery}
               onChange={(e) => setSearchQuery(e.target.value)}
-              className="w-full rounded-lg border border-slate-200 pl-9 pr-3 py-2 text-xs text-slate-700 placeholder-slate-400 focus:border-blue-500 focus:outline-none"
+              className="w-full rounded-lg border border-slate-200 pl-9 pr-3 py-2 text-sm text-slate-700 placeholder-slate-400 focus:border-blue-500 focus:outline-none"
             />
           </div>
 
@@ -377,7 +377,7 @@ export default function HimpunanProkerPage() {
             <select
               value={selectedPeriod}
               onChange={(e) => setSelectedPeriod(e.target.value)}
-              className="w-full rounded-lg border border-slate-200 bg-white px-3 py-2 text-xs font-medium text-slate-700 focus:border-blue-500 focus:outline-none"
+              className="w-full rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm font-medium text-slate-700 focus:border-blue-500 focus:outline-none"
             >
               <option value="ALL">Semua Periode Kepengurusan</option>
               {yearOptions.map((y) => (
@@ -390,7 +390,7 @@ export default function HimpunanProkerPage() {
             <select
               value={selectedStatus}
               onChange={(e) => setSelectedStatus(e.target.value)}
-              className="w-full rounded-lg border border-slate-200 bg-white px-3 py-2 text-xs font-medium text-slate-700 focus:border-blue-500 focus:outline-none"
+              className="w-full rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm font-medium text-slate-700 focus:border-blue-500 focus:outline-none"
             >
               <option value="ALL">Semua Status Siklus</option>
               <option value="TERDAFTAR">Terdaftar (Menunggu Proposal)</option>
@@ -417,7 +417,7 @@ export default function HimpunanProkerPage() {
         title="Formulir Input Program Kerja Himpunan"
         size="lg"
       >
-        <form onSubmit={handleSubmitProker} className="space-y-5 text-xs">
+        <form onSubmit={handleSubmitProker} className="space-y-5 text-sm">
           {formError && (
             <div className="rounded-lg border border-rose-200 bg-rose-50 p-3 text-rose-800 flex items-start gap-2">
               <AlertCircle className="h-4 w-4 text-rose-600 shrink-0 mt-0.5" />
@@ -436,7 +436,7 @@ export default function HimpunanProkerPage() {
                 placeholder="Contoh: SI-Fest 2025: National IT Competition & Expo"
                 value={formData.nama_kegiatan}
                 onChange={(e) => setFormData({ ...formData, nama_kegiatan: e.target.value })}
-                className="w-full rounded-lg border border-slate-200 px-3 py-2 text-xs focus:border-blue-500 focus:outline-none"
+                className="w-full rounded-lg border border-slate-200 px-3 py-2 text-sm focus:border-blue-500 focus:outline-none"
               />
             </div>
 
@@ -447,7 +447,7 @@ export default function HimpunanProkerPage() {
               <select
                 value={formData.periode_kepengurusan}
                 onChange={(e) => setFormData({ ...formData, periode_kepengurusan: e.target.value })}
-                className="w-full rounded-lg border border-slate-200 bg-white px-3 py-2 text-xs focus:border-blue-500 focus:outline-none"
+                className="w-full rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm focus:border-blue-500 focus:outline-none"
               >
                 {yearOptions.map((y) => (
                   <option key={y} value={y}>{y}</option>
@@ -465,7 +465,7 @@ export default function HimpunanProkerPage() {
                   required
                   value={formData.tanggal_rencana_mulai}
                   onChange={(e) => setFormData({ ...formData, tanggal_rencana_mulai: e.target.value })}
-                  className="w-full rounded-lg border border-slate-200 px-3 py-2 text-xs focus:border-blue-500 focus:outline-none"
+                  className="w-full rounded-lg border border-slate-200 px-3 py-2 text-sm focus:border-blue-500 focus:outline-none"
                 />
               </div>
               <div>
@@ -477,7 +477,7 @@ export default function HimpunanProkerPage() {
                   required
                   value={formData.tanggal_rencana_selesai}
                   onChange={(e) => setFormData({ ...formData, tanggal_rencana_selesai: e.target.value })}
-                  className="w-full rounded-lg border border-slate-200 px-3 py-2 text-xs focus:border-blue-500 focus:outline-none"
+                  className="w-full rounded-lg border border-slate-200 px-3 py-2 text-sm focus:border-blue-500 focus:outline-none"
                 />
               </div>
             </div>
@@ -492,7 +492,7 @@ export default function HimpunanProkerPage() {
                 placeholder="Jelaskan tujuan strategis dan manfaat kegiatan bagi mahasiswa prodi..."
                 value={formData.tujuan}
                 onChange={(e) => setFormData({ ...formData, tujuan: e.target.value })}
-                className="w-full rounded-lg border border-slate-200 px-3 py-2 text-xs focus:border-blue-500 focus:outline-none"
+                className="w-full rounded-lg border border-slate-200 px-3 py-2 text-sm focus:border-blue-500 focus:outline-none"
               />
             </div>
 
@@ -506,7 +506,7 @@ export default function HimpunanProkerPage() {
                 placeholder="Contoh: Diikuti minimal 150 tim dari 15 PT, 300 pengunjung, publikasi media..."
                 value={formData.indikator_keberhasilan}
                 onChange={(e) => setFormData({ ...formData, indikator_keberhasilan: e.target.value })}
-                className="w-full rounded-lg border border-slate-200 px-3 py-2 text-xs focus:border-blue-500 focus:outline-none"
+                className="w-full rounded-lg border border-slate-200 px-3 py-2 text-sm focus:border-blue-500 focus:outline-none"
               />
             </div>
           </div>
@@ -519,14 +519,14 @@ export default function HimpunanProkerPage() {
                   <DollarSign className="h-4 w-4 text-emerald-600" />
                   Rincian Anggaran per Pos Biaya <span className="text-rose-500">*</span>
                 </h4>
-                <p className="text-[11px] text-slate-500">
+                <p className="text-xs text-slate-500">
                   Wajib diisi; sistem tidak memperbolehkan pengiriman proker tanpa rincian anggaran.
                 </p>
               </div>
               <button
                 type="button"
                 onClick={handleAddBudgetLine}
-                className="rounded-lg border border-blue-200 bg-blue-50 px-2.5 py-1 text-xs font-semibold text-blue-700 hover:bg-blue-100 transition-colors inline-flex items-center gap-1"
+                className="rounded-lg border border-blue-200 bg-blue-50 px-2.5 py-1 text-sm font-semibold text-blue-700 hover:bg-blue-100 transition-colors inline-flex items-center gap-1"
               >
                 <Plus className="h-3.5 w-3.5" />
                 Tambah Pos
@@ -546,7 +546,7 @@ export default function HimpunanProkerPage() {
                       updated[idx].pos = e.target.value;
                       setBudgetLines(updated);
                     }}
-                    className="flex-1 rounded-lg border border-slate-200 px-3 py-1.5 text-xs focus:border-blue-500 focus:outline-none"
+                    className="flex-1 rounded-lg border border-slate-200 px-3 py-1.5 text-sm focus:border-blue-500 focus:outline-none"
                   />
                   <select
                     value={line.kategori}
@@ -555,7 +555,7 @@ export default function HimpunanProkerPage() {
                       updated[idx].kategori = e.target.value as HimpunanBudgetCategory;
                       setBudgetLines(updated);
                     }}
-                    className="w-48 rounded-lg border border-slate-200 bg-white px-2 py-1.5 text-xs focus:border-blue-500 focus:outline-none"
+                    className="w-48 rounded-lg border border-slate-200 bg-white px-2 py-1.5 text-sm focus:border-blue-500 focus:outline-none"
                   >
                     {BUDGET_CATEGORIES.map((cat) => (
                       <option key={cat.value} value={cat.value}>
@@ -574,7 +574,7 @@ export default function HimpunanProkerPage() {
                       updated[idx].nominal = Number(e.target.value) || 0;
                       setBudgetLines(updated);
                     }}
-                    className="w-36 rounded-lg border border-slate-200 px-3 py-1.5 text-xs text-right font-medium focus:border-blue-500 focus:outline-none"
+                    className="w-36 rounded-lg border border-slate-200 px-3 py-1.5 text-sm text-right font-medium focus:border-blue-500 focus:outline-none"
                   />
                   <button
                     type="button"
@@ -588,7 +588,7 @@ export default function HimpunanProkerPage() {
               ))}
             </div>
 
-            <div className="rounded-lg bg-slate-50 border border-slate-200 p-3 flex items-center justify-between text-xs">
+            <div className="rounded-lg bg-slate-50 border border-slate-200 p-3 flex items-center justify-between text-sm">
               <span className="font-semibold text-slate-700">Total Pagu Rencana Anggaran:</span>
               <span className="text-sm font-bold text-slate-900">{formatRupiah(totalAnggaran)}</span>
             </div>
@@ -602,14 +602,14 @@ export default function HimpunanProkerPage() {
                   <Building className="h-4 w-4 text-blue-600" />
                   Rencana Sumber Dana <span className="text-rose-500">*</span>
                 </h4>
-                <p className="text-[11px] text-slate-500">
+                <p className="text-xs text-slate-500">
                   Tentukan rencana asal pembiayaan untuk menutupi kebutuhan anggaran kegiatan.
                 </p>
               </div>
               <button
                 type="button"
                 onClick={handleAddFundingSource}
-                className="rounded-lg border border-blue-200 bg-blue-50 px-2.5 py-1 text-xs font-semibold text-blue-700 hover:bg-blue-100 transition-colors inline-flex items-center gap-1"
+                className="rounded-lg border border-blue-200 bg-blue-50 px-2.5 py-1 text-sm font-semibold text-blue-700 hover:bg-blue-100 transition-colors inline-flex items-center gap-1"
               >
                 <Plus className="h-3.5 w-3.5" />
                 Tambah Sumber
@@ -626,7 +626,7 @@ export default function HimpunanProkerPage() {
                       updated[idx].sumber = e.target.value as HimpunanFundingType;
                       setFundingSources(updated);
                     }}
-                    className="flex-1 rounded-lg border border-slate-200 bg-white px-3 py-1.5 text-xs focus:border-blue-500 focus:outline-none"
+                    className="flex-1 rounded-lg border border-slate-200 bg-white px-3 py-1.5 text-sm focus:border-blue-500 focus:outline-none"
                   >
                     {FUNDING_SOURCES.map((src) => (
                       <option key={src.value} value={src.value}>
@@ -645,7 +645,7 @@ export default function HimpunanProkerPage() {
                       updated[idx].nominal = Number(e.target.value) || 0;
                       setFundingSources(updated);
                     }}
-                    className="w-48 rounded-lg border border-slate-200 px-3 py-1.5 text-xs text-right font-medium focus:border-blue-500 focus:outline-none"
+                    className="w-48 rounded-lg border border-slate-200 px-3 py-1.5 text-sm text-right font-medium focus:border-blue-500 focus:outline-none"
                   />
                   <button
                     type="button"
@@ -659,14 +659,14 @@ export default function HimpunanProkerPage() {
               ))}
             </div>
 
-            <div className="rounded-lg bg-slate-50 border border-slate-200 p-3 flex items-center justify-between text-xs">
+            <div className="rounded-lg bg-slate-50 border border-slate-200 p-3 flex items-center justify-between text-sm">
               <span className="font-semibold text-slate-700">Total Rencana Sumber Dana:</span>
               <span className="text-sm font-bold text-slate-900">{formatRupiah(totalSumberDana)}</span>
             </div>
 
             {/* Balance check notification */}
             <div
-              className={`rounded-lg p-2.5 text-[11px] flex items-center justify-between border ${
+              className={`rounded-lg p-2.5 text-xs flex items-center justify-between border ${
                 selisihDana === 0
                   ? 'bg-emerald-50 text-emerald-800 border-emerald-200'
                   : selisihDana > 0
@@ -713,27 +713,27 @@ export default function HimpunanProkerPage() {
           title={`Rincian Lengkap: ${selectedProkerDetail.nama_kegiatan}`}
           size="lg"
         >
-          <div className="space-y-5 text-xs">
+          <div className="space-y-5 text-sm">
             <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 bg-slate-50 p-3.5 rounded-lg border border-slate-200">
               <div>
-                <span className="text-slate-400 block text-[10px] font-semibold uppercase">Periode</span>
+                <span className="text-slate-400 block text-xs font-semibold uppercase">Periode</span>
                 <span className="font-bold text-slate-800">{selectedProkerDetail.periode_kepengurusan}</span>
               </div>
               <div>
-                <span className="text-slate-400 block text-[10px] font-semibold uppercase">Jadwal Rencana</span>
+                <span className="text-slate-400 block text-xs font-semibold uppercase">Jadwal Rencana</span>
                 <span className="font-semibold text-slate-800">
                   {formatDateShort(selectedProkerDetail.tanggal_rencana_mulai)} -{' '}
                   {formatDateShort(selectedProkerDetail.tanggal_rencana_selesai)}
                 </span>
               </div>
               <div>
-                <span className="text-slate-400 block text-[10px] font-semibold uppercase">Total Anggaran</span>
+                <span className="text-slate-400 block text-xs font-semibold uppercase">Total Anggaran</span>
                 <span className="font-bold text-blue-700">
                   {formatRupiah(selectedProkerDetail.total_anggaran_rencana)}
                 </span>
               </div>
               <div>
-                <span className="text-slate-400 block text-[10px] font-semibold uppercase">Status Siklus</span>
+                <span className="text-slate-400 block text-xs font-semibold uppercase">Status Siklus</span>
                 <StatusBadge status={selectedProkerDetail.status} size="sm" />
               </div>
             </div>
@@ -756,7 +756,7 @@ export default function HimpunanProkerPage() {
             <div>
               <h5 className="font-bold text-slate-900 mb-2">Rincian Pos Anggaran:</h5>
               <div className="overflow-x-auto rounded-lg border border-slate-200">
-                <table className="w-full text-left text-xs">
+                <table className="w-full text-left text-sm">
                   <thead className="bg-slate-50 text-slate-600 font-semibold border-b border-slate-200">
                     <tr>
                       <th className="px-3 py-2">Pos Anggaran</th>
@@ -770,7 +770,7 @@ export default function HimpunanProkerPage() {
                     {selectedProkerDetail.anggaran_per_pos.map((b) => (
                       <tr key={b.id} className="hover:bg-slate-50">
                         <td className="px-3 py-2 font-medium text-slate-900">{b.pos_anggaran}</td>
-                        <td className="px-3 py-2 text-slate-600 text-[11px]">{b.kategori}</td>
+                        <td className="px-3 py-2 text-slate-600 text-xs">{b.kategori}</td>
                         <td className="px-3 py-2 text-right font-medium">{formatRupiah(b.anggaran_rencana)}</td>
                         <td className="px-3 py-2 text-right text-slate-600">
                           {b.anggaran_proposal ? formatRupiah(b.anggaran_proposal) : '-'}
@@ -789,7 +789,7 @@ export default function HimpunanProkerPage() {
             <div>
               <h5 className="font-bold text-slate-900 mb-2">Rencana Sumber Dana:</h5>
               <div className="overflow-x-auto rounded-lg border border-slate-200">
-                <table className="w-full text-left text-xs">
+                <table className="w-full text-left text-sm">
                   <thead className="bg-slate-50 text-slate-600 font-semibold border-b border-slate-200">
                     <tr>
                       <th className="px-3 py-2">Sumber Pendanaan</th>

@@ -205,8 +205,8 @@ function KeanggotaanUkmContent() {
       header: 'Mahasiswa',
       render: (row: UkmMembership) => (
         <div className="space-y-0.5">
-          <span className="font-bold text-slate-800 text-xs sm:text-sm">{row.mahasiswa_nama}</span>
-          <p className="text-[11px] text-slate-500">NIM: {row.mahasiswa_nim} • Angkatan {row.angkatan}</p>
+          <span className="font-bold text-slate-800 text-sm">{row.mahasiswa_nama}</span>
+          <p className="text-xs text-slate-500">NIM: {row.mahasiswa_nim} • Angkatan {row.angkatan}</p>
         </div>
       ),
     },
@@ -215,8 +215,8 @@ function KeanggotaanUkmContent() {
       header: 'Nama UKM & Periode',
       render: (row: UkmMembership) => (
         <div className="space-y-0.5">
-          <span className="font-semibold text-blue-700 text-xs">{row.ukm_nama}</span>
-          <p className="text-[11px] text-slate-500">Periode: {row.periode_kepengurusan}</p>
+          <span className="font-semibold text-blue-700 text-sm">{row.ukm_nama}</span>
+          <p className="text-xs text-slate-500">Periode: {row.periode_kepengurusan}</p>
         </div>
       ),
     },
@@ -224,7 +224,7 @@ function KeanggotaanUkmContent() {
       key: 'jabatan',
       header: 'Jabatan',
       render: (row: UkmMembership) => (
-        <span className="text-[11px] font-bold bg-slate-100 text-slate-700 px-2 py-0.5 rounded border border-slate-200">
+        <span className="text-xs font-bold bg-slate-100 text-slate-700 px-2 py-0.5 rounded border border-slate-200">
           {row.jabatan.replace('_', ' ')}
         </span>
       ),
@@ -236,7 +236,7 @@ function KeanggotaanUkmContent() {
         <div className="space-y-1">
           <StatusBadge status={row.status} size="sm" />
           {row.status === 'DITOLAK' && row.catatan && (
-            <p className="text-[10px] text-rose-700 bg-rose-50 p-1 rounded border border-rose-200 line-clamp-1 max-w-[200px]" title={row.catatan}>
+            <p className="text-xs text-rose-700 bg-rose-50 p-1 rounded border border-rose-200 line-clamp-1 max-w-[200px]" title={row.catatan}>
               {row.catatan}
             </p>
           )}
@@ -254,7 +254,7 @@ function KeanggotaanUkmContent() {
                   <div className="flex items-center gap-1.5">
                     <button
                       onClick={() => handleApprove(row)}
-                      className="p-1.5 rounded-lg bg-emerald-600 text-white hover:bg-emerald-700 text-xs font-semibold flex items-center gap-1 shadow-xs"
+                      className="p-1.5 rounded-lg bg-emerald-600 text-white hover:bg-emerald-700 text-sm font-semibold flex items-center gap-1 shadow-xs"
                     >
                       <CheckCircle2 className="h-3.5 w-3.5" />
                       <span>Setujui</span>
@@ -265,7 +265,7 @@ function KeanggotaanUkmContent() {
                         setRejectionNotes('');
                         setRejectError(null);
                       }}
-                      className="p-1.5 rounded-lg bg-rose-600 text-white hover:bg-rose-700 text-xs font-semibold flex items-center gap-1 shadow-xs"
+                      className="p-1.5 rounded-lg bg-rose-600 text-white hover:bg-rose-700 text-sm font-semibold flex items-center gap-1 shadow-xs"
                     >
                       <XCircle className="h-3.5 w-3.5" />
                       <span>Tolak</span>
@@ -274,7 +274,7 @@ function KeanggotaanUkmContent() {
                 );
               }
               return (
-                <span className="text-[11px] text-slate-500 font-medium">
+                <span className="text-xs text-slate-500 font-medium">
                   {row.status === 'TERVERIFIKASI' ? 'Disahkan & Terkunci' : 'Ditolak'}
                 </span>
               );
@@ -288,7 +288,7 @@ function KeanggotaanUkmContent() {
     <div className="space-y-6">
       <InlineAlert message={pageError} onDismiss={() => setPageError(null)} />
 
-      <div className="flex items-center gap-2 text-xs font-semibold text-slate-500">
+      <div className="flex items-center gap-2 text-sm font-semibold text-slate-500">
         <Link href="/dashboard/ukm" className="hover:text-blue-600 flex items-center gap-1">
           <ArrowLeft className="h-3.5 w-3.5" />
           <span>Kembali ke Direktori UKM</span>
@@ -309,7 +309,7 @@ function KeanggotaanUkmContent() {
                 setJoinError(null);
                 setShowJoinModal(true);
               }}
-              className="inline-flex items-center gap-1.5 rounded-lg bg-blue-600 px-4 py-2 text-xs font-semibold text-white hover:bg-blue-700 shadow-xs transition-colors"
+              className="inline-flex items-center gap-1.5 rounded-lg bg-blue-600 px-4 py-2 text-sm font-semibold text-white hover:bg-blue-700 shadow-xs transition-colors"
             >
               <Plus className="h-4 w-4" />
               <span>Daftar Keanggotaan UKM</span>
@@ -319,7 +319,7 @@ function KeanggotaanUkmContent() {
       />
 
       {toastMessage && (
-        <div className="p-3.5 rounded-xl bg-blue-50 border border-blue-200 text-blue-900 text-xs sm:text-sm flex items-center justify-between shadow-xs">
+        <div className="p-3.5 rounded-xl bg-blue-50 border border-blue-200 text-blue-900 text-sm flex items-center justify-between shadow-xs">
           <div className="flex items-center gap-2">
             <CheckCircle2 className="h-4 w-4 text-blue-600 flex-shrink-0" />
             <span>{toastMessage}</span>
@@ -369,7 +369,7 @@ function KeanggotaanUkmContent() {
               <button
                 key={item.key}
                 onClick={() => setStatusFilter(item.key as typeof statusFilter)}
-                className={`px-3 py-1.5 rounded-lg text-xs font-semibold transition-colors ${
+                className={`px-3 py-1.5 rounded-lg text-sm font-semibold transition-colors ${
                   statusFilter === item.key
                     ? 'bg-slate-900 text-white shadow-xs'
                     : 'bg-slate-100 text-slate-600 hover:bg-slate-200/70'
@@ -388,7 +388,7 @@ function KeanggotaanUkmContent() {
             value={searchQuery}
             onChange={(e) => setSearchQuery(e.target.value)}
             placeholder="Cari nama mahasiswa, NIM, atau UKM..."
-            className="w-full rounded-lg border border-slate-200 bg-slate-50/60 pl-8 pr-3 py-1.5 text-xs text-slate-700 placeholder:text-slate-400 focus:bg-white focus:border-blue-400 focus:outline-none transition-colors"
+            className="w-full rounded-lg border border-slate-200 bg-slate-50/60 pl-8 pr-3 py-1.5 text-sm text-slate-700 placeholder:text-slate-400 focus:bg-white focus:border-blue-400 focus:outline-none transition-colors"
           />
         </div>
 
@@ -405,8 +405,8 @@ function KeanggotaanUkmContent() {
         onClose={() => setShowJoinModal(false)}
         title="Formulir Pendaftaran Keanggotaan UKM"
       >
-        <div className="space-y-4 text-xs sm:text-sm">
-          <p className="text-slate-600 text-xs">
+        <div className="space-y-4 text-sm">
+          <p className="text-slate-600 text-sm">
             Pilih UKM berstatus aktif beserta posisi jabatan yang diajukan. Pengajuan akan diverifikasi oleh Dosen Pembina UKM.
           </p>
 
@@ -417,7 +417,7 @@ function KeanggotaanUkmContent() {
             <select
               value={selectedUkmId}
               onChange={(e) => setSelectedUkmId(e.target.value)}
-              className="w-full rounded-lg border border-slate-300 p-2 text-xs"
+              className="w-full rounded-lg border border-slate-300 p-2 text-sm"
             >
               {activeUkms.map((u) => {
                 const registered = ownRegistration.get(u.id);
@@ -438,7 +438,7 @@ function KeanggotaanUkmContent() {
                 type="text"
                 value={nim}
                 onChange={(e) => setNim(e.target.value)}
-                className="w-full rounded-lg border border-slate-300 p-2 text-xs"
+                className="w-full rounded-lg border border-slate-300 p-2 text-sm"
               />
             </div>
             <div>
@@ -447,7 +447,7 @@ function KeanggotaanUkmContent() {
                 type="text"
                 value={nama}
                 onChange={(e) => setNama(e.target.value)}
-                className="w-full rounded-lg border border-slate-300 p-2 text-xs"
+                className="w-full rounded-lg border border-slate-300 p-2 text-sm"
               />
             </div>
             <div>
@@ -456,7 +456,7 @@ function KeanggotaanUkmContent() {
                 type="number"
                 value={angkatan}
                 onChange={(e) => setAngkatan(e.target.value)}
-                className="w-full rounded-lg border border-slate-300 p-2 text-xs"
+                className="w-full rounded-lg border border-slate-300 p-2 text-sm"
               />
             </div>
           </div>
@@ -467,7 +467,7 @@ function KeanggotaanUkmContent() {
               <select
                 value={jabatan}
                 onChange={(e) => setJabatan(e.target.value as UkmPosition)}
-                className="w-full rounded-lg border border-slate-300 p-2 text-xs"
+                className="w-full rounded-lg border border-slate-300 p-2 text-sm"
               >
                 <option value="ANGGOTA">Anggota Biasa</option>
                 <option value="KORDINATOR_DIVISI">Koordinator Divisi</option>
@@ -483,7 +483,7 @@ function KeanggotaanUkmContent() {
                 type="text"
                 value={periode}
                 onChange={(e) => setPeriode(e.target.value)}
-                className="w-full rounded-lg border border-slate-300 p-2 text-xs"
+                className="w-full rounded-lg border border-slate-300 p-2 text-sm"
               />
             </div>
           </div>
@@ -491,13 +491,13 @@ function KeanggotaanUkmContent() {
           <div className="flex justify-end gap-2 pt-3 border-t border-slate-100">
             <button
               onClick={() => setShowJoinModal(false)}
-              className="px-3 py-2 rounded-lg border border-slate-300 text-slate-700 text-xs font-semibold hover:bg-slate-50"
+              className="px-3 py-2 rounded-lg border border-slate-300 text-slate-700 text-sm font-semibold hover:bg-slate-50"
             >
               Batal
             </button>
             <button
               onClick={handleJoinSubmit}
-              className="px-4 py-2 rounded-lg bg-blue-600 text-white text-xs font-semibold hover:bg-blue-700"
+              className="px-4 py-2 rounded-lg bg-blue-600 text-white text-sm font-semibold hover:bg-blue-700"
             >
               Kirim Pendaftaran
             </button>
@@ -512,12 +512,12 @@ function KeanggotaanUkmContent() {
           onClose={() => setRejectModalItem(null)}
           title={`Penolakan Keanggotaan — ${rejectModalItem.mahasiswa_nama}`}
         >
-          <div className="space-y-4 text-xs sm:text-sm">
-            <p className="text-slate-600 text-xs">
+          <div className="space-y-4 text-sm">
+            <p className="text-slate-600 text-sm">
               Dosen Pembina wajib memberikan <strong>catatan alasan penolakan</strong> agar mahasiswa menerima penjelasan dan pengajuan tidak dihitung ke dalam rekapitulasi.
             </p>
 
-            <div className="p-3 bg-slate-50 border border-slate-200 rounded-lg space-y-1 text-xs">
+            <div className="p-3 bg-slate-50 border border-slate-200 rounded-lg space-y-1 text-sm">
               <p><strong>UKM:</strong> {rejectModalItem.ukm_nama}</p>
               <p><strong>Mahasiswa:</strong> {rejectModalItem.mahasiswa_nama} ({rejectModalItem.mahasiswa_nim})</p>
               <p><strong>Jabatan Diajukan:</strong> {rejectModalItem.jabatan.replace('_', ' ')}</p>
@@ -532,20 +532,20 @@ function KeanggotaanUkmContent() {
                 placeholder="Tuliskan alasan penolakan (misal: syarat IPK/kuota divisi belum terpenuhi, data kepengurusan tidak valid)..."
                 value={rejectionNotes}
                 onChange={(e) => setRejectionNotes(e.target.value)}
-                className="w-full rounded-lg border border-slate-300 p-2 text-xs"
+                className="w-full rounded-lg border border-slate-300 p-2 text-sm"
               />
             </div>
 
             <div className="flex justify-end gap-2 pt-3 border-t border-slate-100">
               <button
                 onClick={() => setRejectModalItem(null)}
-                className="px-3 py-2 rounded-lg border border-slate-300 text-slate-700 text-xs font-semibold hover:bg-slate-50"
+                className="px-3 py-2 rounded-lg border border-slate-300 text-slate-700 text-sm font-semibold hover:bg-slate-50"
               >
                 Batal
               </button>
               <button
                 onClick={handleConfirmReject}
-                className="px-4 py-2 rounded-lg bg-rose-600 text-white text-xs font-semibold hover:bg-rose-700"
+                className="px-4 py-2 rounded-lg bg-rose-600 text-white text-sm font-semibold hover:bg-rose-700"
               >
                 Simpan Penolakan & Kirim Notifikasi
               </button>
@@ -559,7 +559,7 @@ function KeanggotaanUkmContent() {
 
 export default function KeanggotaanUkmPage() {
   return (
-    <Suspense fallback={<div className="p-6 text-xs text-slate-500">Memuat data keanggotaan UKM...</div>}>
+    <Suspense fallback={<div className="p-6 text-sm text-slate-500">Memuat data keanggotaan UKM...</div>}>
       <KeanggotaanUkmContent />
     </Suspense>
   );

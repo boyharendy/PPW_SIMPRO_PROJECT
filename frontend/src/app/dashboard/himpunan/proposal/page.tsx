@@ -314,19 +314,19 @@ export default function HimpunanProposalPage() {
       render: (row) => (
         <div className="max-w-md py-1">
           <p className="font-semibold text-slate-900 text-sm leading-snug">{row.proker_nama}</p>
-          <div className="flex items-center gap-2 mt-1 text-xs text-slate-500">
+          <div className="flex items-center gap-2 mt-1 text-sm text-slate-500">
             <span className="font-mono bg-slate-100 px-1.5 py-0.5 rounded border border-slate-200">
               {row.nomor_surat}
             </span>
             <span>&bull; Diajukan: {formatDateShort(row.tanggal_pengajuan)}</span>
             {row.nomor_revisi && row.nomor_revisi > 0 ? (
-              <span className="rounded bg-indigo-50 px-1.5 py-0.5 text-[10px] font-bold text-indigo-700 border border-indigo-200">
+              <span className="rounded bg-indigo-50 px-1.5 py-0.5 text-xs font-bold text-indigo-700 border border-indigo-200">
                 Revisi ke-{row.nomor_revisi}
               </span>
             ) : null}
           </div>
           {row.status === 'PERLU_REVISI' && (
-            <div className="mt-1.5 rounded border border-amber-200 bg-amber-50/70 p-2 text-[11px] text-amber-900">
+            <div className="mt-1.5 rounded border border-amber-200 bg-amber-50/70 p-2 text-xs text-amber-900">
               <span className="font-bold block">Catatan Perlu Revisi:</span>
               <span>{row.catatan_kaprodi || row.catatan_pembina || 'Harap lakukan perbaikan sesuai arahan.'}</span>
             </div>
@@ -338,9 +338,9 @@ export default function HimpunanProposalPage() {
       key: 'total_anggaran_proposal',
       header: 'Pagu Proposal',
       render: (row) => (
-        <div className="text-right whitespace-nowrap text-xs">
+        <div className="text-right whitespace-nowrap text-sm">
           <p className="font-bold text-slate-900">{formatRupiah(row.total_anggaran_proposal)}</p>
-          <p className="text-[11px] text-slate-500 mt-0.5">{row.anggaran_per_pos?.length || 0} Pos Terinci</p>
+          <p className="text-xs text-slate-500 mt-0.5">{row.anggaran_per_pos?.length || 0} Pos Terinci</p>
         </div>
       ),
     },
@@ -350,7 +350,7 @@ export default function HimpunanProposalPage() {
       render: (row) => (
         <div className="text-center whitespace-nowrap">
           <StatusBadge status={row.status} size="sm" />
-          <span className="block text-[10px] text-slate-400 mt-1">
+          <span className="block text-xs text-slate-400 mt-1">
             {row.status === 'DIAJUKAN' || row.status === 'DISETUJUI_PEMBINA'
               ? 'Menunggu Persetujuan Kaprodi'
               : row.status === 'DISETUJUI'
@@ -381,7 +381,7 @@ export default function HimpunanProposalPage() {
           {canSubmit && row.status === 'PERLU_REVISI' && (
             <button
               onClick={() => handleOpenRevisionModal(row)}
-              className="rounded-lg bg-amber-500 px-2.5 py-1 text-xs font-semibold text-white hover:bg-amber-600 transition-colors inline-flex items-center gap-1 shadow-xs"
+              className="rounded-lg bg-amber-500 px-2.5 py-1 text-sm font-semibold text-white hover:bg-amber-600 transition-colors inline-flex items-center gap-1 shadow-xs"
               title="Perbaiki Proposal Sesuai Catatan"
             >
               <RotateCcw className="h-3 w-3" />
@@ -391,7 +391,7 @@ export default function HimpunanProposalPage() {
           {canSubmit && row.status === 'DISETUJUI' && (
             <Link
               href={`/dashboard/himpunan/lpj?proposal_id=${row.id}`}
-              className="rounded-lg bg-emerald-50 px-2.5 py-1 text-xs font-semibold text-emerald-700 hover:bg-emerald-100 border border-emerald-200 transition-colors inline-flex items-center gap-1"
+              className="rounded-lg bg-emerald-50 px-2.5 py-1 text-sm font-semibold text-emerald-700 hover:bg-emerald-100 border border-emerald-200 transition-colors inline-flex items-center gap-1"
             >
               Susun LPJ
               <ArrowRight className="h-3 w-3" />
@@ -416,7 +416,7 @@ export default function HimpunanProposalPage() {
               setIsSubmitModalOpen(true);
               setFormError(null);
             }}
-            className="rounded-lg bg-blue-600 px-4 py-2 text-xs font-semibold text-white hover:bg-blue-700 transition-colors inline-flex items-center gap-1.5 shadow-xs"
+            className="rounded-lg bg-blue-600 px-4 py-2 text-sm font-semibold text-white hover:bg-blue-700 transition-colors inline-flex items-center gap-1.5 shadow-xs"
           >
             <PlusCircle className="h-4 w-4" />
             Ajukan Proposal Baru
@@ -426,7 +426,7 @@ export default function HimpunanProposalPage() {
       />
 
       {isSuccessAlert && (
-        <div className="rounded-xl border border-emerald-200 bg-emerald-50 p-4 text-xs text-emerald-800 flex items-center justify-between shadow-xs">
+        <div className="rounded-xl border border-emerald-200 bg-emerald-50 p-4 text-sm text-emerald-800 flex items-center justify-between shadow-xs">
           <div className="flex items-center gap-2">
             <CheckCircle2 className="h-4 w-4 text-emerald-600 shrink-0" />
             <span>{isSuccessAlert}</span>
@@ -447,7 +447,7 @@ export default function HimpunanProposalPage() {
               placeholder="Cari nama proker atau nomor surat proposal..."
               value={searchQuery}
               onChange={(e) => setSearchQuery(e.target.value)}
-              className="w-full rounded-lg border border-slate-200 pl-9 pr-3 py-2 text-xs text-slate-700 placeholder-slate-400 focus:border-blue-500 focus:outline-none"
+              className="w-full rounded-lg border border-slate-200 pl-9 pr-3 py-2 text-sm text-slate-700 placeholder-slate-400 focus:border-blue-500 focus:outline-none"
             />
           </div>
 
@@ -455,7 +455,7 @@ export default function HimpunanProposalPage() {
             <select
               value={selectedStatus}
               onChange={(e) => setSelectedStatus(e.target.value)}
-              className="w-full rounded-lg border border-slate-200 bg-white px-3 py-2 text-xs font-medium text-slate-700 focus:border-blue-500 focus:outline-none"
+              className="w-full rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm font-medium text-slate-700 focus:border-blue-500 focus:outline-none"
             >
               <option value="ALL">Semua Status Verifikasi</option>
               <option value="DIAJUKAN">Diajukan (Menunggu Persetujuan Kaprodi)</option>
@@ -480,7 +480,7 @@ export default function HimpunanProposalPage() {
         title="Formulir Pengajuan Proposal Terstruktur"
         size="lg"
       >
-        <form onSubmit={handleSubmitProposal} className="space-y-5 text-xs">
+        <form onSubmit={handleSubmitProposal} className="space-y-5 text-sm">
           {formError && (
             <div className="rounded-lg border border-rose-200 bg-rose-50 p-3 text-rose-800 flex items-start gap-2">
               <AlertTriangle className="h-4 w-4 text-rose-600 shrink-0 mt-0.5" />
@@ -497,7 +497,7 @@ export default function HimpunanProposalPage() {
                 required
                 value={selectedProkerId}
                 onChange={(e) => handleSelectProker(e.target.value)}
-                className="w-full rounded-lg border border-slate-200 bg-white px-3 py-2 text-xs focus:border-blue-500 focus:outline-none"
+                className="w-full rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm focus:border-blue-500 focus:outline-none"
               >
                 <option value="">
                   {eligibleProkers.length > 0
@@ -522,7 +522,7 @@ export default function HimpunanProposalPage() {
                 placeholder="Contoh: 025/HIMSI/PROP/X/2024"
                 value={nomorSurat}
                 onChange={(e) => setNomorSurat(e.target.value)}
-                className="w-full rounded-lg border border-slate-200 px-3 py-2 text-xs focus:border-blue-500 focus:outline-none"
+                className="w-full rounded-lg border border-slate-200 px-3 py-2 text-sm focus:border-blue-500 focus:outline-none"
               />
             </div>
 
@@ -534,7 +534,7 @@ export default function HimpunanProposalPage() {
                 type="file"
                 accept=".pdf,.docx"
                 onChange={handleBerkasChange}
-                className="w-full rounded-lg border border-slate-200 px-3 py-1.5 text-xs file:mr-2 file:rounded-md file:border-0 file:bg-blue-50 file:px-2.5 file:py-1 file:text-xs file:font-semibold file:text-blue-700 hover:file:bg-blue-100"
+                className="w-full rounded-lg border border-slate-200 px-3 py-1.5 text-sm file:mr-2 file:rounded-md file:border-0 file:bg-blue-50 file:px-2.5 file:py-1 file:text-xs file:font-semibold file:text-blue-700 hover:file:bg-blue-100"
               />
             </div>
           </div>
@@ -547,13 +547,13 @@ export default function HimpunanProposalPage() {
                   <DollarSign className="h-4 w-4 text-emerald-600" />
                   Rincian Anggaran Proposal
                 </h4>
-                <p className="text-[11px] text-slate-500">
+                <p className="text-xs text-slate-500">
                   Sesuaikan nominal pengajuan per pos anggaran terhadap baseline awal.
                 </p>
               </div>
 
               <div className="overflow-x-auto rounded-lg border border-slate-200">
-                <table className="w-full text-left text-xs">
+                <table className="w-full text-left text-sm">
                   <thead className="bg-slate-50 text-slate-600 font-semibold border-b border-slate-200">
                     <tr>
                       <th className="px-3 py-2">Pos Anggaran</th>
@@ -566,7 +566,7 @@ export default function HimpunanProposalPage() {
                     {formBudgetLines.map((line, idx) => (
                       <tr key={line.id} className="hover:bg-slate-50">
                         <td className="px-3 py-2 font-medium text-slate-900">{line.pos_anggaran}</td>
-                        <td className="px-3 py-2 text-slate-500 text-[11px]">{line.kategori}</td>
+                        <td className="px-3 py-2 text-slate-500 text-xs">{line.kategori}</td>
                         <td className="px-3 py-2 text-right text-slate-600">{formatRupiah(line.anggaran_rencana)}</td>
                         <td className="px-3 py-2 text-right">
                           <input
@@ -607,7 +607,7 @@ export default function HimpunanProposalPage() {
                 <h4 className="font-bold text-slate-900 text-sm">Rencana Sumber Dana Proposal</h4>
               </div>
               <div className="overflow-x-auto rounded-lg border border-slate-200">
-                <table className="w-full text-left text-xs">
+                <table className="w-full text-left text-sm">
                   <thead className="bg-slate-50 text-slate-600 font-semibold border-b border-slate-200">
                     <tr>
                       <th className="px-3 py-2">Sumber Pendanaan</th>
@@ -674,14 +674,14 @@ export default function HimpunanProposalPage() {
           title={`Formulir Revisi Proposal (Revisi ke-${(revisingProposal.nomor_revisi || 0) + 1})`}
           size="lg"
         >
-          <form onSubmit={handleSubmitRevision} className="space-y-5 text-xs">
+          <form onSubmit={handleSubmitRevision} className="space-y-5 text-sm">
             {/* Reviewer Note Warning */}
             <div className="rounded-lg border border-amber-300 bg-amber-50 p-3.5 text-amber-900 space-y-1">
-              <span className="font-bold flex items-center gap-1.5 text-xs">
+              <span className="font-bold flex items-center gap-1.5 text-sm">
                 <AlertTriangle className="h-4 w-4 text-amber-600 shrink-0" />
                 Catatan Kaprodi yang Harus Diperbaiki:
               </span>
-              <p className="text-xs italic pl-5.5">
+              <p className="text-sm italic pl-5.5">
                 &quot;{revisingProposal.catatan_kaprodi || revisingProposal.catatan_pembina || 'Harap lakukan perbaikan sesuai arahan.'}&quot;
               </p>
             </div>
@@ -700,7 +700,7 @@ export default function HimpunanProposalPage() {
                   type="text"
                   disabled
                   value={revisingProposal.nomor_surat}
-                  className="w-full rounded-lg border border-slate-200 bg-slate-100 px-3 py-2 text-xs font-mono text-slate-600"
+                  className="w-full rounded-lg border border-slate-200 bg-slate-100 px-3 py-2 text-sm font-mono text-slate-600"
                 />
               </div>
 
@@ -712,7 +712,7 @@ export default function HimpunanProposalPage() {
                   type="file"
                   accept=".pdf,.docx"
                   onChange={handleBerkasChange}
-                  className="w-full rounded-lg border border-slate-200 px-3 py-1.5 text-xs file:mr-2 file:rounded-md file:border-0 file:bg-blue-50 file:px-2.5 file:py-1 file:text-xs file:font-semibold file:text-blue-700 hover:file:bg-blue-100"
+                  className="w-full rounded-lg border border-slate-200 px-3 py-1.5 text-sm file:mr-2 file:rounded-md file:border-0 file:bg-blue-50 file:px-2.5 file:py-1 file:text-xs file:font-semibold file:text-blue-700 hover:file:bg-blue-100"
                 />
               </div>
 
@@ -726,7 +726,7 @@ export default function HimpunanProposalPage() {
                   placeholder="Jelaskan butir revisi yang telah diperbaiki sesuai catatan verifikator..."
                   value={revisionNotePengurus}
                   onChange={(e) => setRevisionNotePengurus(e.target.value)}
-                  className="w-full rounded-lg border border-slate-200 px-3 py-2 text-xs focus:border-blue-500 focus:outline-none"
+                  className="w-full rounded-lg border border-slate-200 px-3 py-2 text-sm focus:border-blue-500 focus:outline-none"
                 />
               </div>
             </div>
@@ -735,7 +735,7 @@ export default function HimpunanProposalPage() {
             <div className="border-t border-slate-200 pt-4 space-y-3">
               <h4 className="font-bold text-slate-900 text-sm">Sesuaikan Rincian Anggaran Proposal (Terstruktur):</h4>
               <div className="overflow-x-auto rounded-lg border border-slate-200">
-                <table className="w-full text-left text-xs">
+                <table className="w-full text-left text-sm">
                   <thead className="bg-slate-50 text-slate-600 font-semibold border-b border-slate-200">
                     <tr>
                       <th className="px-3 py-2">Pos Anggaran</th>
@@ -806,26 +806,26 @@ export default function HimpunanProposalPage() {
           title={`Detail Proposal: ${selectedProposalDetail.proker_nama}`}
           size="lg"
         >
-          <div className="space-y-5 text-xs">
+          <div className="space-y-5 text-sm">
             <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 bg-slate-50 p-3.5 rounded-lg border border-slate-200">
               <div>
-                <span className="text-slate-400 block text-[10px] font-semibold uppercase">Nomor Surat</span>
+                <span className="text-slate-400 block text-xs font-semibold uppercase">Nomor Surat</span>
                 <span className="font-mono font-bold text-slate-800">{selectedProposalDetail.nomor_surat}</span>
               </div>
               <div>
-                <span className="text-slate-400 block text-[10px] font-semibold uppercase">Tgl Pengajuan</span>
+                <span className="text-slate-400 block text-xs font-semibold uppercase">Tgl Pengajuan</span>
                 <span className="font-semibold text-slate-800">
                   {formatDateShort(selectedProposalDetail.tanggal_pengajuan)}
                 </span>
               </div>
               <div>
-                <span className="text-slate-400 block text-[10px] font-semibold uppercase">Total Anggaran</span>
+                <span className="text-slate-400 block text-xs font-semibold uppercase">Total Anggaran</span>
                 <span className="font-bold text-blue-700">
                   {formatRupiah(selectedProposalDetail.total_anggaran_proposal)}
                 </span>
               </div>
               <div>
-                <span className="text-slate-400 block text-[10px] font-semibold uppercase">Status Persetujuan</span>
+                <span className="text-slate-400 block text-xs font-semibold uppercase">Status Persetujuan</span>
                 <StatusBadge status={selectedProposalDetail.status} size="sm" />
               </div>
             </div>
@@ -834,7 +834,7 @@ export default function HimpunanProposalPage() {
             <div>
               <h5 className="font-bold text-slate-900 mb-2">Rincian Pos Anggaran Terstruktur:</h5>
               <div className="overflow-x-auto rounded-lg border border-slate-200">
-                <table className="w-full text-left text-xs">
+                <table className="w-full text-left text-sm">
                   <thead className="bg-slate-50 text-slate-600 font-semibold border-b border-slate-200">
                     <tr>
                       <th className="px-3 py-2">Pos Anggaran</th>
@@ -851,7 +851,7 @@ export default function HimpunanProposalPage() {
                       return (
                         <tr key={b.id} className="hover:bg-slate-50">
                           <td className="px-3 py-2 font-medium text-slate-900">{b.pos_anggaran}</td>
-                          <td className="px-3 py-2 text-slate-500 text-[11px]">{b.kategori}</td>
+                          <td className="px-3 py-2 text-slate-500 text-xs">{b.kategori}</td>
                           <td className="px-3 py-2 text-right text-slate-600">{formatRupiah(b.anggaran_rencana)}</td>
                           <td className="px-3 py-2 text-right font-semibold text-slate-900">{formatRupiah(prop)}</td>
                           <td className="px-3 py-2 text-right font-medium">
@@ -877,18 +877,18 @@ export default function HimpunanProposalPage() {
               </div>
               <div className="space-y-2.5">
                 {selectedProposalDetail.audit_trail?.map((log) => (
-                  <div key={log.id} className="rounded-lg border border-slate-200 bg-slate-50/60 p-3 text-xs space-y-1">
+                  <div key={log.id} className="rounded-lg border border-slate-200 bg-slate-50/60 p-3 text-sm space-y-1">
                     <div className="flex items-center justify-between">
                       <span className="font-bold text-slate-800">{log.aksi.replace('_', ' ')}</span>
-                      <span className="text-[10px] text-slate-400">{formatDateTime(log.waktu)}</span>
+                      <span className="text-xs text-slate-400">{formatDateTime(log.waktu)}</span>
                     </div>
-                    <div className="text-[11px] text-slate-600 flex items-center gap-2">
+                    <div className="text-xs text-slate-600 flex items-center gap-2">
                       <span>Oleh: <strong>{log.aktor}</strong> ({log.peran})</span>
                       <span>&bull;</span>
                       <span>Status: <code className="text-slate-700">{log.status_sebelum}</code> &rarr; <code className="font-bold text-blue-700">{log.status_sesudah}</code></span>
                     </div>
                     {log.catatan && (
-                      <p className="text-[11px] text-slate-600 italic bg-white p-2 rounded border border-slate-200 mt-1">
+                      <p className="text-xs text-slate-600 italic bg-white p-2 rounded border border-slate-200 mt-1">
                         &quot;{log.catatan}&quot;
                       </p>
                     )}

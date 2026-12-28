@@ -243,14 +243,14 @@ export default function HimpunanAnalisisPage() {
           <div className="flex items-center gap-2">
             <button
               onClick={handleExportPDF}
-              className="rounded-lg border border-slate-200 bg-white px-3 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-50 transition-colors inline-flex items-center gap-1.5 shadow-xs"
+              className="rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm font-semibold text-slate-700 hover:bg-slate-50 transition-colors inline-flex items-center gap-1.5 shadow-xs"
             >
               <Download className="h-3.5 w-3.5 text-slate-500" />
               Ekspor Laporan (PDF)
             </button>
             <button
               onClick={handleExportExcel}
-              className="rounded-lg bg-emerald-600 px-3.5 py-2 text-xs font-semibold text-white hover:bg-emerald-700 transition-colors inline-flex items-center gap-1.5 shadow-xs"
+              className="rounded-lg bg-emerald-600 px-3.5 py-2 text-sm font-semibold text-white hover:bg-emerald-700 transition-colors inline-flex items-center gap-1.5 shadow-xs"
             >
               <Download className="h-3.5 w-3.5" />
               Ekspor Data (Excel)
@@ -260,7 +260,7 @@ export default function HimpunanAnalisisPage() {
       />
 
       {toastMessage && (
-        <div className="rounded-xl border border-emerald-200 bg-emerald-50 p-4 text-xs text-emerald-800 flex items-center justify-between shadow-xs">
+        <div className="rounded-xl border border-emerald-200 bg-emerald-50 p-4 text-sm text-emerald-800 flex items-center justify-between shadow-xs">
           <div className="flex items-center gap-2">
             <CheckCircle2 className="h-4 w-4 text-emerald-600 shrink-0" />
             <span>{toastMessage}</span>
@@ -303,7 +303,7 @@ export default function HimpunanAnalisisPage() {
       <div className="flex border-b border-slate-200 bg-white rounded-t-xl px-4 pt-2 shadow-xs">
         <button
           onClick={() => setViewTab('KEGIATAN')}
-          className={`flex items-center gap-2 px-5 py-3 text-xs font-bold border-b-2 transition-colors ${
+          className={`flex items-center gap-2 px-5 py-3 text-sm font-bold border-b-2 transition-colors ${
             viewTab === 'KEGIATAN'
               ? 'border-blue-600 text-blue-600'
               : 'border-transparent text-slate-500 hover:text-slate-700'
@@ -311,13 +311,13 @@ export default function HimpunanAnalisisPage() {
         >
           <FileText className="h-4 w-4" />
           <span>Laporan per Kegiatan</span>
-          <span className="rounded-full bg-blue-50 px-2 py-0.5 text-[10px] text-blue-700 border border-blue-200">
+          <span className="rounded-full bg-blue-50 px-2 py-0.5 text-xs text-blue-700 border border-blue-200">
             Hasil Sah Kaprodi
           </span>
         </button>
         <button
           onClick={() => setViewTab('PERIODE')}
-          className={`flex items-center gap-2 px-5 py-3 text-xs font-bold border-b-2 transition-colors ${
+          className={`flex items-center gap-2 px-5 py-3 text-sm font-bold border-b-2 transition-colors ${
             viewTab === 'PERIODE'
               ? 'border-blue-600 text-blue-600'
               : 'border-transparent text-slate-500 hover:text-slate-700'
@@ -325,7 +325,7 @@ export default function HimpunanAnalisisPage() {
         >
           <Layers className="h-4 w-4" />
           <span>Laporan Periode Kepengurusan</span>
-          <span className="rounded-full bg-indigo-50 px-2 py-0.5 text-[10px] text-indigo-700 border border-indigo-200">
+          <span className="rounded-full bg-indigo-50 px-2 py-0.5 text-xs text-indigo-700 border border-indigo-200">
             Siklus Akhir &amp; Narasi
           </span>
         </button>
@@ -339,11 +339,11 @@ export default function HimpunanAnalisisPage() {
           {/* Activity Selector & Threshold Configuration */}
           <div className="rounded-xl border border-slate-200 bg-white p-4 shadow-xs flex flex-col sm:flex-row items-center justify-between gap-4">
             <div className="w-full sm:w-auto flex-1 flex items-center gap-3">
-              <span className="text-xs font-bold text-slate-700 whitespace-nowrap">Pilih Kegiatan:</span>
+              <span className="text-sm font-bold text-slate-700 whitespace-nowrap">Pilih Kegiatan:</span>
               <select
                 value={selectedProkerId}
                 onChange={(e) => handleSelectProker(e.target.value)}
-                className="w-full sm:max-w-md rounded-lg border border-slate-200 bg-white px-3 py-2 text-xs font-semibold text-slate-800 focus:border-blue-500 focus:outline-none"
+                className="w-full sm:max-w-md rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm font-semibold text-slate-800 focus:border-blue-500 focus:outline-none"
               >
                 {prokers.map((p) => (
                   <option key={p.id} value={p.id}>
@@ -354,8 +354,8 @@ export default function HimpunanAnalisisPage() {
             </div>
 
             <div className="flex items-center gap-2 self-end sm:self-center">
-              <span className="text-xs text-slate-500 font-medium">Batas Toleransi Deviasi:</span>
-              <div className="inline-flex items-center gap-1 rounded-lg border border-slate-200 bg-slate-50 px-2.5 py-1 text-xs font-bold text-slate-800">
+              <span className="text-sm text-slate-500 font-medium">Batas Toleransi Deviasi:</span>
+              <div className="inline-flex items-center gap-1 rounded-lg border border-slate-200 bg-slate-50 px-2.5 py-1 text-sm font-bold text-slate-800">
                 <span>{thresholdPercent}%</span>
               </div>
             </div>
@@ -366,13 +366,13 @@ export default function HimpunanAnalisisPage() {
             <div className="grid grid-cols-1 md:grid-cols-3 gap-5">
               {/* Card 1: Anggaran Rencana (Proker) */}
               <div className="rounded-xl border border-slate-200 bg-white p-5 shadow-xs space-y-2">
-                <span className="text-[11px] font-bold text-slate-400 uppercase tracking-wider block">
+                <span className="text-xs font-bold text-slate-400 uppercase tracking-wider block">
                   1. Rencana Program Kerja
                 </span>
                 <p className="text-2xl font-bold text-slate-900 tracking-tight">
                   {formatRupiah(activeReport.anggaran_rencana)}
                 </p>
-                <div className="text-xs text-slate-500 pt-1 border-t border-slate-100 flex items-center justify-between">
+                <div className="text-sm text-slate-500 pt-1 border-t border-slate-100 flex items-center justify-between">
                   <span>Linimasa Rencana:</span>
                   <span className="font-medium text-slate-800">{activeReport.jadwal_rencana}</span>
                 </div>
@@ -380,13 +380,13 @@ export default function HimpunanAnalisisPage() {
 
               {/* Card 2: Pengajuan Proposal */}
               <div className="rounded-xl border border-slate-200 bg-white p-5 shadow-xs space-y-2">
-                <span className="text-[11px] font-bold text-indigo-500 uppercase tracking-wider block">
+                <span className="text-xs font-bold text-indigo-500 uppercase tracking-wider block">
                   2. Pengajuan Proposal
                 </span>
                 <p className="text-2xl font-bold text-indigo-700 tracking-tight">
                   {activeProposal ? formatRupiah(activeProposal.total_anggaran_proposal) : 'Rp 0'}
                 </p>
-                <div className="text-xs text-slate-500 pt-1 border-t border-slate-100 flex items-center justify-between">
+                <div className="text-sm text-slate-500 pt-1 border-t border-slate-100 flex items-center justify-between">
                   <span>Nomor Surat:</span>
                   <span className="font-mono text-slate-800">{activeProposal?.nomor_surat || 'Belum Ada Proposal'}</span>
                 </div>
@@ -401,19 +401,19 @@ export default function HimpunanAnalisisPage() {
                 }`}
               >
                 <div className="flex items-center justify-between">
-                  <span className="text-[11px] font-bold text-emerald-600 uppercase tracking-wider">
+                  <span className="text-xs font-bold text-emerald-600 uppercase tracking-wider">
                     3. Realisasi LPJ
                   </span>
                   {!activeLpj ? (
-                    <span className="text-[10px] font-bold text-slate-600 bg-slate-100 px-2 py-0.5 rounded border border-slate-200">
+                    <span className="text-xs font-bold text-slate-600 bg-slate-100 px-2 py-0.5 rounded border border-slate-200">
                       Belum Ada LPJ
                     </span>
                   ) : activeReport.is_over_threshold ? (
-                    <span className="text-[10px] font-bold text-rose-700 bg-rose-100 px-2 py-0.5 rounded border border-rose-200">
+                    <span className="text-xs font-bold text-rose-700 bg-rose-100 px-2 py-0.5 rounded border border-rose-200">
                       Deviasi Kritis &gt; {thresholdPercent}%
                     </span>
                   ) : (
-                    <span className="text-[10px] font-bold text-emerald-700 bg-emerald-100 px-2 py-0.5 rounded border border-emerald-200">
+                    <span className="text-xs font-bold text-emerald-700 bg-emerald-100 px-2 py-0.5 rounded border border-emerald-200">
                       Dalam Batas Toleransi
                     </span>
                   )}
@@ -421,7 +421,7 @@ export default function HimpunanAnalisisPage() {
                 <p className="text-2xl font-bold text-slate-900 tracking-tight">
                   {activeLpj ? formatRupiah(activeReport.realisasi_biaya) : 'Rp 0'}
                 </p>
-                <div className="text-xs pt-1 border-t border-slate-100 flex items-center justify-between">
+                <div className="text-sm pt-1 border-t border-slate-100 flex items-center justify-between">
                   <span className="text-slate-500">Selisih Anggaran:</span>
                   <span
                     className={`font-bold ${
@@ -450,14 +450,14 @@ export default function HimpunanAnalisisPage() {
                 <h3 className="text-sm font-bold text-slate-900">
                   Perbandingan Selisih Anggaran per Pos (Nominal &amp; Persentase)
                 </h3>
-                <p className="text-xs text-slate-500 mt-0.5">
+                <p className="text-sm text-slate-500 mt-0.5">
                   Komparasi otomatis pos biaya antara Rencana Proker, Proposal Disahkan, dan Realisasi LPJ
                 </p>
               </div>
             </div>
 
             <div className="overflow-x-auto">
-              <table className="w-full text-left text-xs">
+              <table className="w-full text-left text-sm">
                 <thead className="bg-slate-50 text-slate-600 font-semibold border-b border-slate-200">
                   <tr>
                     <th className="px-3.5 py-3">Pos Anggaran</th>
@@ -484,7 +484,7 @@ export default function HimpunanAnalisisPage() {
                     return (
                       <tr key={b.id} className="hover:bg-slate-50/80 transition-colors">
                         <td className="px-3.5 py-3 font-semibold text-slate-900">{b.pos_anggaran}</td>
-                        <td className="px-3.5 py-3 text-slate-500 text-[11px]">{b.kategori}</td>
+                        <td className="px-3.5 py-3 text-slate-500 text-xs">{b.kategori}</td>
                         <td className="px-3.5 py-3 text-right font-medium">{formatRupiah(plan)}</td>
                         <td className="px-3.5 py-3 text-right text-slate-600">
                           {activeProposal ? formatRupiah(prop) : '-'}
@@ -512,23 +512,23 @@ export default function HimpunanAnalisisPage() {
                         </td>
                         <td className="px-3.5 py-3 text-center whitespace-nowrap">
                           {!activeLpj ? (
-                            <span className="rounded-full bg-slate-100 px-2 py-0.5 text-[10px] font-bold text-slate-500 border border-slate-200">
+                            <span className="rounded-full bg-slate-100 px-2 py-0.5 text-xs font-bold text-slate-500 border border-slate-200">
                               Menunggu LPJ
                             </span>
                           ) : isOver ? (
-                            <span className="rounded-full bg-rose-50 px-2 py-0.5 text-[10px] font-bold text-rose-700 border border-rose-200">
+                            <span className="rounded-full bg-rose-50 px-2 py-0.5 text-xs font-bold text-rose-700 border border-rose-200">
                               Deviasi Kritis
                             </span>
                           ) : diffNominal === 0 ? (
-                            <span className="rounded-full bg-slate-100 px-2 py-0.5 text-[10px] font-bold text-slate-700 border border-slate-200">
+                            <span className="rounded-full bg-slate-100 px-2 py-0.5 text-xs font-bold text-slate-700 border border-slate-200">
                               Sesuai Baseline
                             </span>
                           ) : diffNominal < 0 ? (
-                            <span className="rounded-full bg-emerald-50 px-2 py-0.5 text-[10px] font-bold text-emerald-700 border border-emerald-200">
+                            <span className="rounded-full bg-emerald-50 px-2 py-0.5 text-xs font-bold text-emerald-700 border border-emerald-200">
                               Efisiensi
                             </span>
                           ) : (
-                            <span className="rounded-full bg-amber-50 px-2 py-0.5 text-[10px] font-bold text-amber-700 border border-amber-200">
+                            <span className="rounded-full bg-amber-50 px-2 py-0.5 text-xs font-bold text-amber-700 border border-amber-200">
                               Toleransi Aman
                             </span>
                           )}
@@ -537,7 +537,7 @@ export default function HimpunanAnalisisPage() {
                     );
                   })}
                 </tbody>
-                <tfoot className="bg-slate-50 font-bold border-t border-slate-200 text-xs">
+                <tfoot className="bg-slate-50 font-bold border-t border-slate-200 text-sm">
                   <tr>
                     <td colSpan={2} className="px-3.5 py-3 text-slate-800">
                       Total Akumulasi Kegiatan:
@@ -563,9 +563,9 @@ export default function HimpunanAnalisisPage() {
                     </td>
                     <td className="px-3.5 py-3 text-center">
                       {activeProker?.status === 'SELESAI' ? (
-                        <span className="text-[11px] font-semibold text-emerald-700">Tuntas</span>
+                        <span className="text-xs font-semibold text-emerald-700">Tuntas</span>
                       ) : (
-                        <span className="text-[11px] font-semibold text-slate-500">Dalam Siklus</span>
+                        <span className="text-xs font-semibold text-slate-500">Dalam Siklus</span>
                       )}
                     </td>
                   </tr>
@@ -580,28 +580,28 @@ export default function HimpunanAnalisisPage() {
             <div className="rounded-xl border border-slate-200 bg-white p-6 shadow-xs space-y-4">
               <div className="border-b border-slate-100 pb-3">
                 <h3 className="text-sm font-bold text-slate-900">Selisih Linimasa &amp; Kepatuhan LPJ</h3>
-                <p className="text-xs text-slate-500 mt-0.5">Evaluasi pergeseran tanggal kegiatan dan batas 14 hari</p>
+                <p className="text-sm text-slate-500 mt-0.5">Evaluasi pergeseran tanggal kegiatan dan batas 14 hari</p>
               </div>
 
-              <div className="space-y-3 text-xs">
+              <div className="space-y-3 text-sm">
                 <div className="rounded-lg border border-slate-200 p-3 bg-slate-50/50 flex items-center justify-between">
                   <div>
-                    <span className="text-slate-500 text-[11px]">Jadwal Rencana Awal:</span>
+                    <span className="text-slate-500 text-xs">Jadwal Rencana Awal:</span>
                     <p className="font-semibold text-slate-800 mt-0.5">{activeReport?.jadwal_rencana}</p>
                   </div>
                   <div className="text-right">
-                    <span className="text-slate-500 text-[11px]">Jadwal Pelaksanaan Riil:</span>
+                    <span className="text-slate-500 text-xs">Jadwal Pelaksanaan Riil:</span>
                     <p className="font-semibold text-slate-800 mt-0.5">{activeReport?.jadwal_realisasi}</p>
                   </div>
                 </div>
 
                 <div className="rounded-lg border border-slate-200 p-3 bg-slate-50/50 flex items-center justify-between">
                   <div>
-                    <span className="text-slate-500 text-[11px]">Pergeseran Hari Jadwal:</span>
+                    <span className="text-slate-500 text-xs">Pergeseran Hari Jadwal:</span>
                     <p className="font-bold text-slate-900 mt-0.5">{activeReport?.deviasi_jadwal_hari} Hari</p>
                   </div>
                   <div className="text-right">
-                    <span className="text-slate-500 text-[11px]">Kepatuhan Batas Waktu LPJ:</span>
+                    <span className="text-slate-500 text-xs">Kepatuhan Batas Waktu LPJ:</span>
                     <p
                       className={`font-bold mt-0.5 ${
                         !activeLpj
@@ -626,19 +626,19 @@ export default function HimpunanAnalisisPage() {
             <div className="rounded-xl border border-slate-200 bg-white p-6 shadow-xs space-y-4">
               <div className="border-b border-slate-100 pb-3">
                 <h3 className="text-sm font-bold text-slate-900">Evaluasi Capaian Indikator Keberhasilan</h3>
-                <p className="text-xs text-slate-500 mt-0.5">Perbandingan target kuantitatif dan realisasi riil</p>
+                <p className="text-sm text-slate-500 mt-0.5">Perbandingan target kuantitatif dan realisasi riil</p>
               </div>
 
-              <div className="space-y-3 text-xs">
+              <div className="space-y-3 text-sm">
                 <div className="rounded-lg border border-slate-200 p-3 bg-slate-50/50">
-                  <span className="text-slate-500 text-[11px]">Target Indikator Program Kerja:</span>
+                  <span className="text-slate-500 text-xs">Target Indikator Program Kerja:</span>
                   <p className="font-medium text-slate-800 mt-1 leading-relaxed">
                     {activeProker?.indikator_keberhasilan}
                   </p>
                 </div>
 
                 <div className="rounded-lg border border-emerald-200 p-3 bg-emerald-50/40">
-                  <span className="text-emerald-800 font-semibold text-[11px]">Realisasi Capaian Terverifikasi:</span>
+                  <span className="text-emerald-800 font-semibold text-xs">Realisasi Capaian Terverifikasi:</span>
                   <p className="font-medium text-emerald-950 mt-1 leading-relaxed">
                     {activeReport?.capaian_indikator}
                   </p>
@@ -657,7 +657,7 @@ export default function HimpunanAnalisisPage() {
                     Ringkasan Evaluasi Naratif Kegiatan
                   </h3>
                 </div>
-                <p className="text-xs text-slate-500 mt-0.5">
+                <p className="text-sm text-slate-500 mt-0.5">
                   Dihasilkan otomatis oleh sistem sebagai draf, mencantumkan sumber data, dan dapat disunting oleh Kaprodi sebelum diterbitkan.
                 </p>
               </div>
@@ -678,7 +678,7 @@ export default function HimpunanAnalisisPage() {
             </div>
 
             {/* Source provenance alert */}
-            <div className="rounded-lg bg-slate-50 border border-slate-200 p-3 text-[11px] text-slate-600 flex items-center justify-between">
+            <div className="rounded-lg bg-slate-50 border border-slate-200 p-3 text-xs text-slate-600 flex items-center justify-between">
               <span>
                 <strong>Sumber Data:</strong> Proker: <code className="font-mono text-slate-800">{activeProker?.nama_kegiatan}</code> &bull; Proposal: <code className="font-mono text-slate-800">{activeProposal?.nomor_surat || '-'}</code> &bull; Realisasi LPJ: <code className="font-mono text-slate-800">{activeLpj ? formatRupiah(activeReport?.realisasi_biaya) : 'Belum Ada LPJ'}</code>
               </span>
@@ -692,18 +692,18 @@ export default function HimpunanAnalisisPage() {
                   rows={4}
                   value={editableNarrative}
                   onChange={(e) => setEditableNarrative(e.target.value)}
-                  className="w-full rounded-lg border border-blue-300 p-3 text-xs leading-relaxed text-slate-800 focus:outline-none focus:ring-2 focus:ring-blue-500"
+                  className="w-full rounded-lg border border-blue-300 p-3 text-sm leading-relaxed text-slate-800 focus:outline-none focus:ring-2 focus:ring-blue-500"
                 />
                 <div className="flex items-center justify-end gap-2">
                   <button
                     onClick={() => setIsEditing(false)}
-                    className="rounded-lg border border-slate-200 px-3 py-1.5 text-xs font-semibold text-slate-600 hover:bg-slate-50"
+                    className="rounded-lg border border-slate-200 px-3 py-1.5 text-sm font-semibold text-slate-600 hover:bg-slate-50"
                   >
                     Batal
                   </button>
                   <button
                     onClick={handleSaveNarrative}
-                    className="rounded-lg bg-blue-600 px-4 py-1.5 text-xs font-semibold text-white hover:bg-blue-700 inline-flex items-center gap-1 shadow-xs"
+                    className="rounded-lg bg-blue-600 px-4 py-1.5 text-sm font-semibold text-white hover:bg-blue-700 inline-flex items-center gap-1 shadow-xs"
                   >
                     <Save className="h-3.5 w-3.5" />
                     Simpan &amp; Terbitkan Ringkasan Resmi
@@ -712,12 +712,12 @@ export default function HimpunanAnalisisPage() {
               </div>
             ) : (
               <div className="space-y-3">
-                <div className="rounded-lg bg-slate-50/70 p-4 border border-slate-200 text-xs text-slate-700 leading-relaxed font-sans whitespace-pre-line">
+                <div className="rounded-lg bg-slate-50/70 p-4 border border-slate-200 text-sm text-slate-700 leading-relaxed font-sans whitespace-pre-line">
                   {activeReport?.ringkasan_evaluasi_disunting || activeReport?.ringkasan_evaluasi_draf || editableNarrative}
                 </div>
 
                 <div className="flex items-center justify-between pt-1">
-                  <span className="text-[11px] text-slate-400 italic">
+                  <span className="text-xs text-slate-400 italic">
                     {activeReport?.is_diterbitkan
                       ? 'Ringkasan naratif telah disahkan dan disunting oleh Kaprodi.'
                       : 'Draf otomatis sistem. Kaprodi dapat menyunting teks sebelum penerbitan resmi.'}
@@ -728,7 +728,7 @@ export default function HimpunanAnalisisPage() {
                         setEditableNarrative(activeReport?.ringkasan_evaluasi_disunting || activeReport?.ringkasan_evaluasi_draf || '');
                         setIsEditing(true);
                       }}
-                      className="rounded-lg border border-blue-200 bg-blue-50 px-3 py-1.5 text-xs font-semibold text-blue-700 hover:bg-blue-100 transition-colors inline-flex items-center gap-1.5"
+                      className="rounded-lg border border-blue-200 bg-blue-50 px-3 py-1.5 text-sm font-semibold text-blue-700 hover:bg-blue-100 transition-colors inline-flex items-center gap-1.5"
                     >
                       <Edit3 className="h-3.5 w-3.5" />
                       Sunting Ringkasan Evaluasi
@@ -750,7 +750,7 @@ export default function HimpunanAnalisisPage() {
           <div className="rounded-xl border border-indigo-200 bg-linear-to-r from-indigo-50/90 via-blue-50/70 to-slate-50 p-5 shadow-xs">
             <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
               <div>
-                <div className="inline-flex items-center gap-1.5 rounded-full bg-indigo-100 px-2.5 py-0.5 text-[11px] font-bold text-indigo-800 border border-indigo-200 mb-1.5">
+                <div className="inline-flex items-center gap-1.5 rounded-full bg-indigo-100 px-2.5 py-0.5 text-xs font-bold text-indigo-800 border border-indigo-200 mb-1.5">
                   <Layers className="h-3.5 w-3.5" />
                   Laporan Akuntabilitas Akhir Masa Jabatan
                 </div>
@@ -764,7 +764,7 @@ export default function HimpunanAnalisisPage() {
                       setSelectedPeriod(e.target.value);
                       setCustomTenureNarrative(null);
                     }}
-                    className="rounded-lg border border-indigo-200 bg-white px-2.5 py-1 text-xs font-semibold text-indigo-800 focus:border-indigo-500 focus:outline-none"
+                    className="rounded-lg border border-indigo-200 bg-white px-2.5 py-1 text-sm font-semibold text-indigo-800 focus:border-indigo-500 focus:outline-none"
                   >
                     {periodOptions.map((per) => (
                       <option key={per} value={per}>
@@ -773,14 +773,14 @@ export default function HimpunanAnalisisPage() {
                     ))}
                   </select>
                 </div>
-                <p className="text-xs text-slate-600 mt-1 max-w-2xl leading-relaxed">
+                <p className="text-sm text-slate-600 mt-1 max-w-2xl leading-relaxed">
                   Laporan ini otomatis dibangkitkan sistem pada akhir periode kepengurusan, mengonsolidasikan seluruh realisasi program kerja, serapan anggaran mandiri, dan tingkat kepatuhan regulasi.
                 </p>
               </div>
 
               {/* Threshold Controller for Kaprodi */}
               <div className="bg-white p-3 rounded-lg border border-indigo-200 shadow-2xs flex flex-col items-end gap-1.5 shrink-0">
-                <span className="text-[11px] font-bold text-slate-700 flex items-center gap-1">
+                <span className="text-xs font-bold text-slate-700 flex items-center gap-1">
                   <Filter className="h-3 w-3 text-indigo-600" />
                   Ambang Deviasi Kaprodi:
                 </span>
@@ -800,7 +800,7 @@ export default function HimpunanAnalisisPage() {
                     &gt; {thresholdPercent}%
                   </span>
                 </div>
-                <span className="text-[10px] text-slate-400">
+                <span className="text-xs text-slate-400">
                   {periodCriticalCount} kegiatan di atas toleransi
                 </span>
               </div>
@@ -814,14 +814,14 @@ export default function HimpunanAnalisisPage() {
                 <h3 className="text-sm font-bold text-slate-900">
                   Rekapitulasi Kinerja &amp; Deviasi Seluruh Program Kerja
                 </h3>
-                <p className="text-xs text-slate-500 mt-0.5">
+                <p className="text-sm text-slate-500 mt-0.5">
                   Pemantauan komprehensif realisasi biaya, jadwal, dan kepatuhan pengumpulan LPJ
                 </p>
               </div>
             </div>
 
             <div className="overflow-x-auto">
-              <table className="w-full text-left text-xs">
+              <table className="w-full text-left text-sm">
                 <thead className="bg-slate-50 text-slate-600 font-semibold border-b border-slate-200">
                   <tr>
                     <th className="px-3.5 py-3">Nama Program Kerja</th>
@@ -836,7 +836,7 @@ export default function HimpunanAnalisisPage() {
                 <tbody className="divide-y divide-slate-100 text-slate-700">
                   {periodReports.length === 0 && (
                     <tr>
-                      <td colSpan={7} className="px-3.5 py-6 text-center text-xs text-slate-400">
+                      <td colSpan={7} className="px-3.5 py-6 text-center text-sm text-slate-400">
                         Belum ada program kerja pada periode {selectedPeriod}.
                       </td>
                     </tr>
@@ -877,15 +877,15 @@ export default function HimpunanAnalisisPage() {
                         </td>
                         <td className="px-3.5 py-3 text-center whitespace-nowrap">
                           {!hasLpj ? (
-                            <span className="rounded-full bg-slate-100 px-2 py-0.5 text-[10px] font-bold text-slate-500 border border-slate-200">
+                            <span className="rounded-full bg-slate-100 px-2 py-0.5 text-xs font-bold text-slate-500 border border-slate-200">
                               Belum Ada LPJ
                             </span>
                           ) : r.hari_keterlambatan_lpj > 0 ? (
-                            <span className="rounded-full bg-rose-50 px-2 py-0.5 text-[10px] font-bold text-rose-700 border border-rose-200">
+                            <span className="rounded-full bg-rose-50 px-2 py-0.5 text-xs font-bold text-rose-700 border border-rose-200">
                               Terlambat {r.hari_keterlambatan_lpj} Hari
                             </span>
                           ) : (
-                            <span className="rounded-full bg-emerald-50 px-2 py-0.5 text-[10px] font-bold text-emerald-700 border border-emerald-200">
+                            <span className="rounded-full bg-emerald-50 px-2 py-0.5 text-xs font-bold text-emerald-700 border border-emerald-200">
                               Tepat Waktu
                             </span>
                           )}
@@ -894,7 +894,7 @@ export default function HimpunanAnalisisPage() {
                     );
                   })}
                 </tbody>
-                <tfoot className="bg-slate-50 font-bold border-t border-slate-200 text-xs">
+                <tfoot className="bg-slate-50 font-bold border-t border-slate-200 text-sm">
                   <tr>
                     <td colSpan={2} className="px-3.5 py-3 text-slate-800">
                       Total Periode Kepengurusan (HIMSI {selectedPeriod}):
@@ -909,7 +909,7 @@ export default function HimpunanAnalisisPage() {
                       {persentaseSerapan}% Serapan
                     </td>
                     <td className="px-3.5 py-3 text-center">
-                      <span className="text-[11px] font-semibold text-emerald-700">Akuntabel</span>
+                      <span className="text-xs font-semibold text-emerald-700">Akuntabel</span>
                     </td>
                   </tr>
                 </tfoot>
@@ -927,7 +927,7 @@ export default function HimpunanAnalisisPage() {
                     Ringkasan Evaluasi Naratif Periode Kepengurusan
                   </h3>
                 </div>
-                <p className="text-xs text-slate-500 mt-0.5">
+                <p className="text-sm text-slate-500 mt-0.5">
                   Sistem SIMPRO menyusun draf ringkasan naratif secara otomatis. Kaprodi menyunting dan menerbitkan laporan resmi.
                 </p>
               </div>
@@ -948,7 +948,7 @@ export default function HimpunanAnalisisPage() {
             </div>
 
             {/* Metadata provenance */}
-            <div className="rounded-lg bg-slate-50 border border-slate-200 p-3 text-[11px] text-slate-600 flex items-center justify-between">
+            <div className="rounded-lg bg-slate-50 border border-slate-200 p-3 text-xs text-slate-600 flex items-center justify-between">
               <span>
                 <strong>Metadata Laporan:</strong> Periode Kepengurusan: <code className="font-mono text-slate-800">{selectedPeriod}</code> &bull; Total Proker: <code className="font-mono text-slate-800">{totalProker}</code> &bull; Realisasi LPJ Sah: <code className="font-mono text-slate-800">{periodLpjs.filter((l) => l.status === 'DISETUJUI').length} Berkas</code>
               </span>
@@ -962,18 +962,18 @@ export default function HimpunanAnalisisPage() {
                   rows={6}
                   value={tenureNarrative}
                   onChange={(e) => setCustomTenureNarrative(e.target.value)}
-                  className="w-full rounded-lg border border-indigo-300 p-3 text-xs leading-relaxed text-slate-800 focus:outline-none focus:ring-2 focus:ring-indigo-500"
+                  className="w-full rounded-lg border border-indigo-300 p-3 text-sm leading-relaxed text-slate-800 focus:outline-none focus:ring-2 focus:ring-indigo-500"
                 />
                 <div className="flex items-center justify-end gap-2">
                   <button
                     onClick={() => setIsEditingTenure(false)}
-                    className="rounded-lg border border-slate-200 px-3 py-1.5 text-xs font-semibold text-slate-600 hover:bg-slate-50"
+                    className="rounded-lg border border-slate-200 px-3 py-1.5 text-sm font-semibold text-slate-600 hover:bg-slate-50"
                   >
                     Batal
                   </button>
                   <button
                     onClick={handleSaveTenureNarrative}
-                    className="rounded-lg bg-indigo-600 px-4 py-1.5 text-xs font-semibold text-white hover:bg-indigo-700 inline-flex items-center gap-1 shadow-xs"
+                    className="rounded-lg bg-indigo-600 px-4 py-1.5 text-sm font-semibold text-white hover:bg-indigo-700 inline-flex items-center gap-1 shadow-xs"
                   >
                     <Save className="h-3.5 w-3.5" />
                     Sahkan &amp; Terbitkan Laporan Periode Resmi
@@ -982,12 +982,12 @@ export default function HimpunanAnalisisPage() {
               </div>
             ) : (
               <div className="space-y-3">
-                <div className="rounded-lg bg-slate-50/70 p-4 border border-slate-200 text-xs text-slate-700 leading-relaxed font-sans whitespace-pre-line">
+                <div className="rounded-lg bg-slate-50/70 p-4 border border-slate-200 text-sm text-slate-700 leading-relaxed font-sans whitespace-pre-line">
                   {tenureNarrative}
                 </div>
 
                 <div className="flex items-center justify-between pt-1">
-                  <span className="text-[11px] text-slate-400 italic">
+                  <span className="text-xs text-slate-400 italic">
                     {isTenurePublished
                       ? 'Laporan evaluasi periode resmi telah disahkan oleh Kaprodi dan diarsipkan untuk akreditasi prodi.'
                       : 'Draf otomatis disusun oleh sistem. Kaprodi dapat menyunting teks sebelum penerbitan resmi.'}
@@ -995,7 +995,7 @@ export default function HimpunanAnalisisPage() {
                   {isKaprodi && (
                     <button
                       onClick={() => setIsEditingTenure(true)}
-                      className="rounded-lg border border-indigo-200 bg-indigo-50 px-3 py-1.5 text-xs font-semibold text-indigo-700 hover:bg-indigo-100 transition-colors inline-flex items-center gap-1.5"
+                      className="rounded-lg border border-indigo-200 bg-indigo-50 px-3 py-1.5 text-sm font-semibold text-indigo-700 hover:bg-indigo-100 transition-colors inline-flex items-center gap-1.5"
                     >
                       <Edit3 className="h-3.5 w-3.5" />
                       Sunting &amp; Terbitkan Laporan Periode
