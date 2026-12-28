@@ -3,6 +3,7 @@ package usecase
 import (
 	"errors"
 	"regexp"
+	"strconv"
 	"strings"
 	"time"
 
@@ -13,12 +14,25 @@ import (
 // SIMPRO khusus Prodi Sistem Informasi: kode kelas wajib SI-ANGKATAN-ROMBEL, misalnya SI-2024-A.
 var kelasSIPattern = regexp.MustCompile(`^SI-\d{4}-[A-Z0-9]{1,3}$`)
 
-func normalizeKelasSI(kelas string) (string, error) {
+// normalizeKelasSI merapikan kode kelas dan mengembalikan angkatannya. Angkatan
+// selalu diambil dari kode kelas agar tidak bisa berbeda (misalnya SI-2024-A angkatan 2025).
+func normalizeKelasSI(kelas string) (string, int, error) {
 	k := strings.ToUpper(strings.TrimSpace(kelas))
 	if !kelasSIPattern.MatchString(k) {
-		return "", errors.New("kode kelas harus berformat SI-ANGKATAN-ROMBEL, misalnya SI-2024-A (khusus Prodi Sistem Informasi)")
+		return "", 0, errors.New("kode kelas harus berformat SI-ANGKATAN-ROMBEL, misalnya SI-2024-A (khusus Prodi Sistem Informasi)")
 	}
-	return k, nil
+	angkatan, _ := strconv.Atoi(k[3:7])
+	return k, angkatan, nil
+}
+
+// isUniqueViolation: indeks unik Supabase menolak data ganda dengan kode Postgres 23505
+// (misalnya dua laporan kelas yang sama dikirim bersamaan).
+func isUniqueViolation(err error) bool {
+	return err != nil && strings.Contains(err.Error(), "23505")
+}
+
+func duplicateClassReport(kelas string) error {
+	return invalidState("laporan kelas " + kelas + " untuk semester ini sudah ada; perbarui laporan tersebut")
 }
 
 type PerwalianUsecase interface {
@@ -58,11 +72,11 @@ func (u *perwalianUsecase) CreateClassReport(report *model.ClassPerwalianReport)
 	if strings.TrimSpace(report.Kelas) == "" || strings.TrimSpace(report.KetuaKelasNIM) == "" {
 		return nil, errors.New("kelas dan NIM ketua kelas wajib diisi")
 	}
-	kelas, err := normalizeKelasSI(report.Kelas)
+	kelas, angkatan, err := normalizeKelasSI(report.Kelas)
 	if err != nil {
 		return nil, err
 	}
-	report.Kelas = kelas
+	report.Kelas, report.Angkatan = kelas, angkatan
 	status, err := ketuaKelasStatus(report.Status)
 	if err != nil {
 		return nil, err
@@ -81,7 +95,11 @@ func (u *perwalianUsecase) CreateClassReport(report *model.ClassPerwalianReport)
 	report.CatatanVerifikasiDosen = nil
 	report.PengingatTerakhirAt, report.PengingatOleh, report.JumlahPengingat = nil, nil, 0
 	report.DiverifikasiAt = nil
-	return u.repo.CreateClassReport(report)
+	created, err := u.repo.CreateClassReport(report)
+	if isUniqueViolation(err) {
+		return nil, duplicateClassReport(report.Kelas)
+	}
+	return created, err
 }
 
 func (u *perwalianUsecase) latestDosenWaliForClass(kelas string) (string, string) {
@@ -112,11 +130,11 @@ func (u *perwalianUsecase) UpdateClassReport(id string, report *model.ClassPerwa
 	if strings.TrimSpace(report.Kelas) == "" {
 		return nil, errors.New("kelas wajib diisi")
 	}
-	kelas, err := normalizeKelasSI(report.Kelas)
+	kelas, angkatan, err := normalizeKelasSI(report.Kelas)
 	if err != nil {
 		return nil, err
 	}
-	report.Kelas = kelas
+	report.Kelas, report.Angkatan = kelas, angkatan
 	if strings.TrimSpace(ownerNIM) == "" {
 		return nil, accessDenied("identitas Ketua Kelas tidak ditemukan")
 	}
@@ -149,7 +167,11 @@ func (u *perwalianUsecase) UpdateClassReport(id string, report *model.ClassPerwa
 		}
 	}
 	report.Status = status
-	return u.repo.UpdateClassReport(id, report)
+	updated, err := u.repo.UpdateClassReport(id, report)
+	if isUniqueViolation(err) {
+		return nil, duplicateClassReport(report.Kelas)
+	}
+	return updated, err
 }
 
 // ensureSinglePeriodReport: satu kelas hanya punya satu laporan per semester
@@ -166,7 +188,7 @@ func (u *perwalianUsecase) ensureSinglePeriodReport(report *model.ClassPerwalian
 			continue
 		}
 		if same(r.Kelas, report.Kelas) && same(r.Semester, report.Semester) && same(r.TahunAkademik, report.TahunAkademik) {
-			return invalidState("laporan kelas " + r.Kelas + " untuk semester ini sudah ada; perbarui laporan tersebut")
+			return duplicateClassReport(r.Kelas)
 		}
 	}
 	return nil
@@ -282,11 +304,11 @@ func (u *perwalianUsecase) CreateAdvisorSession(session *model.AdvisorSessionNot
 	if strings.TrimSpace(session.Kelas) == "" || strings.TrimSpace(session.TopikBahasan) == "" {
 		return nil, errors.New("kelas dan topik bahasan perwalian wajib diisi")
 	}
-	kelas, err := normalizeKelasSI(session.Kelas)
+	kelas, angkatan, err := normalizeKelasSI(session.Kelas)
 	if err != nil {
 		return nil, err
 	}
-	session.Kelas = kelas
+	session.Kelas, session.Angkatan = kelas, angkatan
 	return u.repo.CreateAdvisorSession(session)
 }
 

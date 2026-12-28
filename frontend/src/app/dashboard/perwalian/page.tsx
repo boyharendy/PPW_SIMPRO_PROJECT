@@ -105,7 +105,6 @@ export default function LaporanPerwalianPage() {
   // Ketua Kelas melapor untuk kelasnya sendiri (bukan memilih kelas lain).
   const ownReport = isKetuaKelas ? classReports[0] : undefined;
   const ownKelas = isKetuaKelas ? (isAuthenticated ? ownReport?.kelas : DEMO_STUDENT.kelas) : undefined;
-  const ownAngkatan = isKetuaKelas ? (isAuthenticated ? ownReport?.angkatan : DEMO_STUDENT.angkatan) : undefined;
   // Satu laporan per kelas per semester: bila sudah ada, Ketua Kelas melanjutkan laporan itu.
   const currentPeriodReport = isKetuaKelas
     ? classReports.find((r) => isInPeriod(r, period))
@@ -205,7 +204,8 @@ export default function LaporanPerwalianPage() {
 
   // Form state for Ketua Kelas
   const [formKelas, setFormKelas] = useState('');
-  const [formAngkatan, setFormAngkatan] = useState('2022');
+  // Angkatan selalu mengikuti kode kelas (SI-ANGKATAN-ROMBEL), tidak diisi terpisah.
+  const formAngkatan = formKelas.trim().toUpperCase().match(/^SI-(\d{4})-/)?.[1] ?? '';
   const [formKondisiUmum, setFormKondisiUmum] = useState('');
   const [formKendalaAkademik, setFormKendalaAkademik] = useState('');
   const [formKendalaNonAkademik, setFormKendalaNonAkademik] = useState('');
@@ -289,7 +289,6 @@ export default function LaporanPerwalianPage() {
     setEditingReportId(null);
     setClassFormError(null);
     setFormKelas(ownKelas || '');
-    setFormAngkatan(ownAngkatan ? String(ownAngkatan) : '');
     setFormKondisiUmum('');
     setFormKendalaAkademik('');
     setFormKendalaNonAkademik('');
@@ -303,7 +302,6 @@ export default function LaporanPerwalianPage() {
     setEditingReportId(report.id);
     setClassFormError(null);
     setFormKelas(report.kelas);
-    setFormAngkatan(String(report.angkatan));
     setFormKondisiUmum(report.kondisi_umum);
     setFormKendalaAkademik(report.kendala_akademik);
     setFormKendalaNonAkademik(report.kendala_non_akademik);
@@ -328,7 +326,7 @@ export default function LaporanPerwalianPage() {
       setClassFormError('Format kelas belum sesuai. Gunakan pola SI-ANGKATAN-ROMBEL, contoh: SI-2024-A (khusus Prodi Sistem Informasi).');
       return;
     }
-    const angkatan = parseInt(formAngkatan) || parseInt(kelas.split('-')[1]);
+    const angkatan = parseInt(kelas.split('-')[1], 10);
     setClassFormError(null);
     const validAttentionStudents = attentionList.filter((s) => s.nim.trim() !== '');
     const payload = {
@@ -1250,10 +1248,7 @@ export default function LaporanPerwalianPage() {
                   <input
                     value={formKelas}
                     onChange={(e) => {
-                      const value = e.target.value.toUpperCase();
-                      setFormKelas(value);
-                      const year = value.match(/-(\d{4})-/);
-                      if (year) setFormAngkatan(year[1]);
+                      setFormKelas(e.target.value.toUpperCase());
                     }}
                     placeholder="Contoh: SI-2024-A"
                     className="w-full rounded-lg border border-slate-300 p-2 text-sm bg-white"
@@ -1265,11 +1260,11 @@ export default function LaporanPerwalianPage() {
             <div>
               <label className="block text-xs font-bold text-slate-700 mb-1">Angkatan Mahasiswa *</label>
               <input
-                type="number"
                 value={formAngkatan}
-                readOnly={Boolean(ownAngkatan)}
-                onChange={(e) => setFormAngkatan(e.target.value)}
-                className={`w-full rounded-lg border p-2 text-sm ${ownAngkatan ? 'border-slate-200 bg-slate-50 text-slate-700' : 'border-slate-300'}`}
+                readOnly
+                placeholder="Otomatis dari kode kelas"
+                title="Angkatan mengikuti kode kelas"
+                className="w-full rounded-lg border border-slate-200 bg-slate-50 p-2 text-sm text-slate-700"
               />
             </div>
           </div>

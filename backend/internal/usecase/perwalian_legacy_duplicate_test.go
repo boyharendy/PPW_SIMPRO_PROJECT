@@ -2,6 +2,7 @@ package usecase_test
 
 import (
 	"errors"
+	"strings"
 	"testing"
 
 	"simpro-backend/internal/model"
@@ -78,12 +79,20 @@ func TestPerwalian_KelasHanyaProdiSI(t *testing.T) {
 
 	ok := base
 	ok.Kelas = " si-2030-a "
+	ok.Angkatan = 2025 // angkatan dari client yang tidak cocok harus diabaikan
 	got, err := uc.CreateClassReport(&ok)
 	if err != nil {
 		t.Fatalf("kelas SI harus diterima, got %v", err)
 	}
 	if got.Kelas != "SI-2030-A" {
 		t.Fatalf("kode kelas harus dirapikan ke SI-2030-A, got %q", got.Kelas)
+	}
+	if got.Angkatan != 2030 {
+		t.Fatalf("angkatan harus mengikuti kode kelas (2030), got %d", got.Angkatan)
+	}
+	sess, err := uc.CreateAdvisorSession(&model.AdvisorSessionNote{Kelas: "SI-2031-B", Angkatan: 2020, TopikBahasan: "Uji"})
+	if err != nil || sess.Angkatan != 2031 {
+		t.Fatalf("angkatan sesi harus mengikuti kode kelas (2031), got %v / %v", sess, err)
 	}
 
 	draft, err := repo.CreateClassReport(&model.ClassPerwalianReport{Kelas: "SI-2030-B", Semester: "GENAP", TahunAkademik: "2030/2031", KetuaKelasNIM: nim, Status: "DRAF"})
@@ -94,5 +103,24 @@ func TestPerwalian_KelasHanyaProdiSI(t *testing.T) {
 	move.Kelas = "IF-2030-B"
 	if _, err := uc.UpdateClassReport(draft.ID, &move, nim); err == nil {
 		t.Fatal("mengganti kelas menjadi IF seharusnya ditolak")
+	}
+}
+
+// raceRepo meniru indeks unik Supabase yang menolak laporan ganda yang lolos
+// pengecekan karena dikirim bersamaan.
+type raceRepo struct{ repository.PerwalianRepository }
+
+func (raceRepo) CreateClassReport(*model.ClassPerwalianReport) (*model.ClassPerwalianReport, error) {
+	return nil, errors.New(`supabase insert error (status 409): {"code":"23505","message":"duplicate key value violates unique constraint \"laporan_perwalian_kelas_satu_per_semester\""}`)
+}
+
+func TestPerwalian_IndeksUnikDatabaseJadiPesanJelas(t *testing.T) {
+	uc := usecase.NewPerwalianUsecase(raceRepo{repository.NewMemoryPerwalianRepository()})
+	_, err := uc.CreateClassReport(&model.ClassPerwalianReport{Kelas: "SI-2032-A", Semester: "GANJIL", TahunAkademik: "2032/2033", KetuaKelasNIM: "2299000003"})
+	if !errors.Is(err, usecase.ErrInvalidState) {
+		t.Fatalf("penolakan indeks unik harus menjadi ErrInvalidState (409), got %v", err)
+	}
+	if strings.Contains(err.Error(), "23505") || !strings.Contains(err.Error(), "SI-2032-A") {
+		t.Fatalf("pesan harus jelas tanpa kode database, got %q", err.Error())
 	}
 }
