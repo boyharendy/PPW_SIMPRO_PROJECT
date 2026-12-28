@@ -2,12 +2,24 @@ package usecase
 
 import (
 	"errors"
+	"regexp"
 	"strings"
 	"time"
 
 	"simpro-backend/internal/model"
 	"simpro-backend/internal/repository"
 )
+
+// SIMPRO khusus Prodi Sistem Informasi: kode kelas wajib SI-ANGKATAN-ROMBEL, misalnya SI-2024-A.
+var kelasSIPattern = regexp.MustCompile(`^SI-\d{4}-[A-Z0-9]{1,3}$`)
+
+func normalizeKelasSI(kelas string) (string, error) {
+	k := strings.ToUpper(strings.TrimSpace(kelas))
+	if !kelasSIPattern.MatchString(k) {
+		return "", errors.New("kode kelas harus berformat SI-ANGKATAN-ROMBEL, misalnya SI-2024-A (khusus Prodi Sistem Informasi)")
+	}
+	return k, nil
+}
 
 type PerwalianUsecase interface {
 	GetClassReports(kelas, status string) ([]*model.ClassPerwalianReport, error)
@@ -46,6 +58,11 @@ func (u *perwalianUsecase) CreateClassReport(report *model.ClassPerwalianReport)
 	if strings.TrimSpace(report.Kelas) == "" || strings.TrimSpace(report.KetuaKelasNIM) == "" {
 		return nil, errors.New("kelas dan NIM ketua kelas wajib diisi")
 	}
+	kelas, err := normalizeKelasSI(report.Kelas)
+	if err != nil {
+		return nil, err
+	}
+	report.Kelas = kelas
 	status, err := ketuaKelasStatus(report.Status)
 	if err != nil {
 		return nil, err
@@ -95,6 +112,11 @@ func (u *perwalianUsecase) UpdateClassReport(id string, report *model.ClassPerwa
 	if strings.TrimSpace(report.Kelas) == "" {
 		return nil, errors.New("kelas wajib diisi")
 	}
+	kelas, err := normalizeKelasSI(report.Kelas)
+	if err != nil {
+		return nil, err
+	}
+	report.Kelas = kelas
 	if strings.TrimSpace(ownerNIM) == "" {
 		return nil, accessDenied("identitas Ketua Kelas tidak ditemukan")
 	}
@@ -118,10 +140,13 @@ func (u *perwalianUsecase) UpdateClassReport(id string, report *model.ClassPerwa
 	case "TERKIRIM":
 		return nil, invalidState("laporan sedang ditinjau Dosen Wali dan belum dapat diubah")
 	}
-	// Semester & tahun akademik tidak berubah saat laporan diperbarui.
-	probe := &model.ClassPerwalianReport{Kelas: report.Kelas, Semester: existing.Semester, TahunAkademik: existing.TahunAkademik}
-	if err := u.ensureSinglePeriodReport(probe, id); err != nil {
-		return nil, err
+	// Semester & tahun akademik tidak berubah saat laporan diperbarui. Cek ganda hanya saat
+	// nama kelas diganti, agar laporan ganda lama (sebelum aturan ini) tetap bisa diperbaiki.
+	if !strings.EqualFold(strings.TrimSpace(report.Kelas), strings.TrimSpace(existing.Kelas)) {
+		probe := &model.ClassPerwalianReport{Kelas: report.Kelas, Semester: existing.Semester, TahunAkademik: existing.TahunAkademik}
+		if err := u.ensureSinglePeriodReport(probe, id); err != nil {
+			return nil, err
+		}
 	}
 	report.Status = status
 	return u.repo.UpdateClassReport(id, report)
@@ -257,6 +282,11 @@ func (u *perwalianUsecase) CreateAdvisorSession(session *model.AdvisorSessionNot
 	if strings.TrimSpace(session.Kelas) == "" || strings.TrimSpace(session.TopikBahasan) == "" {
 		return nil, errors.New("kelas dan topik bahasan perwalian wajib diisi")
 	}
+	kelas, err := normalizeKelasSI(session.Kelas)
+	if err != nil {
+		return nil, err
+	}
+	session.Kelas = kelas
 	return u.repo.CreateAdvisorSession(session)
 }
 

@@ -54,8 +54,8 @@ import {
 } from 'lucide-react';
 
 
-// Pola kelas: PRODI-ANGKATAN-ROMBEL, contoh IF-2022-A.
-const KELAS_PATTERN = /^[A-Z]{2,5}-\d{4}-[A-Z0-9]{1,3}$/;
+// SIMPRO khusus Prodi Sistem Informasi: pola kelas SI-ANGKATAN-ROMBEL, contoh SI-2024-A.
+const KELAS_PATTERN = /^SI-\d{4}-[A-Z0-9]{1,3}$/;
 
 export default function LaporanPerwalianPage() {
   const { user, currentRole } = useUser();
@@ -325,7 +325,7 @@ export default function LaporanPerwalianPage() {
     }
     const kelas = formKelas.trim().toUpperCase();
     if (!KELAS_PATTERN.test(kelas)) {
-      setClassFormError('Format kelas belum sesuai. Gunakan pola PRODI-ANGKATAN-ROMBEL, contoh: IF-2022-A.');
+      setClassFormError('Format kelas belum sesuai. Gunakan pola SI-ANGKATAN-ROMBEL, contoh: SI-2024-A (khusus Prodi Sistem Informasi).');
       return;
     }
     const angkatan = parseInt(formAngkatan) || parseInt(kelas.split('-')[1]);
@@ -383,7 +383,7 @@ export default function LaporanPerwalianPage() {
     if (!isDosenWali || !period) return;
     const sessKelas = formSessKelas.trim().toUpperCase();
     if (!KELAS_PATTERN.test(sessKelas)) {
-      setSessionFormError('Format kelas belum sesuai. Gunakan pola PRODI-ANGKATAN-ROMBEL, contoh: IF-2022-A.');
+      setSessionFormError('Format kelas belum sesuai. Gunakan pola SI-ANGKATAN-ROMBEL, contoh: SI-2024-A (khusus Prodi Sistem Informasi).');
       return;
     }
     const totalMhs = parseInt(formSessTotalMhs, 10);
@@ -1255,10 +1255,10 @@ export default function LaporanPerwalianPage() {
                       const year = value.match(/-(\d{4})-/);
                       if (year) setFormAngkatan(year[1]);
                     }}
-                    placeholder="Contoh: IF-2022-A"
+                    placeholder="Contoh: SI-2024-A"
                     className="w-full rounded-lg border border-slate-300 p-2 text-sm bg-white"
                   />
-                  <p className="mt-1 text-xs text-slate-500">Format PRODI-ANGKATAN-ROMBEL sesuai kelas Anda.</p>
+                  <p className="mt-1 text-xs text-slate-500">Format SI-ANGKATAN-ROMBEL sesuai kelas Anda.</p>
                 </>
               )}
             </div>
@@ -1434,7 +1434,7 @@ export default function LaporanPerwalianPage() {
                 list="kelas-binaan-options"
                 value={formSessKelas}
                 onChange={(e) => setFormSessKelas(e.target.value.toUpperCase())}
-                placeholder="Contoh: IF-2022-A"
+                placeholder="Contoh: SI-2024-A"
                 className="w-full rounded-lg border border-slate-300 p-2 text-sm bg-white"
               />
               <datalist id="kelas-binaan-options">

@@ -13,5 +13,5 @@ export const DEMO_STUDENT = {
   nama: 'Muhammad Farel',
   email: 'farel.mhs@student.univ.ac.id',
   angkatan: 2022,
-  kelas: 'IF-2022-A',
+  kelas: 'SI-2022-A',
 } as const;

@@ -901,7 +901,7 @@ func TestModul1_6_AdvisorSessionsScopedToDosenWali(t *testing.T) {
 
 	// ID berbentuk UUID lain dikirim client harus diabaikan; sesi selalu milik waliA.
 	body := map[string]interface{}{
-		"kelas":         "IF-2023-C",
+		"kelas":         "SI-2023-C",
 		"topik_bahasan": "Rencana studi semester depan",
 		"status":        "SELESAI",
 		"dosen_wali_id": "22222222-2222-4222-8222-222222222222",
@@ -917,7 +917,7 @@ func TestModul1_6_AdvisorSessionsScopedToDosenWali(t *testing.T) {
 		var items []map[string]interface{}
 		decodeData(t, w, &items)
 		for _, it := range items {
-			if it["kelas"] == "IF-2023-C" {
+			if it["kelas"] == "SI-2023-C" {
 				return true
 			}
 		}

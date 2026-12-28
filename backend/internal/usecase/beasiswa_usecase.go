@@ -58,6 +58,8 @@ func (u *beasiswaUsecase) CreateRecipient(rec *model.ScholarshipRecipient) (*mod
 	if err := u.ensureNotDuplicateRecipient(rec); err != nil {
 		return nil, err
 	}
+	// SIMPRO khusus Prodi Sistem Informasi; nilai lain dari client diabaikan.
+	rec.ProgramStudi = "Sistem Informasi"
 	return u.repo.CreateRecipient(rec)
 }
 

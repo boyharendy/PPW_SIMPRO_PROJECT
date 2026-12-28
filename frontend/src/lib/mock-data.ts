@@ -312,7 +312,7 @@ export const mockDashboardStats: DashboardStats = {
 export const mockClassPerwalianReports: ClassPerwalianReport[] = [
   {
     id: 'rep-perw-1',
-    kelas: 'IF-2022-A',
+    kelas: 'SI-2022-A',
     angkatan: 2022,
     semester: 'GENAP',
     tahun_akademik: '2023/2024',
@@ -392,7 +392,7 @@ export const mockDosenWaliSessions: DosenWaliSessionReport[] = [
     id: 'sess-perw-1',
     dosen_wali_id: 'u-kaprodi',
     dosen_wali_nama: 'Dr. Ahmad Fauzi, M.T.',
-    kelas: 'IF-2022-A',
+    kelas: 'SI-2022-A',
     angkatan: 2022,
     semester: 'GENAP',
     tahun_akademik: '2023/2024',
@@ -441,7 +441,7 @@ export const mockPerwalianRecurringIssues: PerwalianRecurringIssue[] = [
     kategori: 'FASILITAS',
     isu: 'Kebutuhan Perpanjangan Jam Buka Laboratorium Komputer Hingga Malam',
     jumlah_kemunculan: 4,
-    kelas_terdampak: ['IF-2022-A', 'SI-2023-A', 'SI-2023-B', 'IF-2021-B'],
+    kelas_terdampak: ['SI-2022-A', 'SI-2023-A', 'SI-2023-B', 'SI-2021-B'],
     tingkat_urgensi: 'TINGGI',
   },
   {
@@ -449,7 +449,7 @@ export const mockPerwalianRecurringIssues: PerwalianRecurringIssue[] = [
     kategori: 'AKADEMIK',
     isu: 'Tumpukan Jadwal Pengumpulan Tugas Besar di Pekan yang Sama',
     jumlah_kemunculan: 3,
-    kelas_terdampak: ['SI-2023-B', 'IF-2022-A', 'SI-2022-B'],
+    kelas_terdampak: ['SI-2023-B', 'SI-2022-A', 'SI-2022-B'],
     tingkat_urgensi: 'SEDANG',
   },
   {
@@ -457,7 +457,7 @@ export const mockPerwalianRecurringIssues: PerwalianRecurringIssue[] = [
     kategori: 'KEHADIRAN',
     isu: 'Tingkat Keterlambatan dan Kehadiran Rendah pada Sesi Kuliah Jam 07:30 Pagi',
     jumlah_kemunculan: 3,
-    kelas_terdampak: ['SI-2024-A', 'IF-2023-A', 'SI-2023-B'],
+    kelas_terdampak: ['SI-2024-A', 'SI-2023-A', 'SI-2023-B'],
     tingkat_urgensi: 'SEDANG',
   },
   {
@@ -465,7 +465,7 @@ export const mockPerwalianRecurringIssues: PerwalianRecurringIssue[] = [
     kategori: 'FINANSIAL_SOSIAL',
     isu: 'Kendala Mahasiswa Menghadapi Keterlambatan Pembayaran UKT Semester Berjalan',
     jumlah_kemunculan: 2,
-    kelas_terdampak: ['IF-2022-A', 'SI-2021-A'],
+    kelas_terdampak: ['SI-2022-A', 'SI-2021-A'],
     tingkat_urgensi: 'TINGGI',
   },
 ];
