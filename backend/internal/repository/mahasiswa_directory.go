@@ -2,6 +2,7 @@ package repository
 
 import (
 	"fmt"
+	"sort"
 	"strings"
 
 	"simpro-backend/internal/database"
@@ -45,6 +46,9 @@ func (p *MahasiswaProfile) StatusLabel() string {
 type MahasiswaDirectory interface {
 	// FindByNIM mengembalikan profil pemilik NIM, atau nil bila NIM tidak terdaftar.
 	FindByNIM(nim string) (*MahasiswaProfile, error)
+	// ListMahasiswa mengembalikan semua akun bertipe mahasiswa (aktif maupun
+	// tidak), misalnya untuk menghitung jumlah mahasiswa per angkatan di rekap.
+	ListMahasiswa() ([]*MahasiswaProfile, error)
 }
 
 // ============================================================
@@ -59,32 +63,20 @@ func NewSupabaseMahasiswaDirectory(client *database.SupabaseClient) MahasiswaDir
 	return &supabaseMahasiswaDirectory{client: client}
 }
 
-func (d *supabaseMahasiswaDirectory) FindByNIM(nim string) (*MahasiswaProfile, error) {
-	nim = strings.TrimSpace(nim)
-	if nim == "" {
-		return nil, nil
-	}
-	var rows []struct {
-		ID             string  `json:"id"`
-		NomorInduk     *string `json:"nomor_induk"`
-		NamaLengkap    *string `json:"nama_lengkap"`
-		TipePengguna   *string `json:"tipe_pengguna"`
-		TipeAkun       *string `json:"tipe_akun"`
-		Angkatan       *int    `json:"angkatan"`
-		StatusAkademik *string `json:"status_akademik"`
-		IsActive       *bool   `json:"is_active"`
-	}
-	if err := d.client.Select("profiles", map[string]string{
-		"select":      "id,nomor_induk,nama_lengkap,tipe_pengguna,tipe_akun,angkatan,status_akademik,is_active",
-		"nomor_induk": fmt.Sprintf("eq.%s", nim),
-		"limit":       "1",
-	}, &rows); err != nil {
-		return nil, fmt.Errorf("gagal membaca profil mahasiswa: %w", err)
-	}
-	if len(rows) == 0 {
-		return nil, nil
-	}
-	r := rows[0]
+const profileColumns = "id,nomor_induk,nama_lengkap,tipe_pengguna,tipe_akun,angkatan,status_akademik,is_active"
+
+type profileRow struct {
+	ID             string  `json:"id"`
+	NomorInduk     *string `json:"nomor_induk"`
+	NamaLengkap    *string `json:"nama_lengkap"`
+	TipePengguna   *string `json:"tipe_pengguna"`
+	TipeAkun       *string `json:"tipe_akun"`
+	Angkatan       *int    `json:"angkatan"`
+	StatusAkademik *string `json:"status_akademik"`
+	IsActive       *bool   `json:"is_active"`
+}
+
+func (r profileRow) toProfile() *MahasiswaProfile {
 	text := func(s *string) string {
 		if s == nil {
 			return ""
@@ -99,7 +91,44 @@ func (d *supabaseMahasiswaDirectory) FindByNIM(nim string) (*MahasiswaProfile, e
 		StatusAkademik: text(r.StatusAkademik),
 		IsActive:       r.IsActive == nil || *r.IsActive,
 		IsMahasiswa:    strings.EqualFold(text(r.TipeAkun), "mahasiswa") || strings.EqualFold(text(r.TipePengguna), "MAHASISWA"),
-	}, nil
+	}
+}
+
+func (d *supabaseMahasiswaDirectory) FindByNIM(nim string) (*MahasiswaProfile, error) {
+	nim = strings.TrimSpace(nim)
+	if nim == "" {
+		return nil, nil
+	}
+	var rows []profileRow
+	if err := d.client.Select("profiles", map[string]string{
+		"select":      profileColumns,
+		"nomor_induk": fmt.Sprintf("eq.%s", nim),
+		"limit":       "1",
+	}, &rows); err != nil {
+		return nil, fmt.Errorf("gagal membaca profil mahasiswa: %w", err)
+	}
+	if len(rows) == 0 {
+		return nil, nil
+	}
+	return rows[0].toProfile(), nil
+}
+
+func (d *supabaseMahasiswaDirectory) ListMahasiswa() ([]*MahasiswaProfile, error) {
+	var rows []profileRow
+	if err := d.client.Select("profiles", map[string]string{
+		"select":      profileColumns,
+		"nomor_induk": "not.is.null",
+		"order":       "nomor_induk.asc",
+	}, &rows); err != nil {
+		return nil, fmt.Errorf("gagal membaca daftar mahasiswa: %w", err)
+	}
+	list := make([]*MahasiswaProfile, 0, len(rows))
+	for _, r := range rows {
+		if p := r.toProfile(); p.IsMahasiswa && p.NIM != "" {
+			list = append(list, p)
+		}
+	}
+	return list, nil
 }
 
 // ============================================================
@@ -125,6 +154,18 @@ func (d *memoryMahasiswaDirectory) FindByNIM(nim string) (*MahasiswaProfile, err
 		return nil, nil
 	}
 	return &p, nil
+}
+
+func (d *memoryMahasiswaDirectory) ListMahasiswa() ([]*MahasiswaProfile, error) {
+	list := make([]*MahasiswaProfile, 0, len(d.byNIM))
+	for _, p := range d.byNIM {
+		if p.IsMahasiswa {
+			p := p
+			list = append(list, &p)
+		}
+	}
+	sort.Slice(list, func(i, j int) bool { return list[i].NIM < list[j].NIM })
+	return list, nil
 }
 
 // MemoryMahasiswaSeed adalah profil mahasiswa pemilik data contoh di repositori

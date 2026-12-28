@@ -31,7 +31,7 @@ import EvidenceAttachment from '@/components/ui/EvidenceAttachment';
 import { ATTACHMENT_LIMIT_LABEL, MAX_ATTACHMENT_BYTES, readFileAsDataURL } from '@/lib/file-data-url';
 import { useApp, useUser } from '@/lib/context';
 import { formatDateShort } from '@/lib/utils';
-import { sertifikatService } from '@/lib/api';
+import { sertifikatService, userService } from '@/lib/api';
 import { getErrorMessage } from '@/lib/api/demo-mode';
 import { DEMO_STUDENT } from '@/lib/demo-identity';
 import type { StudentCertificate, CertificateCategory, CertificateBatchStat } from '@/lib/types';
@@ -89,7 +89,13 @@ export default function SertifikatPage() {
   // Form states
   const [mhsNama, setMhsNama] = useState('');
   const [mhsNim, setMhsNim] = useState('');
-  const [angkatan, setAngkatan] = useState(2023);
+  // 0 = angkatan belum dipilih.
+  const [angkatan, setAngkatan] = useState(0);
+  // Identitas akun mahasiswa yang login; server juga menetapkan nama & angkatan dari akun.
+  const [akun, setAkun] = useState<{ nim: string; nama: string; angkatan: number } | null>(null);
+  const [akunError, setAkunError] = useState<string | null>(null);
+  // Pilihan tahun angkatan: tahun ini mundur 7 tahun (dihitung sekali saat halaman dibuka).
+  const [tahunAngkatanTerbaru] = useState(() => new Date().getFullYear());
   const [kategori, setKategori] = useState<CertificateCategory>('BAHASA');
   const [jenisSertifikasi, setJenisSertifikasi] = useState('');
   const [lembagaPenerbit, setLembagaPenerbit] = useState('');
@@ -147,11 +153,41 @@ export default function SertifikatPage() {
     };
   }, [isAuthenticated]);
 
+  useEffect(() => {
+    if (!nimFromAccount) return;
+    let active = true;
+    userService
+      .getMyProfile()
+      .then(({ data }) => {
+        if (!active) return;
+        setAkun({
+          nim: data.nomor_induk ?? '',
+          nama: data.nama_lengkap ?? '',
+          angkatan: data.angkatan ?? 0,
+        });
+        setAkunError(null);
+      })
+      .catch((err) => {
+        if (active) setAkunError(`Gagal memuat data akun Anda: ${getErrorMessage(err)}`);
+      });
+    return () => {
+      active = false;
+    };
+  }, [nimFromAccount]);
+
+  // Angkatan terkunci bila sudah tercatat di akun mahasiswa yang login.
+  const angkatanDariAkun = nimFromAccount && Boolean(akun?.angkatan);
+  const pilihanAngkatan = useMemo(() => {
+    const daftar = Array.from({ length: 8 }, (_, i) => tahunAngkatanTerbaru - i);
+    if (angkatan > 0 && !daftar.includes(angkatan)) daftar.push(angkatan);
+    return daftar.sort((a, b) => b - a);
+  }, [tahunAngkatanTerbaru, angkatan]);
+
   const resetForm = () => {
     setEditingCertId(null);
     setMhsNama('');
     setMhsNim('');
-    setAngkatan(2023);
+    setAngkatan(0);
     setKategori('BAHASA');
     setJenisSertifikasi('');
     setLembagaPenerbit('');
@@ -169,19 +205,24 @@ export default function SertifikatPage() {
 
   const openNewForm = () => {
     resetForm();
-    if (isMahasiswa) {
+    if (nimFromAccount) {
+      setMhsNama(akun?.nama || user?.name || '');
+      setMhsNim(akun?.nim || '');
+      setAngkatan(akun?.angkatan || 0);
+    } else if (isMahasiswa) {
       setMhsNama(user?.name || DEMO_STUDENT.nama);
-      setMhsNim(isAuthenticated ? '' : DEMO_STUDENT.nim);
-      if (!isAuthenticated) setAngkatan(DEMO_STUDENT.angkatan);
+      setMhsNim(DEMO_STUDENT.nim);
+      setAngkatan(DEMO_STUDENT.angkatan);
     }
     setFormModalOpen(true);
   };
 
   const openEditForm = (cert: StudentCertificate) => {
     setEditingCertId(cert.id);
-    setMhsNama(cert.mahasiswa_nama);
+    // Saat login, nama & angkatan mengikuti akun (server juga menimpanya dari akun).
+    setMhsNama((nimFromAccount && akun?.nama) || cert.mahasiswa_nama);
     setMhsNim(cert.mahasiswa_nim);
-    setAngkatan(cert.angkatan);
+    setAngkatan((nimFromAccount && akun?.angkatan) || cert.angkatan || 0);
     setKategori(cert.kategori);
     setJenisSertifikasi(cert.jenis_sertifikasi);
     setLembagaPenerbit(cert.lembaga_penerbit);
@@ -239,8 +280,14 @@ export default function SertifikatPage() {
       return;
     }
 
-    if (mhsNim.trim() && !/^\d{5,15}$/.test(mhsNim.trim())) {
-      setFormError('Format NIM tidak valid. Gunakan 5 hingga 15 digit angka tanpa spasi.');
+    // NIM bisa berhuruf (mis. 12S22001). Saat login NIM diambil dari akun, jadi tidak dicek di sini.
+    if (!nimFromAccount && mhsNim.trim() && !/^[A-Za-z0-9]{5,20}$/.test(mhsNim.trim())) {
+      setFormError('Format NIM tidak valid. Gunakan 5 hingga 20 huruf atau angka tanpa spasi.');
+      return;
+    }
+
+    if (!Number.isInteger(angkatan) || angkatan < 2000 || angkatan > new Date().getFullYear()) {
+      setFormError('Pilih tahun angkatan (tahun masuk Anda), misalnya 2023.');
       return;
     }
 
@@ -275,7 +322,7 @@ export default function SertifikatPage() {
       id: editingCertId || `cert-${Date.now()}`,
       mahasiswa_nim: mhsNim.trim(),
       mahasiswa_nama: mhsNama.trim(),
-      angkatan: Number(angkatan) || 2023,
+      angkatan,
       kategori,
       jenis_sertifikasi: jenisSertifikasi.trim() || 'Draf Sertifikat Baru',
       lembaga_penerbit: lembagaPenerbit.trim() || '-',
@@ -1118,6 +1165,8 @@ export default function SertifikatPage() {
             </div>
           )}
 
+          <InlineAlert message={nimFromAccount ? akunError : null} />
+
           <div className="grid grid-cols-2 gap-3">
             <div>
               <label className="text-xs font-semibold text-slate-700 block mb-1">Nama Mahasiswa *</label>
@@ -1138,7 +1187,7 @@ export default function SertifikatPage() {
                 value={nimFromAccount && !mhsNim ? 'Diisi otomatis dari akun Anda' : mhsNim}
                 onChange={(e) => setMhsNim(e.target.value)}
                 readOnly={isMahasiswa}
-                placeholder="Contoh: 220101001"
+                placeholder="NIM mahasiswa"
                 className={`w-full rounded-lg border p-2 text-sm focus:outline-none focus:border-blue-500 ${isMahasiswa ? 'border-slate-200 bg-slate-50 text-slate-600' : 'border-slate-300 text-slate-800'}`}
                 required={!nimFromAccount}
               />
@@ -1160,17 +1209,28 @@ export default function SertifikatPage() {
             <div>
               <label className="text-xs font-semibold text-slate-700 block mb-1">Tahun Angkatan *</label>
               <select
-                value={angkatan}
-                onChange={(e) => setAngkatan(Number(e.target.value))}
-                className="w-full rounded-lg border border-slate-300 p-2 text-sm text-slate-700 bg-white focus:outline-none focus:border-blue-500"
+                value={angkatan || ''}
+                onChange={(e) => setAngkatan(Number(e.target.value) || 0)}
+                disabled={angkatanDariAkun}
+                className={`w-full rounded-lg border p-2 text-sm focus:outline-none focus:border-blue-500 ${angkatanDariAkun ? 'border-slate-200 bg-slate-50 text-slate-600' : 'border-slate-300 bg-white text-slate-700'}`}
+                required
               >
-                <option value={2024}>2024</option>
-                <option value={2023}>2023</option>
-                <option value={2022}>2022</option>
-                <option value={2021}>2021</option>
+                <option value="">Pilih tahun angkatan</option>
+                {pilihanAngkatan.map((tahun) => (
+                  <option key={tahun} value={tahun}>
+                    {tahun}
+                  </option>
+                ))}
               </select>
             </div>
           </div>
+          {nimFromAccount && (
+            <p className="text-xs text-slate-500 -mt-1">
+              {angkatanDariAkun
+                ? 'Nama, NIM, dan angkatan diambil dari akun Anda.'
+                : 'Nama dan NIM diambil dari akun Anda. Angkatan belum tercatat di akun, pilih tahun masuk Anda.'}
+            </p>
+          )}
 
           <div>
             <label className="text-xs font-semibold text-slate-700 block mb-1">Jenis Sertifikasi *</label>

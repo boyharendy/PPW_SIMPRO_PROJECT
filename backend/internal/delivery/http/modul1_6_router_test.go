@@ -741,7 +741,7 @@ func TestModul6_CertificateEditDeleteAndVerifierRoles(t *testing.T) {
 	draftBody := map[string]interface{}{
 		"mahasiswa_nim": otherNIM, "mahasiswa_nama": "Rizky", "kategori": "BAHASA",
 		"jenis_sertifikasi": "IELTS", "nomor_sertifikat": "IE-1", "tanggal_terbit": "2024-05-01",
-		"status": "DRAF",
+		"angkatan": 2023, "status": "DRAF",
 	}
 	w := doJSONReq(r, http.MethodPost, "/api/v1/sertifikat", owner, draftBody)
 	if w.Code != http.StatusCreated {

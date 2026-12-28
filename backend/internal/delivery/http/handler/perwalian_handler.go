@@ -46,9 +46,8 @@ func (h *PerwalianHandler) GetClassReports(c *gin.Context) {
 	if dosenWaliID, waliScoped, ok := scopedUserID(c, model.RoleDosenWali); !ok {
 		return
 	} else if waliScoped {
-		// Dosen Wali melihat laporan yang sudah dikirim, untuk kelas yang
-		// ditanganinya (atau belum memiliki dosen wali tercatat). Draf tetap
-		// milik Ketua Kelas sampai dikirim.
+		// Dosen Wali hanya melihat laporan yang sudah dikirim dan ditugaskan
+		// kepadanya. Draf tetap milik Ketua Kelas sampai dikirim.
 		visible := make([]*model.ClassPerwalianReport, 0, len(list))
 		for _, r := range list {
 			if r.Status == "BELUM" || r.Status == "DRAF" {

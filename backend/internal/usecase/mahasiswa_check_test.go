@@ -26,6 +26,10 @@ func (errDirectory) FindByNIM(string) (*repository.MahasiswaProfile, error) {
 	return nil, errors.New("koneksi terputus")
 }
 
+func (errDirectory) ListMahasiswa() ([]*repository.MahasiswaProfile, error) {
+	return nil, errors.New("koneksi terputus")
+}
+
 func expectErrContains(t *testing.T, err error, want string) {
 	t.Helper()
 	if err == nil || !strings.Contains(err.Error(), want) {

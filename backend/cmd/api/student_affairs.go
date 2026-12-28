@@ -27,7 +27,8 @@ type studentAffairs struct {
 	// Dosen Verifikator, dan Dosen Pembina.
 	dosen repository.DosenRoleDirectory
 	// mahasiswa membaca profil pemilik NIM untuk pencatatan kasus, penerima
-	// beasiswa, keanggotaan UKM, kelas Ketua Kelas, dan hapus permanen data retensi.
+	// beasiswa, keanggotaan UKM, sertifikat, kelas Ketua Kelas, hapus permanen data
+	// retensi, serta jumlah mahasiswa per angkatan di rekap UKM & sertifikat.
 	mahasiswa repository.MahasiswaDirectory
 }
 
@@ -77,7 +78,7 @@ func (s studentAffairs) register(params *delivery.RouterParams) {
 	params.PelanggaranHandler = handler.NewPelanggaranHandler(usecase.NewPelanggaranUsecase(s.pelanggaran, akun))
 	params.UkmHandler = handler.NewUkmHandler(usecase.NewUkmUsecase(s.ukm, akun))
 	params.HimpunanHandler = handler.NewHimpunanHandler(usecase.NewHimpunanUsecase(s.himpunan))
-	params.SertifikatHandler = handler.NewSertifikatHandler(usecase.NewSertifikatUsecase(s.sertifikat))
+	params.SertifikatHandler = handler.NewSertifikatHandler(usecase.NewSertifikatUsecase(s.sertifikat, akun))
 	params.StudentAffairsDashboard = handler.NewStudentAffairsDashboardHandler(usecase.NewStudentAffairsDashboard(usecase.StudentAffairsSources{
 		Perwalian: s.perwalian, Beasiswa: s.beasiswa, Pelanggaran: s.pelanggaran,
 		Ukm: s.ukm, Himpunan: s.himpunan, Sertifikat: s.sertifikat,

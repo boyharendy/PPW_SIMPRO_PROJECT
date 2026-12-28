@@ -178,6 +178,46 @@ func (u *ukmUsecase) VerifyMembership(id string, req *model.VerifyUkmMembershipR
 	return u.repo.VerifyMembership(id, status, req.Catatan, req.DiverifikasiOleh)
 }
 
+// GetParticipationStats menghitung partisipasi UKM per angkatan dari data asli:
+// jumlah mahasiswa aktif per angkatan (dari akun) dan mahasiswa yang
+// keanggotaannya sudah terverifikasi (dihitung sekali walau ikut beberapa UKM).
 func (u *ukmUsecase) GetParticipationStats() ([]*model.UkmParticipationStat, error) {
-	return u.repo.GetParticipationStats()
+	memberships, err := u.repo.FindAllMemberships("", "", "")
+	if err != nil {
+		return nil, err
+	}
+	cadangan := map[string]int{}
+	for _, m := range memberships {
+		if m.Angkatan > 0 {
+			cadangan[strings.TrimSpace(m.MahasiswaNIM)] = m.Angkatan
+		}
+	}
+	populasi, err := angkatanMahasiswaAktif(u.mahasiswa, cadangan)
+	if err != nil {
+		return nil, err
+	}
+	total := jumlahPerAngkatan(populasi)
+	aktif := map[int]int{}
+	dihitung := map[string]bool{}
+	for _, m := range memberships {
+		nim := strings.TrimSpace(m.MahasiswaNIM)
+		angkatan, ok := populasi[nim]
+		if m.Status != "TERVERIFIKASI" || !ok || dihitung[nim] {
+			continue
+		}
+		dihitung[nim] = true
+		aktif[angkatan]++
+	}
+	now := time.Now()
+	stats := make([]*model.UkmParticipationStat, 0, len(total))
+	for _, a := range urutAngkatan(total) {
+		stats = append(stats, &model.UkmParticipationStat{
+			Angkatan:               a,
+			TotalMahasiswaAngkatan: total[a],
+			MahasiswaAktifUkm:      aktif[a],
+			PersentaseAktif:        persen(aktif[a], total[a]),
+			UpdatedAt:              now,
+		})
+	}
+	return stats, nil
 }

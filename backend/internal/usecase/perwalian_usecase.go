@@ -186,23 +186,31 @@ func (u *perwalianUsecase) latestDosenWaliForClass(kelas string) (string, string
 	if err != nil {
 		return "", ""
 	}
-	target := strings.TrimSpace(kelas)
-	var picked *model.ClassPerwalianReport
-	for _, r := range list {
-		if !strings.EqualFold(strings.TrimSpace(r.Kelas), target) {
-			continue
-		}
-		if r.DosenWaliID == nil || strings.TrimSpace(*r.DosenWaliID) == "" {
-			continue
-		}
-		if picked == nil || r.UpdatedAt.After(picked.UpdatedAt) || (r.UpdatedAt.Equal(picked.UpdatedAt) && r.CreatedAt.After(picked.CreatedAt)) {
-			picked = r
-		}
-	}
+	picked := laporanWaliTerkini(list, kelas)
 	if picked == nil {
 		return "", ""
 	}
 	return strings.TrimSpace(*picked.DosenWaliID), strings.TrimSpace(picked.DosenWaliNama)
+}
+
+// laporanWaliTerkini: Dosen Wali sebuah kelas mengikuti laporan kelas itu yang
+// paling akhir dibuat dan sudah memiliki Dosen Wali. Urutan memakai waktu dibuat
+// (bukan waktu diubah) agar verifikasi, pengingat, atau edit laporan lama tidak
+// memindahkan kelas kembali ke wali lama. Dipakai untuk pewarisan wali dan izin
+// mencatat sesi bimbingan sehingga keduanya selalu menunjuk dosen yang sama.
+func laporanWaliTerkini(list []*model.ClassPerwalianReport, kelas string) *model.ClassPerwalianReport {
+	target := strings.TrimSpace(kelas)
+	var picked *model.ClassPerwalianReport
+	for _, r := range list {
+		if !strings.EqualFold(strings.TrimSpace(r.Kelas), target) || optionalID(r.DosenWaliID) == "" {
+			continue
+		}
+		if picked == nil || r.CreatedAt.After(picked.CreatedAt) ||
+			(r.CreatedAt.Equal(picked.CreatedAt) && r.UpdatedAt.After(picked.UpdatedAt)) {
+			picked = r
+		}
+	}
+	return picked
 }
 
 func (u *perwalianUsecase) UpdateClassReport(id string, report *model.ClassPerwalianReport, ownerNIM string) (*model.ClassPerwalianReport, error) {
@@ -422,15 +430,7 @@ func (u *perwalianUsecase) ensureKelasBinaan(kelas, dosenWaliID string) error {
 	if err != nil {
 		return err
 	}
-	var current *model.ClassPerwalianReport
-	for _, r := range list {
-		if !strings.EqualFold(strings.TrimSpace(r.Kelas), kelas) || optionalID(r.DosenWaliID) == "" {
-			continue
-		}
-		if current == nil || r.CreatedAt.After(current.CreatedAt) {
-			current = r
-		}
-	}
+	current := laporanWaliTerkini(list, kelas)
 	if current == nil || optionalID(current.DosenWaliID) != dosenWaliID {
 		return accessDenied(fmt.Sprintf("kelas %s bukan kelas perwalian Anda. Sesi bimbingan hanya dapat dicatat untuk kelas yang ditugaskan Kaprodi kepada Anda", kelas))
 	}

@@ -19,7 +19,6 @@ type UkmRepository interface {
 	FindAllMemberships(ukmID, nim, status string) ([]*model.UkmMembership, error)
 	CreateMembership(m *model.UkmMembership) (*model.UkmMembership, error)
 	VerifyMembership(id, status, catatan, verifikator string) (*model.UkmMembership, error)
-	GetParticipationStats() ([]*model.UkmParticipationStat, error)
 }
 
 // ============================================================
@@ -176,14 +175,6 @@ func (r *supabaseUkmRepository) VerifyMembership(id, status, catatan, verifikato
 	return updated[0], nil
 }
 
-func (r *supabaseUkmRepository) GetParticipationStats() ([]*model.UkmParticipationStat, error) {
-	var list []*model.UkmParticipationStat
-	if err := r.client.Select("ukm_participation_stats", map[string]string{"order": "angkatan.asc"}, &list); err != nil {
-		return nil, fmt.Errorf("gagal mengambil rekap partisipasi UKM: %w", err)
-	}
-	return list, nil
-}
-
 // ============================================================
 // Memory Implementation (Mock / Unit Testing)
 // ============================================================
@@ -192,7 +183,6 @@ type memoryUkmRepository struct {
 	mu          sync.RWMutex
 	directories []*model.UkmDirectory
 	memberships []*model.UkmMembership
-	stats       []*model.UkmParticipationStat
 }
 
 // MemoryUkmPembinaID adalah id dosen pembina contoh untuk UKM "ukm-1" di
@@ -232,10 +222,6 @@ func NewMemoryUkmRepository() UkmRepository {
 				Status:              "MENUNGGU",
 				CreatedAt:           now,
 			},
-		},
-		stats: []*model.UkmParticipationStat{
-			{Angkatan: 2022, TotalMahasiswaAngkatan: 92, MahasiswaAktifUkm: 68, PersentaseAktif: 73.91, UpdatedAt: now},
-			{Angkatan: 2023, TotalMahasiswaAngkatan: 96, MahasiswaAktifUkm: 74, PersentaseAktif: 77.08, UpdatedAt: now},
 		},
 	}
 }
@@ -372,10 +358,4 @@ func (r *memoryUkmRepository) VerifyMembership(id, status, catatan, verifikator 
 		}
 	}
 	return nil, errors.New("keanggotaan UKM tidak ditemukan")
-}
-
-func (r *memoryUkmRepository) GetParticipationStats() ([]*model.UkmParticipationStat, error) {
-	r.mu.RLock()
-	defer r.mu.RUnlock()
-	return r.stats, nil
 }

@@ -16,7 +16,6 @@ type SertifikatRepository interface {
 	FindAll(kategori, status, nim string) ([]*model.StudentCertificate, error)
 	Create(cert *model.StudentCertificate) (*model.StudentCertificate, error)
 	Verify(id, status, alasanPenolakan, catatanPerbaikan, verifikatorNama string) (*model.StudentCertificate, error)
-	GetBatchStats() ([]*model.CertificateBatchStat, error)
 	FindByID(id string) (*model.StudentCertificate, error)
 	// Update hanya berlaku untuk sertifikat berstatus DRAF atau DITOLAK.
 	Update(id string, cert *model.StudentCertificate) (*model.StudentCertificate, error)
@@ -192,14 +191,6 @@ func (r *supabaseSertifikatRepository) Delete(id string) error {
 	return nil
 }
 
-func (r *supabaseSertifikatRepository) GetBatchStats() ([]*model.CertificateBatchStat, error) {
-	var list []*model.CertificateBatchStat
-	if err := r.client.Select("certificate_batch_stats", map[string]string{"order": "angkatan.asc"}, &list); err != nil {
-		return nil, fmt.Errorf("gagal mengambil statistik angkatan sertifikat: %w", err)
-	}
-	return list, nil
-}
-
 // ============================================================
 // Memory Implementation (Mock / Unit Testing)
 // ============================================================
@@ -207,7 +198,6 @@ func (r *supabaseSertifikatRepository) GetBatchStats() ([]*model.CertificateBatc
 type memorySertifikatRepository struct {
 	mu    sync.RWMutex
 	certs []*model.StudentCertificate
-	stats []*model.CertificateBatchStat
 }
 
 func NewMemorySertifikatRepository() SertifikatRepository {
@@ -230,19 +220,6 @@ func NewMemorySertifikatRepository() SertifikatRepository {
 				Status:           "MENUNGGU",
 				CreatedAt:        now,
 				UpdatedAt:        now,
-			},
-		},
-		stats: []*model.CertificateBatchStat{
-			{
-				ID:                           "bs-1",
-				Angkatan:                     2022,
-				TotalMahasiswa:               92,
-				MahasiswaMemilikiSertifikat:  75,
-				TotalSertifikatTerverifikasi: 94,
-				SertifikatBahasa:             62,
-				SertifikatProfesi:            32,
-				PersentaseKepemilikan:        81.52,
-				UpdatedAt:                    now,
 			},
 		},
 	}
@@ -356,10 +333,4 @@ func (r *memorySertifikatRepository) Delete(id string) error {
 		}
 	}
 	return errors.New("draf sertifikat tidak ditemukan")
-}
-
-func (r *memorySertifikatRepository) GetBatchStats() ([]*model.CertificateBatchStat, error) {
-	r.mu.RLock()
-	defer r.mu.RUnlock()
-	return r.stats, nil
 }

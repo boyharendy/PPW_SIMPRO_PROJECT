@@ -21,11 +21,35 @@ type SertifikatUsecase interface {
 }
 
 type sertifikatUsecase struct {
-	repo repository.SertifikatRepository
+	repo      repository.SertifikatRepository
+	mahasiswa repository.MahasiswaDirectory
 }
 
-func NewSertifikatUsecase(repo repository.SertifikatRepository) SertifikatUsecase {
-	return &sertifikatUsecase{repo: repo}
+// NewSertifikatUsecase: akun (opsional) membuat nama & angkatan pemilik sertifikat
+// mengikuti akun mahasiswanya, dan rekap per angkatan dihitung dari akun aktif.
+func NewSertifikatUsecase(repo repository.SertifikatRepository, akun ...AccountSources) SertifikatUsecase {
+	return &sertifikatUsecase{repo: repo, mahasiswa: firstAccountSources(akun).Mahasiswa}
+}
+
+// pakaiIdentitasAkun: nama, angkatan, dan id profil sertifikat mengikuti akun
+// mahasiswa pemilik NIM (isian form diabaikan). Angkatan isian hanya dipakai bila
+// profil belum mencatat angkatan.
+func (u *sertifikatUsecase) pakaiIdentitasAkun(cert *model.StudentCertificate) error {
+	profile, err := findMahasiswaAktif(u.mahasiswa, cert.MahasiswaNIM, "sehingga tidak dapat mengelola sertifikat")
+	if err != nil || profile == nil {
+		return err
+	}
+	if profile.Nama != "" {
+		cert.MahasiswaNama = profile.Nama
+	}
+	if profile.Angkatan != nil && *profile.Angkatan > 0 {
+		cert.Angkatan = *profile.Angkatan
+	}
+	cert.MahasiswaID = nil
+	if id := strings.TrimSpace(profile.ID); id != "" {
+		cert.MahasiswaID = &id
+	}
+	return nil
 }
 
 func (u *sertifikatUsecase) GetCertificates(kategori, status, nim string) ([]*model.StudentCertificate, error) {
@@ -35,6 +59,9 @@ func (u *sertifikatUsecase) GetCertificates(kategori, status, nim string) ([]*mo
 func (u *sertifikatUsecase) CreateCertificate(cert *model.StudentCertificate, ownerNIM string) (*model.StudentCertificate, error) {
 	if ownerNIM != "" {
 		cert.MahasiswaNIM = ownerNIM
+		if err := u.pakaiIdentitasAkun(cert); err != nil {
+			return nil, err
+		}
 	}
 	if err := validateCertificateInput(cert); err != nil {
 		return nil, err
@@ -58,6 +85,11 @@ func (u *sertifikatUsecase) UpdateCertificate(id string, cert *model.StudentCert
 	}
 	// NIM pemilik tidak boleh dipindahkan lewat edit.
 	cert.MahasiswaNIM = existing.MahasiswaNIM
+	if ownerNIM != "" {
+		if err := u.pakaiIdentitasAkun(cert); err != nil {
+			return nil, err
+		}
+	}
 	if err := validateCertificateInput(cert); err != nil {
 		return nil, err
 	}
@@ -101,6 +133,10 @@ func validateCertificateInput(cert *model.StudentCertificate) error {
 	if strings.TrimSpace(cert.MahasiswaNIM) == "" || strings.TrimSpace(cert.JenisSertifikasi) == "" || strings.TrimSpace(cert.NomorSertifikat) == "" {
 		return errors.New("NIM mahasiswa, jenis sertifikasi, dan nomor sertifikat wajib diisi")
 	}
+	// Angkatan dipakai rekap per angkatan, jadi harus tahun masuk yang wajar.
+	if cert.Angkatan < 2000 || cert.Angkatan > time.Now().Year() {
+		return errors.New("angkatan wajib diisi dengan tahun masuk mahasiswa, misalnya 2023")
+	}
 	// Pengajuan verifikasi harus menyertakan berkas sertifikat asli; draf boleh menyusul.
 	if cert.Status == "MENUNGGU" && (cert.BerkasURL == nil || strings.TrimSpace(*cert.BerkasURL) == "") {
 		return errors.New("unggah berkas sertifikat sebelum mengajukan verifikasi")
@@ -134,7 +170,7 @@ func (u *sertifikatUsecase) GetRecap() (*model.CertificateRecap, error) {
 	if err != nil {
 		return nil, err
 	}
-	stats, err := u.repo.GetBatchStats()
+	stats, err := u.batchStats(certs)
 	if err != nil {
 		return nil, err
 	}
@@ -167,4 +203,56 @@ func (u *sertifikatUsecase) GetRecap() (*model.CertificateRecap, error) {
 		}
 	}
 	return recap, nil
+}
+
+// batchStats menghitung kepemilikan sertifikat per angkatan dari data asli:
+// jumlah mahasiswa aktif per angkatan (dari akun) dan sertifikat terverifikasi
+// milik mereka.
+func (u *sertifikatUsecase) batchStats(certs []*model.StudentCertificate) ([]*model.CertificateBatchStat, error) {
+	cadangan := map[string]int{}
+	for _, c := range certs {
+		if c.Angkatan > 0 {
+			cadangan[strings.TrimSpace(c.MahasiswaNIM)] = c.Angkatan
+		}
+	}
+	populasi, err := angkatanMahasiswaAktif(u.mahasiswa, cadangan)
+	if err != nil {
+		return nil, err
+	}
+	total := jumlahPerAngkatan(populasi)
+	pemilik := map[int]map[string]bool{}
+	terverifikasi, bahasa, profesi := map[int]int{}, map[int]int{}, map[int]int{}
+	for _, c := range certs {
+		nim := strings.TrimSpace(c.MahasiswaNIM)
+		angkatan, ok := populasi[nim]
+		if c.Status != "TERVERIFIKASI" || !ok {
+			continue
+		}
+		terverifikasi[angkatan]++
+		switch c.Kategori {
+		case "BAHASA":
+			bahasa[angkatan]++
+		case "PROFESI_KOMPETENSI":
+			profesi[angkatan]++
+		}
+		if pemilik[angkatan] == nil {
+			pemilik[angkatan] = map[string]bool{}
+		}
+		pemilik[angkatan][nim] = true
+	}
+	now := time.Now()
+	stats := make([]*model.CertificateBatchStat, 0, len(total))
+	for _, a := range urutAngkatan(total) {
+		stats = append(stats, &model.CertificateBatchStat{
+			Angkatan:                     a,
+			TotalMahasiswa:               total[a],
+			MahasiswaMemilikiSertifikat:  len(pemilik[a]),
+			TotalSertifikatTerverifikasi: terverifikasi[a],
+			SertifikatBahasa:             bahasa[a],
+			SertifikatProfesi:            profesi[a],
+			PersentaseKepemilikan:        persen(len(pemilik[a]), total[a]),
+			UpdatedAt:                    now,
+		})
+	}
+	return stats, nil
 }
