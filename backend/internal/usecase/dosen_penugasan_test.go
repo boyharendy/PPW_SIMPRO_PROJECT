@@ -67,15 +67,15 @@ func strPtr(s string) *string { return &s }
 func TestPenugasan_DosenWaliPerwalianWajibBerperan(t *testing.T) {
 	uc := usecase.NewPerwalianUsecase(repository.NewMemoryPerwalianRepository(), newFakeDosen())
 
-	_, err := uc.AssignDosenWali("pw-1", dosenBiasaID, "Nama Palsu")
+	_, err := uc.AssignDosenWali("pw-2", dosenBiasaID, "Nama Palsu")
 	wantRoleError(t, err, "Dr. Biasa, M.Kom. belum punya peran Dosen Wali")
 	wantRoleError(t, err, "Pengaturan Peran")
-	_, err = uc.AssignDosenWali("pw-1", dosenNonaktifID, "")
+	_, err = uc.AssignDosenWali("pw-2", dosenNonaktifID, "")
 	wantRoleError(t, err, "nonaktif")
-	_, err = uc.AssignDosenWali("pw-1", dosenTakTerdaftar, "")
+	_, err = uc.AssignDosenWali("pw-2", dosenTakTerdaftar, "")
 	wantRoleError(t, err, "tidak terdaftar")
 
-	report, err := uc.AssignDosenWali("pw-1", dosenWaliID, "Nama Palsu")
+	report, err := uc.AssignDosenWali("pw-2", dosenWaliID, "Nama Palsu")
 	if err != nil {
 		t.Fatalf("assign dosen wali berperan: %v", err)
 	}
@@ -252,5 +252,43 @@ func TestPenugasan_DirektoriPeranMemori(t *testing.T) {
 	}
 	if acc, err := dir.FindAccount("tidak-ada"); err != nil || acc != nil {
 		t.Fatalf("akun tidak terdaftar harus nil tanpa error, got %v (%v)", acc, err)
+	}
+}
+
+// Dosen Wali laporan terverifikasi adalah pemverifikasinya, jadi tidak boleh diganti.
+func TestPenugasan_DosenWaliLaporanTerverifikasiTerkunci(t *testing.T) {
+	uc := usecase.NewPerwalianUsecase(repository.NewMemoryPerwalianRepository(), newFakeDosen())
+	if _, err := uc.AssignDosenWali("pw-1", dosenWaliID, ""); !errors.Is(err, usecase.ErrInvalidState) {
+		t.Fatalf("mengganti Dosen Wali laporan terverifikasi harus ErrInvalidState, got %v", err)
+	}
+}
+
+// Laporan baru hanya mewarisi Dosen Wali yang masih memegang perannya.
+func TestPenugasan_PewarisanDosenWaliMengikutiPeran(t *testing.T) {
+	dosen := newFakeDosen()
+	uc := usecase.NewPerwalianUsecase(repository.NewMemoryPerwalianRepository(), dosen)
+	if _, err := uc.AssignDosenWali("pw-2", dosenWaliID, ""); err != nil {
+		t.Fatalf("assign dosen wali: %v", err)
+	}
+	laporanBaru := func(semester string) *model.ClassPerwalianReport {
+		return &model.ClassPerwalianReport{Kelas: "SI-2023-B", KetuaKelasNIM: "230201012", Semester: semester, TahunAkademik: "2025/2026", Status: "DRAF"}
+	}
+
+	inherited, err := uc.CreateClassReport(laporanBaru("GANJIL"))
+	if err != nil {
+		t.Fatalf("create laporan baru: %v", err)
+	}
+	if inherited.DosenWaliID == nil || *inherited.DosenWaliID != dosenWaliID || inherited.DosenWaliNama != "Dr. Wali, M.Kom." {
+		t.Fatalf("Dosen Wali yang masih berperan harus diwariskan, got %v / %q", inherited.DosenWaliID, inherited.DosenWaliNama)
+	}
+
+	// Peran DOSEN_WALI dicabut lewat Pengaturan Peran.
+	dosen[dosenWaliID].Roles = []model.Role{model.RoleDosen}
+	orphan, err := uc.CreateClassReport(laporanBaru("GENAP"))
+	if err != nil {
+		t.Fatalf("create laporan setelah peran dicabut: %v", err)
+	}
+	if orphan.DosenWaliID != nil || orphan.DosenWaliNama != "" {
+		t.Fatalf("Dosen Wali tanpa peran tidak boleh diwariskan, got %v / %q", orphan.DosenWaliID, orphan.DosenWaliNama)
 	}
 }

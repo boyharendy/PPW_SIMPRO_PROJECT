@@ -24,6 +24,7 @@ import type {
   DosenWaliStudentNote,
 } from '@/lib/types';
 import { formatDate, formatDateTime, getStatusLabel } from '@/lib/utils';
+import DosenBelumBerperanBadge from '@/components/kemahasiswaan/DosenBelumBerperanBadge';
 import {
   Users,
   CheckCircle2,
@@ -575,6 +576,15 @@ export default function LaporanPerwalianPage() {
   };
 
   // Columns for Class Reports
+  // Dosen Wali tercatat yang perannya sudah dicabut: laporannya belum bisa diverifikasi.
+  const waliLacksRole = (row: ClassPerwalianReport) =>
+    isKaprodi &&
+    isAuthenticated &&
+    dosenWaliReady &&
+    row.status !== 'TERVERIFIKASI' &&
+    Boolean(row.dosen_wali_id) &&
+    !accountDosenWali.some((d) => d.id === row.dosen_wali_id);
+
   const classReportColumns = [
     {
       key: 'kelas',
@@ -601,7 +611,10 @@ export default function LaporanPerwalianPage() {
       header: 'Dosen Wali Pembina',
       render: (row: ClassPerwalianReport) => (
         row.dosen_wali_id ? (
-          <span className="text-sm font-medium text-slate-700">{row.dosen_wali_nama || row.dosen_wali_id}</span>
+          <div className="flex flex-col items-start gap-1">
+            <span className="text-sm font-medium text-slate-700">{row.dosen_wali_nama || row.dosen_wali_id}</span>
+            {waliLacksRole(row) && <DosenBelumBerperanBadge peran="Dosen Wali" />}
+          </div>
         ) : (
           <div className="flex flex-col items-start gap-1">
             <span className="inline-flex items-center gap-1 text-xs font-bold text-rose-700 bg-rose-50 border border-rose-200 px-2 py-0.5 rounded-full">
@@ -668,7 +681,8 @@ export default function LaporanPerwalianPage() {
               <span>Tinjau</span>
             </button>
           )}
-          {isKaprodi && (
+          {/* Laporan terverifikasi dikunci: Dosen Wali-nya tercatat sebagai pemverifikasi. */}
+          {isKaprodi && row.status !== 'TERVERIFIKASI' && (
             <button
               onClick={() => {
                 setAssigningReport(row);

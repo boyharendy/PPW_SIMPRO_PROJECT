@@ -18,6 +18,7 @@ import InlineAlert from '@/components/ui/InlineAlert';
 import type { StudentViolation, ViolationType, ViolationLevel, SanctionActivityLog } from '@/lib/types';
 import { formatDate } from '@/lib/utils';
 import SanctionDetailModal from '@/components/pelanggaran/SanctionDetailModal';
+import DosenBelumBerperanBadge from '@/components/kemahasiswaan/DosenBelumBerperanBadge';
 import {
   Clock,
   CheckCircle2,
@@ -352,7 +353,17 @@ export default function PelanggaranListPage() {
     {
       key: 'status',
       header: 'Status Sanksi',
-      render: (row: StudentViolation) => <StatusBadge status={row.status_sanksi} size="sm" />,
+      render: (row: StudentViolation) => (
+        <div className="flex flex-col items-start gap-1">
+          <StatusBadge status={row.status_sanksi} size="sm" />
+          {canChangeAssignment && row.status_sanksi !== 'SELESAI' && missingRole(row.dosen_verifikator_id, verifierOptions) && (
+            <DosenBelumBerperanBadge peran="Dosen Verifikator" />
+          )}
+          {canChangeAssignment && row.status_sanksi !== 'SELESAI' && missingRole(row.dosen_wali_id, waliOptions) && (
+            <DosenBelumBerperanBadge peran="Dosen Wali" />
+          )}
+        </div>
+      ),
     },
     {
       key: 'aksi',

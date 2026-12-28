@@ -13,6 +13,7 @@ import { getErrorMessage } from '@/lib/api/demo-mode';
 import { DEMO_STUDENT } from '@/lib/demo-identity';
 import InlineAlert from '@/components/ui/InlineAlert';
 import type { UkmDirectory, UkmCategory } from '@/lib/types';
+import DosenBelumBerperanBadge from '@/components/kemahasiswaan/DosenBelumBerperanBadge';
 import {
   Users,
   Plus,
@@ -106,8 +107,15 @@ export default function UkmListPage() {
     return Array.from(byId, ([id, namaDosen]) => ({ id, nama: namaDosen })).sort((a, b) => a.nama.localeCompare(b.nama));
   }, [accountPembina, isAuthenticated, ukms]);
   const pembinaListed = pembinaOptions.some((p) => p.id === pembinaId);
+  // Pembina tercatat yang belum memegang peran Dosen Pembina tidak bisa memverifikasi anggota.
+  const pembinaLacksRole = (id: string | undefined) =>
+    (currentRole === 'ADMIN_PRODI' || currentRole === 'KAPRODI') &&
+    isAuthenticated &&
+    pembinaReady &&
+    Boolean(id) &&
+    !accountPembina.some((p) => p.id === id);
   // Pembina tercatat yang belum memegang peran Dosen Pembina (data lama).
-  const pembinaMissingRole = (currentRole === 'ADMIN_PRODI' || currentRole === 'KAPRODI') && isAuthenticated && pembinaReady && Boolean(pembinaId) && !pembinaListed;
+  const pembinaMissingRole = !pembinaListed && pembinaLacksRole(pembinaId);
 
   const filteredUkms = ukms.filter((u) => {
     const matchesCategory = selectedCategory === 'ALL' || u.kategori === selectedCategory;
@@ -257,6 +265,7 @@ export default function UkmListPage() {
       render: (row: UkmDirectory) => (
         <div className="space-y-0.5">
           <p className="text-sm font-semibold text-slate-800">Pembina: {row.dosen_pembina_nama}</p>
+          {pembinaLacksRole(row.dosen_pembina_id) && <DosenBelumBerperanBadge peran="Dosen Pembina" />}
           <p className="text-xs text-slate-500">Ketua: {row.ketua_nama} ({row.ketua_nim})</p>
         </div>
       ),

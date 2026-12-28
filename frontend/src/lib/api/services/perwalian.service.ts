@@ -219,6 +219,9 @@ export const perwalianService = {
       assertPerwalianRole(actor, ['KAPRODI']);
       const current = localReports().find((r) => r.id === id);
       if (!current) throw new Error('Laporan tidak ditemukan.');
+      if (current.status === 'TERVERIFIKASI') {
+        throw new Error('Laporan sudah terverifikasi, Dosen Wali yang memverifikasinya tidak dapat diganti.');
+      }
       const list = storageSync.update<ClassPerwalianReport>(
         STORAGE_KEYS.PERWALIAN_REPORTS,
         id,

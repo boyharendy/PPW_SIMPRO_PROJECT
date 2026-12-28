@@ -97,8 +97,13 @@ func (u *perwalianUsecase) CreateClassReport(report *model.ClassPerwalianReport)
 	report.DosenWaliID = nil
 	report.DosenWaliNama = ""
 	if prevID, prevNama := u.latestDosenWaliForClass(report.Kelas); prevID != "" {
-		report.DosenWaliID = &prevID
-		report.DosenWaliNama = prevNama
+		if nama, ok := u.inheritableDosenWali(prevID); ok {
+			report.DosenWaliID = &prevID
+			report.DosenWaliNama = prevNama
+			if nama != "" {
+				report.DosenWaliNama = nama
+			}
+		}
 	}
 	report.Status = status
 	report.CatatanVerifikasiDosen = nil
@@ -109,6 +114,25 @@ func (u *perwalianUsecase) CreateClassReport(report *model.ClassPerwalianReport)
 		return nil, duplicateClassReport(report.Kelas)
 	}
 	return created, err
+}
+
+// inheritableDosenWali: Dosen Wali laporan sebelumnya hanya diwariskan bila akunnya
+// masih aktif dan memegang peran DOSEN_WALI. Bila perannya sudah dicabut, laporan
+// baru dibiarkan tanpa Dosen Wali agar Kaprodi melihat label "Belum ada Dosen Wali"
+// dan menetapkan yang baru. Gangguan baca direktori tidak menggagalkan laporan:
+// Dosen Wali tetap diwariskan.
+func (u *perwalianUsecase) inheritableDosenWali(id string) (string, bool) {
+	if u.dosen == nil {
+		return "", true
+	}
+	account, err := u.dosen.FindAccount(id)
+	if err != nil {
+		return "", true
+	}
+	if account == nil || !account.IsActive || !repository.HasRole(account.Roles, model.RoleDosenWali) {
+		return "", false
+	}
+	return strings.TrimSpace(account.NamaLengkap), true
 }
 
 func (u *perwalianUsecase) latestDosenWaliForClass(kelas string) (string, string) {
@@ -283,6 +307,11 @@ func (u *perwalianUsecase) AssignDosenWali(id, dosenWaliID, dosenWaliNama string
 	}
 	if existing == nil {
 		return nil, notFound("laporan perwalian kelas tidak ditemukan")
+	}
+	// Dosen Wali laporan terverifikasi adalah pemverifikasinya; menggantinya akan
+	// menimpa catatan siapa yang memverifikasi.
+	if existing.Status == "TERVERIFIKASI" {
+		return nil, invalidState("laporan sudah terverifikasi, Dosen Wali yang memverifikasinya tidak dapat diganti")
 	}
 	nama, err := requireDosenRole(u.dosen, dosenWaliID, model.RoleDosenWali)
 	if err != nil {

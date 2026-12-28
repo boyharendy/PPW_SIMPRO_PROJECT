@@ -13,6 +13,7 @@ import { beasiswaService } from '@/lib/api/services/beasiswa.service';
 import { getErrorMessage } from '@/lib/api/demo-mode';
 import { currentPeriod } from '@/lib/period-scope';
 import type { ScholarshipRecipient, ScholarshipStatus } from '@/lib/types';
+import DosenBelumBerperanBadge from '@/components/kemahasiswaan/DosenBelumBerperanBadge';
 import {
   Award,
   Clock,
@@ -215,6 +216,15 @@ export default function BeasiswaListPage() {
     }
   };
 
+  // Verifikator tercatat yang perannya sudah dicabut: jam karya penerima aktif tidak bisa diverifikasi.
+  const verifikatorLacksRole = (row: ScholarshipRecipient) =>
+    (canManageRecipients || canAssignVerifier) &&
+    isAuthenticated &&
+    verifikatorReady &&
+    row.status === 'AKTIF' &&
+    Boolean(row.dosen_verifikator_id) &&
+    !accountVerifikator.some((v) => v.id === row.dosen_verifikator_id);
+
   const columns = [
     {
       key: 'mahasiswa',
@@ -245,7 +255,10 @@ export default function BeasiswaListPage() {
         <div className="space-y-0.5">
           <span className="text-sm font-medium text-slate-700">{row.periode}</span>
           {row.dosen_verifikator_id ? (
-            <p className="text-xs text-slate-500">Verifikator: {row.dosen_verifikator_nama || row.dosen_verifikator_id}</p>
+            <>
+              <p className="text-xs text-slate-500">Verifikator: {row.dosen_verifikator_nama || row.dosen_verifikator_id}</p>
+              {verifikatorLacksRole(row) && <DosenBelumBerperanBadge peran="Dosen Verifikator" />}
+            </>
           ) : (
             <span className="inline-flex items-center gap-1 text-xs font-bold text-rose-700 bg-rose-50 border border-rose-200 px-2 py-0.5 rounded-full">
               <AlertTriangle className="h-3 w-3" />

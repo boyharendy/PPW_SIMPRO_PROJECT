@@ -1010,8 +1010,15 @@ func TestModul1_InheritDosenWaliAndAuditActor(t *testing.T) {
 	ketua := makeUserToken(t, cfg.JWTSecret, "u-ketua", model.RoleKetuaKelas)
 	waliID := "33333333-3333-4333-8333-333333333333"
 
-	// Kaprodi menetapkan dosen wali pada pw-1 (SI-2022-A, GANJIL 2024/2025).
+	// Laporan terverifikasi (pw-1): Dosen Wali pemverifikasinya tidak boleh diganti.
 	if w := doJSONReq(r, http.MethodPatch, "/api/v1/perwalian/kelas/pw-1/dosen-wali", kaprodi, map[string]string{
+		"dosen_wali_id": waliID,
+	}); w.Code != http.StatusConflict {
+		t.Fatalf("assign dosen wali on verified report expected 409, got %d: %s", w.Code, w.Body.String())
+	}
+
+	// Kaprodi menetapkan dosen wali pada pw-2 (SI-2023-B, GANJIL 2024/2025, TERKIRIM).
+	if w := doJSONReq(r, http.MethodPatch, "/api/v1/perwalian/kelas/pw-2/dosen-wali", kaprodi, map[string]string{
 		"dosen_wali_id":   waliID,
 		"dosen_wali_nama": "Dr. Wali Resmi",
 	}); w.Code != http.StatusOK {
@@ -1020,8 +1027,8 @@ func TestModul1_InheritDosenWaliAndAuditActor(t *testing.T) {
 
 	// Laporan baru kelas yang sama semester GENAP mewarisi dosen_wali_id (abaikan input client).
 	w := doJSONReq(r, http.MethodPost, "/api/v1/perwalian/kelas", ketua, map[string]interface{}{
-		"kelas":           "SI-2022-A",
-		"angkatan":        2022,
+		"kelas":           "SI-2023-B",
+		"angkatan":        2023,
 		"semester":        "GENAP",
 		"tahun_akademik":  "2024/2025",
 		"dosen_wali_id":   "99999999-9999-4999-8999-999999999999",
