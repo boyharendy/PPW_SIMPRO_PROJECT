@@ -2,6 +2,7 @@ import { apiRequest, ApiError } from '../client';
 import { API_ENDPOINTS } from '../endpoints';
 import { isDemoMode, localResponse } from '../demo-mode';
 import { storageSync, STORAGE_KEYS } from '@/lib/storage-sync';
+import { toISODate } from '@/lib/period-scope';
 import {
   mockStudentCertificates,
   mockCertificateBatchStats,
@@ -30,8 +31,24 @@ export interface VerifyCertificateInput {
   verifikator_nama?: string;
 }
 
+// Sama dengan aturan server: sertifikat kedaluwarsa bila tanggalnya sudah lewat
+// (hari terakhir masih berlaku), dan segera kedaluwarsa bila sisa 30 hari atau kurang.
+const BATAS_SEGERA_KEDALUWARSA = 30;
+
+function withMasaBerlaku(c: StudentCertificate): StudentCertificate {
+  const exp = (c.tanggal_kedaluwarsa || '').slice(0, 10);
+  if (c.is_seumur_hidup || !/^\d{4}-\d{2}-\d{2}$/.test(exp)) {
+    return { ...c, is_kedaluwarsa: false, is_segera_kedaluwarsa: false };
+  }
+  const now = new Date();
+  const batas = new Date(now.getFullYear(), now.getMonth(), now.getDate() + BATAS_SEGERA_KEDALUWARSA);
+  const kedaluwarsa = exp < toISODate(now);
+  return { ...c, is_kedaluwarsa: kedaluwarsa, is_segera_kedaluwarsa: !kedaluwarsa && exp <= toISODate(batas) };
+}
+
+// Mode demo menghitung masa berlaku saat dibaca, seperti server.
 const localCertificates = () =>
-  storageSync.get<StudentCertificate[]>(STORAGE_KEYS.CERTIFICATES, mockStudentCertificates);
+  storageSync.get<StudentCertificate[]>(STORAGE_KEYS.CERTIFICATES, mockStudentCertificates).map(withMasaBerlaku);
 
 /** Hanya isian milik mahasiswa yang dikirim; status verifikasi diatur server. */
 function toCertificateBody(data: Partial<StudentCertificate>) {
@@ -104,7 +121,7 @@ export const sertifikatService = {
       updated_at: now,
     };
     storageSync.prepend(STORAGE_KEYS.CERTIFICATES, newCert, mockStudentCertificates);
-    return localResponse(newCert, 'Sertifikat berhasil disimpan (mode demo)');
+    return localResponse(withMasaBerlaku(newCert), 'Sertifikat berhasil disimpan (mode demo)');
   },
 
   updateCertificate: async (id: string, data: Partial<StudentCertificate>): Promise<ApiResponse<StudentCertificate>> => {
@@ -128,7 +145,7 @@ export const sertifikatService = {
       updated_at: new Date().toISOString(),
     } as Partial<StudentCertificate>;
     const updated = storageSync.update(STORAGE_KEYS.CERTIFICATES, id, patch, mockStudentCertificates);
-    return localResponse(updated.find((c) => c.id === id) || { ...existing, ...patch }, 'Sertifikat diperbarui (mode demo)');
+    return localResponse(withMasaBerlaku(updated.find((c) => c.id === id) || { ...existing, ...patch }), 'Sertifikat diperbarui (mode demo)');
   },
 
   deleteCertificate: async (id: string): Promise<ApiResponse<null>> => {
@@ -172,7 +189,28 @@ export const sertifikatService = {
       },
       mockStudentCertificates
     );
-    return localResponse(updated.find((c) => c.id === id) || existing, 'Verifikasi sertifikat disimpan (mode demo)');
+    return localResponse(withMasaBerlaku(updated.find((c) => c.id === id) || existing), 'Verifikasi sertifikat disimpan (mode demo)');
+  },
+
+  /** Pengingat perpanjangan untuk sertifikat terverifikasi yang segera/sudah kedaluwarsa; muncul di beranda mahasiswa. */
+  sendExpiryReminder: async (id: string): Promise<ApiResponse<StudentCertificate>> => {
+    if (!isDemoMode()) {
+      return apiRequest<StudentCertificate>(API_ENDPOINTS.SERTIFIKAT.REMINDER(id), { method: 'POST' });
+    }
+    const existing = findLocal(id);
+    if (existing.status !== 'TERVERIFIKASI') {
+      throw new ApiError(409, 'Pengingat hanya untuk sertifikat yang sudah terverifikasi.');
+    }
+    if (!existing.is_kedaluwarsa && !existing.is_segera_kedaluwarsa) {
+      throw new ApiError(409, `Sertifikat ini masih berlaku lebih dari ${BATAS_SEGERA_KEDALUWARSA} hari, pengingat belum diperlukan.`);
+    }
+    if (existing.notifikasi_kedaluwarsa_terkirim) {
+      throw new ApiError(409, 'Pengingat untuk sertifikat ini sudah pernah dikirim.');
+    }
+    const now = new Date().toISOString();
+    const patch = { notifikasi_kedaluwarsa_terkirim: true, tanggal_notifikasi_kedaluwarsa: now, updated_at: now };
+    storageSync.update(STORAGE_KEYS.CERTIFICATES, id, patch, mockStudentCertificates);
+    return localResponse({ ...existing, ...patch }, 'Pengingat dicatat (mode demo)');
   },
 
   getRecap: async (): Promise<ApiResponse<SertifikatRecapData>> => {
@@ -182,13 +220,15 @@ export const sertifikatService = {
       return { ...res, data: { ...res.data, batch_stats: res.data.batch_stats || [] } };
     }
     const certs = localCertificates();
+    // Masa berlaku dipantau untuk sertifikat sah saja, sama seperti server.
+    const verified = certs.filter((c) => c.status === 'TERVERIFIKASI');
     return localResponse({
       total_sertifikat: certs.length,
-      terverifikasi: certs.filter((c) => c.status === 'TERVERIFIKASI').length,
+      terverifikasi: verified.length,
       menunggu: certs.filter((c) => c.status === 'MENUNGGU').length,
       ditolak: certs.filter((c) => c.status === 'DITOLAK').length,
-      segera_kedaluwarsa: certs.filter((c) => c.is_segera_kedaluwarsa).length,
-      sudah_kedaluwarsa: certs.filter((c) => c.is_kedaluwarsa).length,
+      segera_kedaluwarsa: verified.filter((c) => c.is_segera_kedaluwarsa).length,
+      sudah_kedaluwarsa: verified.filter((c) => c.is_kedaluwarsa).length,
       batch_stats: mockCertificateBatchStats,
     });
   },

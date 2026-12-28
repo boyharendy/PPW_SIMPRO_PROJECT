@@ -1141,9 +1141,11 @@ export interface StudentCertificate {
   catatan_perbaikan?: string;
   diverifikasi_oleh?: string;
   diverifikasi_at?: string;
+  // Dihitung server dari tanggal kedaluwarsa setiap kali data dibaca.
   is_kedaluwarsa: boolean;
   is_segera_kedaluwarsa: boolean;
   notifikasi_kedaluwarsa_terkirim?: boolean;
+  tanggal_notifikasi_kedaluwarsa?: string;
   created_at: string;
   updated_at?: string;
 }

@@ -21,6 +21,9 @@ type SertifikatRepository interface {
 	Update(id string, cert *model.StudentCertificate) (*model.StudentCertificate, error)
 	// Delete hanya berlaku untuk sertifikat berstatus DRAF.
 	Delete(id string) error
+	// RecordExpiryReminder menandai pengingat perpanjangan sudah dikirim (hanya
+	// untuk sertifikat terverifikasi).
+	RecordExpiryReminder(id string, at time.Time) (*model.StudentCertificate, error)
 }
 
 // ============================================================
@@ -191,6 +194,25 @@ func (r *supabaseSertifikatRepository) Delete(id string) error {
 	return nil
 }
 
+func (r *supabaseSertifikatRepository) RecordExpiryReminder(id string, at time.Time) (*model.StudentCertificate, error) {
+	payload := map[string]interface{}{
+		"notifikasi_kedaluwarsa_terkirim": true,
+		"tanggal_notifikasi_kedaluwarsa":  at.UTC().Format(time.RFC3339),
+	}
+	match := map[string]string{
+		"id":     fmt.Sprintf("eq.%s", id),
+		"status": "eq.TERVERIFIKASI",
+	}
+	var updated []*model.StudentCertificate
+	if err := r.client.Update("student_certificates", match, payload, &updated); err != nil {
+		return nil, fmt.Errorf("gagal mencatat pengingat sertifikat: %w", err)
+	}
+	if len(updated) == 0 {
+		return nil, errors.New("sertifikat terverifikasi tidak ditemukan")
+	}
+	return updated[0], nil
+}
+
 // ============================================================
 // Memory Implementation (Mock / Unit Testing)
 // ============================================================
@@ -333,4 +355,19 @@ func (r *memorySertifikatRepository) Delete(id string) error {
 		}
 	}
 	return errors.New("draf sertifikat tidak ditemukan")
+}
+
+func (r *memorySertifikatRepository) RecordExpiryReminder(id string, at time.Time) (*model.StudentCertificate, error) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	for _, c := range r.certs {
+		if c.ID == id && c.Status == "TERVERIFIKASI" {
+			c.NotifikasiKedaluwarsaTerkirim = true
+			c.TanggalNotifikasiKedaluwarsa = &at
+			c.UpdatedAt = time.Now()
+			copied := *c
+			return &copied, nil
+		}
+	}
+	return nil, errors.New("sertifikat terverifikasi tidak ditemukan")
 }

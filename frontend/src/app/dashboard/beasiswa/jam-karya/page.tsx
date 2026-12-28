@@ -57,6 +57,10 @@ export default function PencatatanJamKaryaPage() {
   const [tanggal, setTanggal] = useState('');
   const [jamMulai, setJamMulai] = useState('09:00');
   const [jamSelesai, setJamSelesai] = useState('13:00');
+  // Server hanya menyimpan jumlah jam, bukan jam mulai/selesai. Saat memperbaiki
+  // log, durasi lama dipakai bila jam mulai dan jam selesai dibiarkan kosong.
+  const [durasiTersimpan, setDurasiTersimpan] = useState<number | null>(null);
+  const [hariIni] = useState(todayISO);
   const [lokasi, setLokasi] = useState('');
   const [kategori, setKategori] = useState<WorkLogCategory>('ASISTENSI_LAB');
   const [uraian, setUraian] = useState('');
@@ -95,22 +99,27 @@ export default function PencatatanJamKaryaPage() {
   }, [isAuthenticated, isMahasiswa, demoActor]);
 
   // Durasi dibulatkan ke jam penuh (kolom jumlah_jam bertipe integer), minimal 1 jam.
-  const calculateDuration = () => {
-    try {
-      const [startH, startM] = jamMulai.split(':').map(Number);
-      const [endH, endM] = jamSelesai.split(':').map(Number);
-      const diffHours = (endH + endM / 60) - (startH + startM / 60);
-      return diffHours > 0 ? Math.max(1, Math.round(diffHours)) : 1;
-    } catch {
-      return 2;
-    }
+  // null bila jam belum lengkap atau jam selesai tidak setelah jam mulai.
+  const hitungDurasi = (): number | null => {
+    const menit = (v: string) => {
+      const m = /^(\d{1,2}):(\d{2})(?::\d{2})?$/.exec(v);
+      return m ? Number(m[1]) * 60 + Number(m[2]) : null;
+    };
+    const mulai = menit(jamMulai);
+    const selesai = menit(jamSelesai);
+    if (mulai === null || selesai === null || selesai <= mulai) return null;
+    return Math.max(1, Math.round((selesai - mulai) / 60));
   };
+  const jamDiisi = jamMulai !== '' || jamSelesai !== '';
+  const pakaiDurasiTersimpan = !jamDiisi && Boolean(durasiTersimpan);
+  const durasiForm = pakaiDurasiTersimpan ? durasiTersimpan : hitungDurasi();
 
   const handleOpenNewLog = () => {
     setEditingLogId(null);
     setTanggal(todayISO());
     setJamMulai('09:00');
     setJamSelesai('13:00');
+    setDurasiTersimpan(null);
     setLokasi('');
     setKategori('ASISTENSI_LAB');
     setUraian('');
@@ -125,6 +134,10 @@ export default function PencatatanJamKaryaPage() {
     if (log.status === 'TERVERIFIKASI') return;
     setEditingLogId(log.id);
     setTanggal(log.tanggal_kegiatan || log.tanggal || todayISO());
+    // Jam asli tidak tersimpan: kosongkan supaya durasi lama tidak berubah diam-diam.
+    setJamMulai('');
+    setJamSelesai('');
+    setDurasiTersimpan(log.jumlah_jam ?? log.durasi_jam ?? null);
     setKategori(log.kategori || log.kategori_kegiatan || 'ASISTENSI_LAB');
     const rawDesc = log.deskripsi_kegiatan || log.uraian_kegiatan || '';
     const locMatch = rawDesc.match(/^\[([^\]]+)\]\s*(.*)$/);
@@ -170,6 +183,27 @@ export default function PencatatanJamKaryaPage() {
   const handleSaveLog = async () => {
     if (!isMahasiswa) return;
     setFormError(null);
+    if (!tanggal) {
+      setFormError('Isi tanggal kegiatan.');
+      return;
+    }
+    if (tanggal > todayISO()) {
+      setFormError('Tanggal kegiatan tidak boleh melewati hari ini.');
+      return;
+    }
+    if (!pakaiDurasiTersimpan && (!jamMulai || !jamSelesai)) {
+      setFormError(
+        editingLogId && durasiTersimpan
+          ? 'Isi jam mulai dan jam selesai, atau kosongkan keduanya untuk memakai durasi sebelumnya.'
+          : 'Isi jam mulai dan jam selesai kegiatan.'
+      );
+      return;
+    }
+    const durasi = durasiForm;
+    if (!durasi) {
+      setFormError('Jam selesai harus setelah jam mulai.');
+      return;
+    }
     if (!lokasi.trim() || !uraian.trim()) {
       setFormError('Mohon lengkapi lokasi dan uraian kegiatan.');
       return;
@@ -182,7 +216,6 @@ export default function PencatatanJamKaryaPage() {
       setFormError('Data penerima beasiswa tidak ditemukan.');
       return;
     }
-    const durasi = calculateDuration();
 
     try {
       if (editingLogId) {
@@ -561,12 +594,13 @@ export default function PencatatanJamKaryaPage() {
               <input
                 type="date"
                 value={tanggal}
+                max={hariIni}
                 onChange={(e) => setTanggal(e.target.value)}
                 className="w-full rounded-lg border border-slate-300 p-2 text-sm bg-white"
               />
             </div>
             <div>
-              <label className="block text-xs font-bold text-slate-700 mb-1">Jam Mulai *</label>
+              <label className="block text-xs font-bold text-slate-700 mb-1">Jam Mulai{editingLogId ? '' : ' *'}</label>
               <input
                 type="time"
                 value={jamMulai}
@@ -575,7 +609,7 @@ export default function PencatatanJamKaryaPage() {
               />
             </div>
             <div>
-              <label className="block text-xs font-bold text-slate-700 mb-1">Jam Selesai *</label>
+              <label className="block text-xs font-bold text-slate-700 mb-1">Jam Selesai{editingLogId ? '' : ' *'}</label>
               <input
                 type="time"
                 value={jamSelesai}
@@ -586,9 +620,18 @@ export default function PencatatanJamKaryaPage() {
           </div>
 
           <div className="p-2.5 rounded-lg bg-blue-50/80 border border-blue-200 text-blue-900 text-sm font-semibold flex items-center justify-between">
-            <span>Kalkulasi Otomatis Durasi Kegiatan:</span>
-            <span className="font-bold text-sm text-blue-800">{calculateDuration()} Jam</span>
+            <span>{pakaiDurasiTersimpan ? 'Durasi Tersimpan:' : 'Kalkulasi Otomatis Durasi Kegiatan:'}</span>
+            <span className="font-bold text-sm text-blue-800">{durasiForm ? `${durasiForm} Jam` : '-'}</span>
           </div>
+          {jamMulai && jamSelesai && !durasiForm && (
+            <p className="-mt-2 text-xs font-medium text-rose-700">Jam selesai harus setelah jam mulai.</p>
+          )}
+          {editingLogId && durasiTersimpan ? (
+            <p className="-mt-2 text-xs text-slate-500">
+              Durasi sebelumnya {durasiTersimpan} jam. Biarkan jam mulai dan jam selesai kosong untuk tetap memakai
+              durasi ini, atau isi keduanya untuk menghitung ulang.
+            </p>
+          ) : null}
 
           <div className="grid grid-cols-2 gap-3">
             <div>
@@ -645,7 +688,7 @@ export default function PencatatanJamKaryaPage() {
               />
               <label htmlFor="file-jam-karya" className="block mt-2">
                 <span className="px-3.5 py-1.5 bg-white border border-slate-300 text-slate-700 rounded-lg text-sm font-semibold cursor-pointer hover:bg-slate-100 shadow-xs inline-block">
-                  {fileName ? `${fileName} (${fileSize})` : 'Pilih Berkas dari Komputer'}
+                  {fileName ? `${fileName}${fileSize ? ` (${fileSize})` : ''}` : 'Pilih Berkas dari Komputer'}
                 </span>
               </label>
             </div>

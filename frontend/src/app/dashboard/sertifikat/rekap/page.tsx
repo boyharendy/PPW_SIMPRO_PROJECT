@@ -27,8 +27,6 @@ import { useApp } from '@/lib/context';
 import { formatDateShort } from '@/lib/utils';
 import { sertifikatService } from '@/lib/api';
 import { getErrorMessage, isDemoMode } from '@/lib/api/demo-mode';
-import { storageSync, STORAGE_KEYS } from '@/lib/storage-sync';
-import { mockStudentCertificates } from '@/lib/mock-data';
 import type { StudentCertificate, CertificateBatchStat } from '@/lib/types';
 
 export default function RekapSertifikatPage() {
@@ -39,7 +37,8 @@ export default function RekapSertifikatPage() {
   const [loadError, setLoadError] = useState<string | null>(null);
   const [activeSection, setActiveSection] = useState<'MASA_BERLAKU' | 'ANGKATAN' | 'SKOR_BAHASA'>('MASA_BERLAKU');
   const [filterMasa, setFilterMasa] = useState<'ALL' | 'AKTIF' | 'SEGERA' | 'KEDALUWARSA'>('ALL');
-  const [toastMessage, setToastMessage] = useState<string | null>(null);
+  const [toastMessage, setToastMessage] = useState<{ text: string; isError: boolean } | null>(null);
+  const [sendingId, setSendingId] = useState<string | null>(null);
 
   useEffect(() => {
     let active = true;
@@ -119,25 +118,28 @@ export default function RekapSertifikatPage() {
     return verifiedCerts;
   }, [verifiedCerts, filterMasa]);
 
-  const handleSendReminder = (cert: StudentCertificate) => {
-    if (isDemoMode()) {
-      storageSync.update(
-        STORAGE_KEYS.CERTIFICATES,
-        cert.id,
-        { notifikasi_kedaluwarsa_terkirim: true },
-        mockStudentCertificates
+  // Pengingat disimpan server lalu tampil di beranda dan notifikasi mahasiswa pemilik sertifikat.
+  const handleSendReminder = async (cert: StudentCertificate) => {
+    setSendingId(cert.id);
+    try {
+      const res = await sertifikatService.sendExpiryReminder(cert.id);
+      const saved = res.data;
+      setCertificates((prev) =>
+        prev.map((c) =>
+          c.id === cert.id ? { ...c, ...(saved || {}), notifikasi_kedaluwarsa_terkirim: true } : c
+        )
       );
+      setToastMessage({
+        isError: false,
+        text: isDemoMode()
+          ? `Pengingat untuk ${cert.mahasiswa_nama} (${cert.mahasiswa_nim}) dicatat (mode demo).`
+          : `Pengingat perpanjangan sertifikat dikirim ke beranda ${cert.mahasiswa_nama} (${cert.mahasiswa_nim}).`,
+      });
+    } catch (err) {
+      setToastMessage({ isError: true, text: `Gagal mengirim pengingat: ${getErrorMessage(err)}` });
+    } finally {
+      setSendingId(null);
     }
-    setCertificates((prev) =>
-      prev.map((c) => (c.id === cert.id ? { ...c, notifikasi_kedaluwarsa_terkirim: true } : c))
-    );
-    // Backend belum punya endpoint notifikasi pengingat: saat login, penanda
-    // hanya berlaku di tampilan ini dan tidak benar-benar terkirim.
-    setToastMessage(
-      isDemoMode()
-        ? `Pesan pengingat pembaruan sertifikat berhasil dikirimkan ke mahasiswa ${cert.mahasiswa_nama} (${cert.mahasiswa_nim}).`
-        : `Pengingat untuk ${cert.mahasiswa_nama} (${cert.mahasiswa_nim}) ditandai di tampilan ini. Pengiriman notifikasi otomatis belum tersedia di server.`
-    );
     setTimeout(() => {
       setToastMessage(null);
     }, 5000);
@@ -146,7 +148,7 @@ export default function RekapSertifikatPage() {
   const handleExportRekap = (format: 'xlsx' | 'pdf') => {
     if (typeof window === 'undefined') return;
     if (format === 'pdf') {
-      setToastMessage('Membuka pratinjau cetak laporan rekapitulasi untuk disimpan sebagai PDF.');
+      setToastMessage({ isError: false, text: 'Membuka pratinjau cetak laporan rekapitulasi untuk disimpan sebagai PDF.' });
       setTimeout(() => setToastMessage(null), 4000);
       window.print();
       return;
@@ -201,7 +203,7 @@ export default function RekapSertifikatPage() {
     link.click();
     document.body.removeChild(link);
     URL.revokeObjectURL(url);
-    setToastMessage(`Laporan berhasil diunduh sebagai ${fileName}.`);
+    setToastMessage({ isError: false, text: `Laporan berhasil diunduh sebagai ${fileName}.` });
     setTimeout(() => setToastMessage(null), 4500);
   };
 
@@ -324,15 +326,26 @@ export default function RekapSertifikatPage() {
           return (
             <button
               onClick={() => handleSendReminder(r)}
-              disabled={r.notifikasi_kedaluwarsa_terkirim}
+              disabled={r.notifikasi_kedaluwarsa_terkirim || sendingId === r.id}
+              title={
+                r.notifikasi_kedaluwarsa_terkirim && r.tanggal_notifikasi_kedaluwarsa
+                  ? `Diingatkan pada ${formatDateShort(r.tanggal_notifikasi_kedaluwarsa)}`
+                  : undefined
+              }
               className={`h-8 px-3 text-sm font-medium rounded-lg inline-flex items-center gap-1.5 transition-all shadow-2xs ${
                 r.notifikasi_kedaluwarsa_terkirim
                   ? 'bg-slate-100 text-slate-400 border border-slate-200 cursor-not-allowed'
-                  : 'bg-amber-500 hover:bg-amber-600 text-white'
+                  : 'bg-amber-500 hover:bg-amber-600 text-white disabled:opacity-60 disabled:cursor-wait'
               }`}
             >
               <Send size={12} />
-              <span>{r.notifikasi_kedaluwarsa_terkirim ? 'Telah Diingatkan' : 'Kirim Notifikasi'}</span>
+              <span>
+                {r.notifikasi_kedaluwarsa_terkirim
+                  ? 'Telah Diingatkan'
+                  : sendingId === r.id
+                    ? 'Mengirim...'
+                    : 'Kirim Notifikasi'}
+              </span>
             </button>
           );
         }
@@ -360,10 +373,19 @@ export default function RekapSertifikatPage() {
       />
 
       {toastMessage && (
-        <div className="p-3.5 rounded-xl bg-blue-50 border border-blue-200 text-blue-900 text-sm flex items-center justify-between shadow-2xs">
+        <div
+          role={toastMessage.isError ? 'alert' : 'status'}
+          className={`p-3.5 rounded-xl border text-sm flex items-center justify-between shadow-2xs ${
+            toastMessage.isError ? 'bg-rose-50 border-rose-200 text-rose-900' : 'bg-blue-50 border-blue-200 text-blue-900'
+          }`}
+        >
           <div className="flex items-center gap-2">
-            <Bell size={16} className="text-blue-600 shrink-0" />
-            <span>{toastMessage}</span>
+            {toastMessage.isError ? (
+              <AlertTriangle size={16} className="text-rose-600 shrink-0" />
+            ) : (
+              <Bell size={16} className="text-blue-600 shrink-0" />
+            )}
+            <span>{toastMessage.text}</span>
           </div>
           <button
             onClick={() => setToastMessage(null)}

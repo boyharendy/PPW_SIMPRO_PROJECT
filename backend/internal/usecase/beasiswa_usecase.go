@@ -4,6 +4,7 @@ import (
 	"errors"
 	"fmt"
 	"strings"
+	"time"
 
 	"simpro-backend/internal/model"
 	"simpro-backend/internal/repository"
@@ -165,6 +166,9 @@ func (u *beasiswaUsecase) CreateWorkLog(log *model.WorkLog, ownerNIM string) (*m
 	if strings.TrimSpace(log.PenerimaID) == "" || log.JumlahJam <= 0 {
 		return nil, errors.New("penerima_id dan jumlah jam (> 0) wajib diisi")
 	}
+	if err := cekIsianJamKarya(log); err != nil {
+		return nil, err
+	}
 	if err := checkEvidence(log.BuktiURL, "bukti kegiatan"); err != nil {
 		return nil, err
 	}
@@ -187,9 +191,20 @@ func (u *beasiswaUsecase) CreateWorkLog(log *model.WorkLog, ownerNIM string) (*m
 	return u.repo.CreateWorkLog(log)
 }
 
+// cekIsianJamKarya menolak jam dan tanggal kegiatan yang tidak masuk akal.
+func cekIsianJamKarya(log *model.WorkLog) error {
+	if err := cekJamKegiatan(log.JumlahJam, "jumlah jam karya"); err != nil {
+		return err
+	}
+	return cekTanggalKegiatan(log.TanggalKegiatan, "tanggal kegiatan", time.Now())
+}
+
 func (u *beasiswaUsecase) UpdateWorkLog(id string, log *model.WorkLog, ownerNIM string) (*model.WorkLog, error) {
 	if log.JumlahJam <= 0 {
 		return nil, errors.New("jumlah jam (> 0) wajib diisi")
+	}
+	if err := cekIsianJamKarya(log); err != nil {
+		return nil, err
 	}
 	if err := checkEvidence(log.BuktiURL, "bukti kegiatan"); err != nil {
 		return nil, err

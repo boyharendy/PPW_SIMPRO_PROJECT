@@ -100,6 +100,17 @@ func (h *SertifikatHandler) VerifyCertificate(c *gin.Context) {
 	response.Success(c, http.StatusOK, "Verifikasi sertifikat berhasil disimpan", updated)
 }
 
+// SendExpiryReminder mencatat pengingat perpanjangan sertifikat yang segera atau
+// sudah kedaluwarsa; mahasiswa pemiliknya melihatnya di beranda.
+func (h *SertifikatHandler) SendExpiryReminder(c *gin.Context) {
+	updated, err := h.usecase.KirimPengingatKedaluwarsa(c.Param("id"))
+	if err != nil {
+		writeUsecaseError(c, err)
+		return
+	}
+	response.Success(c, http.StatusOK, "Pengingat perpanjangan sertifikat dikirim ke beranda mahasiswa", updated)
+}
+
 func (h *SertifikatHandler) GetRecap(c *gin.Context) {
 	recap, err := h.usecase.GetRecap()
 	if err != nil {

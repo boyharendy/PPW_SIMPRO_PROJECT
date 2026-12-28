@@ -202,6 +202,21 @@ func (h *PerwalianHandler) CreateAdvisorSession(c *gin.Context) {
 	response.Success(c, http.StatusCreated, "Notulen sesi bimbingan perwalian berhasil disimpan", created)
 }
 
+// GetKelasBinaan: kelas yang boleh dicatat sesinya oleh Dosen Wali yang login,
+// memakai identitas yang sama dengan saat sesi disimpan.
+func (h *PerwalianHandler) GetKelasBinaan(c *gin.Context) {
+	dosenWaliID := ""
+	if id := currentUserUUID(c); id != nil {
+		dosenWaliID = *id
+	}
+	list, err := h.usecase.KelasBinaan(dosenWaliID)
+	if err != nil {
+		response.InternalServerError(c, "Gagal mengambil kelas binaan: "+err.Error())
+		return
+	}
+	response.Success(c, http.StatusOK, "Daftar kelas binaan berhasil diambil", list)
+}
+
 func (h *PerwalianHandler) GetRecap(c *gin.Context) {
 	recap, err := h.usecase.GetRecap(c.Query("semester"), c.Query("tahun_akademik"))
 	if err != nil {

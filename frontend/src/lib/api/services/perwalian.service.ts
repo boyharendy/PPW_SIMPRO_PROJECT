@@ -54,13 +54,34 @@ const localSessions = () =>
 
 const sameText = (a?: string, b?: string) => (a || '').trim().toUpperCase() === (b || '').trim().toUpperCase();
 
+const waktu = (s?: string) => (s ? Date.parse(s) || 0 : 0);
+
+/**
+ * Laporan terbaru yang sudah punya Dosen Wali untuk satu kelas. Aturannya sama
+ * dengan server: yang dibuat paling akhir, lalu yang diperbarui paling akhir.
+ */
+function laporanWaliTerkini(reports: ClassPerwalianReport[], kelas: string): ClassPerwalianReport | undefined {
+  let picked: ClassPerwalianReport | undefined;
+  for (const r of reports) {
+    if (!sameText(r.kelas, kelas) || !(r.dosen_wali_id || '').trim()) continue;
+    const dibuat = waktu(r.created_at) - waktu(picked?.created_at);
+    if (!picked || dibuat > 0 || (dibuat === 0 && waktu(r.updated_at) > waktu(picked.updated_at))) picked = r;
+  }
+  return picked;
+}
+
 function latestDosenWaliForClass(kelas: string): { id: string; nama: string } {
-  const candidates = localReports()
-    .filter((r) => sameText(r.kelas, kelas) && Boolean((r.dosen_wali_id || '').trim()))
-    .sort((a, b) => (b.updated_at || b.created_at).localeCompare(a.updated_at || a.created_at));
-  return candidates.length > 0
-    ? { id: candidates[0].dosen_wali_id, nama: candidates[0].dosen_wali_nama }
-    : { id: '', nama: '' };
+  const r = laporanWaliTerkini(localReports(), kelas);
+  return r ? { id: r.dosen_wali_id, nama: r.dosen_wali_nama } : { id: '', nama: '' };
+}
+
+/** Kelas yang laporan terbarunya menunjuk Dosen Wali ini: hanya kelas ini yang boleh dicatat sesinya. */
+function localKelasBinaan(dosenWaliId?: string): string[] {
+  const id = (dosenWaliId || '').trim();
+  if (!id) return [];
+  const reports = localReports();
+  const semuaKelas = Array.from(new Set(reports.map((r) => (r.kelas || '').trim().toUpperCase()).filter(Boolean)));
+  return semuaKelas.filter((k) => laporanWaliTerkini(reports, k)?.dosen_wali_id === id).sort();
 }
 
 function assertPerwalianRole(actor: PerwalianDemoActor | undefined, allowed: Role[]) {
@@ -254,12 +275,25 @@ export const perwalianService = {
     return { ...res, data: Array.isArray(res.data) ? res.data : [] };
   },
 
+  /** Kelas binaan Dosen Wali yang login, dengan aturan yang sama seperti saat sesi disimpan. */
+  getKelasBinaan: async (actor?: PerwalianDemoActor): Promise<ApiResponse<string[]>> => {
+    if (isDemoMode()) {
+      assertPerwalianRole(actor, ['DOSEN_WALI']);
+      return localResponse(localKelasBinaan(actor?.userId));
+    }
+    const res = await apiRequest<string[]>(API_ENDPOINTS.PERWALIAN.KELAS_BINAAN);
+    return { ...res, data: Array.isArray(res.data) ? res.data : [] };
+  },
+
   createAdvisorSession: async (
     data: Omit<DosenWaliSessionReport, 'id' | 'dosen_wali_id' | 'created_at'> & { dosen_wali_id?: string },
     actor?: PerwalianDemoActor
   ): Promise<ApiResponse<DosenWaliSessionReport>> => {
     if (isDemoMode()) {
       assertPerwalianRole(actor, ['DOSEN_WALI']);
+      if (!localKelasBinaan(actor?.userId).some((k) => sameText(k, data.kelas))) {
+        throw new Error(`Akses ditolak: kelas ${data.kelas} bukan kelas perwalian Anda.`);
+      }
       const session: DosenWaliSessionReport = {
         ...data,
         id: `ses-${Date.now()}`,

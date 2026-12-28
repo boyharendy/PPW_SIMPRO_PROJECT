@@ -58,6 +58,7 @@ export const API_ENDPOINTS = {
     DOSEN_WALI_OPTIONS: '/perwalian/dosen-wali',
     SESSION_LIST: '/perwalian/sesi',
     SESSION_CREATE: '/perwalian/sesi',
+    KELAS_BINAAN: '/perwalian/kelas-binaan',
     RECAP: '/perwalian/recap',
   },
 
@@ -122,6 +123,7 @@ export const API_ENDPOINTS = {
     UPDATE: (id: string) => `/sertifikat/${id}`,
     DELETE: (id: string) => `/sertifikat/${id}`,
     VERIFY: (id: string) => `/sertifikat/${id}/verify`,
+    REMINDER: (id: string) => `/sertifikat/${id}/pengingat`,
     RECAP: '/sertifikat/recap',
   },
 

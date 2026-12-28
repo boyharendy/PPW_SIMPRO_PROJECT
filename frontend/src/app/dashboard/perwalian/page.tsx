@@ -242,17 +242,31 @@ export default function LaporanPerwalianPage() {
   };
 
   // Form state for Dosen Wali Session
-  // Sesi hanya untuk kelas yang ditugaskan Kaprodi kepada Dosen Wali ini (server
-  // ikut memeriksa); kelas yang belum punya dosen wali tidak ditawarkan.
-  const waliId = isDosenWali ? user?.id : undefined;
-  const kelasBinaan = useMemo(
-    () =>
-      waliId
-        ? Array.from(new Set(classReports.filter((r) => r.dosen_wali_id === waliId).map((r) => r.kelas))).sort()
-        : [],
-    [classReports, waliId]
-  );
+  // Sesi hanya untuk kelas binaan Dosen Wali ini. Daftarnya diambil dari server
+  // dengan aturan yang sama seperti saat sesi disimpan (laporan terbaru tiap
+  // kelas, termasuk yang masih draf), jadi pilihan di form selalu bisa disimpan.
+  const [kelasBinaan, setKelasBinaan] = useState<string[] | null>(null); // null = belum termuat
+  const [kelasBinaanError, setKelasBinaanError] = useState<string | null>(null);
+  const [kelasBinaanVersi, setKelasBinaanVersi] = useState(0); // dinaikkan untuk memuat ulang
   const [formSessKelas, setFormSessKelas] = useState('');
+  useEffect(() => {
+    if (!isDosenWali) return;
+    let active = true;
+    perwalianService
+      .getKelasBinaan(demoActor)
+      .then((res) => {
+        if (!active) return;
+        setKelasBinaan(res.data);
+        setKelasBinaanError(null);
+        setFormSessKelas((cur) => (res.data.includes(cur) ? cur : res.data[0] ?? ''));
+      })
+      .catch((err) => {
+        if (active) setKelasBinaanError(`Gagal memuat kelas binaan: ${getErrorMessage(err)}`);
+      });
+    return () => {
+      active = false;
+    };
+  }, [isAuthenticated, isDosenWali, demoActor, kelasBinaanVersi]);
   const [sessionFormError, setSessionFormError] = useState<string | null>(null);
   const [formSessType, setFormSessType] = useState<PerwalianSessionType>('AWAL_SEMESTER');
   const [formSessTanggal, setFormSessTanggal] = useState('');
@@ -386,6 +400,10 @@ export default function LaporanPerwalianPage() {
   const handleSaveSession = async () => {
     if (!isDosenWali || !period) return;
     const sessKelas = formSessKelas.trim().toUpperCase();
+    if (!kelasBinaan) {
+      setSessionFormError('Daftar kelas binaan belum termuat. Tutup lalu buka kembali formulir ini.');
+      return;
+    }
     if (!KELAS_PATTERN.test(sessKelas) || !kelasBinaan.includes(sessKelas)) {
       setSessionFormError(
         kelasBinaan.length === 0
@@ -884,7 +902,8 @@ export default function LaporanPerwalianPage() {
                 onClick={() => {
                   setSessionFormError(null);
                   if (today && !formSessTanggal) setFormSessTanggal(toISODate(today));
-                  if (!kelasBinaan.includes(formSessKelas)) setFormSessKelas(kelasBinaan[0] ?? '');
+                  // Muat ulang supaya penugasan terbaru dari Kaprodi langsung terlihat.
+                  setKelasBinaanVersi((v) => v + 1);
                   setShowCreateSessionModal(true);
                 }}
                 className="inline-flex items-center gap-1.5 rounded-lg bg-emerald-600 px-4 py-2 text-sm font-semibold text-white hover:bg-emerald-700 shadow-xs transition-colors"
@@ -1448,7 +1467,9 @@ export default function LaporanPerwalianPage() {
 
           <InlineAlert message={sessionFormError} onDismiss={() => setSessionFormError(null)} />
 
-          {kelasBinaan.length === 0 && (
+          <InlineAlert message={kelasBinaanError} />
+
+          {kelasBinaan && kelasBinaan.length === 0 && (
             <div className="p-3 rounded-lg border border-amber-200 bg-amber-50 text-sm text-amber-800">
               Belum ada kelas yang ditugaskan kepada Anda. Sesi bimbingan dapat dicatat setelah Kaprodi menetapkan Anda sebagai Dosen Wali kelas.
             </div>
@@ -1460,11 +1481,17 @@ export default function LaporanPerwalianPage() {
               <select
                 value={formSessKelas}
                 onChange={(e) => setFormSessKelas(e.target.value)}
-                disabled={kelasBinaan.length === 0}
+                disabled={!kelasBinaan || kelasBinaan.length === 0}
                 className="w-full rounded-lg border border-slate-300 p-2 text-sm bg-white disabled:bg-slate-100 disabled:text-slate-500"
               >
-                <option value="">{kelasBinaan.length === 0 ? 'Belum ada kelas binaan' : 'Pilih kelas binaan'}</option>
-                {kelasBinaan.map((k) => (
+                <option value="">
+                  {!kelasBinaan
+                    ? 'Memuat kelas binaan...'
+                    : kelasBinaan.length === 0
+                      ? 'Belum ada kelas binaan'
+                      : 'Pilih kelas binaan'}
+                </option>
+                {(kelasBinaan ?? []).map((k) => (
                   <option key={k} value={k}>
                     {k}
                   </option>
@@ -1617,7 +1644,7 @@ export default function LaporanPerwalianPage() {
             </button>
             <button
               onClick={handleSaveSession}
-              disabled={kelasBinaan.length === 0}
+              disabled={!kelasBinaan || kelasBinaan.length === 0}
               className="px-4 py-2 rounded-lg bg-emerald-600 text-white text-sm font-semibold hover:bg-emerald-700 shadow-xs disabled:cursor-not-allowed disabled:opacity-50"
             >
               Simpan Sesi Perwalian

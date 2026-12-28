@@ -4,6 +4,7 @@ import (
 	"errors"
 	"fmt"
 	"regexp"
+	"sort"
 	"strconv"
 	"strings"
 	"time"
@@ -55,6 +56,9 @@ type PerwalianUsecase interface {
 	SendReminder(id, dosenWaliID, oleh string) (*model.ClassPerwalianReport, error)
 	GetAdvisorSessions(kelas, status string) ([]*model.AdvisorSessionNote, error)
 	CreateAdvisorSession(session *model.AdvisorSessionNote) (*model.AdvisorSessionNote, error)
+	// KelasBinaan mengembalikan kelas yang saat ini dipegang Dosen Wali tersebut,
+	// dengan aturan yang sama seperti saat sesi bimbingan disimpan.
+	KelasBinaan(dosenWaliID string) ([]string, error)
 	// GetRecap merangkum satu periode (semester + tahun akademik); kosong = semua periode.
 	GetRecap(semester, tahunAkademik string) (*model.PerwalianRecap, error)
 }
@@ -435,6 +439,31 @@ func (u *perwalianUsecase) ensureKelasBinaan(kelas, dosenWaliID string) error {
 		return accessDenied(fmt.Sprintf("kelas %s bukan kelas perwalian Anda. Sesi bimbingan hanya dapat dicatat untuk kelas yang ditugaskan Kaprodi kepada Anda", kelas))
 	}
 	return nil
+}
+
+func (u *perwalianUsecase) KelasBinaan(dosenWaliID string) ([]string, error) {
+	dosenWaliID = strings.TrimSpace(dosenWaliID)
+	out := []string{}
+	if dosenWaliID == "" {
+		return out, nil
+	}
+	list, err := u.repo.FindAllClassReports("", "")
+	if err != nil {
+		return nil, err
+	}
+	seen := map[string]bool{}
+	for _, r := range list {
+		kelas := strings.ToUpper(strings.TrimSpace(r.Kelas))
+		if kelas == "" || seen[kelas] {
+			continue
+		}
+		seen[kelas] = true
+		if current := laporanWaliTerkini(list, kelas); current != nil && optionalID(current.DosenWaliID) == dosenWaliID {
+			out = append(out, kelas)
+		}
+	}
+	sort.Strings(out)
+	return out, nil
 }
 
 func (u *perwalianUsecase) GetRecap(semester, tahunAkademik string) (*model.PerwalianRecap, error) {

@@ -2,6 +2,7 @@ package usecase
 
 import (
 	"errors"
+	"fmt"
 	"strings"
 	"time"
 
@@ -17,6 +18,9 @@ type SertifikatUsecase interface {
 	UpdateCertificate(id string, cert *model.StudentCertificate, ownerNIM string) (*model.StudentCertificate, error)
 	DeleteCertificate(id string, ownerNIM string) error
 	VerifyCertificate(id string, req *model.VerifyCertificateRequest) (*model.StudentCertificate, error)
+	// KirimPengingatKedaluwarsa mencatat pengingat perpanjangan untuk sertifikat
+	// terverifikasi yang segera atau sudah kedaluwarsa; mahasiswa melihatnya di beranda.
+	KirimPengingatKedaluwarsa(id string) (*model.StudentCertificate, error)
 	GetRecap() (*model.CertificateRecap, error)
 }
 
@@ -53,7 +57,24 @@ func (u *sertifikatUsecase) pakaiIdentitasAkun(cert *model.StudentCertificate) e
 }
 
 func (u *sertifikatUsecase) GetCertificates(kategori, status, nim string) ([]*model.StudentCertificate, error) {
-	return u.repo.FindAll(kategori, status, nim)
+	list, err := u.repo.FindAll(kategori, status, nim)
+	if err != nil {
+		return nil, err
+	}
+	now := time.Now()
+	out := make([]*model.StudentCertificate, 0, len(list))
+	for _, c := range list {
+		out = append(out, denganMasaBerlaku(c, now))
+	}
+	return out, nil
+}
+
+// hasilSimpan melengkapi sertifikat hasil simpan dengan status masa berlakunya.
+func hasilSimpan(c *model.StudentCertificate, err error) (*model.StudentCertificate, error) {
+	if err != nil {
+		return nil, err
+	}
+	return denganMasaBerlaku(c, time.Now()), nil
 }
 
 func (u *sertifikatUsecase) CreateCertificate(cert *model.StudentCertificate, ownerNIM string) (*model.StudentCertificate, error) {
@@ -66,7 +87,7 @@ func (u *sertifikatUsecase) CreateCertificate(cert *model.StudentCertificate, ow
 	if err := validateCertificateInput(cert); err != nil {
 		return nil, err
 	}
-	return u.repo.Create(cert)
+	return hasilSimpan(u.repo.Create(cert))
 }
 
 func (u *sertifikatUsecase) UpdateCertificate(id string, cert *model.StudentCertificate, ownerNIM string) (*model.StudentCertificate, error) {
@@ -93,7 +114,7 @@ func (u *sertifikatUsecase) UpdateCertificate(id string, cert *model.StudentCert
 	if err := validateCertificateInput(cert); err != nil {
 		return nil, err
 	}
-	return u.repo.Update(id, cert)
+	return hasilSimpan(u.repo.Update(id, cert))
 }
 
 func (u *sertifikatUsecase) DeleteCertificate(id string, ownerNIM string) error {
@@ -162,7 +183,28 @@ func (u *sertifikatUsecase) VerifyCertificate(id string, req *model.VerifyCertif
 	if existing.Status != "MENUNGGU" {
 		return nil, invalidState("hanya sertifikat berstatus MENUNGGU yang dapat diverifikasi")
 	}
-	return u.repo.Verify(id, status, req.AlasanPenolakan, req.CatatanPerbaikan, req.VerifikatorNama)
+	return hasilSimpan(u.repo.Verify(id, status, req.AlasanPenolakan, req.CatatanPerbaikan, req.VerifikatorNama))
+}
+
+func (u *sertifikatUsecase) KirimPengingatKedaluwarsa(id string) (*model.StudentCertificate, error) {
+	existing, err := u.repo.FindByID(id)
+	if err != nil {
+		return nil, err
+	}
+	if existing == nil {
+		return nil, notFound("sertifikat tidak ditemukan")
+	}
+	if existing.Status != "TERVERIFIKASI" {
+		return nil, invalidState("pengingat hanya untuk sertifikat yang sudah terverifikasi")
+	}
+	now := time.Now()
+	if kedaluwarsa, segera := masaBerlaku(existing, now); !kedaluwarsa && !segera {
+		return nil, invalidState(fmt.Sprintf("sertifikat ini masih berlaku lebih dari %d hari, pengingat belum diperlukan", batasSegeraKedaluwarsa))
+	}
+	if existing.NotifikasiKedaluwarsaTerkirim {
+		return nil, invalidState("pengingat untuk sertifikat ini sudah pernah dikirim")
+	}
+	return hasilSimpan(u.repo.RecordExpiryReminder(id, now))
 }
 
 func (u *sertifikatUsecase) GetRecap() (*model.CertificateRecap, error) {
@@ -181,25 +223,21 @@ func (u *sertifikatUsecase) GetRecap() (*model.CertificateRecap, error) {
 	}
 
 	now := time.Now()
-	soon := now.AddDate(0, 3, 0)
 	for _, c := range certs {
 		switch c.Status {
 		case "TERVERIFIKASI":
 			recap.Terverifikasi++
+			// Masa berlaku dipantau untuk sertifikat sah, sama seperti halaman Rekap & Masa Berlaku.
+			kedaluwarsa, segera := masaBerlaku(c, now)
+			if kedaluwarsa {
+				recap.SudahKedaluwarsa++
+			} else if segera {
+				recap.SegeraKedaluwarsa++
+			}
 		case "MENUNGGU":
 			recap.Menunggu++
 		case "DITOLAK":
 			recap.Ditolak++
-		}
-
-		if !c.IsSeumurHidup && c.TanggalKedaluwarsa != nil && *c.TanggalKedaluwarsa != "" {
-			if exp, err := time.Parse("2006-01-02", *c.TanggalKedaluwarsa); err == nil {
-				if exp.Before(now) {
-					recap.SudahKedaluwarsa++
-				} else if exp.Before(soon) {
-					recap.SegeraKedaluwarsa++
-				}
-			}
 		}
 	}
 	return recap, nil

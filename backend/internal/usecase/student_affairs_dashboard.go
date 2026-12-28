@@ -575,6 +575,7 @@ func (u *studentAffairsDashboard) myCertificates(v StudentAffairsViewer, p *affa
 		case "TERVERIFIKASI":
 			done++
 			p.result("certificate-verified", x.ID, x.DiverifikasiAt, u.now(), notifInfo, "Sertifikat terverifikasi", x.JenisSertifikasi+".", link)
+			pengingatMasaBerlaku(p, x, certs, u.now(), link)
 		case "DITOLAK":
 			p.add("certificate-rejected", x.ID, lastChange(x.UpdatedAt, x.CreatedAt), notifAction, "Sertifikat perlu diperbaiki",
 				noteOr(x.CatatanPerbaikan, noteOr(x.AlasanPenolakan, x.JenisSertifikasi+".")), link)

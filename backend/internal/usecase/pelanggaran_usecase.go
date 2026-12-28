@@ -4,6 +4,7 @@ import (
 	"errors"
 	"fmt"
 	"strings"
+	"time"
 
 	"simpro-backend/internal/model"
 	"simpro-backend/internal/repository"
@@ -237,6 +238,12 @@ func (u *pelanggaranUsecase) CreateSanctionLog(log *model.SanctionActivityLog, o
 	}
 	if strings.TrimSpace(log.ViolationID) == "" || log.DurasiJam <= 0 || strings.TrimSpace(log.Lokasi) == "" {
 		return nil, errors.New("violation_id, durasi jam (> 0), dan lokasi pelaksanaan wajib diisi")
+	}
+	if err := cekJamKegiatan(log.DurasiJam, "durasi kerja sosial"); err != nil {
+		return nil, err
+	}
+	if err := cekTanggalKegiatan(log.Tanggal, "tanggal pelaksanaan sanksi", time.Now()); err != nil {
+		return nil, err
 	}
 	if log.BuktiURL == nil || strings.TrimSpace(*log.BuktiURL) == "" {
 		return nil, errors.New("bukti pelaksanaan sanksi wajib dilampirkan")

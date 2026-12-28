@@ -81,6 +81,7 @@ export default function SanksiSayaPage() {
 
   // Form states
   const [tanggal, setTanggal] = useState(todayISO);
+  const [hariIni] = useState(todayISO);
   const [durasiJam, setDurasiJam] = useState('4');
   const [lokasi, setLokasi] = useState('');
   const [uraian, setUraian] = useState('');
@@ -120,6 +121,20 @@ export default function SanksiSayaPage() {
 
   const handleSaveActivity = async () => {
     if (!activeViolation) return;
+    if (!tanggal) {
+      setFormError('Isi tanggal pelaksanaan sanksi.');
+      return;
+    }
+    if (tanggal > todayISO()) {
+      setFormError('Tanggal pelaksanaan sanksi tidak boleh melewati hari ini.');
+      return;
+    }
+    // Durasi dikirim apa adanya; isian yang tidak wajar ditolak, bukan diganti diam-diam.
+    const durasi = Number(durasiJam);
+    if (!Number.isInteger(durasi) || durasi < 1 || durasi > 24) {
+      setFormError('Durasi kerja sosial harus berupa jam penuh antara 1 dan 24.');
+      return;
+    }
     if (!lokasi.trim() || !uraian.trim()) {
       setFormError('Lengkapi lokasi dan uraian kegiatan sanksi.');
       return;
@@ -128,7 +143,6 @@ export default function SanksiSayaPage() {
       setFormError('Lampirkan bukti pelaksanaan (foto atau dokumen bertanda tangan pengawas).');
       return;
     }
-    const durasi = parseInt(durasiJam) || 2;
 
     const newLog: Partial<SanctionActivityLog> = {
       violation_id: activeViolation.id,
@@ -410,6 +424,7 @@ export default function SanksiSayaPage() {
               <input
                 type="date"
                 value={tanggal}
+                max={hariIni}
                 onChange={(e) => setTanggal(e.target.value)}
                 className="w-full rounded-lg border border-slate-300 p-2 text-sm"
               />
@@ -418,6 +433,9 @@ export default function SanksiSayaPage() {
               <label className="block text-xs font-bold text-slate-700 mb-1">Durasi Kerja Sosial (Jam) *</label>
               <input
                 type="number"
+                min={1}
+                max={24}
+                step={1}
                 value={durasiJam}
                 onChange={(e) => setDurasiJam(e.target.value)}
                 className="w-full rounded-lg border border-slate-300 p-2 text-sm"

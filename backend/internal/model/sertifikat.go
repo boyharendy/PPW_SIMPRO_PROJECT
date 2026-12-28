@@ -27,6 +27,11 @@ type StudentCertificate struct {
 	DiverifikasiOleh             *string    `json:"diverifikasi_oleh,omitempty"`
 	DiverifikasiAt               *time.Time `json:"diverifikasi_at,omitempty"`
 	NotifikasiKedaluwarsaTerkirim bool      `json:"notifikasi_kedaluwarsa_terkirim"`
+	TanggalNotifikasiKedaluwarsa *time.Time `json:"tanggal_notifikasi_kedaluwarsa,omitempty"`
+	// Dihitung server dari tanggal kedaluwarsa setiap kali dibaca (tidak disimpan),
+	// supaya selalu mengikuti tanggal hari ini.
+	IsKedaluwarsa                bool       `json:"is_kedaluwarsa"`
+	IsSegeraKedaluwarsa          bool       `json:"is_segera_kedaluwarsa"`
 	CreatedAt                    time.Time  `json:"created_at"`
 	UpdatedAt                    time.Time  `json:"updated_at"`
 }

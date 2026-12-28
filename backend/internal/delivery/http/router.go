@@ -423,6 +423,8 @@ func SetupRouter(params RouterParams) *gin.Engine {
 				perwalian.POST("/kelas/:id/pengingat", allow(model.RoleKaprodi, model.RoleDosenWali), resolveActor, params.PerwalianHandler.SendReminder)
 				perwalian.GET("/sesi", allow(model.RoleDosenWali, model.RoleKaprodi), params.PerwalianHandler.GetAdvisorSessions)
 				perwalian.POST("/sesi", allow(model.RoleDosenWali), resolveActor, params.PerwalianHandler.CreateAdvisorSession)
+				// Pilihan kelas di form sesi: aturan sama dengan saat sesi disimpan.
+				perwalian.GET("/kelas-binaan", allow(model.RoleDosenWali), params.PerwalianHandler.GetKelasBinaan)
 				perwalian.GET("/recap", allow(model.RoleKaprodi), params.PerwalianHandler.GetRecap)
 			}
 		}
@@ -530,12 +532,15 @@ func SetupRouter(params RouterParams) *gin.Engine {
 				certificateWriters := allow(model.RoleMahasiswa)
 				// Verifikator selaras SKPL FR-23 s.d. FR-25 (lihat halaman Sertifikat).
 				certificateVerifiers := allow(model.RoleDosenVerifikator, model.RoleDosenWali, model.RoleDosen, model.RoleKaprodi)
+				// Pengingat masa berlaku dikirim dari halaman Rekap & Masa Berlaku.
+				certificateReminders := allow(model.RoleKaprodi, model.RoleDosenVerifikator, model.RoleDosen, model.RoleAdminProdi)
 				sertifikat.GET("", certificateReaders, params.SertifikatHandler.GetCertificates)
 				sertifikat.POST("", certificateWriters, params.SertifikatHandler.CreateCertificate)
 				sertifikat.GET("/recap", certificateReaders, params.SertifikatHandler.GetRecap)
 				sertifikat.PUT("/:id", certificateWriters, params.SertifikatHandler.UpdateCertificate)
 				sertifikat.DELETE("/:id", certificateWriters, params.SertifikatHandler.DeleteCertificate)
 				sertifikat.POST("/:id/verify", certificateVerifiers, resolveActor, params.SertifikatHandler.VerifyCertificate)
+				sertifikat.POST("/:id/pengingat", certificateReminders, params.SertifikatHandler.SendExpiryReminder)
 			}
 		}
 
