@@ -8,6 +8,7 @@ import {
   mockViolationRetentionLogs,
 } from '@/lib/mock-data';
 import type { ApiResponse } from '@/lib/types/api';
+import { fetchDosenOptions, type DosenOption } from './dosen-options';
 import type {
   StudentViolation,
   SanctionActivityLog,
@@ -28,6 +29,35 @@ async function listFromApi<T>(endpoint: string, params?: Record<string, unknown>
 }
 
 export const pelanggaranService = {
+  /** Akun aktif berperan Dosen Verifikator atau Dosen Wali. */
+  getDosenOptions: (peran: 'DOSEN_VERIFIKATOR' | 'DOSEN_WALI'): Promise<ApiResponse<DosenOption[]>> =>
+    fetchDosenOptions(API_ENDPOINTS.PELANGGARAN.DOSEN_OPTIONS, { peran }),
+
+  /** Kaprodi mengganti Dosen Verifikator dan Dosen Wali kasus (dosen_wali_id kosong = tanpa Dosen Wali). */
+  updateAssignment: async (
+    id: string,
+    data: { dosen_verifikator_id: string; dosen_verifikator_nama: string; dosen_wali_id: string; dosen_wali_nama: string },
+  ): Promise<ApiResponse<StudentViolation>> => {
+    if (!data.dosen_verifikator_id.trim()) throw new Error('Dosen verifikator wajib dipilih.');
+    if (!isDemoMode()) {
+      return apiRequest<StudentViolation>(API_ENDPOINTS.PELANGGARAN.ASSIGNMENT(id), { method: 'PATCH', body: data });
+    }
+    const list = storageSync.update(
+      STORAGE_KEYS.VIOLATIONS,
+      id,
+      {
+        dosen_verifikator_id: data.dosen_verifikator_id,
+        dosen_verifikator_nama: data.dosen_verifikator_nama,
+        dosen_wali_id: data.dosen_wali_id,
+        dosen_wali_nama: data.dosen_wali_id ? data.dosen_wali_nama : '',
+      },
+      mockStudentViolations,
+    );
+    const found = list.find((v) => v.id === id);
+    if (!found) throw new Error('Data pelanggaran tidak ditemukan.');
+    return localResponse(found, 'Mode demo: penugasan dosen diperbarui lokal');
+  },
+
   getViolations: async (params?: { nim?: string; status?: string }): Promise<ApiResponse<StudentViolation[]>> => {
     if (!isDemoMode()) return listFromApi<StudentViolation>(API_ENDPOINTS.PELANGGARAN.LIST, params);
     return localResponse(

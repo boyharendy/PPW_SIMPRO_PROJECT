@@ -5,6 +5,7 @@ import { storageSync, STORAGE_KEYS } from '@/lib/storage-sync';
 import { mockClassPerwalianReports, mockDosenWaliSessions } from '@/lib/mock-data';
 import { currentAcademicYear, currentSemester } from '@/lib/academic-period';
 import type { ApiResponse } from '@/lib/types/api';
+import { fetchDosenOptions, type DosenOption } from './dosen-options';
 import type { ClassPerwalianReport, DosenWaliSessionReport, Role } from '@/lib/types';
 
 // Modul 1 - Laporan Perwalian.
@@ -69,6 +70,10 @@ function assertPerwalianRole(actor: PerwalianDemoActor | undefined, allowed: Rol
 }
 
 export const perwalianService = {
+  /** Akun aktif berperan Dosen Wali untuk penetapan oleh Kaprodi. */
+  getDosenWaliOptions: (): Promise<ApiResponse<DosenOption[]>> =>
+    fetchDosenOptions(API_ENDPOINTS.PERWALIAN.DOSEN_WALI_OPTIONS),
+
   getClassReports: async (
     params?: { kelas?: string; status?: string },
     actor?: PerwalianDemoActor

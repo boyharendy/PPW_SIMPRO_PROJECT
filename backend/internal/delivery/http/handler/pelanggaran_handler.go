@@ -52,6 +52,7 @@ func (h *PelanggaranHandler) CreateViolation(c *gin.Context) {
 	optionalUUID(&req.DosenVerifikatorID)
 	// Dosen pencatat adalah pengguna yang sedang login, bukan isian form.
 	req.DosenPencatatID = currentUserUUID(c)
+	req.DosenPencatatNama = actorName(c, req.DosenPencatatNama)
 	created, err := h.usecase.CreateViolation(&req)
 	if err != nil {
 		writeUsecaseError(c, err)

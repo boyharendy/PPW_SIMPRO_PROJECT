@@ -17,6 +17,8 @@ import (
 type PelanggaranRepository interface {
 	FindAllViolations(nim, status string) ([]*model.StudentViolation, error)
 	CreateViolation(v *model.StudentViolation) (*model.StudentViolation, error)
+	// UpdateViolationAssignment mengganti Dosen Verifikator dan Dosen Wali kasus.
+	UpdateViolationAssignment(id string, verifikatorID *string, verifikatorNama string, waliID *string, waliNama string) (*model.StudentViolation, error)
 	FindAllSanctionLogs(violationID, nim, status string) ([]*model.SanctionActivityLog, error)
 	CreateSanctionLog(log *model.SanctionActivityLog) (*model.SanctionActivityLog, error)
 	VerifySanctionLog(id, status, catatan, verifikator string) (*model.SanctionActivityLog, error)
@@ -85,6 +87,24 @@ func (r *supabasePelanggaranRepository) CreateViolation(v *model.StudentViolatio
 		return inserted[0], nil
 	}
 	return v, nil
+}
+
+func (r *supabasePelanggaranRepository) UpdateViolationAssignment(id string, verifikatorID *string, verifikatorNama string, waliID *string, waliNama string) (*model.StudentViolation, error) {
+	payload := map[string]interface{}{
+		"dosen_verifikator_id":   verifikatorID,
+		"dosen_verifikator_nama": verifikatorNama,
+		"dosen_wali_id":          waliID,
+		"dosen_wali_nama":        waliNama,
+		"updated_at":             time.Now().UTC().Format(time.RFC3339),
+	}
+	var updated []*model.StudentViolation
+	if err := r.client.Update("student_violations", map[string]string{"id": fmt.Sprintf("eq.%s", id)}, payload, &updated); err != nil {
+		return nil, fmt.Errorf("gagal mengubah penugasan dosen kasus: %w", err)
+	}
+	if len(updated) == 0 {
+		return nil, errors.New("data pelanggaran tidak ditemukan")
+	}
+	return updated[0], nil
 }
 
 func (r *supabasePelanggaranRepository) FindAllSanctionLogs(violationID, nim, status string) ([]*model.SanctionActivityLog, error) {
@@ -284,6 +304,22 @@ func (r *memoryPelanggaranRepository) CreateViolation(v *model.StudentViolation)
 	v.UpdatedAt = now
 	r.violations = append([]*model.StudentViolation{v}, r.violations...)
 	return v, nil
+}
+
+func (r *memoryPelanggaranRepository) UpdateViolationAssignment(id string, verifikatorID *string, verifikatorNama string, waliID *string, waliNama string) (*model.StudentViolation, error) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	for _, v := range r.violations {
+		if v.ID != id {
+			continue
+		}
+		v.DosenVerifikatorID, v.DosenVerifikatorNama = verifikatorID, verifikatorNama
+		v.DosenWaliID, v.DosenWaliNama = waliID, waliNama
+		v.UpdatedAt = time.Now()
+		out := *v
+		return &out, nil
+	}
+	return nil, errors.New("data pelanggaran tidak ditemukan")
 }
 
 func (r *memoryPelanggaranRepository) FindAllSanctionLogs(violationID, nim, status string) ([]*model.SanctionActivityLog, error) {

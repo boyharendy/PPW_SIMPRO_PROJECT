@@ -259,14 +259,14 @@ export default function VerifikasiSertifikatPage() {
 
       <PageHeader
         title="Verifikasi Sertifikat Mahasiswa"
-        description="Pemeriksaan keabsahan dokumen bukti fisik atau scan sertifikat bahasa dan sertifikasi profesi mahasiswa oleh Dosen Verifikator."
+        description="Pemeriksaan keabsahan dokumen bukti fisik atau scan sertifikat bahasa dan sertifikasi profesi mahasiswa oleh dosen (Dosen Verifikator, Dosen Wali, Dosen) dan Kaprodi."
       />
 
       {!canVerify && (
         <div className="p-4 rounded-xl bg-amber-50 border border-amber-200 text-amber-900 text-sm flex items-start gap-2.5">
           <AlertCircle size={18} className="text-amber-600 shrink-0 mt-0.5" />
           <div>
-            <p className="font-bold">Akses Terbatas — Khusus Dosen Verifikator &amp; Kaprodi</p>
+            <p className="font-bold">Akses Terbatas — Khusus Dosen &amp; Kaprodi</p>
             <p className="text-amber-800 mt-0.5">
               Sesuai ketentuan hak akses sistem, peran Anda saat ini ({currentRole.replace(/_/g, ' ')}) tidak berwenang memverifikasi sertifikat mahasiswa.
             </p>

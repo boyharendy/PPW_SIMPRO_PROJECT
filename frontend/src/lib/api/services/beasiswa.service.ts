@@ -4,6 +4,7 @@ import { isDemoMode, localResponse, toWholeHours } from '../demo-mode';
 import { storageSync, STORAGE_KEYS } from '@/lib/storage-sync';
 import { mockScholarshipRecipients, mockScholarshipWorkLogs } from '@/lib/mock-data';
 import type { ApiResponse } from '@/lib/types/api';
+import { fetchDosenOptions, type DosenOption } from './dosen-options';
 import type { Role, ScholarshipRecipient, ScholarshipStatus, ScholarshipWorkLog, WorkLogCategory } from '@/lib/types';
 
 // Modul 2 - Beasiswa & Jam Karya.
@@ -97,6 +98,10 @@ function recalcLocalRecipient(penerimaId: string | undefined) {
 }
 
 export const beasiswaService = {
+  /** Akun aktif berperan Dosen Verifikator. */
+  getVerifierOptions: (): Promise<ApiResponse<DosenOption[]>> =>
+    fetchDosenOptions(API_ENDPOINTS.BEASISWA.VERIFIER_OPTIONS),
+
   getRecipients: async (
     params?: { status?: string },
     actor?: BeasiswaDemoActor

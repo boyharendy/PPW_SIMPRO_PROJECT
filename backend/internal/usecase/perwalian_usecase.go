@@ -47,6 +47,8 @@ type PerwalianUsecase interface {
 	VerifyClassReport(id, keputusan, catatan, dosenWaliID, dosenWaliNama string) (*model.ClassPerwalianReport, error)
 	// AssignDosenWali menetapkan Dosen Wali penanggung jawab laporan kelas (khusus Kaprodi).
 	AssignDosenWali(id, dosenWaliID, dosenWaliNama string) (*model.ClassPerwalianReport, error)
+	// GetDosenWaliOptions mengembalikan akun aktif berperan Dosen Wali untuk dipilih Kaprodi.
+	GetDosenWaliOptions() ([]DosenOption, error)
 	// SendReminder mencatat pengingat dari Kaprodi atau Dosen Wali penanggung jawab
 	// (dosenWaliID diisi untuk Dosen Wali, fail-closed) untuk laporan yang belum terverifikasi.
 	SendReminder(id, dosenWaliID, oleh string) (*model.ClassPerwalianReport, error)
@@ -57,11 +59,18 @@ type PerwalianUsecase interface {
 }
 
 type perwalianUsecase struct {
-	repo repository.PerwalianRepository
+	repo  repository.PerwalianRepository
+	dosen repository.DosenRoleDirectory
 }
 
-func NewPerwalianUsecase(repo repository.PerwalianRepository) PerwalianUsecase {
-	return &perwalianUsecase{repo: repo}
+// NewPerwalianUsecase: dosen (opsional) memastikan Dosen Wali yang ditetapkan
+// Kaprodi memang memegang peran DOSEN_WALI.
+func NewPerwalianUsecase(repo repository.PerwalianRepository, dosen ...repository.DosenRoleDirectory) PerwalianUsecase {
+	return &perwalianUsecase{repo: repo, dosen: firstDosenDirectory(dosen)}
+}
+
+func (u *perwalianUsecase) GetDosenWaliOptions() ([]DosenOption, error) {
+	return listDosenOptions(u.dosen, model.RoleDosenWali)
 }
 
 func (u *perwalianUsecase) GetClassReports(kelas, status string) ([]*model.ClassPerwalianReport, error) {
@@ -274,6 +283,13 @@ func (u *perwalianUsecase) AssignDosenWali(id, dosenWaliID, dosenWaliNama string
 	}
 	if existing == nil {
 		return nil, notFound("laporan perwalian kelas tidak ditemukan")
+	}
+	nama, err := requireDosenRole(u.dosen, dosenWaliID, model.RoleDosenWali)
+	if err != nil {
+		return nil, err
+	}
+	if nama != "" {
+		dosenWaliNama = nama
 	}
 	return u.repo.AssignDosenWali(id, dosenWaliID, dosenWaliNama)
 }

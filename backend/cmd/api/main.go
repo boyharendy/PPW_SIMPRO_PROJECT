@@ -245,7 +245,7 @@ func run() error {
 	params := app.handlers(ctx, r, nil)
 	params.Pool = pool
 	params.Rest = rest
-	newStudentAffairs(cfg).register(&params)
+	newStudentAffairs(cfg, r.users).register(&params)
 	// Modul 1 & 2 mencatat audit langsung dari backend Go (membawa actor_id & peran).
 	params.StudentAffairsAuditSink = r.admin.LogAudit
 	if pool == nil && rest == nil {

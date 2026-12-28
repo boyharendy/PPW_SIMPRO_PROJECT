@@ -17,6 +17,8 @@ type BeasiswaUsecase interface {
 	UpdateRecipientStatus(id, status string) (*model.ScholarshipRecipient, error)
 	// AssignVerifier menunjuk atau mengganti dosen verifikator penerima (khusus Kaprodi).
 	AssignVerifier(id, verifikatorID, verifikatorNama string) (*model.ScholarshipRecipient, error)
+	// GetVerifierOptions mengembalikan akun aktif berperan Dosen Verifikator.
+	GetVerifierOptions() ([]DosenOption, error)
 	GetWorkLogs(penerimaID, nim, status, verifikatorID string) ([]*model.WorkLog, error)
 	// CreateWorkLog dan UpdateWorkLog menerima ownerNIM (NIM mahasiswa yang
 	// login) agar log hanya bisa dibuat/diubah untuk beasiswa miliknya sendiri.
@@ -27,11 +29,18 @@ type BeasiswaUsecase interface {
 }
 
 type beasiswaUsecase struct {
-	repo repository.BeasiswaRepository
+	repo  repository.BeasiswaRepository
+	dosen repository.DosenRoleDirectory
 }
 
-func NewBeasiswaUsecase(repo repository.BeasiswaRepository) BeasiswaUsecase {
-	return &beasiswaUsecase{repo: repo}
+// NewBeasiswaUsecase: dosen (opsional) memastikan dosen verifikator jam karya
+// memang memegang peran DOSEN_VERIFIKATOR.
+func NewBeasiswaUsecase(repo repository.BeasiswaRepository, dosen ...repository.DosenRoleDirectory) BeasiswaUsecase {
+	return &beasiswaUsecase{repo: repo, dosen: firstDosenDirectory(dosen)}
+}
+
+func (u *beasiswaUsecase) GetVerifierOptions() ([]DosenOption, error) {
+	return listDosenOptions(u.dosen, model.RoleDosenVerifikator)
 }
 
 func (u *beasiswaUsecase) GetRecipients(status, verifikatorID string) ([]*model.ScholarshipRecipient, error) {
@@ -57,6 +66,15 @@ func (u *beasiswaUsecase) CreateRecipient(rec *model.ScholarshipRecipient) (*mod
 	}
 	if err := u.ensureNotDuplicateRecipient(rec); err != nil {
 		return nil, err
+	}
+	if id := optionalID(rec.DosenVerifikatorID); id != "" {
+		nama, err := requireDosenRole(u.dosen, id, model.RoleDosenVerifikator)
+		if err != nil {
+			return nil, err
+		}
+		if nama != "" {
+			rec.DosenVerifikatorNama = nama
+		}
 	}
 	// SIMPRO khusus Prodi Sistem Informasi; nilai lain dari client diabaikan.
 	rec.ProgramStudi = "Sistem Informasi"
@@ -113,6 +131,13 @@ func (u *beasiswaUsecase) AssignVerifier(id, verifikatorID, verifikatorNama stri
 	}
 	if existing == nil {
 		return nil, notFound("penerima beasiswa tidak ditemukan")
+	}
+	nama, err := requireDosenRole(u.dosen, verifikatorID, model.RoleDosenVerifikator)
+	if err != nil {
+		return nil, err
+	}
+	if nama != "" {
+		verifikatorNama = nama
 	}
 	return u.repo.AssignVerifier(id, verifikatorID, verifikatorNama)
 }

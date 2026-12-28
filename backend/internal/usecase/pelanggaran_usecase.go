@@ -11,6 +11,10 @@ import (
 type PelanggaranUsecase interface {
 	GetViolations(nim, status string, actor ViolationActor) ([]*model.StudentViolation, error)
 	CreateViolation(v *model.StudentViolation) (*model.StudentViolation, error)
+	// UpdateAssignment mengganti Dosen Verifikator dan Dosen Wali kasus (khusus Kaprodi).
+	UpdateAssignment(id string, req *model.UpdateViolationAssignmentRequest) (*model.StudentViolation, error)
+	// GetDosenOptions mengembalikan akun aktif berperan Dosen Verifikator atau Dosen Wali.
+	GetDosenOptions(peran string) ([]DosenOption, error)
 	GetSanctionLogs(violationID, nim, status string, actor ViolationActor) ([]*model.SanctionActivityLog, error)
 	// CreateSanctionLog menerima ownerNIM (NIM mahasiswa yang login, kosong
 	// untuk dosen) agar mahasiswa hanya bisa melapor untuk pelanggarannya sendiri.
@@ -21,11 +25,76 @@ type PelanggaranUsecase interface {
 }
 
 type pelanggaranUsecase struct {
-	repo repository.PelanggaranRepository
+	repo  repository.PelanggaranRepository
+	dosen repository.DosenRoleDirectory
 }
 
-func NewPelanggaranUsecase(repo repository.PelanggaranRepository) PelanggaranUsecase {
-	return &pelanggaranUsecase{repo: repo}
+// NewPelanggaranUsecase: dosen (opsional) memastikan Dosen Verifikator dan Dosen
+// Wali kasus memang memegang perannya, sehingga mereka bisa memverifikasi sanksi.
+func NewPelanggaranUsecase(repo repository.PelanggaranRepository, dosen ...repository.DosenRoleDirectory) PelanggaranUsecase {
+	return &pelanggaranUsecase{repo: repo, dosen: firstDosenDirectory(dosen)}
+}
+
+func (u *pelanggaranUsecase) GetDosenOptions(peran string) ([]DosenOption, error) {
+	role := model.Role(strings.ToUpper(strings.TrimSpace(peran)))
+	if role != model.RoleDosenVerifikator && role != model.RoleDosenWali {
+		return nil, errors.New("peran harus DOSEN_VERIFIKATOR atau DOSEN_WALI")
+	}
+	return listDosenOptions(u.dosen, role)
+}
+
+// assignLecturers memeriksa peran dosen yang ditunjuk pada kasus dan mengisi
+// namanya dari profil akun. Dosen Wali boleh kosong.
+func (u *pelanggaranUsecase) assignLecturers(v *model.StudentViolation) error {
+	if id := optionalID(v.DosenVerifikatorID); id != "" {
+		nama, err := requireDosenRole(u.dosen, id, model.RoleDosenVerifikator)
+		if err != nil {
+			return err
+		}
+		v.DosenVerifikatorID = &id
+		if nama != "" {
+			v.DosenVerifikatorNama = nama
+		}
+	} else {
+		v.DosenVerifikatorID, v.DosenVerifikatorNama = nil, ""
+	}
+	if id := optionalID(v.DosenWaliID); id != "" {
+		nama, err := requireDosenRole(u.dosen, id, model.RoleDosenWali)
+		if err != nil {
+			return err
+		}
+		v.DosenWaliID = &id
+		if nama != "" {
+			v.DosenWaliNama = nama
+		}
+	} else {
+		v.DosenWaliID, v.DosenWaliNama = nil, ""
+	}
+	return nil
+}
+
+func (u *pelanggaranUsecase) UpdateAssignment(id string, req *model.UpdateViolationAssignmentRequest) (*model.StudentViolation, error) {
+	verifikatorID := strings.TrimSpace(req.DosenVerifikatorID)
+	if verifikatorID == "" {
+		return nil, errors.New("dosen verifikator wajib dipilih")
+	}
+	existing, err := u.findViolation(id)
+	if err != nil {
+		return nil, err
+	}
+	if existing.StatusSanksi == "SELESAI" {
+		return nil, invalidState("sanksi kasus ini sudah selesai, penugasan dosen tidak dapat diubah")
+	}
+	next := &model.StudentViolation{
+		DosenVerifikatorID:   &verifikatorID,
+		DosenVerifikatorNama: strings.TrimSpace(req.DosenVerifikatorNama),
+		DosenWaliID:          req.DosenWaliID,
+		DosenWaliNama:        strings.TrimSpace(req.DosenWaliNama),
+	}
+	if err := u.assignLecturers(next); err != nil {
+		return nil, err
+	}
+	return u.repo.UpdateViolationAssignment(id, next.DosenVerifikatorID, next.DosenVerifikatorNama, next.DosenWaliID, next.DosenWaliNama)
 }
 
 // ViolationActor adalah pengguna yang sedang mengakses data pelanggaran.
@@ -118,6 +187,9 @@ func (u *pelanggaranUsecase) CreateViolation(v *model.StudentViolation) (*model.
 	}
 	if v.TotalJamSanksi < 0 {
 		return nil, errors.New("total jam sanksi tidak boleh negatif")
+	}
+	if err := u.assignLecturers(v); err != nil {
+		return nil, err
 	}
 	return u.repo.CreateViolation(v)
 }

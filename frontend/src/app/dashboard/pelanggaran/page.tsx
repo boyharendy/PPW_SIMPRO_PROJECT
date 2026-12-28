@@ -10,7 +10,7 @@ import Modal from '@/components/ui/Modal';
 import { useApp, useUser } from '@/lib/context';
 import { pelanggaranService } from '@/lib/api';
 import { referenceService } from '@/lib/api/services/reference.service';
-import type { EligibleLecturerOption } from '@/lib/publication-verifiers';
+import type { DosenOption } from '@/lib/api/services/dosen-options';
 import { getErrorMessage } from '@/lib/api/demo-mode';
 import { todayISO } from '@/lib/period-scope';
 import { DEMO_STUDENT } from '@/lib/demo-identity';
@@ -72,12 +72,21 @@ export default function PelanggaranListPage() {
   const [uraian, setUraian] = useState('');
   const [dasarKeputusan, setDasarKeputusan] = useState('');
   const [jamSanksi, setJamSanksi] = useState('15');
-  // Dosen verifikator & dosen wali dipilih dari akun dosen: hanya akun yang ditetapkan
-  // (dan Kaprodi) yang dapat melihat kasus serta memverifikasi pelaksanaan sanksinya.
+  // Dosen verifikator & dosen wali dipilih dari akun yang sudah memegang perannya
+  // (diberikan lewat Pengaturan Peran): hanya akun yang ditetapkan (dan Kaprodi)
+  // yang dapat melihat kasus serta memverifikasi pelaksanaan sanksinya.
   const [dosenVerifikatorId, setDosenVerifikatorId] = useState('');
   const [dosenWaliId, setDosenWaliId] = useState('');
-  const [lecturers, setLecturers] = useState<EligibleLecturerOption[]>([]);
+  const [verifierOptions, setVerifierOptions] = useState<DosenOption[]>([]);
+  const [waliOptions, setWaliOptions] = useState<DosenOption[]>([]);
+  const [lecturersReady, setLecturersReady] = useState(false);
   const [lecturerError, setLecturerError] = useState<string | null>(null);
+  // Kaprodi mengganti dosen penanggung jawab kasus
+  const [editingAssignment, setEditingAssignment] = useState(false);
+  const [assignVerifierId, setAssignVerifierId] = useState('');
+  const [assignWaliId, setAssignWaliId] = useState('');
+  const [assignError, setAssignError] = useState<string | null>(null);
+  const [savingAssignment, setSavingAssignment] = useState(false);
   const [addError, setAddError] = useState<string | null>(null);
 
   // Pembatasan akses: hanya mahasiswa terkait dan dosen yang berwenang menangani kasus
@@ -95,11 +104,20 @@ export default function PelanggaranListPage() {
   useEffect(() => {
     if (!isAuthorizedLecturer) return;
     let active = true;
-    referenceService
-      .getLecturers()
-      .then((res) => {
+    // Saat login: server hanya mengirim akun aktif pemegang peran Dosen Verifikator /
+    // Dosen Wali. Mode demo tidak punya akun peran, jadi memakai daftar dosen contoh.
+    const load: Promise<[DosenOption[], DosenOption[]]> = isAuthenticated
+      ? Promise.all([
+          pelanggaranService.getDosenOptions('DOSEN_VERIFIKATOR'),
+          pelanggaranService.getDosenOptions('DOSEN_WALI'),
+        ]).then(([verifier, wali]) => [verifier.data, wali.data])
+      : referenceService.getLecturers().then((res) => [res.data, res.data]);
+    load
+      .then(([verifier, wali]) => {
         if (!active) return;
-        setLecturers(res.data);
+        setVerifierOptions(verifier);
+        setWaliOptions(wali);
+        setLecturersReady(true);
         setLecturerError(null);
       })
       .catch((err) => {
@@ -108,7 +126,7 @@ export default function PelanggaranListPage() {
     return () => {
       active = false;
     };
-  }, [isAuthorizedLecturer]);
+  }, [isAuthorizedLecturer, isAuthenticated]);
 
   useEffect(() => {
     if (!isAuthorizedLecturer && currentRole !== 'MAHASISWA') return;
@@ -171,12 +189,12 @@ export default function PelanggaranListPage() {
       setAddError('Lengkapi NIM, nama mahasiswa, judul kasus, dan nomor berita acara.');
       return;
     }
-    const verifikator = lecturers.find((l) => l.id === dosenVerifikatorId);
+    const verifikator = verifierOptions.find((l) => l.id === dosenVerifikatorId);
     if (!verifikator) {
       setAddError('Pilih dosen verifikator yang bertanggung jawab atas sanksi ini.');
       return;
     }
-    const dosenWali = lecturers.find((l) => l.id === dosenWaliId);
+    const dosenWali = waliOptions.find((l) => l.id === dosenWaliId);
     const totalJam = parseInt(jamSanksi) || 10;
 
     // id, dosen pencatat, dan relasi dosen ditetapkan server saat login.
@@ -216,6 +234,55 @@ export default function PelanggaranListPage() {
     setDasarKeputusan('');
     setDosenVerifikatorId('');
     setDosenWaliId('');
+  };
+
+  const closeDetail = () => {
+    setSelectedViolation(null);
+    setEditingAssignment(false);
+    setAssignError(null);
+  };
+
+  const canChangeAssignment = currentRole === 'KAPRODI';
+  // Dosen yang tercatat pada kasus tetapi belum memegang perannya tidak bisa
+  // memverifikasi sanksi; Kaprodi diberi tahu agar mengganti penugasannya.
+  const missingRole = (id: string | undefined, options: DosenOption[]) =>
+    isAuthenticated && lecturersReady && Boolean(id) && !options.some((o) => o.id === id);
+
+  const startEditAssignment = () => {
+    if (!selectedViolation) return;
+    setAssignVerifierId(
+      verifierOptions.some((o) => o.id === selectedViolation.dosen_verifikator_id) ? selectedViolation.dosen_verifikator_id : '',
+    );
+    setAssignWaliId(waliOptions.some((o) => o.id === selectedViolation.dosen_wali_id) ? selectedViolation.dosen_wali_id : '');
+    setAssignError(null);
+    setEditingAssignment(true);
+  };
+
+  const handleSaveAssignment = async () => {
+    if (!selectedViolation || !canChangeAssignment) return;
+    const verifikator = verifierOptions.find((o) => o.id === assignVerifierId);
+    if (!verifikator) {
+      setAssignError('Pilih dosen verifikator yang bertanggung jawab atas sanksi ini.');
+      return;
+    }
+    const wali = waliOptions.find((o) => o.id === assignWaliId);
+    setSavingAssignment(true);
+    try {
+      const { data: updated } = await pelanggaranService.updateAssignment(selectedViolation.id, {
+        dosen_verifikator_id: verifikator.id,
+        dosen_verifikator_nama: verifikator.nama,
+        dosen_wali_id: wali?.id ?? '',
+        dosen_wali_nama: wali?.nama ?? '',
+      });
+      setViolations((prev) => prev.map((v) => (v.id === updated.id ? updated : v)));
+      setSelectedViolation(updated);
+      setEditingAssignment(false);
+      setAssignError(null);
+    } catch (err) {
+      setAssignError(`Gagal mengubah penugasan dosen: ${getErrorMessage(err)}`);
+    } finally {
+      setSavingAssignment(false);
+    }
   };
 
   const columns = [
@@ -292,7 +359,11 @@ export default function PelanggaranListPage() {
       header: 'Aksi',
       render: (row: StudentViolation) => (
         <button
-          onClick={() => setSelectedViolation(row)}
+          onClick={() => {
+            setSelectedViolation(row);
+            setEditingAssignment(false);
+            setAssignError(null);
+          }}
           className="p-1.5 rounded-lg border border-slate-200 text-slate-600 hover:bg-slate-50 text-sm font-semibold flex items-center gap-1"
         >
           <Eye className="h-3.5 w-3.5" />
@@ -561,10 +632,15 @@ export default function PelanggaranListPage() {
                 className="w-full rounded-lg border border-slate-300 p-2 text-sm"
               >
                 <option value="">Pilih dosen verifikator</option>
-                {lecturers.map((l) => (
+                {verifierOptions.map((l) => (
                   <option key={l.id} value={l.id}>{l.nama}</option>
                 ))}
               </select>
+              {isAuthenticated && lecturersReady && verifierOptions.length === 0 && (
+                <p className="mt-1 text-xs text-amber-700">
+                  Belum ada akun berperan Dosen Verifikator. Minta Kaprodi memberikan perannya lewat Pengaturan Peran.
+                </p>
+              )}
             </div>
             <div>
               <label htmlFor="pelanggaran-dosen-wali" className="block text-xs font-bold text-slate-700 mb-1">Dosen Wali Mahasiswa</label>
@@ -575,13 +651,16 @@ export default function PelanggaranListPage() {
                 className="w-full rounded-lg border border-slate-300 p-2 text-sm"
               >
                 <option value="">Belum ditetapkan</option>
-                {lecturers.map((l) => (
+                {waliOptions.map((l) => (
                   <option key={l.id} value={l.id}>{l.nama}</option>
                 ))}
               </select>
+              {isAuthenticated && lecturersReady && waliOptions.length === 0 && (
+                <p className="mt-1 text-xs text-slate-500">Belum ada akun berperan Dosen Wali.</p>
+              )}
             </div>
             <p className="sm:col-span-2 text-xs text-slate-500">
-              Kasus hanya terlihat oleh Anda sebagai pencatat, dosen yang dipilih di sini, dan Kaprodi. Pelaksanaan sanksi diverifikasi oleh dosen verifikator, dosen wali, atau Kaprodi.
+              Hanya dosen yang sudah punya peran Dosen Verifikator / Dosen Wali yang bisa dipilih. Kasus hanya terlihat oleh Anda sebagai pencatat, dosen yang dipilih di sini, dan Kaprodi. Pelaksanaan sanksi diverifikasi oleh dosen verifikator, dosen wali, atau Kaprodi.
             </p>
             {lecturerError && <p className="sm:col-span-2 text-xs text-rose-600">{lecturerError}</p>}
           </div>
@@ -640,7 +719,7 @@ export default function PelanggaranListPage() {
       {selectedViolation && (
         <Modal
           isOpen={!!selectedViolation}
-          onClose={() => setSelectedViolation(null)}
+          onClose={closeDetail}
           title={`Detail Pelanggaran — ${selectedViolation.judul_kasus}`}
         >
           <div className="space-y-4 text-sm">
@@ -676,11 +755,94 @@ export default function PelanggaranListPage() {
                 </p>
               </div>
 
-              <div className="p-2.5 bg-slate-50 border border-slate-200 rounded-lg text-slate-500 text-xs space-y-0.5">
-                <p>Dosen Pencatat: {selectedViolation.dosen_pencatat_nama}</p>
-                <p>Dosen Wali: {selectedViolation.dosen_wali_nama || 'Belum ditetapkan'}</p>
-                <p>Dosen Verifikator Sanksi: {selectedViolation.dosen_verifikator_nama}</p>
+              <div className="p-2.5 bg-slate-50 border border-slate-200 rounded-lg text-slate-500 text-xs space-y-1">
+                <div className="flex items-start justify-between gap-2">
+                  <div className="space-y-0.5">
+                    <p>Dosen Pencatat: {selectedViolation.dosen_pencatat_nama}</p>
+                    <p>Dosen Wali: {selectedViolation.dosen_wali_nama || 'Belum ditetapkan'}</p>
+                    <p>Dosen Verifikator Sanksi: {selectedViolation.dosen_verifikator_nama || 'Belum ditetapkan'}</p>
+                  </div>
+                  {canChangeAssignment && selectedViolation.status_sanksi !== 'SELESAI' && !editingAssignment && (
+                    <button
+                      onClick={startEditAssignment}
+                      className="shrink-0 px-2.5 py-1.5 rounded-lg border border-indigo-200 bg-indigo-50 text-indigo-700 hover:bg-indigo-100 text-xs font-semibold"
+                    >
+                      Ubah Penugasan
+                    </button>
+                  )}
+                </div>
+                {canChangeAssignment &&
+                  (missingRole(selectedViolation.dosen_verifikator_id, verifierOptions) ||
+                    missingRole(selectedViolation.dosen_wali_id, waliOptions)) && (
+                    <p className="text-amber-700">
+                      {missingRole(selectedViolation.dosen_verifikator_id, verifierOptions)
+                        ? `${selectedViolation.dosen_verifikator_nama || 'Dosen verifikator'} belum punya peran Dosen Verifikator. `
+                        : ''}
+                      {missingRole(selectedViolation.dosen_wali_id, waliOptions)
+                        ? `${selectedViolation.dosen_wali_nama || 'Dosen wali'} belum punya peran Dosen Wali. `
+                        : ''}
+                      Ganti penugasannya, atau berikan perannya lewat Pengaturan Peran.
+                    </p>
+                  )}
               </div>
+
+              {editingAssignment && (
+                <div className="p-3 bg-indigo-50/60 border border-indigo-200 rounded-lg space-y-2">
+                  <span className="font-bold text-slate-800 block text-sm">Ubah Penugasan Dosen (Khusus Kaprodi)</span>
+                  <InlineAlert message={assignError} onDismiss={() => setAssignError(null)} />
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                    <div>
+                      <label htmlFor="penugasan-verifikator" className="block text-xs font-bold text-slate-700 mb-1">Dosen Verifikator Sanksi *</label>
+                      <select
+                        id="penugasan-verifikator"
+                        value={assignVerifierId}
+                        onChange={(e) => setAssignVerifierId(e.target.value)}
+                        className="w-full rounded-lg border border-slate-300 p-2 text-sm bg-white"
+                      >
+                        <option value="">Pilih dosen verifikator</option>
+                        {verifierOptions.map((o) => (
+                          <option key={o.id} value={o.id}>{o.nama}</option>
+                        ))}
+                      </select>
+                    </div>
+                    <div>
+                      <label htmlFor="penugasan-wali" className="block text-xs font-bold text-slate-700 mb-1">Dosen Wali Mahasiswa</label>
+                      <select
+                        id="penugasan-wali"
+                        value={assignWaliId}
+                        onChange={(e) => setAssignWaliId(e.target.value)}
+                        className="w-full rounded-lg border border-slate-300 p-2 text-sm bg-white"
+                      >
+                        <option value="">Belum ditetapkan</option>
+                        {waliOptions.map((o) => (
+                          <option key={o.id} value={o.id}>{o.nama}</option>
+                        ))}
+                      </select>
+                    </div>
+                  </div>
+                  <p className="text-xs text-slate-500">
+                    Hanya dosen yang sudah punya perannya yang bisa dipilih. Dosen lama tidak lagi melihat kasus ini setelah diganti.
+                  </p>
+                  <div className="flex justify-end gap-2">
+                    <button
+                      onClick={() => {
+                        setEditingAssignment(false);
+                        setAssignError(null);
+                      }}
+                      className="px-3 py-1.5 rounded-lg border border-slate-300 text-slate-700 text-sm font-semibold hover:bg-slate-50"
+                    >
+                      Batal
+                    </button>
+                    <button
+                      onClick={handleSaveAssignment}
+                      disabled={savingAssignment}
+                      className="px-3 py-1.5 rounded-lg bg-indigo-600 text-white text-sm font-semibold hover:bg-indigo-700 disabled:opacity-60"
+                    >
+                      {savingAssignment ? 'Menyimpan…' : 'Simpan Penugasan'}
+                    </button>
+                  </div>
+                </div>
+              )}
 
               {/* Riwayat Pelaksanaan Sanksi Terkait */}
               <div className="space-y-2 pt-1">
@@ -732,7 +894,7 @@ export default function PelanggaranListPage() {
 
             <div className="flex justify-end pt-3 border-t border-slate-100">
               <button
-                onClick={() => setSelectedViolation(null)}
+                onClick={closeDetail}
                 className="px-4 py-2 rounded-lg bg-slate-800 text-white text-sm font-semibold hover:bg-slate-900"
               >
                 Tutup

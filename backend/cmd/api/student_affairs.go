@@ -23,9 +23,14 @@ type studentAffairs struct {
 	himpunan    repository.HimpunanRepository
 	sertifikat  repository.SertifikatRepository
 	students    repository.StudentDirectory
+	// dosen membaca peran akun (user_roles) untuk penunjukan Dosen Wali,
+	// Dosen Verifikator, dan Dosen Pembina.
+	dosen repository.DosenRoleDirectory
 }
 
-func newStudentAffairs(cfg *config.Config) studentAffairs {
+// users adalah repositori akun yang sama dengan Pengaturan Peran; di mode memori
+// dipakai langsung agar perubahan peran persona ikut berlaku.
+func newStudentAffairs(cfg *config.Config, users repository.UserRepository) studentAffairs {
 	if cfg.Local() && !cfg.LocalSupabase() {
 		return studentAffairs{
 			perwalian:   repository.NewMemoryPerwalianRepository(),
@@ -38,6 +43,7 @@ func newStudentAffairs(cfg *config.Config) studentAffairs {
 			students: repository.NewMemoryStudentDirectory(map[string]string{
 				"a0000000-0000-0000-0000-000000000005": "2211521010",
 			}),
+			dosen: repository.NewUserRepositoryRoleDirectory(users),
 		}
 	}
 	client := database.NewSupabaseClient(cfg.SupabaseURL, cfg.SupabaseServiceKey)
@@ -49,20 +55,21 @@ func newStudentAffairs(cfg *config.Config) studentAffairs {
 		himpunan:    repository.NewSupabaseHimpunanRepository(client),
 		sertifikat:  repository.NewSupabaseSertifikatRepository(client),
 		students:    repository.NewSupabaseStudentDirectory(client),
+		dosen:       repository.NewSupabaseDosenRoleDirectory(client),
 	}
 }
 
 func (s studentAffairs) register(params *delivery.RouterParams) {
-	perwalianHandler := handler.NewPerwalianHandler(usecase.NewPerwalianUsecase(s.perwalian))
-	beasiswaHandler := handler.NewBeasiswaHandler(usecase.NewBeasiswaUsecase(s.beasiswa))
+	perwalianHandler := handler.NewPerwalianHandler(usecase.NewPerwalianUsecase(s.perwalian, s.dosen))
+	beasiswaHandler := handler.NewBeasiswaHandler(usecase.NewBeasiswaUsecase(s.beasiswa, s.dosen))
 	if names, ok := s.students.(repository.UserNameDirectory); ok {
 		perwalianHandler.WithNameLookup(names.FindNamaByUserID)
 		beasiswaHandler.WithNameLookup(names.FindNamaByUserID)
 	}
 	params.PerwalianHandler = perwalianHandler
 	params.BeasiswaHandler = beasiswaHandler
-	params.PelanggaranHandler = handler.NewPelanggaranHandler(usecase.NewPelanggaranUsecase(s.pelanggaran))
-	params.UkmHandler = handler.NewUkmHandler(usecase.NewUkmUsecase(s.ukm))
+	params.PelanggaranHandler = handler.NewPelanggaranHandler(usecase.NewPelanggaranUsecase(s.pelanggaran, s.dosen))
+	params.UkmHandler = handler.NewUkmHandler(usecase.NewUkmUsecase(s.ukm, s.dosen))
 	params.HimpunanHandler = handler.NewHimpunanHandler(usecase.NewHimpunanUsecase(s.himpunan))
 	params.SertifikatHandler = handler.NewSertifikatHandler(usecase.NewSertifikatUsecase(s.sertifikat))
 	params.StudentAffairsDashboard = handler.NewStudentAffairsDashboardHandler(usecase.NewStudentAffairsDashboard(usecase.StudentAffairsSources{

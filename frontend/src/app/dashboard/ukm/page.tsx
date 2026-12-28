@@ -8,7 +8,7 @@ import StatusBadge from '@/components/ui/StatusBadge';
 import StatCard from '@/components/ui/StatCard';
 import Modal from '@/components/ui/Modal';
 import { useApp, useUser } from '@/lib/context';
-import { ukmService, userService } from '@/lib/api';
+import { ukmService } from '@/lib/api';
 import { getErrorMessage } from '@/lib/api/demo-mode';
 import { DEMO_STUDENT } from '@/lib/demo-identity';
 import InlineAlert from '@/components/ui/InlineAlert';
@@ -46,6 +46,8 @@ export default function UkmListPage() {
   const [pembinaId, setPembinaId] = useState('');
   const [formError, setFormError] = useState<string | null>(null);
   const [accountPembina, setAccountPembina] = useState<{ id: string; nama: string }[]>([]);
+  const [pembinaReady, setPembinaReady] = useState(false);
+  const [pembinaLoadError, setPembinaLoadError] = useState<string | null>(null);
   const [ketuaNim, setKetuaNim] = useState('');
   const [ketuaNama, setKetuaNama] = useState('');
   const [email, setEmail] = useState('');
@@ -77,18 +79,16 @@ export default function UkmListPage() {
   useEffect(() => {
     if (!isAuthenticated || (currentRole !== 'ADMIN_PRODI' && currentRole !== 'KAPRODI')) return;
     let active = true;
-    userService
-      .getUsers({ limit: 200 })
+    ukmService
+      .getPembinaOptions()
       .then((res) => {
         if (!active) return;
-        setAccountPembina(
-          (res.data || [])
-            .filter((u) => u.is_active !== false && (u.roles || []).includes('DOSEN_PEMBINA'))
-            .map((u) => ({ id: u.id, nama: u.nama_lengkap })),
-        );
+        setAccountPembina(res.data);
+        setPembinaReady(true);
+        setPembinaLoadError(null);
       })
-      .catch(() => {
-        // Daftar akun gagal dimuat: pilihan tetap memakai pembina yang sudah tercatat.
+      .catch((err) => {
+        if (active) setPembinaLoadError(`Daftar dosen pembina belum dapat dimuat: ${getErrorMessage(err)}`);
       });
     return () => {
       active = false;
@@ -96,13 +96,18 @@ export default function UkmListPage() {
   }, [isAuthenticated, currentRole]);
 
   const pembinaOptions = useMemo(() => {
+    // Saat login: hanya akun berperan Dosen Pembina (server menolak dosen lain).
+    if (isAuthenticated) return accountPembina;
+    // Mode demo: pembina yang tercatat pada data contoh.
     const byId = new Map<string, string>();
-    if (isAuthenticated) accountPembina.forEach((p) => byId.set(p.id, p.nama));
     ukms.forEach((u) => {
       if (u.dosen_pembina_id && !byId.has(u.dosen_pembina_id)) byId.set(u.dosen_pembina_id, u.dosen_pembina_nama);
     });
     return Array.from(byId, ([id, namaDosen]) => ({ id, nama: namaDosen })).sort((a, b) => a.nama.localeCompare(b.nama));
   }, [accountPembina, isAuthenticated, ukms]);
+  const pembinaListed = pembinaOptions.some((p) => p.id === pembinaId);
+  // Pembina tercatat yang belum memegang peran Dosen Pembina (data lama).
+  const pembinaMissingRole = (currentRole === 'ADMIN_PRODI' || currentRole === 'KAPRODI') && isAuthenticated && pembinaReady && Boolean(pembinaId) && !pembinaListed;
 
   const filteredUkms = ukms.filter((u) => {
     const matchesCategory = selectedCategory === 'ALL' || u.kategori === selectedCategory;
@@ -482,6 +487,12 @@ export default function UkmListPage() {
                 className="w-full rounded-lg border border-slate-300 p-2 text-sm bg-white disabled:bg-slate-50 disabled:text-slate-500"
               >
                 <option value="">— Pilih dosen pembina —</option>
+                {pembinaId && !pembinaListed && (
+                  <option value={pembinaId} disabled={pembinaMissingRole}>
+                    {pembina || 'Dosen pembina tercatat'}
+                    {pembinaMissingRole ? ' (belum punya peran Dosen Pembina)' : ''}
+                  </option>
+                )}
                 {pembinaOptions.map((p) => (
                   <option key={p.id} value={p.id}>{p.nama}</option>
                 ))}
@@ -489,7 +500,13 @@ export default function UkmListPage() {
               {!pembinaId && pembina && (
                 <p className="mt-1 text-xs text-amber-700">Tercatat: {pembina} (belum terhubung ke akun dosen).</p>
               )}
-              {canAddDirectory && pembinaOptions.length === 0 && (
+              {pembinaMissingRole && (
+                <p className="mt-1 text-xs text-amber-700">
+                  {pembina || 'Dosen pembina ini'} belum punya peran Dosen Pembina. Pilih pembina lain, atau berikan perannya lewat Pengaturan Peran.
+                </p>
+              )}
+              {pembinaLoadError && canAddDirectory && <p className="mt-1 text-xs text-rose-600">{pembinaLoadError}</p>}
+              {canAddDirectory && !pembinaLoadError && !pembinaMissingRole && pembinaOptions.length === 0 && (
                 <p className="mt-1 text-xs text-slate-500">Belum ada akun berperan Dosen Pembina. Tetapkan perannya lewat Pengaturan Peran.</p>
               )}
             </div>

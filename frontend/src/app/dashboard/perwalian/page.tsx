@@ -10,7 +10,6 @@ import Modal from '@/components/ui/Modal';
 import InlineAlert from '@/components/ui/InlineAlert';
 import { useApp, useUser } from '@/lib/context';
 import { perwalianService } from '@/lib/api/services/perwalian.service';
-import { userService } from '@/lib/api/services/user.service';
 import { getErrorMessage } from '@/lib/api/demo-mode';
 import { DEMO_STUDENT } from '@/lib/demo-identity';
 import { downloadWordTable, printAsPdf } from '@/lib/export-file';
@@ -153,6 +152,8 @@ export default function LaporanPerwalianPage() {
 
   // Daftar dosen wali untuk penetapan oleh Kaprodi
   const [accountDosenWali, setAccountDosenWali] = useState<{ id: string; nama: string }[]>([]);
+  const [dosenWaliReady, setDosenWaliReady] = useState(false);
+  const [dosenWaliLoadError, setDosenWaliLoadError] = useState<string | null>(null);
   const [assigningReport, setAssigningReport] = useState<ClassPerwalianReport | null>(null);
   const [selectedAdvisorKey, setSelectedAdvisorKey] = useState('');
   const [assignError, setAssignError] = useState<string | null>(null);
@@ -160,18 +161,17 @@ export default function LaporanPerwalianPage() {
   useEffect(() => {
     if (!isAuthenticated || !isKaprodi) return;
     let active = true;
-    userService
-      .getUsers({ limit: 200 })
+    // Hanya akun aktif yang sudah berperan Dosen Wali (server menolak dosen lain).
+    perwalianService
+      .getDosenWaliOptions()
       .then((res) => {
         if (!active) return;
-        setAccountDosenWali(
-          (res.data || [])
-            .filter((u) => u.is_active !== false && (u.roles || []).includes('DOSEN_WALI'))
-            .map((u) => ({ id: u.id, nama: u.nama_lengkap }))
-        );
+        setAccountDosenWali(res.data);
+        setDosenWaliReady(true);
+        setDosenWaliLoadError(null);
       })
-      .catch(() => {
-        // Tetap pakai daftar dosen wali yang sudah tercatat pada data laporan.
+      .catch((err) => {
+        if (active) setDosenWaliLoadError(`Daftar dosen wali belum dapat dimuat: ${getErrorMessage(err)}`);
       });
     return () => {
       active = false;
@@ -179,8 +179,9 @@ export default function LaporanPerwalianPage() {
   }, [isAuthenticated, isKaprodi]);
 
   const dosenWaliOptions = useMemo(() => {
+    if (isAuthenticated) return accountDosenWali;
+    // Mode demo: dosen wali yang tercatat pada data contoh.
     const byId = new Map<string, { id: string; nama: string }>();
-    if (isAuthenticated) accountDosenWali.forEach((d) => byId.set(d.id, d));
     rawClassReports.forEach((r) => {
       if (r.dosen_wali_id && !byId.has(r.dosen_wali_id)) {
         byId.set(r.dosen_wali_id, { id: r.dosen_wali_id, nama: r.dosen_wali_nama || r.dosen_wali_id });
@@ -1856,7 +1857,7 @@ export default function LaporanPerwalianPage() {
             <div>
               <label className="block text-xs font-bold text-slate-700 mb-1">Dosen Wali *</label>
               <select
-                value={selectedAdvisorKey}
+                value={dosenWaliOptions.some((d) => d.id === selectedAdvisorKey) ? selectedAdvisorKey : ''}
                 onChange={(e) => setSelectedAdvisorKey(e.target.value)}
                 className="w-full rounded-lg border border-slate-300 p-2 text-sm bg-white"
               >
@@ -1865,7 +1866,17 @@ export default function LaporanPerwalianPage() {
                   <option key={d.id} value={d.id}>{d.nama}</option>
                 ))}
               </select>
-              {dosenWaliOptions.length === 0 && (
+              {isAuthenticated &&
+                dosenWaliReady &&
+                assigningReport.dosen_wali_id &&
+                !dosenWaliOptions.some((d) => d.id === assigningReport.dosen_wali_id) && (
+                  <p className="mt-1 text-xs text-amber-700">
+                    Dosen Wali saat ini ({assigningReport.dosen_wali_nama || 'tanpa nama'}) belum punya peran Dosen Wali, jadi belum bisa
+                    memverifikasi laporan. Pilih Dosen Wali lain, atau berikan perannya lewat Pengaturan Peran.
+                  </p>
+                )}
+              {dosenWaliLoadError && <p className="mt-1 text-xs text-rose-600">{dosenWaliLoadError}</p>}
+              {!dosenWaliLoadError && dosenWaliOptions.length === 0 && (
                 <p className="mt-1 text-xs text-slate-500">
                   Belum ada akun berperan Dosen Wali. Tetapkan perannya terlebih dahulu di Pengaturan Peran.
                 </p>

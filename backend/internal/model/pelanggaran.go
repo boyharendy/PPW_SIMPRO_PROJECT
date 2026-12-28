@@ -54,6 +54,15 @@ type ViolationRetentionLog struct {
 	CreatedAt     time.Time `json:"created_at"`
 }
 
+// UpdateViolationAssignmentRequest: Kaprodi mengganti dosen penanggung jawab kasus.
+// dosen_wali_id kosong berarti kasus tanpa Dosen Wali.
+type UpdateViolationAssignmentRequest struct {
+	DosenVerifikatorID   string  `json:"dosen_verifikator_id" binding:"required"`
+	DosenVerifikatorNama string  `json:"dosen_verifikator_nama"`
+	DosenWaliID          *string `json:"dosen_wali_id"`
+	DosenWaliNama        string  `json:"dosen_wali_nama"`
+}
+
 type VerifySanctionRequest struct {
 	Status             string `json:"status" binding:"required"` // TERVERIFIKASI | DITOLAK
 	CatatanVerifikator string `json:"catatan_verifikator"`

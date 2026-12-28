@@ -418,6 +418,8 @@ func SetupRouter(params RouterParams) *gin.Engine {
 				perwalian.PUT("/kelas/:id", allow(model.RoleKetuaKelas), params.PerwalianHandler.UpdateClassReport)
 				perwalian.PATCH("/kelas/:id/verify", allow(model.RoleDosenWali), resolveActor, params.PerwalianHandler.VerifyClassReport)
 				perwalian.PATCH("/kelas/:id/dosen-wali", allow(model.RoleKaprodi), params.PerwalianHandler.AssignDosenWali)
+				// Pilihan dosen hanya akun yang sudah berperan Dosen Wali.
+				perwalian.GET("/dosen-wali", allow(model.RoleKaprodi), params.PerwalianHandler.GetDosenWaliOptions)
 				perwalian.POST("/kelas/:id/pengingat", allow(model.RoleKaprodi, model.RoleDosenWali), resolveActor, params.PerwalianHandler.SendReminder)
 				perwalian.GET("/sesi", allow(model.RoleDosenWali, model.RoleKaprodi), params.PerwalianHandler.GetAdvisorSessions)
 				perwalian.POST("/sesi", allow(model.RoleDosenWali), resolveActor, params.PerwalianHandler.CreateAdvisorSession)
@@ -435,6 +437,8 @@ func SetupRouter(params RouterParams) *gin.Engine {
 				beasiswa.POST("/recipients", allow(model.RoleAdminProdi), params.BeasiswaHandler.CreateRecipient)
 				beasiswa.PATCH("/recipients/:id/status", allow(model.RoleAdminProdi), params.BeasiswaHandler.UpdateRecipientStatus)
 				beasiswa.PATCH("/recipients/:id/verifikator", allow(model.RoleKaprodi), params.BeasiswaHandler.AssignVerifier)
+				// Pilihan dosen hanya akun yang sudah berperan Dosen Verifikator.
+				beasiswa.GET("/verifikator", allow(model.RoleAdminProdi, model.RoleKaprodi), params.BeasiswaHandler.GetVerifierOptions)
 				beasiswa.GET("/logs", allow(model.RoleMahasiswa, model.RoleAdminProdi, model.RoleKaprodi, model.RoleDosenVerifikator), params.BeasiswaHandler.GetWorkLogs)
 				beasiswa.POST("/logs", allow(model.RoleMahasiswa), params.BeasiswaHandler.CreateWorkLog)
 				beasiswa.PUT("/logs/:id", allow(model.RoleMahasiswa), params.BeasiswaHandler.UpdateWorkLog)
@@ -454,7 +458,10 @@ func SetupRouter(params RouterParams) *gin.Engine {
 			pelanggaran.Use(affairsBody, middleware.AuditTrail("pelanggaran", params.AuditSink))
 			{
 				pelanggaran.GET("", allow(model.RoleKaprodi, model.RoleDosen, model.RoleDosenWali, model.RoleDosenVerifikator, model.RoleMahasiswa), params.PelanggaranHandler.GetViolations)
-				pelanggaran.POST("", allow(model.RoleKaprodi, model.RoleDosen, model.RoleDosenWali, model.RoleDosenVerifikator), params.PelanggaranHandler.CreateViolation)
+				pelanggaran.POST("", allow(model.RoleKaprodi, model.RoleDosen, model.RoleDosenWali, model.RoleDosenVerifikator), resolveActor, params.PelanggaranHandler.CreateViolation)
+				// Pilihan dosen hanya akun yang sudah berperan Dosen Verifikator / Dosen Wali.
+				pelanggaran.GET("/dosen", allow(model.RoleKaprodi, model.RoleDosen, model.RoleDosenWali, model.RoleDosenVerifikator), params.PelanggaranHandler.GetDosenOptions)
+				pelanggaran.PATCH("/:id/penugasan", allow(model.RoleKaprodi), params.PelanggaranHandler.UpdateAssignment)
 				pelanggaran.GET("/sanctions", allow(model.RoleKaprodi, model.RoleDosen, model.RoleDosenWali, model.RoleDosenVerifikator, model.RoleMahasiswa), params.PelanggaranHandler.GetSanctionLogs)
 				pelanggaran.POST("/sanctions", allow(model.RoleMahasiswa, model.RoleKaprodi, model.RoleDosen, model.RoleDosenWali, model.RoleDosenVerifikator), params.PelanggaranHandler.CreateSanctionLog)
 				pelanggaran.POST("/sanctions/:id/verify", allow(model.RoleDosenVerifikator, model.RoleDosenWali, model.RoleKaprodi), resolveActor, params.PelanggaranHandler.VerifySanctionLog)
@@ -472,6 +479,8 @@ func SetupRouter(params RouterParams) *gin.Engine {
 			{
 				ukm.GET("/directories", params.UkmHandler.GetDirectories)
 				ukm.POST("/directories", allow(model.RoleAdminProdi, model.RoleKaprodi), params.UkmHandler.CreateDirectory)
+				// Pilihan dosen hanya akun yang sudah berperan Dosen Pembina.
+				ukm.GET("/pembina", allow(model.RoleAdminProdi, model.RoleKaprodi), params.UkmHandler.GetPembinaOptions)
 				ukm.PUT("/directories/:id", allow(model.RoleAdminProdi, model.RoleDosenPembina, model.RoleKaprodi), params.UkmHandler.UpdateDirectory)
 				// Data keanggotaan bersifat pribadi: mahasiswa hanya melihat/mendaftarkan dirinya sendiri.
 				ukm.GET("/memberships", allow(ukmReaders...), resolveStudent, params.UkmHandler.GetMemberships)

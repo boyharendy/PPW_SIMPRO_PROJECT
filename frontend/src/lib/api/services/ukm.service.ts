@@ -9,6 +9,7 @@ import {
   mockUkmParticipationStats,
 } from '@/lib/mock-data';
 import type { ApiResponse } from '@/lib/types/api';
+import { fetchDosenOptions, type DosenOption } from './dosen-options';
 import type {
   UkmDirectory,
   UkmMembership,
@@ -35,6 +36,10 @@ function withoutId<T extends { id?: string }>(data: T): Omit<T, 'id'> {
 }
 
 export const ukmService = {
+  /** Akun aktif berperan Dosen Pembina. */
+  getPembinaOptions: (): Promise<ApiResponse<DosenOption[]>> =>
+    fetchDosenOptions(API_ENDPOINTS.UKM.PEMBINA_OPTIONS),
+
   getDirectories: async (params?: { kategori?: string; status?: string }): Promise<ApiResponse<UkmDirectory[]>> => {
     if (!isDemoMode()) return listFromApi<UkmDirectory>(API_ENDPOINTS.UKM.DIRECTORIES, params);
     return localResponse(

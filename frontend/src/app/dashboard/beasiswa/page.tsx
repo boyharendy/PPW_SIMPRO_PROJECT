@@ -10,7 +10,6 @@ import Modal from '@/components/ui/Modal';
 import InlineAlert from '@/components/ui/InlineAlert';
 import { useApp, useUser } from '@/lib/context';
 import { beasiswaService } from '@/lib/api/services/beasiswa.service';
-import { userService } from '@/lib/api/services/user.service';
 import { getErrorMessage } from '@/lib/api/demo-mode';
 import { currentPeriod } from '@/lib/period-scope';
 import type { ScholarshipRecipient, ScholarshipStatus } from '@/lib/types';
@@ -70,6 +69,8 @@ export default function BeasiswaListPage() {
   const [dosenVerifikatorNama, setDosenVerifikatorNama] = useState('');
   const [dosenVerifikatorId, setDosenVerifikatorId] = useState('');
   const [accountVerifikator, setAccountVerifikator] = useState<{ id: string; nama: string }[]>([]);
+  const [verifikatorReady, setVerifikatorReady] = useState(false);
+  const [verifikatorLoadError, setVerifikatorLoadError] = useState<string | null>(null);
 
   // Edit status state (Admin Prodi) & assign verifier state (Kaprodi) inside modal detail
   const [editingStatus, setEditingStatus] = useState<ScholarshipStatus>('AKTIF');
@@ -93,23 +94,22 @@ export default function BeasiswaListPage() {
     };
   }, [isAuthenticated, canAccessPage, demoActor]);
 
-  // Pilihan dosen verifikator berasal dari akun berperan Dosen Verifikator (saat login)
-  // dan verifikator yang sudah tercatat pada data penerima.
+  // Saat login, pilihan dosen verifikator hanya akun aktif yang sudah berperan
+  // Dosen Verifikator (server menolak dosen lain). Mode demo memakai verifikator
+  // yang tercatat pada data contoh.
   useEffect(() => {
     if (!isAuthenticated || (!canManageRecipients && !canAssignVerifier)) return;
     let active = true;
-    userService
-      .getUsers({ limit: 200 })
+    beasiswaService
+      .getVerifierOptions()
       .then((res) => {
         if (!active) return;
-        setAccountVerifikator(
-          (res.data || [])
-            .filter((u) => u.is_active !== false && (u.roles || []).includes('DOSEN_VERIFIKATOR'))
-            .map((u) => ({ id: u.id, nama: u.nama_lengkap })),
-        );
+        setAccountVerifikator(res.data);
+        setVerifikatorReady(true);
+        setVerifikatorLoadError(null);
       })
-      .catch(() => {
-        // Daftar akun gagal dimuat: tetap pakai verifikator yang sudah tercatat.
+      .catch((err) => {
+        if (active) setVerifikatorLoadError(`Daftar dosen verifikator belum dapat dimuat: ${getErrorMessage(err)}`);
       });
     return () => {
       active = false;
@@ -117,8 +117,8 @@ export default function BeasiswaListPage() {
   }, [isAuthenticated, canManageRecipients, canAssignVerifier]);
 
   const verifikatorOptions = useMemo(() => {
+    if (isAuthenticated) return accountVerifikator.map((v) => ({ key: v.id, ...v }));
     const byKey = new Map<string, { id: string; nama: string }>();
-    if (isAuthenticated) accountVerifikator.forEach((v) => byKey.set(v.id, v));
     recipients.forEach((r) => {
       if (!r.dosen_verifikator_nama) return;
       const key = r.dosen_verifikator_id || `nama:${r.dosen_verifikator_nama}`;
@@ -593,8 +593,19 @@ export default function BeasiswaListPage() {
                       Simpan Verifikator
                     </button>
                   </div>
+                  {isAuthenticated &&
+                    verifikatorReady &&
+                    selectedRecipient.dosen_verifikator_id &&
+                    !verifikatorOptions.some((v) => v.id === selectedRecipient.dosen_verifikator_id) && (
+                      <p className="text-xs text-amber-700">
+                        {selectedRecipient.dosen_verifikator_nama || 'Verifikator saat ini'} belum punya peran Dosen Verifikator, jadi belum
+                        bisa memverifikasi jam karya. Pilih verifikator lain, atau berikan perannya lewat Pengaturan Peran.
+                      </p>
+                    )}
+                  {verifikatorLoadError && <p className="text-xs text-rose-600">{verifikatorLoadError}</p>}
                   <p className="text-xs text-slate-500">
-                    Penerima tanpa verifikator hanya terlihat oleh Admin Prodi dan Kaprodi sampai ditugaskan.
+                    Hanya dosen yang sudah punya peran Dosen Verifikator yang bisa dipilih. Penerima tanpa verifikator hanya terlihat oleh
+                    Admin Prodi dan Kaprodi sampai ditugaskan.
                   </p>
                 </div>
               )}
@@ -718,7 +729,8 @@ export default function BeasiswaListPage() {
                   <option key={v.key} value={v.key}>{v.nama}</option>
                 ))}
               </select>
-              {verifikatorOptions.length === 0 && (
+              {verifikatorLoadError && <p className="mt-1 text-xs text-rose-600">{verifikatorLoadError}</p>}
+              {!verifikatorLoadError && verifikatorOptions.length === 0 && (
                 <p className="mt-1 text-xs text-slate-500">Belum ada akun berperan Dosen Verifikator. Tetapkan perannya lewat Pengaturan Peran.</p>
               )}
             </div>

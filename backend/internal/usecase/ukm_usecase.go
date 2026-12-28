@@ -13,6 +13,8 @@ type UkmUsecase interface {
 	CreateDirectory(dir *model.UkmDirectory) (*model.UkmDirectory, error)
 	// pembinaID kosong berarti tanpa pembatasan pembina (Admin Prodi/Kaprodi).
 	UpdateDirectory(id string, dir *model.UkmDirectory, pembinaID string) (*model.UkmDirectory, error)
+	// GetPembinaOptions mengembalikan akun aktif berperan Dosen Pembina.
+	GetPembinaOptions() ([]DosenOption, error)
 	GetMemberships(ukmID, nim, status string) ([]*model.UkmMembership, error)
 	// CreateMembership: pembinaID diisi bila Dosen Pembina yang mendaftarkan,
 	// agar hanya UKM binaannya yang bisa ditambah anggota.
@@ -24,11 +26,35 @@ type UkmUsecase interface {
 }
 
 type ukmUsecase struct {
-	repo repository.UkmRepository
+	repo  repository.UkmRepository
+	dosen repository.DosenRoleDirectory
 }
 
-func NewUkmUsecase(repo repository.UkmRepository) UkmUsecase {
-	return &ukmUsecase{repo: repo}
+// NewUkmUsecase: dosen (opsional) memastikan dosen pembina UKM memang memegang
+// peran DOSEN_PEMBINA, sehingga ia bisa memverifikasi anggota UKM-nya.
+func NewUkmUsecase(repo repository.UkmRepository, dosen ...repository.DosenRoleDirectory) UkmUsecase {
+	return &ukmUsecase{repo: repo, dosen: firstDosenDirectory(dosen)}
+}
+
+func (u *ukmUsecase) GetPembinaOptions() ([]DosenOption, error) {
+	return listDosenOptions(u.dosen, model.RoleDosenPembina)
+}
+
+// checkPembina memeriksa peran dosen pembina yang baru ditunjuk dan memakai
+// nama dari profil akunnya.
+func (u *ukmUsecase) checkPembina(dir *model.UkmDirectory) error {
+	id := optionalID(dir.DosenPembinaID)
+	if id == "" {
+		return nil
+	}
+	nama, err := requireDosenRole(u.dosen, id, model.RoleDosenPembina)
+	if err != nil {
+		return err
+	}
+	if nama != "" {
+		dir.DosenPembinaNama = nama
+	}
+	return nil
 }
 
 func (u *ukmUsecase) GetDirectories(kategori, status string) ([]*model.UkmDirectory, error) {
@@ -38,6 +64,9 @@ func (u *ukmUsecase) GetDirectories(kategori, status string) ([]*model.UkmDirect
 func (u *ukmUsecase) CreateDirectory(dir *model.UkmDirectory) (*model.UkmDirectory, error) {
 	if strings.TrimSpace(dir.KodeUkm) == "" || strings.TrimSpace(dir.NamaUkm) == "" {
 		return nil, errors.New("kode UKM dan nama UKM wajib diisi")
+	}
+	if err := u.checkPembina(dir); err != nil {
+		return nil, err
 	}
 	return u.repo.CreateDirectory(dir)
 }
@@ -54,6 +83,12 @@ func (u *ukmUsecase) UpdateDirectory(id string, dir *model.UkmDirectory, pembina
 		// Dosen pembina tidak boleh memindahkan pembinaan UKM ke dosen lain.
 		dir.DosenPembinaID = existing.DosenPembinaID
 		dir.DosenPembinaNama = existing.DosenPembinaNama
+	} else if optionalID(dir.DosenPembinaID) != optionalID(existing.DosenPembinaID) {
+		// Peran hanya diperiksa saat pembina diganti, agar data lama tetap bisa
+		// disunting tanpa harus mengganti pembinanya.
+		if err := u.checkPembina(dir); err != nil {
+			return nil, err
+		}
 	}
 	return u.repo.UpdateDirectory(id, dir)
 }
