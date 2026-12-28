@@ -189,8 +189,11 @@ func TestModul1_PerwalianFlow(t *testing.T) {
 	}
 
 	w := doJSONReq(r, http.MethodPost, "/api/v1/perwalian/kelas", ketuaToken, map[string]interface{}{
-		"kelas":            "SI-2024-A",
-		"angkatan":         2024,
+		// Ketua Kelas pemilik pw-1 (SI-2022-A) melapor untuk kelasnya sendiri, semester berikutnya.
+		"kelas":            "SI-2022-A",
+		"angkatan":         2022,
+		"semester":         "GENAP",
+		"tahun_akademik":   "2024/2025",
 		"ketua_kelas_nim":  "240201003",
 		"ketua_kelas_nama": "Sinta Dewi",
 		"dosen_wali_nama":  "Dr. Eng. Hendra Wijaya",
@@ -591,8 +594,15 @@ func TestModul1_KetuaKelasOnlySeesAndEditsOwnReports(t *testing.T) {
 	}
 
 	// Buat draf, lalu ubah dan kirim.
+	// Ketua Kelas pemilik pw-1 (SI-2022-A) tidak boleh melapor untuk kelas lain.
+	if w := doJSONReq(r, http.MethodPost, "/api/v1/perwalian/kelas", ketua, map[string]interface{}{
+		"kelas": "SI-2024-A", "semester": "GENAP", "tahun_akademik": "2024/2025", "status": "DRAF",
+	}); w.Code != http.StatusBadRequest {
+		t.Fatalf("report for another class expected 400, got %d: %s", w.Code, w.Body.String())
+	}
 	w = doJSONReq(r, http.MethodPost, "/api/v1/perwalian/kelas", ketua, map[string]interface{}{
-		"id": "pw-client", "kelas": "SI-2024-A", "angkatan": 2024, "status": "DRAF",
+		"id": "pw-client", "kelas": "SI-2022-A", "angkatan": 2022, "status": "DRAF",
+		"semester": "GENAP", "tahun_akademik": "2024/2025",
 		"ketua_kelas_nim": otherNIM,
 	})
 	if w.Code != http.StatusCreated {
@@ -603,6 +613,12 @@ func TestModul1_KetuaKelasOnlySeesAndEditsOwnReports(t *testing.T) {
 	if draft.ID == "pw-client" || draft.KetuaKelasNIM != ownerNIM || draft.Status != "DRAF" {
 		t.Fatalf("draft must get server ID, own NIM and DRAF status, got %+v", draft)
 	}
+	// Mengganti kelas draf ke kelas lain juga ditolak.
+	if w := doJSONReq(r, http.MethodPut, "/api/v1/perwalian/kelas/"+draft.ID, ketua, map[string]interface{}{
+		"kelas": "SI-2024-A", "status": "DRAF",
+	}); w.Code != http.StatusBadRequest {
+		t.Fatalf("moving draft to another class expected 400, got %d: %s", w.Code, w.Body.String())
+	}
 
 	// Draf belum bisa diverifikasi Dosen Wali.
 	if w := doJSONReq(r, http.MethodPatch, "/api/v1/perwalian/kelas/"+draft.ID+"/verify", wali, nil); w.Code != http.StatusConflict {
@@ -610,18 +626,18 @@ func TestModul1_KetuaKelasOnlySeesAndEditsOwnReports(t *testing.T) {
 	}
 	// Ketua kelas lain tidak boleh mengubah draf ini.
 	if w := doJSONReq(r, http.MethodPut, "/api/v1/perwalian/kelas/"+draft.ID, ketuaLain, map[string]interface{}{
-		"kelas": "SI-2024-A", "status": "TERKIRIM",
+		"kelas": "SI-2022-A", "status": "TERKIRIM",
 	}); w.Code != http.StatusForbidden {
 		t.Fatalf("other ketua kelas editing report expected 403, got %d", w.Code)
 	}
 	// Status TERVERIFIKASI tidak boleh ditulis sendiri oleh ketua kelas.
 	if w := doJSONReq(r, http.MethodPut, "/api/v1/perwalian/kelas/"+draft.ID, ketua, map[string]interface{}{
-		"kelas": "SI-2024-A", "status": "TERVERIFIKASI",
+		"kelas": "SI-2022-A", "status": "TERVERIFIKASI",
 	}); w.Code != http.StatusBadRequest {
 		t.Fatalf("self-verifying expected 400, got %d", w.Code)
 	}
 	if w := doJSONReq(r, http.MethodPut, "/api/v1/perwalian/kelas/"+draft.ID, ketua, map[string]interface{}{
-		"kelas": "SI-2024-A", "angkatan": 2024, "kondisi_umum": "Diperbarui", "status": "TERKIRIM",
+		"kelas": "SI-2022-A", "angkatan": 2022, "kondisi_umum": "Diperbarui", "status": "TERKIRIM",
 	}); w.Code != http.StatusOK {
 		t.Fatalf("submit draft expected 200, got %d: %s", w.Code, w.Body.String())
 	}
@@ -1002,7 +1018,7 @@ func TestModul1_InheritDosenWaliAndAuditActor(t *testing.T) {
 		BeasiswaHandler:         handler.NewBeasiswaHandler(usecase.NewBeasiswaUsecase(beasiswaRepo)),
 		StudentAffairsAuditSink: func(l *model.AuditLog) error { audits = append(audits, l); return nil },
 		StudentDirectory: repository.NewMemoryStudentDirectory(map[string]string{
-			"u-ketua": ownerNIM,
+			"u-ketua": "230201012", // ketua kelas pemilik pw-2 (SI-2023-B)
 		}),
 	})
 

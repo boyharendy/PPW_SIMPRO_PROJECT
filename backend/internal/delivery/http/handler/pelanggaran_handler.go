@@ -131,7 +131,8 @@ func (h *PelanggaranHandler) PurgeInactiveStudent(c *gin.Context) {
 	req.Operator = actorName(c, req.Operator)
 	logEntry, err := h.usecase.PurgeInactiveStudent(&req)
 	if err != nil {
-		response.BadRequest(c, err.Error(), nil)
+		// 409 bila mahasiswa masih aktif, 404 bila NIM tidak punya data pelanggaran.
+		writeUsecaseError(c, err)
 		return
 	}
 	response.Success(c, http.StatusOK, "Data pelanggaran mahasiswa non-aktif berhasil dihapus permanen (UU PDP)", logEntry)

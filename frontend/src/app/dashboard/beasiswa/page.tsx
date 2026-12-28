@@ -669,6 +669,9 @@ export default function BeasiswaListPage() {
                 className="w-full rounded-lg border border-slate-300 p-2 text-sm bg-white"
               />
             </div>
+            <p className="col-span-2 -mt-1 text-xs text-slate-500">
+              NIM dan nama harus sesuai akun mahasiswa. Nama dan angkatan disimpan mengikuti akun tersebut.
+            </p>
           </div>
 
           <div className="grid grid-cols-2 gap-3">

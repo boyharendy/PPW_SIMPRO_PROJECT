@@ -1268,7 +1268,9 @@ export default function LaporanPerwalianPage() {
                     placeholder="Contoh: SI-2024-A"
                     className="w-full rounded-lg border border-slate-300 p-2 text-sm bg-white"
                   />
-                  <p className="mt-1 text-xs text-slate-500">Format SI-ANGKATAN-ROMBEL sesuai kelas Anda.</p>
+                  <p className="mt-1 text-xs text-slate-500">
+                    Format SI-ANGKATAN-ROMBEL sesuai kelas Anda. Setelah laporan pertama, kelas terkunci ke kelas tersebut.
+                  </p>
                 </>
               )}
             </div>

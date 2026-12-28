@@ -29,14 +29,17 @@ type BeasiswaUsecase interface {
 }
 
 type beasiswaUsecase struct {
-	repo  repository.BeasiswaRepository
-	dosen repository.DosenRoleDirectory
+	repo      repository.BeasiswaRepository
+	dosen     repository.DosenRoleDirectory
+	mahasiswa repository.MahasiswaDirectory
 }
 
-// NewBeasiswaUsecase: dosen (opsional) memastikan dosen verifikator jam karya
-// memang memegang peran DOSEN_VERIFIKATOR.
-func NewBeasiswaUsecase(repo repository.BeasiswaRepository, dosen ...repository.DosenRoleDirectory) BeasiswaUsecase {
-	return &beasiswaUsecase{repo: repo, dosen: firstDosenDirectory(dosen)}
+// NewBeasiswaUsecase: akun (opsional) memastikan dosen verifikator jam karya
+// memang memegang peran DOSEN_VERIFIKATOR dan penerima adalah akun mahasiswa
+// yang benar.
+func NewBeasiswaUsecase(repo repository.BeasiswaRepository, akun ...AccountSources) BeasiswaUsecase {
+	a := firstAccountSources(akun)
+	return &beasiswaUsecase{repo: repo, dosen: a.Dosen, mahasiswa: a.Mahasiswa}
 }
 
 func (u *beasiswaUsecase) GetVerifierOptions() ([]DosenOption, error) {
@@ -63,6 +66,22 @@ func (u *beasiswaUsecase) CreateRecipient(rec *model.ScholarshipRecipient) (*mod
 	}
 	if rec.KewajibanJam <= 0 {
 		return nil, errors.New("kewajiban jam karya harus lebih dari 0")
+	}
+	rec.MahasiswaNIM = strings.TrimSpace(rec.MahasiswaNIM)
+	profile, err := requireMahasiswa(u.mahasiswa, rec.MahasiswaNIM, rec.MahasiswaNama, "sehingga tidak dapat ditetapkan sebagai penerima beasiswa")
+	if err != nil {
+		return nil, err
+	}
+	if profile != nil {
+		// Nama, angkatan, dan tautan akun mengikuti profil mahasiswa, bukan isian form.
+		rec.MahasiswaNama = profile.Nama
+		if profile.Angkatan != nil && *profile.Angkatan > 0 {
+			rec.Angkatan = *profile.Angkatan
+		}
+		rec.MahasiswaID = nil
+		if id := strings.TrimSpace(profile.ID); id != "" {
+			rec.MahasiswaID = &id
+		}
 	}
 	if err := u.ensureNotDuplicateRecipient(rec); err != nil {
 		return nil, err

@@ -29,9 +29,9 @@ func setupPenugasanRouter(t *testing.T) (http.Handler, string) {
 		Config:             cfg,
 		AuthHandler:        handler.NewAuthHandler(tokenAuth{secret: cfg.JWTSecret}),
 		HealthHandler:      handler.NewHealthHandler(cfg),
-		PerwalianHandler:   handler.NewPerwalianHandler(usecase.NewPerwalianUsecase(repository.NewMemoryPerwalianRepository(), dosen)),
-		BeasiswaHandler:    handler.NewBeasiswaHandler(usecase.NewBeasiswaUsecase(repository.NewMemoryBeasiswaRepository(), dosen)),
-		PelanggaranHandler: handler.NewPelanggaranHandler(usecase.NewPelanggaranUsecase(repository.NewMemoryPelanggaranRepository(), dosen)),
+		PerwalianHandler:   handler.NewPerwalianHandler(usecase.NewPerwalianUsecase(repository.NewMemoryPerwalianRepository(), usecase.AccountSources{Dosen: dosen})),
+		BeasiswaHandler:    handler.NewBeasiswaHandler(usecase.NewBeasiswaUsecase(repository.NewMemoryBeasiswaRepository(), usecase.AccountSources{Dosen: dosen})),
+		PelanggaranHandler: handler.NewPelanggaranHandler(usecase.NewPelanggaranUsecase(repository.NewMemoryPelanggaranRepository(), usecase.AccountSources{Dosen: dosen})),
 		UkmHandler:         handler.NewUkmHandler(usecase.NewUkmUsecase(repository.NewMemoryUkmRepository(), dosen)),
 		StudentDirectory:   repository.NewMemoryStudentDirectory(map[string]string{"u-pelanggar": violatorNIM}),
 	})

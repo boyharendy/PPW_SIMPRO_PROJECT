@@ -16,8 +16,9 @@ import (
 func TestPerwalian_LegacyDuplicateDraftStaysEditable(t *testing.T) {
 	repo := repository.NewMemoryPerwalianRepository()
 	uc := usecase.NewPerwalianUsecase(repo)
+	// Tiap kelas punya Ketua Kelas sendiri; ketua hanya melapor untuk kelasnya.
 	const nim = "2299000001"
-	mk := func(kelas, status string) *model.ClassPerwalianReport {
+	mk := func(kelas, status, nim string) *model.ClassPerwalianReport {
 		r, err := repo.CreateClassReport(&model.ClassPerwalianReport{
 			Kelas: kelas, Angkatan: 2024, Semester: "GANJIL", TahunAkademik: "2030/2031",
 			KetuaKelasNIM: nim, KetuaKelasNama: "Ketua Uji", Status: status,
@@ -28,9 +29,9 @@ func TestPerwalian_LegacyDuplicateDraftStaysEditable(t *testing.T) {
 		return r
 	}
 	// Langsung lewat repository, meniru data lama yang lolos sebelum aturan ada.
-	mk("SI-2030-A", "TERKIRIM")
-	draft := mk("SI-2030-A", "DRAF")
-	mk("SI-2030-B", "TERKIRIM")
+	mk("SI-2030-A", "TERKIRIM", nim)
+	draft := mk("SI-2030-A", "DRAF", nim)
+	mk("SI-2030-B", "TERKIRIM", "2299000011")
 
 	// Usecase tetap menolak laporan baru yang ganda.
 	if _, err := uc.CreateClassReport(&model.ClassPerwalianReport{
@@ -51,10 +52,12 @@ func TestPerwalian_LegacyDuplicateDraftStaysEditable(t *testing.T) {
 	}
 
 	// Pindah ke nama kelas yang sudah punya laporan semester itu tetap ditolak.
-	other := mk("SI-2030-C", "DRAF")
+	// Ketua SI-2030-C (belum punya laporan lain) memindahkan drafnya ke SI-2030-B.
+	const nimC = "2299000021"
+	other := mk("SI-2030-C", "DRAF", nimC)
 	move := *other
 	move.Kelas = "SI-2030-B"
-	if _, err := uc.UpdateClassReport(other.ID, &move, nim); !errors.Is(err, usecase.ErrInvalidState) {
+	if _, err := uc.UpdateClassReport(other.ID, &move, nimC); !errors.Is(err, usecase.ErrInvalidState) {
 		t.Fatalf("ganti kelas ke slot yang sudah terisi harus ditolak, got %v", err)
 	}
 }

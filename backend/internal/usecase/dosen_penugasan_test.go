@@ -65,7 +65,7 @@ func strPtr(s string) *string { return &s }
 // Penunjukan Dosen Wali hanya untuk akun aktif yang memegang peran DOSEN_WALI;
 // nama diambil dari profil akun, bukan isian form.
 func TestPenugasan_DosenWaliPerwalianWajibBerperan(t *testing.T) {
-	uc := usecase.NewPerwalianUsecase(repository.NewMemoryPerwalianRepository(), newFakeDosen())
+	uc := usecase.NewPerwalianUsecase(repository.NewMemoryPerwalianRepository(), usecase.AccountSources{Dosen: newFakeDosen()})
 
 	_, err := uc.AssignDosenWali("pw-2", dosenBiasaID, "Nama Palsu")
 	wantRoleError(t, err, "Dr. Biasa, M.Kom. belum punya peran Dosen Wali")
@@ -90,7 +90,7 @@ func TestPenugasan_DosenWaliPerwalianWajibBerperan(t *testing.T) {
 }
 
 func TestPenugasan_VerifikatorBeasiswaWajibBerperan(t *testing.T) {
-	uc := usecase.NewBeasiswaUsecase(repository.NewMemoryBeasiswaRepository(), newFakeDosen())
+	uc := usecase.NewBeasiswaUsecase(repository.NewMemoryBeasiswaRepository(), usecase.AccountSources{Dosen: newFakeDosen()})
 
 	_, err := uc.AssignVerifier("bea-1", dosenWaliID, "")
 	wantRoleError(t, err, "belum punya peran Dosen Verifikator")
@@ -169,7 +169,7 @@ func TestPenugasan_PembinaUkmWajibBerperan(t *testing.T) {
 
 func TestPenugasan_DosenKasusPelanggaranWajibBerperan(t *testing.T) {
 	repo := repository.NewMemoryPelanggaranRepository()
-	uc := usecase.NewPelanggaranUsecase(repo, newFakeDosen())
+	uc := usecase.NewPelanggaranUsecase(repo, usecase.AccountSources{Dosen: newFakeDosen()})
 	kasus := func(verifikator, wali string) *model.StudentViolation {
 		v := &model.StudentViolation{MahasiswaNIM: "220101099", MahasiswaNama: "Uji", JudulKasus: "Uji", DasarKeputusan: "SK", TotalJamSanksi: 4}
 		if verifikator != "" {
@@ -257,7 +257,7 @@ func TestPenugasan_DirektoriPeranMemori(t *testing.T) {
 
 // Dosen Wali laporan terverifikasi adalah pemverifikasinya, jadi tidak boleh diganti.
 func TestPenugasan_DosenWaliLaporanTerverifikasiTerkunci(t *testing.T) {
-	uc := usecase.NewPerwalianUsecase(repository.NewMemoryPerwalianRepository(), newFakeDosen())
+	uc := usecase.NewPerwalianUsecase(repository.NewMemoryPerwalianRepository(), usecase.AccountSources{Dosen: newFakeDosen()})
 	if _, err := uc.AssignDosenWali("pw-1", dosenWaliID, ""); !errors.Is(err, usecase.ErrInvalidState) {
 		t.Fatalf("mengganti Dosen Wali laporan terverifikasi harus ErrInvalidState, got %v", err)
 	}
@@ -266,7 +266,7 @@ func TestPenugasan_DosenWaliLaporanTerverifikasiTerkunci(t *testing.T) {
 // Laporan baru hanya mewarisi Dosen Wali yang masih memegang perannya.
 func TestPenugasan_PewarisanDosenWaliMengikutiPeran(t *testing.T) {
 	dosen := newFakeDosen()
-	uc := usecase.NewPerwalianUsecase(repository.NewMemoryPerwalianRepository(), dosen)
+	uc := usecase.NewPerwalianUsecase(repository.NewMemoryPerwalianRepository(), usecase.AccountSources{Dosen: dosen})
 	if _, err := uc.AssignDosenWali("pw-2", dosenWaliID, ""); err != nil {
 		t.Fatalf("assign dosen wali: %v", err)
 	}

@@ -2,6 +2,7 @@ package usecase
 
 import (
 	"errors"
+	"fmt"
 	"strings"
 
 	"simpro-backend/internal/model"
@@ -25,14 +26,17 @@ type PelanggaranUsecase interface {
 }
 
 type pelanggaranUsecase struct {
-	repo  repository.PelanggaranRepository
-	dosen repository.DosenRoleDirectory
+	repo      repository.PelanggaranRepository
+	dosen     repository.DosenRoleDirectory
+	mahasiswa repository.MahasiswaDirectory
 }
 
-// NewPelanggaranUsecase: dosen (opsional) memastikan Dosen Verifikator dan Dosen
-// Wali kasus memang memegang perannya, sehingga mereka bisa memverifikasi sanksi.
-func NewPelanggaranUsecase(repo repository.PelanggaranRepository, dosen ...repository.DosenRoleDirectory) PelanggaranUsecase {
-	return &pelanggaranUsecase{repo: repo, dosen: firstDosenDirectory(dosen)}
+// NewPelanggaranUsecase: akun (opsional) memastikan Dosen Verifikator dan Dosen
+// Wali kasus memang memegang perannya, kasus dicatat untuk mahasiswa yang benar,
+// dan hapus permanen hanya untuk mahasiswa yang sudah tidak aktif.
+func NewPelanggaranUsecase(repo repository.PelanggaranRepository, akun ...AccountSources) PelanggaranUsecase {
+	a := firstAccountSources(akun)
+	return &pelanggaranUsecase{repo: repo, dosen: a.Dosen, mahasiswa: a.Mahasiswa}
 }
 
 func (u *pelanggaranUsecase) GetDosenOptions(peran string) ([]DosenOption, error) {
@@ -188,6 +192,19 @@ func (u *pelanggaranUsecase) CreateViolation(v *model.StudentViolation) (*model.
 	if v.TotalJamSanksi < 0 {
 		return nil, errors.New("total jam sanksi tidak boleh negatif")
 	}
+	v.MahasiswaNIM = strings.TrimSpace(v.MahasiswaNIM)
+	profile, err := requireMahasiswa(u.mahasiswa, v.MahasiswaNIM, v.MahasiswaNama, "sehingga kasus pelanggaran tidak dapat dicatat")
+	if err != nil {
+		return nil, err
+	}
+	if profile != nil {
+		// Nama, angkatan, dan status mengikuti akun mahasiswa, bukan isian form.
+		v.MahasiswaNama = profile.Nama
+		if profile.Angkatan != nil && *profile.Angkatan > 0 {
+			v.Angkatan = *profile.Angkatan
+		}
+		v.StatusMahasiswa = profile.StatusLabel()
+	}
 	if err := u.assignLecturers(v); err != nil {
 		return nil, err
 	}
@@ -288,8 +305,28 @@ func (u *pelanggaranUsecase) PurgeInactiveStudent(req *model.RetentionPurgeReque
 	default:
 		return nil, errors.New("alasan_status harus LULUS, KELUAR, MENGUNDURKAN_DIRI, DIKELUARKAN, atau NON_AKTIF")
 	}
-	if strings.TrimSpace(req.MahasiswaNIM) == "" {
+	nim := strings.TrimSpace(req.MahasiswaNIM)
+	if nim == "" {
 		return nil, errors.New("mahasiswa_nim wajib diisi")
 	}
-	return u.repo.PurgeInactiveStudentViolations(req.MahasiswaNIM, reason, req.Operator)
+	// Hapus permanen tidak bisa dibatalkan: tolak bila NIM milik mahasiswa yang masih
+	// aktif atau cuti (misalnya salah ketik NIM). NIM yang tidak terdaftar di profil
+	// (data lama) tetap boleh dihapus. Gagal membaca profil = tolak (fail-closed).
+	if u.mahasiswa != nil {
+		profile, err := u.mahasiswa.FindByNIM(nim)
+		if err != nil {
+			return nil, fmt.Errorf("gagal memeriksa status mahasiswa: %w", err)
+		}
+		if profile != nil && !profile.NonAktif() {
+			return nil, invalidState(fmt.Sprintf("mahasiswa NIM %s masih berstatus %s. Hapus permanen hanya untuk mahasiswa yang sudah lulus atau tidak aktif; perbarui dulu status akademiknya", nim, profile.StatusLabel()))
+		}
+	}
+	existing, err := u.repo.FindAllViolations(nim, "")
+	if err != nil {
+		return nil, err
+	}
+	if len(existing) == 0 {
+		return nil, notFound(fmt.Sprintf("tidak ada data pelanggaran untuk NIM %s, jadi tidak ada yang perlu dihapus. Periksa kembali NIM-nya", nim))
+	}
+	return u.repo.PurgeInactiveStudentViolations(nim, reason, req.Operator)
 }

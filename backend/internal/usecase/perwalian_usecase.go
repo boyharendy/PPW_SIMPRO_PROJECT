@@ -2,6 +2,7 @@ package usecase
 
 import (
 	"errors"
+	"fmt"
 	"regexp"
 	"strconv"
 	"strings"
@@ -59,14 +60,17 @@ type PerwalianUsecase interface {
 }
 
 type perwalianUsecase struct {
-	repo  repository.PerwalianRepository
-	dosen repository.DosenRoleDirectory
+	repo      repository.PerwalianRepository
+	dosen     repository.DosenRoleDirectory
+	mahasiswa repository.MahasiswaDirectory
 }
 
-// NewPerwalianUsecase: dosen (opsional) memastikan Dosen Wali yang ditetapkan
-// Kaprodi memang memegang peran DOSEN_WALI.
-func NewPerwalianUsecase(repo repository.PerwalianRepository, dosen ...repository.DosenRoleDirectory) PerwalianUsecase {
-	return &perwalianUsecase{repo: repo, dosen: firstDosenDirectory(dosen)}
+// NewPerwalianUsecase: akun (opsional) memastikan Dosen Wali yang ditetapkan
+// Kaprodi memang memegang peran DOSEN_WALI, dan angkatan kelas laporan pertama
+// Ketua Kelas sesuai profilnya.
+func NewPerwalianUsecase(repo repository.PerwalianRepository, akun ...AccountSources) PerwalianUsecase {
+	a := firstAccountSources(akun)
+	return &perwalianUsecase{repo: repo, dosen: a.Dosen, mahasiswa: a.Mahasiswa}
 }
 
 func (u *perwalianUsecase) GetDosenWaliOptions() ([]DosenOption, error) {
@@ -88,6 +92,9 @@ func (u *perwalianUsecase) CreateClassReport(report *model.ClassPerwalianReport)
 	report.Kelas, report.Angkatan = kelas, angkatan
 	status, err := ketuaKelasStatus(report.Status)
 	if err != nil {
+		return nil, err
+	}
+	if err := u.ensureKelasKetua(report.KetuaKelasNIM, report.Kelas, report.Angkatan, ""); err != nil {
 		return nil, err
 	}
 	if err := u.ensureSinglePeriodReport(report, ""); err != nil {
@@ -133,6 +140,45 @@ func (u *perwalianUsecase) inheritableDosenWali(id string) (string, bool) {
 		return "", false
 	}
 	return strings.TrimSpace(account.NamaLengkap), true
+}
+
+// ensureKelasKetua: Ketua Kelas hanya melapor untuk kelasnya sendiri. Kelasnya diambil
+// dari laporan terakhir ketua tersebut (selain laporan exceptID yang sedang diubah).
+// Untuk laporan pertama, angkatan kelas harus sama dengan angkatan di profil ketua;
+// bila angkatan profil belum diisi atau profil tidak terbaca, pemeriksaan dilewati.
+func (u *perwalianUsecase) ensureKelasKetua(nim, kelas string, angkatan int, exceptID string) error {
+	nim = strings.TrimSpace(nim)
+	list, err := u.repo.FindAllClassReports("", "")
+	if err != nil {
+		return err
+	}
+	var last *model.ClassPerwalianReport
+	for _, r := range list {
+		if r.ID == exceptID || strings.TrimSpace(r.KetuaKelasNIM) != nim {
+			continue
+		}
+		if last == nil || r.CreatedAt.After(last.CreatedAt) {
+			last = r
+		}
+	}
+	if last != nil {
+		own := strings.ToUpper(strings.TrimSpace(last.Kelas))
+		if own != strings.ToUpper(strings.TrimSpace(kelas)) {
+			return fmt.Errorf("NIM ketua ini tercatat sebagai Ketua Kelas %s, jadi laporan hanya dapat dibuat untuk kelas %s", own, own)
+		}
+		return nil
+	}
+	if u.mahasiswa == nil {
+		return nil
+	}
+	profile, err := u.mahasiswa.FindByNIM(nim)
+	if err != nil || profile == nil || profile.Angkatan == nil || *profile.Angkatan <= 0 {
+		return nil
+	}
+	if *profile.Angkatan != angkatan {
+		return fmt.Errorf("kelas %s bukan kelas angkatan Anda (%d). Gunakan kode kelas angkatan %d, misalnya SI-%d-A", kelas, *profile.Angkatan, *profile.Angkatan, *profile.Angkatan)
+	}
+	return nil
 }
 
 func (u *perwalianUsecase) latestDosenWaliForClass(kelas string) (string, string) {
@@ -191,9 +237,13 @@ func (u *perwalianUsecase) UpdateClassReport(id string, report *model.ClassPerwa
 	case "TERKIRIM":
 		return nil, invalidState("laporan sedang ditinjau Dosen Wali dan belum dapat diubah")
 	}
-	// Semester & tahun akademik tidak berubah saat laporan diperbarui. Cek ganda hanya saat
-	// nama kelas diganti, agar laporan ganda lama (sebelum aturan ini) tetap bisa diperbaiki.
+	// Semester & tahun akademik tidak berubah saat laporan diperbarui. Cek kelas ketua dan
+	// cek ganda hanya saat nama kelas diganti, agar laporan lama (sebelum aturan ini) tetap
+	// bisa diperbaiki.
 	if !strings.EqualFold(strings.TrimSpace(report.Kelas), strings.TrimSpace(existing.Kelas)) {
+		if err := u.ensureKelasKetua(existing.KetuaKelasNIM, report.Kelas, report.Angkatan, id); err != nil {
+			return nil, err
+		}
 		probe := &model.ClassPerwalianReport{Kelas: report.Kelas, Semester: existing.Semester, TahunAkademik: existing.TahunAkademik}
 		if err := u.ensureSinglePeriodReport(probe, id); err != nil {
 			return nil, err
