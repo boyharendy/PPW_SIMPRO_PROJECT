@@ -42,7 +42,6 @@ export default function VerifikasiJamKaryaPage() {
   );
 
   const [logs, setLogs] = useState<ScholarshipWorkLog[]>([]);
-  const [loading, setLoading] = useState(true);
   const [selectedLog, setSelectedLog] = useState<ScholarshipWorkLog | null>(null);
   const [actionType, setActionType] = useState<'APPROVE' | 'REJECT'>('APPROVE');
   const [notes, setNotes] = useState('');
@@ -53,10 +52,7 @@ export default function VerifikasiJamKaryaPage() {
 
   useEffect(() => {
     let active = true;
-    if (!canVerify) {
-      setLoading(false);
-      return;
-    }
+    if (!canVerify) return;
     beasiswaService
       .getWorkLogs(undefined, demoActor)
       .then((res) => {
@@ -66,9 +62,6 @@ export default function VerifikasiJamKaryaPage() {
       })
       .catch((err) => {
         if (active) setLoadError(`Gagal memuat log jam karya: ${getErrorMessage(err)}`);
-      })
-      .finally(() => {
-        if (active) setLoading(false);
       });
     return () => {
       active = false;

@@ -4,6 +4,7 @@ import (
 	"net/http"
 
 	"github.com/gin-gonic/gin"
+	"simpro-backend/internal/delivery/http/middleware"
 	"simpro-backend/internal/model"
 	"simpro-backend/internal/usecase"
 	"simpro-backend/pkg/response"
@@ -17,6 +18,12 @@ func NewPelanggaranHandler(uc usecase.PelanggaranUsecase) *PelanggaranHandler {
 	return &PelanggaranHandler{usecase: uc}
 }
 
+// violationActor: peran aktif & akun yang login, dipakai usecase untuk membatasi
+// kasus ke dosen yang ditugaskan.
+func violationActor(c *gin.Context) usecase.ViolationActor {
+	return usecase.ViolationActor{Role: activeRole(c), UserID: c.GetString(middleware.CtxUserID)}
+}
+
 func (h *PelanggaranHandler) GetViolations(c *gin.Context) {
 	nim, scoped, ok := studentScope(c)
 	if !ok {
@@ -26,7 +33,7 @@ func (h *PelanggaranHandler) GetViolations(c *gin.Context) {
 	if scoped {
 		filterNIM = nim
 	}
-	list, err := h.usecase.GetViolations(filterNIM, c.Query("status"))
+	list, err := h.usecase.GetViolations(filterNIM, c.Query("status"), violationActor(c))
 	if err != nil {
 		response.InternalServerError(c, "Gagal mengambil data pelanggaran: "+err.Error())
 		return
@@ -62,7 +69,7 @@ func (h *PelanggaranHandler) GetSanctionLogs(c *gin.Context) {
 	if scoped {
 		filterNIM = nim
 	}
-	list, err := h.usecase.GetSanctionLogs(c.Query("violation_id"), filterNIM, c.Query("status"))
+	list, err := h.usecase.GetSanctionLogs(c.Query("violation_id"), filterNIM, c.Query("status"), violationActor(c))
 	if err != nil {
 		response.InternalServerError(c, "Gagal mengambil log pelaksanaan sanksi: "+err.Error())
 		return
@@ -81,7 +88,7 @@ func (h *PelanggaranHandler) CreateSanctionLog(c *gin.Context) {
 		return
 	}
 	req.ID = ""
-	created, err := h.usecase.CreateSanctionLog(&req, nim)
+	created, err := h.usecase.CreateSanctionLog(&req, nim, violationActor(c))
 	if err != nil {
 		writeUsecaseError(c, err)
 		return
@@ -97,7 +104,7 @@ func (h *PelanggaranHandler) VerifySanctionLog(c *gin.Context) {
 		return
 	}
 	req.VerifikatorNama = actorName(c, req.VerifikatorNama)
-	updated, err := h.usecase.VerifySanctionLog(id, &req)
+	updated, err := h.usecase.VerifySanctionLog(id, &req, violationActor(c))
 	if err != nil {
 		writeUsecaseError(c, err)
 		return

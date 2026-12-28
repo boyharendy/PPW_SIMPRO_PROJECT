@@ -47,7 +47,6 @@ export default function RekapBeasiswaPage() {
   );
 
   const [recipients, setRecipients] = useState<ScholarshipRecipient[]>([]);
-  const [loading, setLoading] = useState(true);
   const [filterRisiko, setFilterRisiko] = useState<string>('ALL');
   const [filterJenis, setFilterJenis] = useState<string>('ALL');
   // Rekap mencakup seluruh periode penerima yang tercatat.
@@ -56,10 +55,7 @@ export default function RekapBeasiswaPage() {
 
   useEffect(() => {
     let active = true;
-    if (!canAccessRecap) {
-      setLoading(false);
-      return;
-    }
+    if (!canAccessRecap) return;
     beasiswaService
       .getRecipients(undefined, demoActor)
       .then((res) => {
@@ -69,9 +65,6 @@ export default function RekapBeasiswaPage() {
       })
       .catch((err) => {
         if (active) setLoadError(`Gagal memuat data penerima beasiswa: ${getErrorMessage(err)}`);
-      })
-      .finally(() => {
-        if (active) setLoading(false);
       });
     return () => {
       active = false;
@@ -497,12 +490,12 @@ export default function RekapBeasiswaPage() {
               <div className="pt-6 font-sans flex justify-between text-center text-[11px] text-slate-800">
                 <div>
                   <p>Mengetahui,</p>
-                  <p className="font-bold mt-12">Dr. Ahmad Fauzi, M.T.</p>
+                  <p className="font-bold mt-12">{currentRole === 'KAPRODI' && user?.nama_lengkap ? user.nama_lengkap : '(.................................)'}</p>
                   <p className="text-slate-500">Ketua Program Studi</p>
                 </div>
                 <div>
                   <p>Koordinator Verifikator Beasiswa,</p>
-                  <p className="font-bold mt-12">Siti Rahmawati, M.Kom.</p>
+                  <p className="font-bold mt-12">{currentRole === 'DOSEN_VERIFIKATOR' && user?.nama_lengkap ? user.nama_lengkap : '(.................................)'}</p>
                   <p className="text-slate-500">Dosen Verifikator</p>
                 </div>
               </div>

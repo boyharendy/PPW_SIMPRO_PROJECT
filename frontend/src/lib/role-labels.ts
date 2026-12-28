@@ -23,6 +23,4 @@ export const ROLE_LABELS: Record<Role, string> = {
   KOORD_MAGANG: 'Koordinator Magang',
   HIMPUNAN: 'Himpunan Mahasiswa',
   MITRA_EKSTERNAL: 'Mitra (eksternal)',
-  DOSEN_PENCATAT_PELANGGARAN: 'Dosen Pencatat Pelanggaran',
-  DOSEN_PEMBINA_UKM: 'Dosen Pembina UKM',
 };

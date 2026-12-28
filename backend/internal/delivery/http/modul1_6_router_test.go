@@ -314,6 +314,85 @@ func TestModul3_PelanggaranGuardrailsAndUUPDP(t *testing.T) {
 	}
 }
 
+// B2 & B4: kasus pelanggaran hanya terlihat dan dapat diverifikasi oleh dosen yang
+// ditugaskan (fail-closed), dan pelaksanaan sanksi wajib disertai bukti.
+func TestModul3_PelanggaranScopedToAssignedLecturer(t *testing.T) {
+	r, secret := setupModul16Router(t)
+	pencatat := makeUserToken(t, secret, repository.MemoryPelanggaranPencatatID, model.RoleDosen)
+	dosenLain := makeUserToken(t, secret, "a0000000-0000-0000-0000-000000000099", model.RoleDosen)
+	wali := makeUserToken(t, secret, repository.MemoryPelanggaranDosenID, model.RoleDosenWali)
+	waliLain := makeUserToken(t, secret, "a0000000-0000-0000-0000-000000000099", model.RoleDosenWali)
+	verifikator := makeUserToken(t, secret, repository.MemoryPelanggaranDosenID, model.RoleDosenVerifikator)
+	verifikatorLain := makeUserToken(t, secret, "a0000000-0000-0000-0000-000000000099", model.RoleDosenVerifikator)
+	kaprodi := makeRoleToken(t, secret, model.RoleKaprodi)
+
+	count := func(token, path string) int {
+		t.Helper()
+		w := doJSONReq(r, http.MethodGet, path, token, nil)
+		if w.Code != http.StatusOK {
+			t.Fatalf("GET %s expected 200, got %d: %s", path, w.Code, w.Body.String())
+		}
+		var items []map[string]interface{}
+		decodeData(t, w, &items)
+		return len(items)
+	}
+	for name, tc := range map[string]struct {
+		token string
+		want  int
+	}{
+		"pencatat": {pencatat, 1}, "dosen lain": {dosenLain, 0},
+		"dosen wali": {wali, 1}, "dosen wali lain": {waliLain, 0},
+		"verifikator": {verifikator, 1}, "verifikator lain": {verifikatorLain, 0},
+		"kaprodi": {kaprodi, 1},
+	} {
+		if n := count(tc.token, "/api/v1/pelanggaran"); n != tc.want {
+			t.Fatalf("%s: pelanggaran expected %d, got %d", name, tc.want, n)
+		}
+		if n := count(tc.token, "/api/v1/pelanggaran/sanctions"); n != tc.want {
+			t.Fatalf("%s: sanksi expected %d, got %d", name, tc.want, n)
+		}
+	}
+
+	// Verifikator/dosen wali yang tidak ditugaskan ditolak; yang ditugaskan diterima.
+	for _, token := range []string{verifikatorLain, waliLain} {
+		if w := doJSONReq(r, http.MethodPost, "/api/v1/pelanggaran/sanctions/sanc-1/verify", token, map[string]string{"status": "TERVERIFIKASI"}); w.Code != http.StatusForbidden {
+			t.Fatalf("unassigned verify expected 403, got %d: %s", w.Code, w.Body.String())
+		}
+	}
+	if w := doJSONReq(r, http.MethodPost, "/api/v1/pelanggaran/sanctions/sanc-1/verify", verifikator, map[string]string{"status": "TERVERIFIKASI"}); w.Code != http.StatusOK {
+		t.Fatalf("assigned verify expected 200, got %d: %s", w.Code, w.Body.String())
+	}
+
+	// Kasus baru tanpa dosen verifikator hanya dapat ditangani Kaprodi.
+	w := doJSONReq(r, http.MethodPost, "/api/v1/pelanggaran", pencatat, map[string]interface{}{
+		"mahasiswa_nim": "220101099", "mahasiswa_nama": "Uji", "judul_kasus": "Uji", "dasar_keputusan": "SK", "total_jam_sanksi": 4,
+	})
+	if w.Code != http.StatusCreated {
+		t.Fatalf("create violation expected 201, got %d: %s", w.Code, w.Body.String())
+	}
+	var created map[string]interface{}
+	decodeData(t, w, &created)
+	if created["dosen_pencatat_id"] != repository.MemoryPelanggaranPencatatID {
+		t.Fatalf("dosen pencatat harus akun yang login, got %v", created["dosen_pencatat_id"])
+	}
+	if n := count(verifikator, "/api/v1/pelanggaran"); n != 1 {
+		t.Fatalf("verifikator tidak boleh melihat kasus yang belum ditugaskan, got %d", n)
+	}
+
+	// B4: pelaksanaan sanksi tanpa bukti ditolak, dengan bukti diterima.
+	body := map[string]interface{}{"violation_id": created["id"], "durasi_jam": 2, "lokasi": "Perpustakaan"}
+	if w := doJSONReq(r, http.MethodPost, "/api/v1/pelanggaran/sanctions", kaprodi, body); w.Code != http.StatusBadRequest {
+		t.Fatalf("sanction log without evidence expected 400, got %d: %s", w.Code, w.Body.String())
+	}
+	body["bukti_url"] = "data:application/pdf;base64,JVBERi0="
+	if w := doJSONReq(r, http.MethodPost, "/api/v1/pelanggaran/sanctions", dosenLain, body); w.Code != http.StatusForbidden {
+		t.Fatalf("unassigned lecturer sanction log expected 403, got %d: %s", w.Code, w.Body.String())
+	}
+	if w := doJSONReq(r, http.MethodPost, "/api/v1/pelanggaran/sanctions", kaprodi, body); w.Code != http.StatusCreated {
+		t.Fatalf("sanction log with evidence expected 201, got %d: %s", w.Code, w.Body.String())
+	}
+}
+
 func TestModul4_UkmFlow(t *testing.T) {
 	r, secret := setupModul16Router(t)
 	adminToken := makeRoleToken(t, secret, model.RoleAdminProdi)
@@ -456,7 +535,7 @@ func TestModul1_6_StudentDataIsScopedToOwnNIM(t *testing.T) {
 
 	// Menulis atas nama mahasiswa lain ditolak.
 	if w := doJSONReq(r, http.MethodPost, "/api/v1/pelanggaran/sanctions", other, map[string]interface{}{
-		"violation_id": "vio-1", "durasi_jam": 2, "lokasi": "Perpustakaan",
+		"violation_id": "vio-1", "durasi_jam": 2, "lokasi": "Perpustakaan", "bukti_url": "data:application/pdf;base64,JVBERi0=",
 	}); w.Code != http.StatusForbidden {
 		t.Fatalf("sanction log for someone else's violation expected 403, got %d: %s", w.Code, w.Body.String())
 	}
@@ -852,6 +931,53 @@ func TestModul1_6_AdvisorSessionsScopedToDosenWali(t *testing.T) {
 	}
 	if !hasClass(kaprodi) {
 		t.Fatalf("kaprodi must see all sessions for the recap")
+	}
+}
+
+// C7: pengingat perwalian tersimpan di server, hanya untuk laporan yang belum
+// terverifikasi, dan Dosen Wali hanya boleh mengingatkan kelas yang ditugaskan.
+func TestModul1_ReminderStoredOnServer(t *testing.T) {
+	r, secret := setupModul16Router(t)
+	kaprodi := makeUserToken(t, secret, "u-kaprodi", model.RoleKaprodi)
+	waliID := "44444444-4444-4444-8444-444444444444"
+	wali := makeUserToken(t, secret, waliID, model.RoleDosenWali)
+	waliLain := makeUserToken(t, secret, "55555555-5555-4555-8555-555555555555", model.RoleDosenWali)
+	ketua := makeRoleToken(t, secret, model.RoleKetuaKelas)
+
+	if w := doJSONReq(r, http.MethodPost, "/api/v1/perwalian/kelas/pw-1/pengingat", kaprodi, nil); w.Code != http.StatusConflict {
+		t.Fatalf("reminder for verified report expected 409, got %d: %s", w.Code, w.Body.String())
+	}
+	if w := doJSONReq(r, http.MethodPost, "/api/v1/perwalian/kelas/pw-2/pengingat", ketua, nil); w.Code != http.StatusForbidden {
+		t.Fatalf("ketua kelas reminder expected 403, got %d", w.Code)
+	}
+	if w := doJSONReq(r, http.MethodPost, "/api/v1/perwalian/kelas/tidak-ada/pengingat", kaprodi, nil); w.Code != http.StatusNotFound {
+		t.Fatalf("reminder for missing report expected 404, got %d", w.Code)
+	}
+	if w := doJSONReq(r, http.MethodPatch, "/api/v1/perwalian/kelas/pw-2/dosen-wali", kaprodi, map[string]string{"dosen_wali_id": waliID}); w.Code != http.StatusOK {
+		t.Fatalf("assign dosen wali expected 200, got %d: %s", w.Code, w.Body.String())
+	}
+	if w := doJSONReq(r, http.MethodPost, "/api/v1/perwalian/kelas/pw-2/pengingat", waliLain, nil); w.Code != http.StatusForbidden {
+		t.Fatalf("unassigned dosen wali reminder expected 403, got %d: %s", w.Code, w.Body.String())
+	}
+	for i, token := range []string{wali, kaprodi} {
+		w := doJSONReq(r, http.MethodPost, "/api/v1/perwalian/kelas/pw-2/pengingat", token, nil)
+		if w.Code != http.StatusOK {
+			t.Fatalf("reminder %d expected 200, got %d: %s", i+1, w.Code, w.Body.String())
+		}
+		var rep map[string]interface{}
+		decodeData(t, w, &rep)
+		if rep["jumlah_pengingat"] != float64(i+1) || rep["pengingat_terakhir_at"] == nil || rep["pengingat_oleh"] == "" {
+			t.Fatalf("reminder %d not stored: %v", i+1, rep)
+		}
+	}
+	// Tersimpan di server: terbaca ulang lewat daftar laporan.
+	w := doJSONReq(r, http.MethodGet, "/api/v1/perwalian/kelas", kaprodi, nil)
+	var reports []map[string]interface{}
+	decodeData(t, w, &reports)
+	for _, rep := range reports {
+		if rep["id"] == "pw-2" && rep["jumlah_pengingat"] != float64(2) {
+			t.Fatalf("pw-2 jumlah_pengingat expected 2, got %v", rep["jumlah_pengingat"])
+		}
 	}
 }
 

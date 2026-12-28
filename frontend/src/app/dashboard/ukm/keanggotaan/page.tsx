@@ -80,14 +80,13 @@ function KeanggotaanUkmContent() {
   // Sesuai BPMN & UCD UKM: Verifikasi hanya oleh Dosen Pembina UKM (dan Kaprodi)
   const isVerifier =
     currentRole === 'DOSEN_PEMBINA' ||
-    currentRole === 'DOSEN_PEMBINA_UKM' ||
     currentRole === 'KAPRODI';
 
   // Saat login, backend sudah membatasi keanggotaan ke NIM akun mahasiswa;
   // NIM contoh hanya dipakai di mode demo.
   // Dosen Pembina hanya mengelola UKM yang ia bina (FR-15). Saat login,
   // backend sudah menyaring; di mode demo disaring dengan id akun demo.
-  const isPembina = currentRole === 'DOSEN_PEMBINA' || currentRole === 'DOSEN_PEMBINA_UKM';
+  const isPembina = currentRole === 'DOSEN_PEMBINA';
   const ownUkmIds = new Set(
     directories.filter((d) => d.dosen_pembina_id && d.dosen_pembina_id === user?.id).map((d) => d.id)
   );

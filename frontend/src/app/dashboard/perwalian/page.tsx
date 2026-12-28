@@ -24,7 +24,7 @@ import type {
   AttentionStudent,
   DosenWaliStudentNote,
 } from '@/lib/types';
-import { formatDate, getStatusLabel } from '@/lib/utils';
+import { formatDate, formatDateTime, getStatusLabel } from '@/lib/utils';
 import {
   Users,
   CheckCircle2,
@@ -53,16 +53,6 @@ import {
   UserCheck,
 } from 'lucide-react';
 
-interface ReminderLog {
-  id: string;
-  waktu: string;
-  kelas: string;
-  penerima: string;
-  saluran: string;
-  status: string;
-  /** Contoh riwayat untuk mode demo; tidak ditampilkan saat login. */
-  demo?: boolean;
-}
 
 // Pola kelas: PRODI-ANGKATAN-ROMBEL, contoh IF-2022-A.
 const KELAS_PATTERN = /^[A-Z]{2,5}-\d{4}-[A-Z0-9]{1,3}$/;
@@ -129,7 +119,8 @@ export default function LaporanPerwalianPage() {
     if (isAuthenticated || !isDosenWali) return rawDosenSessions;
     return rawDosenSessions.filter((s) => Boolean(s.dosen_wali_id) && s.dosen_wali_id === user?.id);
   }, [rawDosenSessions, isAuthenticated, isDosenWali, user?.id]);
-  const [loading, setLoading] = useState(true);
+  const [loadingData, setLoading] = useState(true);
+  const loading = canAccessPage && loadingData;
   const [loadError, setLoadError] = useState<string | null>(null);
   // Statistik & monitoring hanya untuk periode berjalan; tabel tetap menampilkan riwayat.
   const periodReports = classReports.filter((r) => isInPeriod(r, period));
@@ -140,10 +131,7 @@ export default function LaporanPerwalianPage() {
   useEffect(() => {
     let active = true;
     // Admin Prodi bukan aktor Modul 1; Ketua Kelas tidak membaca notulen dosen wali.
-    if (!canAccessPage) {
-      setLoading(false);
-      return;
-    }
+    if (!canAccessPage) return;
     const loadSessions: Promise<{ data: DosenWaliSessionReport[] }> =
       currentRole === 'KETUA_KELAS' ? Promise.resolve({ data: [] }) : perwalianService.getAdvisorSessions(undefined, demoActor);
     Promise.all([perwalianService.getClassReports(undefined, demoActor), loadSessions])
@@ -213,29 +201,7 @@ export default function LaporanPerwalianPage() {
   const [verifyError, setVerifyError] = useState<string | null>(null);
   const [reminderToast, setReminderToast] = useState<string | null>(null);
 
-  // Reminder logs state
-  const [reminderLogs, setReminderLogs] = useState<ReminderLog[]>([
-    {
-      id: 'rem-1',
-      waktu: '2024-11-01 09:15',
-      kelas: 'SI-2024-A',
-      penerima: 'Budi Santoso (Ketua Kelas) & Dr. Eng. Hendra Wijaya, M.Sc.',
-      saluran: 'Pengingat di SIMPRO',
-      status: 'Tercatat',
-      demo: true,
-    },
-    {
-      id: 'rem-2',
-      waktu: '2024-10-25 14:00',
-      kelas: 'SI-2023-B',
-      penerima: 'Anisa Putri Maharani & Dr. Eng. Hendra Wijaya, M.Sc.',
-      saluran: 'Pengingat di SIMPRO',
-      status: 'Tercatat',
-      demo: true,
-    },
-  ]);
-
-  const visibleReminderLogs = isAuthenticated ? reminderLogs.filter((l) => !l.demo) : reminderLogs;
+  const [sendingReminder, setSendingReminder] = useState<string | null>(null);
 
   // Form state for Ketua Kelas
   const [formKelas, setFormKelas] = useState('');
@@ -564,35 +530,49 @@ export default function LaporanPerwalianPage() {
     setReminderToast(`Dokumen Word berisi ${verified.length} laporan terverifikasi dan ${dosenSessions.length} sesi bimbingan berhasil diunduh.`);
     setTimeout(() => setReminderToast(null), 5000);
   };
-  // Kirim Pengingat Pengisian Individual
-  const handleSendReminder = (kelasTarget: string) => {
-    const newLog: ReminderLog = {
-      id: `rem-${Date.now()}`,
-      waktu: new Date().toISOString().replace('T', ' ').substring(0, 16),
-      kelas: kelasTarget,
-      penerima: `Ketua Kelas & Dosen Wali ${kelasTarget}`,
-      saluran: 'Pengingat di SIMPRO',
-      status: 'Tercatat',
-    };
-    setReminderLogs([newLog, ...reminderLogs]);
-    setReminderToast(`Pengingat untuk kelas ${kelasTarget} dicatat. Ketua Kelas juga melihat pengingat otomatis di halaman perwalian dan dashboard selama laporan belum dikirim.`);
-    setTimeout(() => setReminderToast(null), 5000);
+  // Pengingat disimpan di server dan muncul di beranda/notifikasi penerimanya:
+  // Dosen Wali bila laporan menunggu verifikasi, selain itu Ketua Kelas.
+  const reminderRecipient = (r: ClassPerwalianReport) =>
+    r.status === 'TERKIRIM' ? `Dosen Wali (${r.dosen_wali_nama || 'belum ditetapkan'})` : `Ketua Kelas (${r.ketua_kelas_nama})`;
+  const reminderHistory = periodReports
+    .filter((r) => r.pengingat_terakhir_at)
+    .sort((a, b) => (b.pengingat_terakhir_at || '').localeCompare(a.pengingat_terakhir_at || ''));
+
+  const showToast = (message: string) => {
+    setReminderToast(message);
+    setTimeout(() => setReminderToast(null), 6000);
   };
 
-  // Kirim Pengingat Massal
-  const handleSendBroadcastReminder = () => {
-    const unverifiedClasses = periodReports.filter((r) => r.status !== 'TERVERIFIKASI');
-    const newLogs: ReminderLog[] = unverifiedClasses.map((r) => ({
-      id: `rem-${Date.now()}-${r.id}`,
-      waktu: new Date().toISOString().replace('T', ' ').substring(0, 16),
-      kelas: r.kelas,
-      penerima: `${r.ketua_kelas_nama} & ${r.dosen_wali_nama || 'Dosen Wali'}`,
-      saluran: 'Pengingat di SIMPRO',
-      status: 'Tercatat',
-    }));
-    setReminderLogs([...newLogs, ...reminderLogs]);
-    setReminderToast(`Pengingat untuk ${unverifiedClasses.length} kelas yang belum menyelesaikan pelaporan dicatat. Ketua Kelas melihat pengingat otomatis di halaman perwalian dan dashboard.`);
-    setTimeout(() => setReminderToast(null), 6000);
+  const handleSendReminder = async (report: ClassPerwalianReport) => {
+    setSendingReminder(report.id);
+    try {
+      const { data: updated } = await perwalianService.sendReminder(report.id, demoActor);
+      setClassReports((prev) => prev.map((r) => (r.id === updated.id ? updated : r)));
+      showToast(`Pengingat untuk kelas ${updated.kelas} terkirim ke ${reminderRecipient(updated)}.`);
+    } catch (err) {
+      showToast(`Pengingat kelas ${report.kelas} gagal dikirim: ${getErrorMessage(err)}`);
+    } finally {
+      setSendingReminder(null);
+    }
+  };
+
+  const handleSendBroadcastReminder = async () => {
+    const targets = periodReports.filter((r) => r.status !== 'TERVERIFIKASI');
+    if (targets.length === 0) {
+      showToast('Semua laporan kelas periode ini sudah terverifikasi.');
+      return;
+    }
+    setSendingReminder('ALL');
+    const results = await Promise.allSettled(targets.map((r) => perwalianService.sendReminder(r.id, demoActor)));
+    const sent = results.flatMap((res) => (res.status === 'fulfilled' ? [res.value.data] : []));
+    setClassReports((prev) => prev.map((r) => sent.find((u) => u.id === r.id) || r));
+    setSendingReminder(null);
+    const failed = targets.length - sent.length;
+    showToast(
+      failed === 0
+        ? `Pengingat terkirim ke ${sent.length} kelas yang belum menyelesaikan pelaporan.`
+        : `Pengingat terkirim ke ${sent.length} kelas; ${failed} kelas gagal. Coba kirim ulang dari tabel di bawah.`
+    );
   };
 
   // Columns for Class Reports
@@ -1108,10 +1088,11 @@ export default function LaporanPerwalianPage() {
               <div className="flex items-center gap-3">
                 <button
                   onClick={handleSendBroadcastReminder}
-                  className="inline-flex items-center gap-1.5 px-4 py-2.5 rounded-lg bg-blue-600 text-white hover:bg-blue-700 text-xs font-semibold shadow-xs transition-colors"
+                  disabled={sendingReminder !== null}
+                  className="inline-flex items-center gap-1.5 px-4 py-2.5 rounded-lg bg-blue-600 text-white hover:bg-blue-700 disabled:opacity-60 disabled:cursor-not-allowed text-xs font-semibold shadow-xs transition-colors"
                 >
                   <Send className="h-4 w-4" />
-                  <span>Kirim Pengingat ke Semua Kelas Belum Mengisi</span>
+                  <span>{sendingReminder === 'ALL' ? 'Mengirim pengingat…' : 'Kirim Pengingat ke Semua Kelas Belum Selesai'}</span>
                 </button>
               </div>
             </div>
@@ -1173,13 +1154,19 @@ export default function LaporanPerwalianPage() {
                         })()}
                       </td>
                       <td className="p-3 text-right">
-                        <button
-                          onClick={() => handleSendReminder(r.kelas)}
-                          className="inline-flex items-center gap-1 px-3 py-1.5 rounded-lg border border-blue-200 bg-blue-50 text-blue-700 hover:bg-blue-100 text-[11px] font-semibold transition-colors"
-                        >
-                          <Send className="h-3 w-3" />
-                          <span>Kirim Pengingat</span>
-                        </button>
+                        {r.status === 'TERVERIFIKASI' ? (
+                          <span className="text-[11px] text-slate-400">Selesai</span>
+                        ) : (
+                          <button
+                            onClick={() => handleSendReminder(r)}
+                            disabled={sendingReminder !== null}
+                            title={r.pengingat_terakhir_at ? `Terakhir: ${formatDateTime(r.pengingat_terakhir_at)}` : undefined}
+                            className="inline-flex items-center gap-1 px-3 py-1.5 rounded-lg border border-blue-200 bg-blue-50 text-blue-700 hover:bg-blue-100 disabled:opacity-60 disabled:cursor-not-allowed text-[11px] font-semibold transition-colors"
+                          >
+                            <Send className="h-3 w-3" />
+                            <span>{sendingReminder === r.id ? 'Mengirim…' : r.jumlah_pengingat ? 'Ingatkan Lagi' : 'Kirim Pengingat'}</span>
+                          </button>
+                        )}
                       </td>
                     </tr>
                   ))}
@@ -1198,29 +1185,29 @@ export default function LaporanPerwalianPage() {
               <table className="w-full text-left text-xs border border-slate-200 rounded-lg">
                 <thead className="bg-slate-50 text-slate-700 font-bold border-b border-slate-200">
                   <tr>
-                    <th className="p-2.5">Waktu</th>
+                    <th className="p-2.5">Pengingat Terakhir</th>
                     <th className="p-2.5">Kelas Sasaran</th>
                     <th className="p-2.5">Ditujukan ke</th>
-                    <th className="p-2.5">Saluran</th>
-                    <th className="p-2.5 text-right">Status</th>
+                    <th className="p-2.5">Dikirim oleh</th>
+                    <th className="p-2.5 text-right">Jumlah</th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-slate-100 text-slate-700">
-                  {visibleReminderLogs.length === 0 && (
+                  {reminderHistory.length === 0 && (
                     <tr>
-                      <td colSpan={5} className="p-4 text-center text-slate-400">Belum ada pengingat yang dicatat.</td>
+                      <td colSpan={5} className="p-4 text-center text-slate-400">Belum ada pengingat yang dikirim pada periode ini.</td>
                     </tr>
                   )}
-                  {visibleReminderLogs.map((log) => (
-                    <tr key={log.id} className="hover:bg-slate-50/50">
-                      <td className="p-2.5 font-mono text-[11px] text-slate-500">{log.waktu}</td>
-                      <td className="p-2.5 font-bold text-slate-800">{log.kelas}</td>
-                      <td className="p-2.5">{log.penerima}</td>
-                      <td className="p-2.5 text-slate-600">{log.saluran}</td>
+                  {reminderHistory.map((r) => (
+                    <tr key={r.id} className="hover:bg-slate-50/50">
+                      <td className="p-2.5 font-mono text-[11px] text-slate-500">{formatDateTime(r.pengingat_terakhir_at)}</td>
+                      <td className="p-2.5 font-bold text-slate-800">{r.kelas}</td>
+                      <td className="p-2.5">{r.status === 'TERVERIFIKASI' ? 'Laporan sudah terverifikasi' : reminderRecipient(r)}</td>
+                      <td className="p-2.5 text-slate-600">{r.pengingat_oleh || '-'}</td>
                       <td className="p-2.5 text-right">
                         <span className="inline-flex items-center gap-1 text-[11px] font-semibold text-emerald-700 bg-emerald-50 border border-emerald-200 px-2 py-0.5 rounded-full">
                           <CheckCircle2 className="h-3 w-3" />
-                          {log.status}
+                          {r.jumlah_pengingat || 1}x terkirim
                         </span>
                       </td>
                     </tr>

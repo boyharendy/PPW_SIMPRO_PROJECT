@@ -3,6 +3,7 @@ package usecase_test
 import (
 	"strings"
 	"testing"
+	"time"
 
 	"simpro-backend/internal/model"
 	"simpro-backend/internal/repository"
@@ -94,6 +95,68 @@ func TestBerandaVerifikatorHanyaPenerimaYangDitetapkan(t *testing.T) {
 	got := affairsTasks(src, usecase.StudentAffairsViewer{Role: model.RoleDosenVerifikator, UserID: me})
 	if !strings.Contains(got, "work-log:l1") || strings.Contains(got, "work-log:l2") || strings.Contains(got, "work-log:l3") {
 		t.Fatalf("tugas verifikator: %q", got)
+	}
+}
+
+// Beranda memakai aturan yang sama dengan API pelanggaran: dosen hanya menghitung kasus yang ditugaskan.
+func TestBerandaPelanggaranHanyaKasusYangDitugaskan(t *testing.T) {
+	src := usecase.StudentAffairsSources{
+		Perwalian: repository.NewMemoryPerwalianRepository(), Beasiswa: repository.NewMemoryBeasiswaRepository(),
+		Pelanggaran: repository.NewMemoryPelanggaranRepository(), Ukm: repository.NewMemoryUkmRepository(),
+		Himpunan: repository.NewMemoryHimpunanRepository(), Sertifikat: repository.NewMemorySertifikatRepository(),
+	}
+	for _, tc := range []struct {
+		name string
+		v    usecase.StudentAffairsViewer
+		want float64
+	}{
+		{"pencatat", usecase.StudentAffairsViewer{Role: model.RoleDosen, UserID: repository.MemoryPelanggaranPencatatID}, 1},
+		{"dosen lain", usecase.StudentAffairsViewer{Role: model.RoleDosen, UserID: "dosen-lain"}, 0},
+		{"verifikator", usecase.StudentAffairsViewer{Role: model.RoleDosenVerifikator, UserID: repository.MemoryPelanggaranDosenID}, 1},
+		{"verifikator lain", usecase.StudentAffairsViewer{Role: model.RoleDosenVerifikator, UserID: "dosen-lain"}, 0},
+		{"dosen wali tanpa akun", usecase.StudentAffairsViewer{Role: model.RoleDosenWali}, 0},
+	} {
+		var got *float64
+		for _, m := range usecase.NewStudentAffairsDashboard(src).Overview(tc.v).Ringkasan {
+			if m.Kunci == "pelanggaran" {
+				got = m.Nilai
+			}
+		}
+		if got == nil || *got != tc.want {
+			t.Fatalf("%s: sanksi berjalan expected %v, got %v", tc.name, tc.want, got)
+		}
+	}
+}
+
+// Pengingat laporan yang menunggu verifikasi ditujukan ke Dosen Wali; selain itu ke Ketua Kelas.
+func TestBerandaPengingatPerwalianSampaiKePenerima(t *testing.T) {
+	at, by, wali := time.Now(), "Dr. Kaprodi", "dw-1"
+	reports := []*model.ClassPerwalianReport{
+		{ID: "terkirim", KetuaKelasNIM: "111", DosenWaliID: &wali, Status: "TERKIRIM", PengingatTerakhirAt: &at, PengingatOleh: &by},
+		{ID: "draf", KetuaKelasNIM: "111", DosenWaliID: &wali, Status: "DRAF", PengingatTerakhirAt: &at, PengingatOleh: &by},
+		{ID: "selesai", KetuaKelasNIM: "111", DosenWaliID: &wali, Status: "TERVERIFIKASI", PengingatTerakhirAt: &at, PengingatOleh: &by},
+	}
+	src := usecase.StudentAffairsSources{Perwalian: fixedClassReports{list: reports}}
+	reminders := func(v usecase.StudentAffairsViewer) []string {
+		var ids []string
+		for _, task := range usecase.NewStudentAffairsDashboard(src).Overview(v).Tugas {
+			if strings.HasPrefix(task.ID, "class-reminder:") {
+				ids = append(ids, strings.TrimPrefix(task.ID, "class-reminder:"))
+				if !strings.Contains(task.Pesan, by) {
+					t.Fatalf("pesan pengingat harus menyebut pengirim, got %q", task.Pesan)
+				}
+			}
+		}
+		return ids
+	}
+	if got := strings.Join(reminders(usecase.StudentAffairsViewer{Role: model.RoleDosenWali, UserID: wali}), ","); got != "terkirim" {
+		t.Fatalf("dosen wali reminders expected terkirim, got %q", got)
+	}
+	if got := strings.Join(reminders(usecase.StudentAffairsViewer{Role: model.RoleKetuaKelas, NIM: "111"}), ","); got != "draf" {
+		t.Fatalf("ketua kelas reminders expected draf, got %q", got)
+	}
+	if got := reminders(usecase.StudentAffairsViewer{Role: model.RoleKetuaKelas, NIM: "222"}); len(got) != 0 {
+		t.Fatalf("ketua kelas lain tidak boleh menerima pengingat, got %v", got)
 	}
 }
 

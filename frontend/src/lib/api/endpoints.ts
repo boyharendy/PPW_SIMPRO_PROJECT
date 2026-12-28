@@ -54,6 +54,7 @@ export const API_ENDPOINTS = {
     CLASS_UPDATE: (id: string) => `/perwalian/kelas/${id}`,
     CLASS_VERIFY: (id: string) => `/perwalian/kelas/${id}/verify`,
     CLASS_ASSIGN_ADVISOR: (id: string) => `/perwalian/kelas/${id}/dosen-wali`,
+    CLASS_REMINDER: (id: string) => `/perwalian/kelas/${id}/pengingat`,
     SESSION_LIST: '/perwalian/sesi',
     SESSION_CREATE: '/perwalian/sesi',
     RECAP: '/perwalian/recap',

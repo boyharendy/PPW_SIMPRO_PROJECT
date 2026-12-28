@@ -83,7 +83,7 @@ export default function UkmListPage() {
         if (!active) return;
         setAccountPembina(
           (res.data || [])
-            .filter((u) => u.is_active !== false && (u.roles || []).some((r) => r === 'DOSEN_PEMBINA' || r === 'DOSEN_PEMBINA_UKM'))
+            .filter((u) => u.is_active !== false && (u.roles || []).includes('DOSEN_PEMBINA'))
             .map((u) => ({ id: u.id, nama: u.nama_lengkap })),
         );
       })
@@ -221,8 +221,7 @@ export default function UkmListPage() {
   const canAddDirectory = currentRole === 'ADMIN_PRODI' || currentRole === 'KAPRODI';
   const canManageUkm =
     canAddDirectory ||
-    currentRole === 'DOSEN_PEMBINA' ||
-    currentRole === 'DOSEN_PEMBINA_UKM';
+    currentRole === 'DOSEN_PEMBINA';
   // Dosen Pembina hanya boleh mengubah data UKM yang ia bina.
   const canEditUkm = (row: UkmDirectory) =>
     canAddDirectory || (canManageUkm && Boolean(row.dosen_pembina_id) && row.dosen_pembina_id === user?.id);

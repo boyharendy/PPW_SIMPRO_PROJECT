@@ -35,7 +35,6 @@ export default function RekapUkmPage() {
   const isAllowed =
     currentRole === 'ADMIN_PRODI' ||
     currentRole === 'DOSEN_PEMBINA' ||
-    currentRole === 'DOSEN_PEMBINA_UKM' ||
     currentRole === 'KAPRODI';
 
   useEffect(() => {

@@ -36,8 +36,12 @@ type ClassPerwalianReport struct {
 	Status                 string                      `json:"status"` // BELUM | DRAF | TERKIRIM | TERVERIFIKASI
 	CatatanVerifikasiDosen *string                     `json:"catatan_verifikasi_dosen,omitempty"`
 	DiverifikasiAt         *time.Time                  `json:"diverifikasi_at,omitempty"`
-	CreatedAt              time.Time                   `json:"created_at"`
-	UpdatedAt              time.Time                   `json:"updated_at"`
+	// Pengingat terakhir dari Kaprodi/Dosen Wali selama laporan belum terverifikasi.
+	PengingatTerakhirAt *time.Time `json:"pengingat_terakhir_at,omitempty"`
+	PengingatOleh       *string    `json:"pengingat_oleh,omitempty"`
+	JumlahPengingat     int        `json:"jumlah_pengingat"`
+	CreatedAt           time.Time  `json:"created_at"`
+	UpdatedAt           time.Time  `json:"updated_at"`
 }
 
 type AdvisorSessionNote struct {

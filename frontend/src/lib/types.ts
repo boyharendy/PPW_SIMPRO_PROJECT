@@ -21,11 +21,7 @@ export type Role =
   | 'KOORD_KP'
   | 'KOORD_TA'
   | 'KOORD_MAGANG'
-  | 'MITRA_EKSTERNAL'
-  // Sub-peran penugasan fitur kemahasiswaan
-  | 'DOSEN_PENCATAT_PELANGGARAN'
-  | 'DOSEN_PEMBINA_UKM'
-  | 'HIMPUNAN';
+  | 'MITRA_EKSTERNAL';
 
 const ALIAS_ROLES: readonly Role[] = [
   'KOORDINATOR_KP', 'KOORDINATOR_PSI', 'KOORDINATOR_PDLK', 'PETUGAS_KEKERASAN', 'HIMPUNAN',
@@ -781,6 +777,10 @@ export interface AttentionStudent {
 }
 
 export interface ClassPerwalianReport {
+  /** Pengingat terakhir dari Kaprodi/Dosen Wali (tersimpan di server). */
+  pengingat_terakhir_at?: string;
+  pengingat_oleh?: string;
+  jumlah_pengingat?: number;
   id: string;
   kelas: string;
   angkatan: number;

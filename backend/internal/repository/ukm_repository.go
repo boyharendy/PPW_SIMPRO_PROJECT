@@ -225,7 +225,7 @@ func NewMemoryUkmRepository() UkmRepository {
 				UkmID:               "ukm-1",
 				UkmNama:             "Cyber Security & Forensic Community (CSFC)",
 				MahasiswaNIM:        "2211521010",
-				MahasiswaNama:       "Muhammad Rizky Pratama",
+				MahasiswaNama:       "Rian Pratama",
 				Angkatan:            2022,
 				Jabatan:             "ANGGOTA",
 				PeriodeKepengurusan: "2024/2025",

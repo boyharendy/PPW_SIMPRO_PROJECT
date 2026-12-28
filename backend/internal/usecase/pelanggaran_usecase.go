@@ -9,13 +9,13 @@ import (
 )
 
 type PelanggaranUsecase interface {
-	GetViolations(nim, status string) ([]*model.StudentViolation, error)
+	GetViolations(nim, status string, actor ViolationActor) ([]*model.StudentViolation, error)
 	CreateViolation(v *model.StudentViolation) (*model.StudentViolation, error)
-	GetSanctionLogs(violationID, nim, status string) ([]*model.SanctionActivityLog, error)
+	GetSanctionLogs(violationID, nim, status string, actor ViolationActor) ([]*model.SanctionActivityLog, error)
 	// CreateSanctionLog menerima ownerNIM (NIM mahasiswa yang login, kosong
 	// untuk dosen) agar mahasiswa hanya bisa melapor untuk pelanggarannya sendiri.
-	CreateSanctionLog(log *model.SanctionActivityLog, ownerNIM string) (*model.SanctionActivityLog, error)
-	VerifySanctionLog(id string, req *model.VerifySanctionRequest) (*model.SanctionActivityLog, error)
+	CreateSanctionLog(log *model.SanctionActivityLog, ownerNIM string, actor ViolationActor) (*model.SanctionActivityLog, error)
+	VerifySanctionLog(id string, req *model.VerifySanctionRequest, actor ViolationActor) (*model.SanctionActivityLog, error)
 	GetRetentionLogs() ([]*model.ViolationRetentionLog, error)
 	PurgeInactiveStudent(req *model.RetentionPurgeRequest) (*model.ViolationRetentionLog, error)
 }
@@ -28,8 +28,88 @@ func NewPelanggaranUsecase(repo repository.PelanggaranRepository) PelanggaranUse
 	return &pelanggaranUsecase{repo: repo}
 }
 
-func (u *pelanggaranUsecase) GetViolations(nim, status string) ([]*model.StudentViolation, error) {
-	return u.repo.FindAllViolations(nim, status)
+// ViolationActor adalah pengguna yang sedang mengakses data pelanggaran.
+type ViolationActor struct {
+	Role   model.Role
+	UserID string
+}
+
+func sameLecturer(id *string, userID string) bool {
+	return userID != "" && id != nil && strings.TrimSpace(*id) == userID
+}
+
+// CanSeeViolation: fail-closed — Dosen Pencatat, Dosen Wali, dan Dosen Verifikator
+// hanya melihat kasus yang mencantumkan akunnya. Kaprodi melihat semua; mahasiswa
+// sudah dibatasi ke NIM-nya sendiri oleh handler.
+func CanSeeViolation(v *model.StudentViolation, a ViolationActor) bool {
+	switch a.Role {
+	case model.RoleKaprodi, model.RoleMahasiswa:
+		return true
+	case model.RoleDosen:
+		return sameLecturer(v.DosenPencatatID, a.UserID)
+	case model.RoleDosenWali:
+		return sameLecturer(v.DosenWaliID, a.UserID)
+	case model.RoleDosenVerifikator:
+		return sameLecturer(v.DosenVerifikatorID, a.UserID)
+	}
+	return false
+}
+
+// canVerifySanction: hanya Kaprodi, atau Dosen Verifikator / Dosen Wali yang
+// ditetapkan pada kasus tersebut.
+func canVerifySanction(v *model.StudentViolation, a ViolationActor) bool {
+	switch a.Role {
+	case model.RoleKaprodi:
+		return true
+	case model.RoleDosenVerifikator, model.RoleDosenWali:
+		return CanSeeViolation(v, a)
+	}
+	return false
+}
+
+// visibleViolations mengembalikan id kasus yang boleh dilihat dosen (nil = tidak dibatasi).
+func (u *pelanggaranUsecase) visibleViolations(a ViolationActor) (map[string]bool, error) {
+	if a.Role == model.RoleKaprodi || a.Role == model.RoleMahasiswa {
+		return nil, nil
+	}
+	list, err := u.repo.FindAllViolations("", "")
+	if err != nil {
+		return nil, err
+	}
+	visible := make(map[string]bool, len(list))
+	for _, v := range list {
+		if CanSeeViolation(v, a) {
+			visible[v.ID] = true
+		}
+	}
+	return visible, nil
+}
+
+func (u *pelanggaranUsecase) findViolation(id string) (*model.StudentViolation, error) {
+	violations, err := u.repo.FindAllViolations("", "")
+	if err != nil {
+		return nil, err
+	}
+	for _, v := range violations {
+		if v.ID == id {
+			return v, nil
+		}
+	}
+	return nil, notFound("data pelanggaran tidak ditemukan")
+}
+
+func (u *pelanggaranUsecase) GetViolations(nim, status string, actor ViolationActor) ([]*model.StudentViolation, error) {
+	list, err := u.repo.FindAllViolations(nim, status)
+	if err != nil {
+		return nil, err
+	}
+	out := make([]*model.StudentViolation, 0, len(list))
+	for _, v := range list {
+		if CanSeeViolation(v, actor) {
+			out = append(out, v)
+		}
+	}
+	return out, nil
 }
 
 func (u *pelanggaranUsecase) CreateViolation(v *model.StudentViolation) (*model.StudentViolation, error) {
@@ -42,30 +122,43 @@ func (u *pelanggaranUsecase) CreateViolation(v *model.StudentViolation) (*model.
 	return u.repo.CreateViolation(v)
 }
 
-func (u *pelanggaranUsecase) GetSanctionLogs(violationID, nim, status string) ([]*model.SanctionActivityLog, error) {
-	return u.repo.FindAllSanctionLogs(violationID, nim, status)
-}
-
-func (u *pelanggaranUsecase) CreateSanctionLog(log *model.SanctionActivityLog, ownerNIM string) (*model.SanctionActivityLog, error) {
-	if strings.TrimSpace(log.ViolationID) == "" || log.DurasiJam <= 0 || strings.TrimSpace(log.Lokasi) == "" {
-		return nil, errors.New("violation_id, durasi jam (> 0), dan lokasi pelaksanaan wajib diisi")
-	}
-	violations, err := u.repo.FindAllViolations("", "")
+func (u *pelanggaranUsecase) GetSanctionLogs(violationID, nim, status string, actor ViolationActor) ([]*model.SanctionActivityLog, error) {
+	logs, err := u.repo.FindAllSanctionLogs(violationID, nim, status)
 	if err != nil {
 		return nil, err
 	}
-	var violation *model.StudentViolation
-	for _, v := range violations {
-		if v.ID == log.ViolationID {
-			violation = v
-			break
+	visible, err := u.visibleViolations(actor)
+	if err != nil || visible == nil {
+		return logs, err
+	}
+	out := make([]*model.SanctionActivityLog, 0, len(logs))
+	for _, l := range logs {
+		if visible[l.ViolationID] {
+			out = append(out, l)
 		}
 	}
-	if violation == nil {
-		return nil, notFound("data pelanggaran tidak ditemukan")
+	return out, nil
+}
+
+func (u *pelanggaranUsecase) CreateSanctionLog(log *model.SanctionActivityLog, ownerNIM string, actor ViolationActor) (*model.SanctionActivityLog, error) {
+	if strings.TrimSpace(log.ViolationID) == "" || log.DurasiJam <= 0 || strings.TrimSpace(log.Lokasi) == "" {
+		return nil, errors.New("violation_id, durasi jam (> 0), dan lokasi pelaksanaan wajib diisi")
+	}
+	if log.BuktiURL == nil || strings.TrimSpace(*log.BuktiURL) == "" {
+		return nil, errors.New("bukti pelaksanaan sanksi wajib dilampirkan")
+	}
+	if err := checkEvidence(log.BuktiURL, "bukti pelaksanaan sanksi"); err != nil {
+		return nil, err
+	}
+	violation, err := u.findViolation(log.ViolationID)
+	if err != nil {
+		return nil, err
 	}
 	if ownerNIM != "" && violation.MahasiswaNIM != ownerNIM {
 		return nil, accessDenied("data pelanggaran ini bukan milik Anda")
+	}
+	if !CanSeeViolation(violation, actor) {
+		return nil, accessDenied("kasus pelanggaran ini tidak ditugaskan kepada Anda")
 	}
 	if violation.StatusSanksi == "SELESAI" {
 		return nil, invalidState("jam sanksi untuk pelanggaran ini sudah terpenuhi")
@@ -77,7 +170,7 @@ func (u *pelanggaranUsecase) CreateSanctionLog(log *model.SanctionActivityLog, o
 	return u.repo.CreateSanctionLog(log)
 }
 
-func (u *pelanggaranUsecase) VerifySanctionLog(id string, req *model.VerifySanctionRequest) (*model.SanctionActivityLog, error) {
+func (u *pelanggaranUsecase) VerifySanctionLog(id string, req *model.VerifySanctionRequest, actor ViolationActor) (*model.SanctionActivityLog, error) {
 	status := strings.ToUpper(strings.TrimSpace(req.Status))
 	if status != "TERVERIFIKASI" && status != "DITOLAK" {
 		return nil, errors.New("status verifikasi sanksi harus TERVERIFIKASI atau DITOLAK")
@@ -98,6 +191,13 @@ func (u *pelanggaranUsecase) VerifySanctionLog(id string, req *model.VerifySanct
 	}
 	if existing == nil {
 		return nil, notFound("log pelaksanaan sanksi tidak ditemukan")
+	}
+	violation, err := u.findViolation(existing.ViolationID)
+	if err != nil {
+		return nil, err
+	}
+	if !canVerifySanction(violation, actor) {
+		return nil, accessDenied("Anda bukan dosen yang ditugaskan memverifikasi kasus ini")
 	}
 	if existing.Status != "MENUNGGU" {
 		return nil, invalidState("hanya log berstatus MENUNGGU yang dapat diverifikasi")

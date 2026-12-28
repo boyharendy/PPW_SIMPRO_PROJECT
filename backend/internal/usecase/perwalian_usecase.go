@@ -3,6 +3,7 @@ package usecase
 import (
 	"errors"
 	"strings"
+	"time"
 
 	"simpro-backend/internal/model"
 	"simpro-backend/internal/repository"
@@ -20,6 +21,9 @@ type PerwalianUsecase interface {
 	VerifyClassReport(id, keputusan, catatan, dosenWaliID, dosenWaliNama string) (*model.ClassPerwalianReport, error)
 	// AssignDosenWali menetapkan Dosen Wali penanggung jawab laporan kelas (khusus Kaprodi).
 	AssignDosenWali(id, dosenWaliID, dosenWaliNama string) (*model.ClassPerwalianReport, error)
+	// SendReminder mencatat pengingat dari Kaprodi atau Dosen Wali penanggung jawab
+	// (dosenWaliID diisi untuk Dosen Wali, fail-closed) untuk laporan yang belum terverifikasi.
+	SendReminder(id, dosenWaliID, oleh string) (*model.ClassPerwalianReport, error)
 	GetAdvisorSessions(kelas, status string) ([]*model.AdvisorSessionNote, error)
 	CreateAdvisorSession(session *model.AdvisorSessionNote) (*model.AdvisorSessionNote, error)
 	// GetRecap merangkum satu periode (semester + tahun akademik); kosong = semua periode.
@@ -58,6 +62,7 @@ func (u *perwalianUsecase) CreateClassReport(report *model.ClassPerwalianReport)
 	}
 	report.Status = status
 	report.CatatanVerifikasiDosen = nil
+	report.PengingatTerakhirAt, report.PengingatOleh, report.JumlahPengingat = nil, nil, 0
 	report.DiverifikasiAt = nil
 	return u.repo.CreateClassReport(report)
 }
@@ -188,6 +193,26 @@ func (u *perwalianUsecase) VerifyClassReport(id, keputusan, catatan, dosenWaliID
 		ownerName = strings.TrimSpace(dosenWaliNama)
 	}
 	return u.repo.DecideClassReport(id, status, strings.TrimSpace(catatan), owner, ownerName)
+}
+
+func (u *perwalianUsecase) SendReminder(id, dosenWaliID, oleh string) (*model.ClassPerwalianReport, error) {
+	existing, err := u.repo.FindClassReportByID(id)
+	if err != nil {
+		return nil, err
+	}
+	if existing == nil {
+		return nil, notFound("laporan perwalian kelas tidak ditemukan")
+	}
+	if dosenWaliID != "" && !CanDosenWaliHandle(existing, dosenWaliID) {
+		return nil, accessDenied("laporan kelas ini tidak ditugaskan kepada Anda")
+	}
+	if existing.Status == "TERVERIFIKASI" {
+		return nil, invalidState("laporan sudah terverifikasi, pengingat tidak diperlukan")
+	}
+	if oleh = strings.TrimSpace(oleh); oleh == "" {
+		oleh = "Pengelola perwalian"
+	}
+	return u.repo.RecordReminder(id, oleh, existing.JumlahPengingat+1, time.Now())
 }
 
 func (u *perwalianUsecase) AssignDosenWali(id, dosenWaliID, dosenWaliNama string) (*model.ClassPerwalianReport, error) {

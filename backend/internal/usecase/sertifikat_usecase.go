@@ -105,7 +105,7 @@ func validateCertificateInput(cert *model.StudentCertificate) error {
 	if cert.Status == "MENUNGGU" && (cert.BerkasURL == nil || strings.TrimSpace(*cert.BerkasURL) == "") {
 		return errors.New("unggah berkas sertifikat sebelum mengajukan verifikasi")
 	}
-	return nil
+	return checkEvidence(cert.BerkasURL, "sertifikat")
 }
 
 func (u *sertifikatUsecase) VerifyCertificate(id string, req *model.VerifyCertificateRequest) (*model.StudentCertificate, error) {

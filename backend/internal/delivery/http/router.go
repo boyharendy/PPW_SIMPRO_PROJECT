@@ -403,18 +403,22 @@ func SetupRouter(params RouterParams) *gin.Engine {
 		if affairsAudit == nil {
 			affairsAudit = params.AuditSink
 		}
+		// Modul 1-6 mengirim lampiran sebagai data URL di JSON: satu berkas 2 MB
+		// menjadi sekitar 2,7 MB, ditambah isian form.
+		affairsBody := middleware.LimitBody(4 << 20)
 
 		// Laporan Perwalian (Protected)
 		if params.PerwalianHandler != nil {
 			perwalian := api.Group("/perwalian")
 			perwalian.Use(middleware.AuthMiddleware(params.AuthHandler.Authenticate), resolveStudent)
-			perwalian.Use(middleware.AuditTrail("perwalian", affairsAudit))
+			perwalian.Use(affairsBody, middleware.AuditTrail("perwalian", affairsAudit))
 			{
 				perwalian.GET("/kelas", allow(model.RoleKetuaKelas, model.RoleDosenWali, model.RoleKaprodi), params.PerwalianHandler.GetClassReports)
 				perwalian.POST("/kelas", allow(model.RoleKetuaKelas), params.PerwalianHandler.CreateClassReport)
 				perwalian.PUT("/kelas/:id", allow(model.RoleKetuaKelas), params.PerwalianHandler.UpdateClassReport)
 				perwalian.PATCH("/kelas/:id/verify", allow(model.RoleDosenWali), resolveActor, params.PerwalianHandler.VerifyClassReport)
 				perwalian.PATCH("/kelas/:id/dosen-wali", allow(model.RoleKaprodi), params.PerwalianHandler.AssignDosenWali)
+				perwalian.POST("/kelas/:id/pengingat", allow(model.RoleKaprodi, model.RoleDosenWali), resolveActor, params.PerwalianHandler.SendReminder)
 				perwalian.GET("/sesi", allow(model.RoleDosenWali, model.RoleKaprodi), params.PerwalianHandler.GetAdvisorSessions)
 				perwalian.POST("/sesi", allow(model.RoleDosenWali), resolveActor, params.PerwalianHandler.CreateAdvisorSession)
 				perwalian.GET("/recap", allow(model.RoleKaprodi), params.PerwalianHandler.GetRecap)
@@ -425,7 +429,7 @@ func SetupRouter(params RouterParams) *gin.Engine {
 		if params.BeasiswaHandler != nil {
 			beasiswa := api.Group("/beasiswa")
 			beasiswa.Use(middleware.AuthMiddleware(params.AuthHandler.Authenticate), resolveStudent)
-			beasiswa.Use(middleware.AuditTrail("beasiswa", affairsAudit))
+			beasiswa.Use(affairsBody, middleware.AuditTrail("beasiswa", affairsAudit))
 			{
 				beasiswa.GET("/recipients", allow(model.RoleMahasiswa, model.RoleAdminProdi, model.RoleKaprodi, model.RoleDosenVerifikator), params.BeasiswaHandler.GetRecipients)
 				beasiswa.POST("/recipients", allow(model.RoleAdminProdi), params.BeasiswaHandler.CreateRecipient)
@@ -447,7 +451,7 @@ func SetupRouter(params RouterParams) *gin.Engine {
 				middleware.DenyRoleWithMessage(model.RoleAdminProdi, "Akses ditolak: Admin Prodi tidak diperbolehkan mengakses data pelanggaran mahasiswa"),
 				resolveStudent,
 			)
-			pelanggaran.Use(middleware.AuditTrail("pelanggaran", params.AuditSink))
+			pelanggaran.Use(affairsBody, middleware.AuditTrail("pelanggaran", params.AuditSink))
 			{
 				pelanggaran.GET("", allow(model.RoleKaprodi, model.RoleDosen, model.RoleDosenWali, model.RoleDosenVerifikator, model.RoleMahasiswa), params.PelanggaranHandler.GetViolations)
 				pelanggaran.POST("", allow(model.RoleKaprodi, model.RoleDosen, model.RoleDosenWali, model.RoleDosenVerifikator), params.PelanggaranHandler.CreateViolation)
@@ -464,7 +468,7 @@ func SetupRouter(params RouterParams) *gin.Engine {
 			ukmReaders := []model.Role{model.RoleMahasiswa, model.RoleKetuaKelas, model.RoleAdminProdi, model.RoleDosenPembina, model.RoleDosen, model.RoleKaprodi}
 			ukm := api.Group("/ukm")
 			ukm.Use(middleware.AuthMiddleware(params.AuthHandler.Authenticate))
-			ukm.Use(middleware.AuditTrail("ukm", params.AuditSink))
+			ukm.Use(affairsBody, middleware.AuditTrail("ukm", params.AuditSink))
 			{
 				ukm.GET("/directories", params.UkmHandler.GetDirectories)
 				ukm.POST("/directories", allow(model.RoleAdminProdi, model.RoleKaprodi), params.UkmHandler.CreateDirectory)
@@ -482,7 +486,7 @@ func SetupRouter(params RouterParams) *gin.Engine {
 			himpunanReaders := allow(model.RolePengurusHimpunan, model.RoleHimpunan, model.RoleKaprodi)
 			himpunan := api.Group("/himpunan")
 			himpunan.Use(middleware.AuthMiddleware(params.AuthHandler.Authenticate))
-			himpunan.Use(middleware.AuditTrail("himpunan", params.AuditSink))
+			himpunan.Use(affairsBody, middleware.AuditTrail("himpunan", params.AuditSink))
 			{
 				// Pemisahan tugas: Pengurus Himpunan menyusun & mengajukan, Kaprodi
 				// hanya memverifikasi/mengesahkan (tidak mengajukan sendiri).
@@ -505,7 +509,7 @@ func SetupRouter(params RouterParams) *gin.Engine {
 		if params.SertifikatHandler != nil {
 			sertifikat := api.Group("/sertifikat")
 			sertifikat.Use(middleware.AuthMiddleware(params.AuthHandler.Authenticate), resolveStudent)
-			sertifikat.Use(middleware.AuditTrail("sertifikat", params.AuditSink))
+			sertifikat.Use(affairsBody, middleware.AuditTrail("sertifikat", params.AuditSink))
 			{
 				// Sertifikat berisi data pribadi: hanya pemilik (dibatasi ke NIM-nya),
 				// verifikator, dan pengelola prodi.

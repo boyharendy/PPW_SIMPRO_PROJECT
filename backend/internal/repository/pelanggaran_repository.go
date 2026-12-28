@@ -190,6 +190,14 @@ type memoryPelanggaranRepository struct {
 	retentionLogs []*model.ViolationRetentionLog
 }
 
+// Akun persona mode memori yang ditugaskan pada kasus contoh vio-1.
+const (
+	MemoryPelanggaranPencatatID = "a0000000-0000-0000-0000-000000000001" // Dr. Ahmad Fauzi (Kaprodi & Dosen)
+	MemoryPelanggaranDosenID    = "a0000000-0000-0000-0000-000000000004" // Ir. Hendra Wijaya (Dosen Wali & Verifikator)
+)
+
+func memoryLecturer(id string) *string { return &id }
+
 func NewMemoryPelanggaranRepository() PelanggaranRepository {
 	now := time.Now()
 	return &memoryPelanggaranRepository{
@@ -209,9 +217,12 @@ func NewMemoryPelanggaranRepository() PelanggaranRepository {
 				TotalJamSanksi:       20,
 				JamSanksiTerpenuhi:   12,
 				StatusSanksi:         "DALAM_PROSES",
+				DosenPencatatID:      memoryLecturer(MemoryPelanggaranPencatatID),
 				DosenPencatatNama:    "Dr. Ahmad Fauzi, M.T.",
-				DosenWaliNama:        "Dr. Eng. Hendra Wijaya, M.Sc.",
-				DosenVerifikatorNama: "Dr. Eng. Hendra Wijaya, M.Sc.",
+				DosenWaliID:          memoryLecturer(MemoryPelanggaranDosenID),
+				DosenWaliNama:        "Ir. Hendra Wijaya, M.Sc.",
+				DosenVerifikatorID:   memoryLecturer(MemoryPelanggaranDosenID),
+				DosenVerifikatorNama: "Ir. Hendra Wijaya, M.Sc.",
 				CreatedAt:            now,
 				UpdatedAt:            now,
 			},

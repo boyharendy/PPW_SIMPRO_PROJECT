@@ -18,6 +18,8 @@ type PerwalianRepository interface {
 	VerifyClassReport(id, catatan string) (*model.ClassPerwalianReport, error)
 	DecideClassReport(id, status, catatan string, dosenWaliID *string, dosenWaliNama string) (*model.ClassPerwalianReport, error)
 	AssignDosenWali(id, dosenWaliID, dosenWaliNama string) (*model.ClassPerwalianReport, error)
+	// RecordReminder mencatat pengingat terbaru untuk laporan kelas (jumlah = total pengingat).
+	RecordReminder(id, oleh string, jumlah int, at time.Time) (*model.ClassPerwalianReport, error)
 	FindClassReportByID(id string) (*model.ClassPerwalianReport, error)
 	UpdateClassReport(id string, report *model.ClassPerwalianReport) (*model.ClassPerwalianReport, error)
 	FindAllAdvisorSessions(kelas, status string) ([]*model.AdvisorSessionNote, error)
@@ -117,6 +119,22 @@ func (r *supabasePerwalianRepository) AssignDosenWali(id, dosenWaliID, dosenWali
 	var updated []*model.ClassPerwalianReport
 	if err := r.client.Update("laporan_perwalian_kelas", map[string]string{"id": fmt.Sprintf("eq.%s", id)}, payload, &updated); err != nil {
 		return nil, fmt.Errorf("gagal menetapkan dosen wali: %w", err)
+	}
+	if len(updated) == 0 {
+		return nil, errors.New("laporan perwalian kelas tidak ditemukan")
+	}
+	return updated[0], nil
+}
+
+func (r *supabasePerwalianRepository) RecordReminder(id, oleh string, jumlah int, at time.Time) (*model.ClassPerwalianReport, error) {
+	payload := map[string]interface{}{
+		"pengingat_terakhir_at": at.UTC().Format(time.RFC3339),
+		"pengingat_oleh":        oleh,
+		"jumlah_pengingat":      jumlah,
+	}
+	var updated []*model.ClassPerwalianReport
+	if err := r.client.Update("laporan_perwalian_kelas", map[string]string{"id": fmt.Sprintf("eq.%s", id)}, payload, &updated); err != nil {
+		return nil, fmt.Errorf("gagal mencatat pengingat perwalian: %w", err)
 	}
 	if len(updated) == 0 {
 		return nil, errors.New("laporan perwalian kelas tidak ditemukan")
@@ -241,7 +259,7 @@ func NewMemoryPerwalianRepository() PerwalianRepository {
 				Semester:               "GANJIL",
 				TahunAkademik:          "2024/2025",
 				KetuaKelasNIM:          "2211521010",
-				KetuaKelasNama:         "Muhammad Rizky Pratama",
+				KetuaKelasNama:         "Rian Pratama",
 				DosenWaliNama:          "Dr. Eng. Hendra Wijaya, M.Sc.",
 				KondisiUmum:            "Perkuliahan berjalan kondusif.",
 				KendalaAkademik:        "Beberapa mahasiswa butuh pengayaan Basis Data Lanjut.",
@@ -356,6 +374,22 @@ func (r *memoryPerwalianRepository) AssignDosenWali(id, dosenWaliID, dosenWaliNa
 			}
 			rep.UpdatedAt = time.Now()
 			return rep, nil
+		}
+	}
+	return nil, errors.New("laporan perwalian kelas tidak ditemukan")
+}
+
+func (r *memoryPerwalianRepository) RecordReminder(id, oleh string, jumlah int, at time.Time) (*model.ClassPerwalianReport, error) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	for _, rep := range r.reports {
+		if rep.ID == id {
+			when, by := at, oleh
+			rep.PengingatTerakhirAt = &when
+			rep.PengingatOleh = &by
+			rep.JumlahPengingat = jumlah
+			copied := *rep
+			return &copied, nil
 		}
 	}
 	return nil, errors.New("laporan perwalian kelas tidak ditemukan")

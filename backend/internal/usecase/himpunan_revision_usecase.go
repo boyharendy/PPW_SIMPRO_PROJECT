@@ -22,6 +22,9 @@ func (u *himpunanUsecase) ReviseProposal(id string, req *model.ReviseHimpunanReq
 	if req.TotalAnggaranProposal != nil && *req.TotalAnggaranProposal <= 0 {
 		return nil, errors.New("total anggaran proposal harus lebih besar dari 0")
 	}
+	if err := checkEvidence(req.BerkasProposalURL, "naskah proposal"); err != nil {
+		return nil, err
+	}
 	return u.repo.ReviseProposal(id, req)
 }
 
@@ -42,6 +45,9 @@ func (u *himpunanUsecase) ReviseLpj(id string, req *model.ReviseHimpunanRequest)
 	}
 	if req.TotalDanaDiterima != nil && *req.TotalDanaDiterima < 0 {
 		return nil, errors.New("total dana diterima tidak boleh negatif")
+	}
+	if err := checkEvidence(req.BerkasLpjURL, "LPJ"); err != nil {
+		return nil, err
 	}
 	return u.repo.ReviseLpj(id, req)
 }

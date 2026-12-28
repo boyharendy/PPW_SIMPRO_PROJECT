@@ -417,13 +417,14 @@ export default function PencatatanJamKaryaPage() {
       )}
 
       {/* Peringatan dini: jam terverifikasi masih di bawah 50% kewajiban */}
-      {recipient && recipient.status === 'AKTIF' && recipient.is_berisiko && (
+      {/* Dihitung dari log yang sama dengan kartu ringkasan agar angkanya selalu cocok. */}
+      {recipient && recipient.status === 'AKTIF' && totalVerified < kewajibanJam * 0.5 && (
         <div className="flex items-start gap-3 rounded-xl border border-rose-200 bg-rose-50 p-4 text-rose-900">
           <AlertCircle className="h-5 w-5 shrink-0 text-rose-600" />
           <div className="text-xs sm:text-sm">
             <p className="font-semibold">Peringatan: jam karya Anda masih di bawah 50% kewajiban.</p>
             <p className="mt-0.5 text-rose-800">
-              Baru {recipient.jam_terverifikasi} dari {recipient.kewajiban_jam} jam yang terverifikasi. Segera catat kegiatan agar status beasiswa tetap aman.
+              Baru {totalVerified} dari {kewajibanJam} jam yang terverifikasi. Segera catat kegiatan agar status beasiswa tetap aman.
             </p>
           </div>
         </div>

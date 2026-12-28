@@ -70,8 +70,8 @@ export function dashboardAccess(role: Role) {
   return {
     perwalian: has(role, ['KETUA_KELAS', 'DOSEN_WALI', 'KAPRODI', 'ADMIN_PRODI']),
     beasiswa: has(role, ['ADMIN_PRODI', 'KAPRODI', 'DOSEN_VERIFIKATOR', 'MAHASISWA']),
-    pelanggaran: has(role, ['KAPRODI', 'DOSEN', 'DOSEN_WALI', 'DOSEN_VERIFIKATOR', 'DOSEN_PENCATAT_PELANGGARAN', 'MAHASISWA']),
-    ukm: has(role, ['ADMIN_PRODI', 'DOSEN_PEMBINA', 'DOSEN_PEMBINA_UKM', 'DOSEN', 'MAHASISWA', 'KAPRODI']),
+    pelanggaran: has(role, ['KAPRODI', 'DOSEN', 'DOSEN_WALI', 'DOSEN_VERIFIKATOR', 'MAHASISWA']),
+    ukm: has(role, ['ADMIN_PRODI', 'DOSEN_PEMBINA', 'DOSEN', 'MAHASISWA', 'KAPRODI']),
     himpunan: has(role, ['PENGURUS_HIMPUNAN', 'HIMPUNAN', 'KAPRODI']),
     sertifikat: has(role, ['MAHASISWA', 'DOSEN', 'KAPRODI', 'ADMIN_PRODI', 'DOSEN_VERIFIKATOR', 'DOSEN_WALI']),
   };
@@ -83,7 +83,7 @@ export function dashboardVerifier(role: Role) {
     perwalian: role === 'DOSEN_WALI',
     workLogs: has(role, ['DOSEN_VERIFIKATOR', 'KAPRODI']),
     sanctions: has(role, ['DOSEN_VERIFIKATOR', 'DOSEN_WALI', 'KAPRODI']),
-    memberships: has(role, ['DOSEN_PEMBINA', 'DOSEN_PEMBINA_UKM', 'KAPRODI']),
+    memberships: has(role, ['DOSEN_PEMBINA', 'KAPRODI']),
     himpunan: role === 'KAPRODI',
     certificates: has(role, ['DOSEN_VERIFIKATOR', 'DOSEN_WALI', 'DOSEN', 'KAPRODI']),
   };
@@ -116,7 +116,7 @@ function scopeDemo(data: DashboardData, role: Role, userId: string): DashboardDa
       ),
     };
   }
-  if (role === 'DOSEN_PEMBINA' || role === 'DOSEN_PEMBINA_UKM') {
+  if (role === 'DOSEN_PEMBINA') {
     const ownUkm = new Set(data.ukms.filter((u) => u.dosen_pembina_id === userId).map((u) => u.id));
     return { ...data, memberships: data.memberships.filter((m) => ownUkm.has(m.ukm_id)) };
   }

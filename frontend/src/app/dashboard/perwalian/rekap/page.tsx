@@ -121,16 +121,12 @@ export default function RekapPerwalianPage() {
     new Set([selectedSemester, ...classReports.map(periodKey)].filter(Boolean))
   ).sort().reverse();
   const angkatanOptions = Array.from(new Set(periodReports.map((r) => r.angkatan))).sort();
-  const [loading, setLoading] = useState(true);
 
   const [loadError, setLoadError] = useState<string | null>(null);
 
   useEffect(() => {
     let active = true;
-    if (!canAccessRecap) {
-      setLoading(false);
-      return;
-    }
+    if (!canAccessRecap) return;
     Promise.all([perwalianService.getClassReports(undefined, demoActor), perwalianService.getAdvisorSessions(undefined, demoActor)])
       .then(([reportsRes, sessionsRes]) => {
         if (!active) return;
@@ -140,9 +136,6 @@ export default function RekapPerwalianPage() {
       })
       .catch((err) => {
         if (active) setLoadError(`Gagal memuat data rekap perwalian: ${getErrorMessage(err)}`);
-      })
-      .finally(() => {
-        if (active) setLoading(false);
       });
     return () => {
       active = false;

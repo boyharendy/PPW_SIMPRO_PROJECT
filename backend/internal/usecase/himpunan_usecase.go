@@ -57,6 +57,9 @@ func (u *himpunanUsecase) CreateProposal(p *model.HimpunanProposal) (*model.Himp
 	if !hasFile(p.BerkasProposalURL) {
 		return nil, errors.New("unggah berkas naskah proposal sebelum mengajukan")
 	}
+	if err := checkEvidence(p.BerkasProposalURL, "naskah proposal"); err != nil {
+		return nil, err
+	}
 	created, err := u.repo.CreateProposal(p)
 	if err != nil {
 		return nil, err
@@ -113,6 +116,9 @@ func (u *himpunanUsecase) CreateLpj(l *model.HimpunanLpj) (*model.HimpunanLpj, e
 	}
 	if !hasFile(l.BerkasLpjURL) {
 		return nil, errors.New("unggah berkas LPJ sebelum mengajukan")
+	}
+	if err := checkEvidence(l.BerkasLpjURL, "LPJ"); err != nil {
+		return nil, err
 	}
 	created, err := u.repo.CreateLpj(l)
 	if err != nil {

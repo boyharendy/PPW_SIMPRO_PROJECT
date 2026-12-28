@@ -218,7 +218,7 @@ func NewMemorySertifikatRepository() SertifikatRepository {
 			{
 				ID:               "cert-1",
 				MahasiswaNIM:     "2211521010",
-				MahasiswaNama:    "Muhammad Rizky Pratama",
+				MahasiswaNama:    "Rian Pratama",
 				Angkatan:         2022,
 				Kategori:         "BAHASA",
 				JenisSertifikasi: "TOEFL ITP",

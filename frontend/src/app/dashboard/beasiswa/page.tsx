@@ -52,7 +52,6 @@ export default function BeasiswaListPage() {
     [currentRole, user?.id]
   );
   const [recipients, setRecipients] = useState<ScholarshipRecipient[]>([]);
-  const [loading, setLoading] = useState(true);
   const [selectedRecipient, setSelectedRecipient] = useState<ScholarshipRecipient | null>(null);
   const [showAddModal, setShowAddModal] = useState(false);
   const [selectedStatus, setSelectedStatus] = useState<string>('ALL');
@@ -78,10 +77,7 @@ export default function BeasiswaListPage() {
 
   useEffect(() => {
     let active = true;
-    if (!canAccessPage) {
-      setLoading(false);
-      return;
-    }
+    if (!canAccessPage) return;
     beasiswaService
       .getRecipients(undefined, demoActor)
       .then((res) => {
@@ -91,9 +87,6 @@ export default function BeasiswaListPage() {
       })
       .catch((err) => {
         if (active) setLoadError(`Gagal memuat data penerima beasiswa: ${getErrorMessage(err)}`);
-      })
-      .finally(() => {
-        if (active) setLoading(false);
       });
     return () => {
       active = false;

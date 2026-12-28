@@ -114,7 +114,7 @@ export const NAV_ITEMS: NavItem[] = [
     title: 'Data Pelanggaran',
     href: '/dashboard/pelanggaran',
     icon: 'ShieldAlert',
-    roles: ['KAPRODI', 'DOSEN_WALI', 'DOSEN', 'DOSEN_VERIFIKATOR', 'DOSEN_PENCATAT_PELANGGARAN'],
+    roles: ['KAPRODI', 'DOSEN_WALI', 'DOSEN', 'DOSEN_VERIFIKATOR'],
     category: 'Pelanggaran & Sanksi',
   },
   {
@@ -144,21 +144,21 @@ export const NAV_ITEMS: NavItem[] = [
     title: 'Direktori UKM',
     href: '/dashboard/ukm',
     icon: 'Compass',
-    roles: ['ADMIN_PRODI', 'DOSEN_PEMBINA', 'DOSEN_PEMBINA_UKM', 'DOSEN', 'MAHASISWA', 'KAPRODI'],
+    roles: ['ADMIN_PRODI', 'DOSEN_PEMBINA', 'DOSEN', 'MAHASISWA', 'KAPRODI'],
     category: 'Unit Kegiatan Mahasiswa',
   },
   {
     title: 'Keanggotaan UKM',
     href: '/dashboard/ukm/keanggotaan',
     icon: 'Users',
-    roles: ['MAHASISWA', 'DOSEN_PEMBINA', 'DOSEN_PEMBINA_UKM', 'DOSEN', 'ADMIN_PRODI', 'KAPRODI'],
+    roles: ['MAHASISWA', 'DOSEN_PEMBINA', 'DOSEN', 'ADMIN_PRODI', 'KAPRODI'],
     category: 'Unit Kegiatan Mahasiswa',
   },
   {
     title: 'Rekap Partisipasi UKM',
     href: '/dashboard/ukm/rekap',
     icon: 'PieChart',
-    roles: ['ADMIN_PRODI', 'DOSEN_PEMBINA', 'DOSEN_PEMBINA_UKM', 'KAPRODI'],
+    roles: ['ADMIN_PRODI', 'DOSEN_PEMBINA', 'KAPRODI'],
     category: 'Unit Kegiatan Mahasiswa',
   },
 

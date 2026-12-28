@@ -9,6 +9,8 @@ import StatCard from '@/components/ui/StatCard';
 import Modal from '@/components/ui/Modal';
 import { useApp, useUser } from '@/lib/context';
 import { pelanggaranService } from '@/lib/api';
+import { referenceService } from '@/lib/api/services/reference.service';
+import type { EligibleLecturerOption } from '@/lib/publication-verifiers';
 import { getErrorMessage } from '@/lib/api/demo-mode';
 import { todayISO } from '@/lib/period-scope';
 import { DEMO_STUDENT } from '@/lib/demo-identity';
@@ -70,25 +72,43 @@ export default function PelanggaranListPage() {
   const [uraian, setUraian] = useState('');
   const [dasarKeputusan, setDasarKeputusan] = useState('');
   const [jamSanksi, setJamSanksi] = useState('15');
-  const [dosenVerifikator, setDosenVerifikator] = useState('');
+  // Dosen verifikator & dosen wali dipilih dari akun dosen: hanya akun yang ditetapkan
+  // (dan Kaprodi) yang dapat melihat kasus serta memverifikasi pelaksanaan sanksinya.
+  const [dosenVerifikatorId, setDosenVerifikatorId] = useState('');
+  const [dosenWaliId, setDosenWaliId] = useState('');
+  const [lecturers, setLecturers] = useState<EligibleLecturerOption[]>([]);
+  const [lecturerError, setLecturerError] = useState<string | null>(null);
   const [addError, setAddError] = useState<string | null>(null);
-  // Saran nama verifikator diambil dari kasus yang sudah tercatat (bukan daftar tetap).
-  const verifikatorOptions = Array.from(
-    new Set(violations.map((v) => v.dosen_verifikator_nama).filter((n): n is string => Boolean(n && n.trim()))),
-  );
 
   // Pembatasan akses: hanya mahasiswa terkait dan dosen yang berwenang menangani kasus
   const isAuthorizedLecturer =
     currentRole === 'KAPRODI' ||
     currentRole === 'DOSEN' ||
     currentRole === 'DOSEN_WALI' ||
-    currentRole === 'DOSEN_VERIFIKATOR' ||
-    currentRole === 'DOSEN_PENCATAT_PELANGGARAN';
+    currentRole === 'DOSEN_VERIFIKATOR';
 
   const isVerifier =
     currentRole === 'KAPRODI' ||
     currentRole === 'DOSEN_VERIFIKATOR' ||
     currentRole === 'DOSEN_WALI';
+
+  useEffect(() => {
+    if (!isAuthorizedLecturer) return;
+    let active = true;
+    referenceService
+      .getLecturers()
+      .then((res) => {
+        if (!active) return;
+        setLecturers(res.data);
+        setLecturerError(null);
+      })
+      .catch((err) => {
+        if (active) setLecturerError(`Daftar dosen belum dapat dimuat: ${getErrorMessage(err)}`);
+      });
+    return () => {
+      active = false;
+    };
+  }, [isAuthorizedLecturer]);
 
   useEffect(() => {
     if (!isAuthorizedLecturer && currentRole !== 'MAHASISWA') return;
@@ -151,10 +171,12 @@ export default function PelanggaranListPage() {
       setAddError('Lengkapi NIM, nama mahasiswa, judul kasus, dan nomor berita acara.');
       return;
     }
-    if (!dosenVerifikator.trim()) {
-      setAddError('Isi nama dosen verifikator yang bertanggung jawab atas sanksi ini.');
+    const verifikator = lecturers.find((l) => l.id === dosenVerifikatorId);
+    if (!verifikator) {
+      setAddError('Pilih dosen verifikator yang bertanggung jawab atas sanksi ini.');
       return;
     }
+    const dosenWali = lecturers.find((l) => l.id === dosenWaliId);
     const totalJam = parseInt(jamSanksi) || 10;
 
     // id, dosen pencatat, dan relasi dosen ditetapkan server saat login.
@@ -173,7 +195,9 @@ export default function PelanggaranListPage() {
       jam_sanksi_terpenuhi: 0,
       status_sanksi: 'DALAM_PROSES',
       dosen_pencatat_nama: user?.nama_lengkap || 'Dosen Pencatat Kasus',
-      dosen_verifikator_nama: dosenVerifikator.trim(),
+      dosen_verifikator_id: verifikator.id,
+      dosen_verifikator_nama: verifikator.nama,
+      ...(dosenWali ? { dosen_wali_id: dosenWali.id, dosen_wali_nama: dosenWali.nama } : {}),
     };
 
     try {
@@ -190,6 +214,8 @@ export default function PelanggaranListPage() {
     setJudul('');
     setUraian('');
     setDasarKeputusan('');
+    setDosenVerifikatorId('');
+    setDosenWaliId('');
   };
 
   const columns = [
@@ -525,22 +551,39 @@ export default function PelanggaranListPage() {
             </div>
           </div>
 
-          <div>
-            <label className="block text-xs font-bold text-slate-700 mb-1">Dosen Verifikator Sanksi *</label>
-            <input
-              type="text"
-              list="verifikator-sanksi-options"
-              value={dosenVerifikator}
-              onChange={(e) => setDosenVerifikator(e.target.value)}
-              placeholder="Nama dosen verifikator / dosen wali mahasiswa"
-              className="w-full rounded-lg border border-slate-300 p-2 text-xs"
-            />
-            <datalist id="verifikator-sanksi-options">
-              {verifikatorOptions.map((n) => (
-                <option key={n} value={n} />
-              ))}
-            </datalist>
-            <p className="text-[11px] text-slate-500 mt-1">Nama ini dicatat sebagai penanggung jawab. Pelaksanaan sanksi dapat diverifikasi oleh Dosen Verifikator, Dosen Wali, atau Kaprodi dari menu Verifikasi Sanksi Sosial.</p>
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+            <div>
+              <label htmlFor="pelanggaran-verifikator" className="block text-xs font-bold text-slate-700 mb-1">Dosen Verifikator Sanksi *</label>
+              <select
+                id="pelanggaran-verifikator"
+                value={dosenVerifikatorId}
+                onChange={(e) => setDosenVerifikatorId(e.target.value)}
+                className="w-full rounded-lg border border-slate-300 p-2 text-xs"
+              >
+                <option value="">Pilih dosen verifikator</option>
+                {lecturers.map((l) => (
+                  <option key={l.id} value={l.id}>{l.nama}</option>
+                ))}
+              </select>
+            </div>
+            <div>
+              <label htmlFor="pelanggaran-dosen-wali" className="block text-xs font-bold text-slate-700 mb-1">Dosen Wali Mahasiswa</label>
+              <select
+                id="pelanggaran-dosen-wali"
+                value={dosenWaliId}
+                onChange={(e) => setDosenWaliId(e.target.value)}
+                className="w-full rounded-lg border border-slate-300 p-2 text-xs"
+              >
+                <option value="">Belum ditetapkan</option>
+                {lecturers.map((l) => (
+                  <option key={l.id} value={l.id}>{l.nama}</option>
+                ))}
+              </select>
+            </div>
+            <p className="sm:col-span-2 text-[11px] text-slate-500">
+              Kasus hanya terlihat oleh Anda sebagai pencatat, dosen yang dipilih di sini, dan Kaprodi. Pelaksanaan sanksi diverifikasi oleh dosen verifikator, dosen wali, atau Kaprodi.
+            </p>
+            {lecturerError && <p className="sm:col-span-2 text-[11px] text-rose-600">{lecturerError}</p>}
           </div>
 
           <div>

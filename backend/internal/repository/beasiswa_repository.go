@@ -252,7 +252,7 @@ func NewMemoryBeasiswaRepository() BeasiswaRepository {
 			{
 				ID:                   "bea-1",
 				MahasiswaNIM:         "2211521010",
-				MahasiswaNama:        "Muhammad Rizky Pratama",
+				MahasiswaNama:        "Rian Pratama",
 				Angkatan:             2022,
 				ProgramStudi:         "Sistem Informasi",
 				JenisBeasiswa:        "KIP Kuliah Merdeka",
@@ -269,11 +269,25 @@ func NewMemoryBeasiswaRepository() BeasiswaRepository {
 			},
 		},
 		logs: []*model.WorkLog{
+			// Jam yang sudah terverifikasi sebelumnya (sesuai JamTerverifikasi 14 pada bea-1).
+			{
+				ID:                "jk-0",
+				PenerimaID:        "bea-1",
+				MahasiswaNIM:      "2211521010",
+				MahasiswaNama:     "Rian Pratama",
+				TanggalKegiatan:   "2024-10-14",
+				Kategori:          "ASISTENSI_LAB",
+				DeskripsiKegiatan: "Asisten praktikum Basis Data",
+				JumlahJam:         14,
+				Status:            "TERVERIFIKASI",
+				CreatedAt:         now,
+				UpdatedAt:         now,
+			},
 			{
 				ID:                "jk-1",
 				PenerimaID:        "bea-1",
 				MahasiswaNIM:      "2211521010",
-				MahasiswaNama:     "Muhammad Rizky Pratama",
+				MahasiswaNama:     "Rian Pratama",
 				TanggalKegiatan:   "2024-10-28",
 				Kategori:          "ADMINISTRASI_PRODI",
 				DeskripsiKegiatan: "Input data ke sistem SIMPRO",

@@ -139,10 +139,6 @@ func (u *studentAffairsDashboard) loaders(role model.Role) []func(StudentAffairs
 }
 
 // assignedTo: data tanpa penanggung jawab boleh ditangani siapa pun yang memegang perannya.
-func assignedTo(owner *string, userID string) bool {
-	return owner == nil || *owner == "" || *owner == userID
-}
-
 func noteOr(note *string, fallback string) string {
 	if note == nil {
 		return fallback
@@ -174,6 +170,11 @@ func (u *studentAffairsDashboard) classReports(v StudentAffairsViewer, p *affair
 		at, class := lastChange(r.UpdatedAt, r.CreatedAt), "Kelas "+r.Kelas+", "+r.TahunAkademik+"."
 		if v.Role == model.RoleKaprodi && (r.DosenWaliID == nil || strings.TrimSpace(*r.DosenWaliID) == "") {
 			p.add("class-unassigned", r.ID, at, notifAction, "Laporan perwalian belum ada Dosen Wali", class, link)
+		}
+		if r.PengingatTerakhirAt != nil && r.Status != "TERVERIFIKASI" &&
+			(v.Role == model.RoleDosenWali && r.Status == "TERKIRIM" || v.Role == model.RoleKetuaKelas && r.Status != "TERKIRIM") {
+			p.add("class-reminder", r.ID, *r.PengingatTerakhirAt, notifAction, "Pengingat laporan perwalian",
+				fmt.Sprintf("%s mengingatkan laporan kelas %s, %s.", noteOr(r.PengingatOleh, "Pengelola perwalian"), r.Kelas, r.TahunAkademik), link)
 		}
 		switch r.Status {
 		case "TERKIRIM":
@@ -318,8 +319,7 @@ func (u *studentAffairsDashboard) violations(v StudentAffairsViewer, p *affairsP
 	mine := map[string]bool{}
 	running := 0
 	for _, x := range list {
-		if v.Role == model.RoleDosenWali && !assignedTo(x.DosenWaliID, v.UserID) ||
-			v.Role == model.RoleDosenVerifikator && !assignedTo(x.DosenVerifikatorID, v.UserID) {
+		if !CanSeeViolation(x, ViolationActor{Role: v.Role, UserID: v.UserID}) {
 			continue
 		}
 		mine[x.ID] = true

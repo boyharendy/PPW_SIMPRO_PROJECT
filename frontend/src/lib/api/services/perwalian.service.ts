@@ -178,6 +178,28 @@ export const perwalianService = {
     });
   },
 
+  /** Pengingat dari Kaprodi/Dosen Wali untuk laporan kelas yang belum terverifikasi. */
+  sendReminder: async (id: string, actor?: PerwalianDemoActor): Promise<ApiResponse<ClassPerwalianReport>> => {
+    if (isDemoMode()) {
+      assertPerwalianRole(actor, ['KAPRODI', 'DOSEN_WALI']);
+      const current = localReports().find((r) => r.id === id);
+      if (!current) throw new Error('Laporan tidak ditemukan.');
+      if (current.status === 'TERVERIFIKASI') throw new Error('Laporan sudah terverifikasi, pengingat tidak diperlukan.');
+      const list = storageSync.update<ClassPerwalianReport>(
+        STORAGE_KEYS.PERWALIAN_REPORTS,
+        id,
+        {
+          pengingat_terakhir_at: new Date().toISOString(),
+          pengingat_oleh: 'Mode demo',
+          jumlah_pengingat: (current.jumlah_pengingat || 0) + 1,
+        },
+        mockClassPerwalianReports
+      );
+      return localResponse(list.find((r) => r.id === id) as ClassPerwalianReport, 'Mode demo: pengingat dicatat lokal');
+    }
+    return apiRequest<ClassPerwalianReport>(API_ENDPOINTS.PERWALIAN.CLASS_REMINDER(id), { method: 'POST' });
+  },
+
   /** Penetapan Dosen Wali penanggung jawab laporan kelas (khusus Kaprodi). */
   assignDosenWali: async (
     id: string,

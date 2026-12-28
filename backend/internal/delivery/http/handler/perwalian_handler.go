@@ -127,6 +127,21 @@ func (h *PerwalianHandler) VerifyClassReport(c *gin.Context) {
 	response.Success(c, http.StatusOK, msg, updated)
 }
 
+// SendReminder: Kaprodi atau Dosen Wali penanggung jawab mengingatkan kelas yang
+// laporannya belum terverifikasi. Pengingat muncul di beranda/notifikasi penerima.
+func (h *PerwalianHandler) SendReminder(c *gin.Context) {
+	dosenWaliID, _, ok := scopedUserID(c, model.RoleDosenWali)
+	if !ok {
+		return
+	}
+	updated, err := h.usecase.SendReminder(c.Param("id"), dosenWaliID, actorName(c, ""))
+	if err != nil {
+		writeUsecaseError(c, err)
+		return
+	}
+	response.Success(c, http.StatusOK, "Pengingat laporan perwalian berhasil dikirim", updated)
+}
+
 func (h *PerwalianHandler) AssignDosenWali(c *gin.Context) {
 	var req model.AssignDosenWaliRequest
 	if err := c.ShouldBindJSON(&req); err != nil {
