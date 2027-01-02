@@ -141,3 +141,49 @@ func TestRestStoreReportsRejectedKey(t *testing.T) {
 		t.Fatalf("rejected key not reported: %v", err)
 	}
 }
+
+func TestRestStoreBulkInsertAndSelectWithCount(t *testing.T) {
+	store, calls := restFixture(t, func(r *http.Request) (int, string, map[string]string) {
+		switch r.Method {
+		case http.MethodPost:
+			return 201, `[{"id":"q1"},{"id":"q2"}]`, nil
+		case http.MethodGet:
+			return 206, `[{"id":"t1"}]`, map[string]string{"Content-Range": "0-0/17"}
+		}
+		return 200, `[]`, nil
+	})
+
+	rows := []map[string]any{
+		{"id": "q1", "aspek": "A"},
+		{"id": "q2", "aspek": "B"},
+	}
+	if err := store.Insert("survey_questions", rows, nil); err != nil {
+		t.Fatalf("bulk insert failed: %v", err)
+	}
+	if len(*calls) != 1 || (*calls)[0].method != http.MethodPost || !strings.Contains((*calls)[0].prefer, "missing=default") {
+		t.Fatalf("bulk insert should send 1 POST with missing=default: %+v", *calls)
+	}
+
+	var out []map[string]string
+	total, err := database.SelectWithCount(store, "travel_orders", map[string]string{"limit": "20", "offset": "0"}, nil, &out)
+	if err != nil {
+		t.Fatalf("SelectWithCount failed: %v", err)
+	}
+	if total != 17 || len(out) != 1 {
+		t.Fatalf("SelectWithCount got total=%d len=%d", total, len(out))
+	}
+	if len(*calls) != 2 || (*calls)[1].prefer != "count=exact" {
+		t.Fatalf("SelectWithCount should use 1 GET with count=exact: %+v", *calls)
+	}
+}
+
+func TestSupabaseClientUsesPooledTransport(t *testing.T) {
+	client := database.NewSupabaseClient("https://example.supabase.co", "key")
+	tr, ok := client.HTTPClient.Transport.(*http.Transport)
+	if !ok || tr == nil {
+		t.Fatalf("expected custom *http.Transport, got %T", client.HTTPClient.Transport)
+	}
+	if tr.MaxIdleConnsPerHost < 16 || !tr.ForceAttemptHTTP2 {
+		t.Fatalf("transport not tuned for concurrent HTTPS: MaxIdleConnsPerHost=%d HTTP2=%v", tr.MaxIdleConnsPerHost, tr.ForceAttemptHTTP2)
+	}
+}

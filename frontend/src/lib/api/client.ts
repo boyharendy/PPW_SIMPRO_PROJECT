@@ -42,8 +42,62 @@ export const SESSION_ENDED_EVENT = 'simpro:session-ended';
 /** Dikirim setelah penyimpanan ke server berhasil, supaya lonceng notifikasi ikut diperbarui. */
 export const DATA_CHANGED_EVENT = 'simpro:data-changed';
 
+const GET_CACHE_TTL_MS = 20_000;
+const REF_CACHE_TTL_MS = 60_000;
+const GET_CACHE_MAX_ENTRIES = 128;
+
+interface CachedResponse {
+  data: ApiResponse<unknown>;
+  expiresAt: number;
+}
+
+const getResponseCache = new Map<string, CachedResponse>();
+const inflightGetRequests = new Map<string, Promise<ApiResponse<unknown>>>();
+
+function cloneResponse<T>(res: ApiResponse<T>): ApiResponse<T> {
+  if (typeof structuredClone === 'function') {
+    return structuredClone(res);
+  }
+  return JSON.parse(JSON.stringify(res)) as ApiResponse<T>;
+}
+
+/** Kosongkan cache respons GET di memori (dipanggil otomatis setelah mutasi atau ganti sesi/peran). */
+export function invalidateApiCache(): void {
+  getResponseCache.clear();
+  inflightGetRequests.clear();
+}
+
+function isCacheableGet(method: string | undefined, endpoint: string, options: RequestOptions): boolean {
+  const m = (method || 'GET').toUpperCase();
+  if (m !== 'GET') return false;
+  if (options.cache === 'no-store') return false;
+  if (options.params && options.params.format) return false;
+  if (
+    endpoint.startsWith('/auth/') ||
+    endpoint.startsWith('/public/') ||
+    endpoint.startsWith('/attachments') ||
+    endpoint === '/health'
+  ) {
+    return false;
+  }
+  return true;
+}
+
+function getCacheKey(endpoint: string, queryString: string): string {
+  const role = typeof window !== 'undefined' ? localStorage.getItem(TOKEN_ROLE_KEY) || '' : '';
+  const tok = typeof window !== 'undefined' ? localStorage.getItem(TOKEN_KEY) || '' : '';
+  const tokTail = tok.length > 16 ? tok.slice(-16) : tok;
+  return `${role}|${tokTail}|${endpoint}${queryString}`;
+}
+
+function getCacheTTL(endpoint: string): number {
+  return endpoint.startsWith('/ref/') ? REF_CACHE_TTL_MS : GET_CACHE_TTL_MS;
+}
+
 function announceChange(method: string | undefined, endpoint: string) {
-  if (typeof window === 'undefined' || !method || method.toUpperCase() === 'GET' || endpoint.startsWith('/auth/')) return;
+  if (!method || method.toUpperCase() === 'GET') return;
+  invalidateApiCache();
+  if (typeof window === 'undefined' || endpoint.startsWith('/auth/')) return;
   window.dispatchEvent(new Event(DATA_CHANGED_EVENT));
 }
 
@@ -86,6 +140,9 @@ export const tokenStorage = {
   },
   setTokenRole: (role: string): void => {
     if (typeof window === 'undefined') return;
+    if (localStorage.getItem(TOKEN_ROLE_KEY) !== role) {
+      invalidateApiCache();
+    }
     localStorage.setItem(TOKEN_ROLE_KEY, role);
   },
   /** Pengguna sudah menekan Keluar; halaman dasbor tertutup sampai ia masuk lagi. */
@@ -111,6 +168,7 @@ export const tokenStorage = {
     if (!remember) document.cookie = `${BROWSER_OPEN_COOKIE}; path=/; SameSite=Lax`;
   },
   clearTokens: (): void => {
+    invalidateApiCache();
     if (typeof window === 'undefined') return;
     localStorage.removeItem(LOGIN_SESSION_KEY);
     localStorage.removeItem(TOKEN_KEY);
@@ -240,6 +298,21 @@ export async function apiRequest<T = unknown>(
   const requiresAuth = options.requiresAuth !== false && normalizedEndpoint !== '/auth/refresh';
 
   const queryString = buildQueryString(options.params);
+  const cacheable = typeof window !== 'undefined' && isCacheableGet(options.method, normalizedEndpoint, options);
+  const cacheKey = cacheable ? getCacheKey(normalizedEndpoint, queryString) : '';
+
+  if (cacheable && !options._retried) {
+    const cached = getResponseCache.get(cacheKey);
+    if (cached && Date.now() < cached.expiresAt) {
+      return cloneResponse(cached.data as ApiResponse<T>);
+    }
+    const inflight = inflightGetRequests.get(cacheKey);
+    if (inflight) {
+      return cloneResponse((await inflight) as ApiResponse<T>);
+    }
+  }
+
+  const runFetch = async (): Promise<ApiResponse<T>> => {
   const url = `${resolveApiBaseUrl()}${normalizedEndpoint}${queryString}`;
 
   const headers = new Headers(options.headers || {});
@@ -329,7 +402,23 @@ export async function apiRequest<T = unknown>(
       );
     }
 
-    return json as ApiResponse<T>;
+    const parsed = json as ApiResponse<T>;
+    if (cacheable) {
+      if (getResponseCache.size >= GET_CACHE_MAX_ENTRIES) {
+        const now = Date.now();
+        for (const [k, v] of getResponseCache.entries()) {
+          if (now >= v.expiresAt) getResponseCache.delete(k);
+        }
+        if (getResponseCache.size >= GET_CACHE_MAX_ENTRIES) {
+          getResponseCache.clear();
+        }
+      }
+      getResponseCache.set(cacheKey, {
+        data: cloneResponse(parsed),
+        expiresAt: Date.now() + getCacheTTL(normalizedEndpoint),
+      });
+    }
+    return parsed;
   } catch (err: unknown) {
     clearTimeout(timeoutId);
 
@@ -347,6 +436,31 @@ export async function apiRequest<T = unknown>(
         : 'Terjadi kesalahan jaringan atau server backend Golang tidak aktif.';
     throw new ApiError(0, message);
   }
+  };
+
+  if (!cacheable || options._retried) {
+    return runFetch();
+  }
+  const promise = runFetch().finally(() => {
+    inflightGetRequests.delete(cacheKey);
+  });
+  inflightGetRequests.set(cacheKey, promise as Promise<ApiResponse<unknown>>);
+  return cloneResponse(await promise);
+}
+
+/**
+ * Hangatkan cache GET di latar belakang (mis. saat kursor diarahkan ke menu sidebar)
+ * tanpa mengganggu sesi atau menampilkan galat bila dibatalkan/ditolak.
+ */
+export function prefetchGet(endpoint: string, params?: Record<string, unknown>): void {
+  if (typeof window === 'undefined' || !tokenStorage.getAccessToken()) return;
+  const normalizedEndpoint = endpoint.startsWith('/') ? endpoint : `/${endpoint}`;
+  const queryString = buildQueryString(params);
+  const key = getCacheKey(normalizedEndpoint, queryString);
+  const cached = getResponseCache.get(key);
+  if (cached && Date.now() < cached.expiresAt) return;
+  if (inflightGetRequests.has(key)) return;
+  void apiRequest(normalizedEndpoint, { method: 'GET', params }).catch(() => undefined);
 }
 
 /**

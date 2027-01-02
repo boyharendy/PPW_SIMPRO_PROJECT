@@ -73,12 +73,13 @@ func (h *SurveyHandler) GetSurveys(c *gin.Context) {
 
 func (h *SurveyHandler) GetSurveyByID(c *gin.Context) {
 	id := c.Param("id")
-	if !h.surveyInScope(c, id) {
-		return
-	}
 	survey, err := h.usecase.GetSurveyByID(id)
 	if err != nil {
 		response.NotFound(c, "Survei tidak ditemukan")
+		return
+	}
+	if err := h.programScope(c, survey.Program); err != nil {
+		response.Forbidden(c, err.Error())
 		return
 	}
 	response.Success(c, http.StatusOK, "Detail survei berhasil diambil", survey)

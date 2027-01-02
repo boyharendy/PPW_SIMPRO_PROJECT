@@ -19,6 +19,7 @@ type EvaluationUsecase interface {
 	DeleteEvaluation(id string) error
 	SubmitEvaluation(classID string) error
 	CheckClassOwner(classID, userID string) error
+	FilterByClassOwner(evals []*model.CourseEvaluation, userID string) []*model.CourseEvaluation
 	GetImprovementPlansByCourse(courseID string) ([]*model.CourseImprovementPlan, error)
 	UpdateImprovementPlan(planID, status, rpsID, catatan string) error
 	GetRecap() (*model.EvaluationRecap, error)
@@ -42,6 +43,42 @@ func NewEvaluationUsecase(repo repository.EvaluationRepository, refs ...reposito
 
 // ErrNotClassLecturer: evaluasi kelas hanya untuk dosen pengampunya (akses hingga tingkat baris data).
 var ErrNotClassLecturer = errors.New("evaluasi ini milik kelas yang diampu dosen lain")
+
+// FilterByClassOwner menyaring daftar evaluasi untuk dosen pengampu dengan satu query course_classes
+// (menghindari N+1 query per evaluasi).
+func (u *evaluationUsecase) FilterByClassOwner(evals []*model.CourseEvaluation, userID string) []*model.CourseEvaluation {
+	if len(evals) == 0 {
+		return evals
+	}
+	ownerByClass := map[string]string{}
+	classExists := map[string]bool{}
+	if u.refs != nil {
+		if classes, err := u.refs.GetCourseClasses(); err == nil {
+			for _, cls := range classes {
+				classExists[cls.ID] = true
+				ownerByClass[cls.ID] = cls.DosenPengampuID
+			}
+		}
+	}
+	mine := make([]*model.CourseEvaluation, 0, len(evals))
+	for _, e := range evals {
+		if u.refs != nil {
+			if !classExists[e.CourseClassID] {
+				continue
+			}
+			if owner := ownerByClass[e.CourseClassID]; owner != "" {
+				if strings.EqualFold(owner, userID) {
+					mine = append(mine, e)
+				}
+				continue
+			}
+		}
+		if e.DiisiOleh == "" || strings.EqualFold(e.DiisiOleh, userID) {
+			mine = append(mine, e)
+		}
+	}
+	return mine
+}
 
 // CheckClassOwner memastikan userID adalah pengampu kelas. Bila kelas tidak punya data pengampu,
 // pengisi evaluasi yang sudah tersimpan menjadi acuannya.

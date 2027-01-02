@@ -180,14 +180,39 @@ func (s *TxStore) Count(table string, params map[string]string) (int, error) {
 	err = s.Tx.QueryRow(s.Ctx, "SELECT count(*) FROM "+tableName(table)+where, args...).Scan(&n)
 	return n, err
 }
-func payloadFields(data any) ([]byte, []string, error) {
+func payloadFields(data any) ([]byte, []string, bool, error) {
 	raw, err := json.Marshal(data)
 	if err != nil {
-		return nil, nil, err
+		return nil, nil, false, err
+	}
+	trimmed := strings.TrimSpace(string(raw))
+	if strings.HasPrefix(trimmed, "[") {
+		var list []map[string]json.RawMessage
+		if err = json.Unmarshal(raw, &list); err != nil {
+			return nil, nil, false, err
+		}
+		if len(list) == 0 {
+			return nil, nil, false, errors.New("empty repository payload")
+		}
+		seen := make(map[string]struct{})
+		for _, obj := range list {
+			for k := range obj {
+				seen[ident(k)] = struct{}{}
+			}
+		}
+		keys := make([]string, 0, len(seen))
+		for k := range seen {
+			keys = append(keys, k)
+		}
+		sort.Strings(keys)
+		if len(keys) == 0 {
+			return nil, nil, false, errors.New("empty repository payload")
+		}
+		return raw, keys, true, nil
 	}
 	var obj map[string]json.RawMessage
 	if err = json.Unmarshal(raw, &obj); err != nil {
-		return nil, nil, err
+		return nil, nil, false, err
 	}
 	keys := make([]string, 0, len(obj))
 	for k := range obj {
@@ -195,9 +220,9 @@ func payloadFields(data any) ([]byte, []string, error) {
 	}
 	sort.Strings(keys)
 	if len(keys) == 0 {
-		return nil, nil, errors.New("empty repository payload")
+		return nil, nil, false, errors.New("empty repository payload")
 	}
-	return raw, keys, nil
+	return raw, keys, false, nil
 }
 func (s *TxStore) mutation(q string, args []any, dest any, requireRow bool) error {
 	if dest != nil {
@@ -217,17 +242,24 @@ func (s *TxStore) mutation(q string, args []any, dest any, requireRow bool) erro
 	return err
 }
 func (s *TxStore) Insert(table string, data, dest any) error {
-	raw, keys, err := payloadFields(data)
+	raw, keys, batch, err := payloadFields(data)
 	if err != nil {
 		return err
 	}
 	t := tableName(table)
 	cols := strings.Join(keys, ",")
-	return s.mutation("INSERT INTO "+t+" ("+cols+") SELECT "+cols+" FROM jsonb_populate_record(NULL::"+t+",$1::jsonb)", []any{raw}, dest, true)
+	fn := "jsonb_populate_record"
+	if batch {
+		fn = "jsonb_populate_recordset"
+	}
+	return s.mutation("INSERT INTO "+t+" ("+cols+") SELECT "+cols+" FROM "+fn+"(NULL::"+t+",$1::jsonb)", []any{raw}, dest, true)
 }
 func (s *TxStore) Update(table string, filters map[string]string, data, dest any) error {
-	raw, keys, err := payloadFields(data)
-	if err != nil {
+	raw, keys, batch, err := payloadFields(data)
+	if err != nil || batch {
+		if err == nil {
+			err = errors.New("invalid update payload")
+		}
 		return err
 	}
 	args := []any{raw}

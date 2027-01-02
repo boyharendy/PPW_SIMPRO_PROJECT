@@ -10,6 +10,7 @@ import (
 	"github.com/google/uuid"
 	"simpro-backend/internal/database"
 	"simpro-backend/internal/model"
+	"simpro-backend/pkg/parallel"
 )
 
 type PublicationRepository interface {
@@ -67,8 +68,10 @@ func (r *supabasePublicationRepository) FindAll(status string, tipe string, tahu
 		params["tahun_terbit"] = fmt.Sprintf("eq.%d", tahun)
 		countParams["tahun_terbit"] = params["tahun_terbit"]
 	}
+	var visible []string
 	if len(viewer) > 0 && viewer[0] != "" {
-		visible, err := r.visibleIDs(viewer[0])
+		var err error
+		visible, err = r.visibleIDs(viewer[0])
 		if err != nil {
 			return nil, 0, err
 		}
@@ -79,13 +82,64 @@ func (r *supabasePublicationRepository) FindAll(status string, tipe string, tahu
 		countParams["id"] = params["id"]
 	}
 
+	// Bila daftar ID sudah diketahui dan muat dalam satu halaman, baca publikasi, penulis,
+	// dan riwayat tahap bersamaan sehingga menghemat 1 roundtrip HTTPS penuh ke Supabase.
+	if len(visible) > 0 && offset == 0 && len(visible) <= limit && database.ConcurrentReads(r.client) {
+		var (
+			publications []*model.Publication
+			authors      []*model.PublicationAuthor
+			logs         []*model.PublicationStageLog
+			total        int
+			errP, errA, errL error
+		)
+		parallel.Run(true,
+			func() {
+				total, errP = database.SelectWithCount(r.client, "publications", params, countParams, &publications)
+			},
+			func() {
+				authors, errA = loadRelated[model.PublicationAuthor](r.client, "publication_authors", "publication_id", "urutan.asc", visible)
+			},
+			func() {
+				logs, errL = loadRelated[model.PublicationStageLog](r.client, "publication_stage_logs", "publication_id", "created_at.asc", visible)
+			},
+		)
+		if errP != nil {
+			return nil, 0, fmt.Errorf("gagal query publications: %w", errP)
+		}
+		if errA != nil {
+			return nil, 0, errA
+		}
+		if errL != nil {
+			return nil, 0, errL
+		}
+		if total == 0 {
+			total = len(publications)
+		}
+		byID := make(map[string]*model.Publication, len(publications))
+		for _, p := range publications {
+			byID[p.ID] = p
+		}
+		for _, a := range authors {
+			if p := byID[a.PublicationID]; p != nil {
+				p.Authors = append(p.Authors, a)
+			}
+		}
+		for _, l := range logs {
+			if p := byID[l.PublicationID]; p != nil {
+				p.StageLogs = append(p.StageLogs, l)
+			}
+		}
+		for _, p := range publications {
+			fillRecorderType(p)
+		}
+		return publications, total, nil
+	}
+
 	var publications []*model.Publication
-	err := r.client.Select("publications", params, &publications)
+	total, err := database.SelectWithCount(r.client, "publications", params, countParams, &publications)
 	if err != nil {
 		return nil, 0, fmt.Errorf("gagal query publications: %w", err)
 	}
-
-	total, _ := r.client.Count("publications", countParams)
 	if total == 0 {
 		total = len(publications)
 	}
@@ -102,6 +156,31 @@ func (r *supabasePublicationRepository) visibleIDs(viewer string) ([]string, err
 	if !isUUID(viewer) {
 		return nil, nil
 	}
+	var (
+		createdBy, verifier []*model.Publication
+		authored            []*model.PublicationAuthor
+		reviews             []*model.PublicationReview
+		err1, err2, err3, err4 error
+	)
+	parallel.Run(database.ConcurrentReads(r.client),
+		func() {
+			err1 = r.client.Select("publications", map[string]string{"select": "id", "created_by": "eq." + viewer}, &createdBy)
+		},
+		func() {
+			err2 = r.client.Select("publications", map[string]string{"select": "id", "verifikator_id": "eq." + viewer}, &verifier)
+		},
+		func() {
+			err3 = r.client.Select("publication_authors", map[string]string{"select": "publication_id", "user_id": "eq." + viewer}, &authored)
+		},
+		func() {
+			err4 = r.client.Select("publication_reviews", map[string]string{"select": "publication_id,status", "reviewer_id": "eq." + viewer}, &reviews)
+		},
+	)
+	for _, err := range []error{err1, err2, err3, err4} {
+		if err != nil {
+			return nil, fmt.Errorf("gagal query visibilitas publikasi: %w", err)
+		}
+	}
 	seen := map[string]bool{}
 	var ids []string
 	add := func(id string) {
@@ -110,25 +189,14 @@ func (r *supabasePublicationRepository) visibleIDs(viewer string) ([]string, err
 			ids = append(ids, id)
 		}
 	}
-	for _, column := range []string{"created_by", "verifikator_id"} {
-		var own []*model.Publication
-		if err := r.client.Select("publications", map[string]string{"select": "id", column: "eq." + viewer}, &own); err != nil {
-			return nil, fmt.Errorf("gagal query publications: %w", err)
-		}
-		for _, p := range own {
-			add(p.ID)
-		}
+	for _, p := range createdBy {
+		add(p.ID)
 	}
-	var authored []*model.PublicationAuthor
-	if err := r.client.Select("publication_authors", map[string]string{"select": "publication_id", "user_id": "eq." + viewer}, &authored); err != nil {
-		return nil, fmt.Errorf("gagal query publication_authors: %w", err)
+	for _, p := range verifier {
+		add(p.ID)
 	}
 	for _, a := range authored {
 		add(a.PublicationID)
-	}
-	var reviews []*model.PublicationReview
-	if err := r.client.Select("publication_reviews", map[string]string{"select": "publication_id,status", "reviewer_id": "eq." + viewer}, &reviews); err != nil {
-		return nil, fmt.Errorf("gagal query publication_reviews: %w", err)
 	}
 	for _, rev := range reviews {
 		if rev.Status != "DIBATALKAN" {
@@ -140,24 +208,39 @@ func (r *supabasePublicationRepository) visibleIDs(viewer string) ([]string, err
 
 // attachListDetails melengkapi daftar dengan penulis dan riwayat tahap.
 func (r *supabasePublicationRepository) attachListDetails(list []*model.Publication) error {
+	if len(list) == 0 {
+		return nil
+	}
 	ids := make([]string, len(list))
 	byID := make(map[string]*model.Publication, len(list))
 	for i, p := range list {
 		ids[i] = p.ID
 		byID[p.ID] = p
 	}
-	authors, err := loadRelated[model.PublicationAuthor](r.client, "publication_authors", "publication_id", "urutan.asc", ids)
-	if err != nil {
-		return err
+	var (
+		authors []*model.PublicationAuthor
+		logs    []*model.PublicationStageLog
+		errA    error
+		errL    error
+	)
+	parallel.Run(database.ConcurrentReads(r.client),
+		func() {
+			authors, errA = loadRelated[model.PublicationAuthor](r.client, "publication_authors", "publication_id", "urutan.asc", ids)
+		},
+		func() {
+			logs, errL = loadRelated[model.PublicationStageLog](r.client, "publication_stage_logs", "publication_id", "created_at.asc", ids)
+		},
+	)
+	if errA != nil {
+		return errA
+	}
+	if errL != nil {
+		return errL
 	}
 	for _, a := range authors {
 		if p := byID[a.PublicationID]; p != nil {
 			p.Authors = append(p.Authors, a)
 		}
-	}
-	logs, err := loadRelated[model.PublicationStageLog](r.client, "publication_stage_logs", "publication_id", "created_at.asc", ids)
-	if err != nil {
-		return err
 	}
 	for _, l := range logs {
 		if p := byID[l.PublicationID]; p != nil {
@@ -191,38 +274,48 @@ func fillRecorderType(p *model.Publication) {
 }
 
 func (r *supabasePublicationRepository) FindByID(id string) (*model.Publication, error) {
-	var list []*model.Publication
-	err := r.client.Select("publications", map[string]string{
-		"id":    fmt.Sprintf("eq.%s", id),
-		"limit": "1",
-	}, &list)
-	if err != nil || len(list) == 0 {
+	var (
+		list      []*model.Publication
+		authors   []*model.PublicationAuthor
+		reviews   []*model.PublicationReview
+		stageLogs []*model.PublicationStageLog
+		pubErr    error
+	)
+	parallel.Run(database.ConcurrentReads(r.client),
+		func() {
+			pubErr = r.client.Select("publications", map[string]string{
+				"id":    fmt.Sprintf("eq.%s", id),
+				"limit": "1",
+			}, &list)
+		},
+		func() {
+			_ = r.client.Select("publication_authors", map[string]string{
+				"publication_id": fmt.Sprintf("eq.%s", id),
+				"order":          "urutan.asc",
+			}, &authors)
+		},
+		func() {
+			_ = r.client.Select("publication_reviews", map[string]string{
+				"publication_id": fmt.Sprintf("eq.%s", id),
+				"order":          "reviewed_at.desc",
+			}, &reviews)
+		},
+		func() {
+			_ = r.client.Select("publication_stage_logs", map[string]string{
+				"publication_id": fmt.Sprintf("eq.%s", id),
+				"order":          "created_at.asc",
+			}, &stageLogs)
+		},
+	)
+	if pubErr != nil || len(list) == 0 {
 		return nil, errors.New("publikasi tidak ditemukan")
 	}
 
 	pub := list[0]
-	var authors []*model.PublicationAuthor
-	_ = r.client.Select("publication_authors", map[string]string{
-		"publication_id": fmt.Sprintf("eq.%s", id),
-		"order":          "urutan.asc",
-	}, &authors)
 	pub.Authors = authors
 	fillRecorderType(pub)
-
-	var reviews []*model.PublicationReview
-	_ = r.client.Select("publication_reviews", map[string]string{
-		"publication_id": fmt.Sprintf("eq.%s", id),
-		"order":          "reviewed_at.desc",
-	}, &reviews)
 	pub.Reviews = reviews
-
-	var stageLogs []*model.PublicationStageLog
-	_ = r.client.Select("publication_stage_logs", map[string]string{
-		"publication_id": fmt.Sprintf("eq.%s", id),
-		"order":          "created_at.asc",
-	}, &stageLogs)
 	pub.StageLogs = stageLogs
-
 	return pub, nil
 }
 
@@ -276,6 +369,7 @@ func (r *supabasePublicationRepository) Create(pub *model.Publication) (*model.P
 		return nil, fmt.Errorf("gagal membuat publikasi: %w", err)
 	}
 
+	authorRows := make([]map[string]interface{}, 0, len(pub.Authors))
 	for _, a := range pub.Authors {
 		if a.ID == "" {
 			a.ID = uuid.New().String()
@@ -300,14 +394,52 @@ func (r *supabasePublicationRepository) Create(pub *model.Publication) (*model.P
 		if a.UserID != "" {
 			aPayload["user_id"] = a.UserID
 		}
-		if err := r.client.Insert("publication_authors", aPayload, nil); err != nil {
-			return nil, err
-		}
+		authorRows = append(authorRows, aPayload)
 	}
 
+	stageRows := make([]map[string]interface{}, 0, len(pub.StageLogs))
 	for _, log := range pub.StageLogs {
+		if log.ID == "" {
+			log.ID = uuid.New().String()
+		}
 		log.PublicationID = pub.ID
-		_ = r.AddStageLog(log)
+		if log.TanggalTahap == "" {
+			log.TanggalTahap = time.Now().Format("2006-01-02")
+		}
+		sPayload := map[string]interface{}{
+			"id":                log.ID,
+			"publication_id":    log.PublicationID,
+			"tahap":             string(log.Tahap),
+			"tanggal_tahap":     log.TanggalTahap,
+			"jenis_bukti":       log.JenisBukti,
+			"tautan_bukti":      log.TautanBukti,
+			"nama_berkas_bukti": log.NamaBerkasBukti,
+			"catatan":           log.Catatan,
+		}
+		if log.DicatatOleh != "" {
+			sPayload["dicatat_oleh"] = log.DicatatOleh
+		}
+		if log.StatusVerifikasi != "" {
+			sPayload["status_verifikasi"] = log.StatusVerifikasi
+		}
+		stageRows = append(stageRows, sPayload)
+	}
+
+	var authorErr error
+	parallel.Run(database.ConcurrentReads(r.client),
+		func() {
+			if len(authorRows) > 0 {
+				authorErr = insertBatch(r.client, "publication_authors", authorRows)
+			}
+		},
+		func() {
+			if len(stageRows) > 0 {
+				_ = insertBatch(r.client, "publication_stage_logs", stageRows)
+			}
+		},
+	)
+	if authorErr != nil {
+		return nil, authorErr
 	}
 
 	pub.CreatedAt = time.Now()
@@ -463,14 +595,17 @@ func (r *supabasePublicationRepository) UpdateAuthors(id string, authors []*mode
 	if err := r.client.Delete("publication_authors", map[string]string{"publication_id": fmt.Sprintf("eq.%s", id)}); err != nil {
 		return err
 	}
+	if len(authors) == 0 {
+		return nil
+	}
 	for _, a := range authors {
 		if a.ID == "" {
 			a.ID = uuid.New().String()
 		}
 		a.PublicationID = id
-		if err := r.client.Insert("publication_authors", a, nil); err != nil {
-			return fmt.Errorf("gagal insert publication author: %w", err)
-		}
+	}
+	if err := insertBatch(r.client, "publication_authors", authors); err != nil {
+		return fmt.Errorf("gagal insert publication author: %w", err)
 	}
 	return nil
 }
@@ -554,11 +689,18 @@ func (r *supabasePublicationRepository) ForwardToKinerja(id string) error {
 }
 
 func (r *supabasePublicationRepository) GetRecap() (*model.PublicationRecap, error) {
-	var list []*model.Publication
-	_ = r.client.Select("publications", map[string]string{"select": "id,status,status_verifikasi,tipe,peringkat,tahun_terbit,is_forwarded_to_kinerja"}, &list)
-
-	var allAuthors []*model.PublicationAuthor
-	_ = r.client.Select("publication_authors", map[string]string{"select": "publication_id,tipe_penulis"}, &allAuthors)
+	var (
+		list       []*model.Publication
+		allAuthors []*model.PublicationAuthor
+	)
+	parallel.Run(database.ConcurrentReads(r.client),
+		func() {
+			_ = r.client.Select("publications", map[string]string{"select": "id,status,status_verifikasi,tipe,peringkat,tahun_terbit,is_forwarded_to_kinerja"}, &list)
+		},
+		func() {
+			_ = r.client.Select("publication_authors", map[string]string{"select": "publication_id,tipe_penulis"}, &allAuthors)
+		},
+	)
 	pubHasStudent := make(map[string]bool)
 	for _, a := range allAuthors {
 		if strings.EqualFold(a.TipePenulis, "MAHASISWA") {

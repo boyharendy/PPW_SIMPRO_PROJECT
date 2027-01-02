@@ -35,17 +35,26 @@ func (c *SupabaseClient) WithHeaders(headers map[string]string) *SupabaseClient 
 	return &next
 }
 
-// NewSupabaseClient creates a new Supabase REST client
+// NewSupabaseClient creates a new Supabase REST client with a pooled HTTP/2 transport
+// so concurrent requests reuse persistent TLS connections instead of re-handshaking.
 func NewSupabaseClient(baseURL, serviceKey string) *SupabaseClient {
 	if baseURL == "" || serviceKey == "" {
 		return nil
 	}
 
+	transport := http.DefaultTransport.(*http.Transport).Clone()
+	transport.MaxIdleConns = 100
+	transport.MaxIdleConnsPerHost = 32
+	transport.MaxConnsPerHost = 64
+	transport.IdleConnTimeout = 90 * time.Second
+	transport.ForceAttemptHTTP2 = true
+
 	return &SupabaseClient{
 		BaseURL:    strings.TrimRight(baseURL, "/"),
 		ServiceKey: serviceKey,
 		HTTPClient: &http.Client{
-			Timeout: 15 * time.Second,
+			Timeout:   20 * time.Second,
+			Transport: transport,
 		},
 	}
 }

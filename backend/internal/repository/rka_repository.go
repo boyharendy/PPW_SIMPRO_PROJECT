@@ -13,6 +13,7 @@ import (
 	"github.com/google/uuid"
 	"simpro-backend/internal/database"
 	"simpro-backend/internal/model"
+	"simpro-backend/pkg/parallel"
 )
 
 type RkaRepository interface {
@@ -54,33 +55,46 @@ func (r *supabaseRkaRepository) FindAll() ([]*model.RkaDocument, error) {
 	if err != nil {
 		return nil, fmt.Errorf("gagal query rka_documents: %w", err)
 	}
+	if len(docs) == 0 {
+		return docs, nil
+	}
 	ids := make([]string, len(docs))
 	byID := make(map[string]*model.RkaDocument, len(docs))
 	for i, d := range docs {
 		ids[i] = d.ID
 		byID[d.ID] = d
 	}
-	activities, err := loadRelated[model.RkaActivity](r.client, "rka_activities", "rka_id", "triwulan.asc", ids)
-	if err != nil {
-		return nil, err
+	var (
+		activities []*model.RkaActivity
+		items      []*model.RkaBudgetItem
+		versions   []*model.RkaVersion
+		errA, errB, errV error
+	)
+	parallel.Run(database.ConcurrentReads(r.client),
+		func() {
+			activities, errA = loadRelated[model.RkaActivity](r.client, "rka_activities", "rka_id", "triwulan.asc", ids)
+		},
+		func() {
+			items, errB = loadRelated[model.RkaBudgetItem](r.client, "rka_budget_items", "rka_id", "kode_mata_anggaran.asc", ids)
+		},
+		func() {
+			versions, errV = loadRelated[model.RkaVersion](r.client, "rka_versions", "rka_id", "nomor_versi.asc", ids)
+		},
+	)
+	for _, e := range []error{errA, errB, errV} {
+		if e != nil {
+			return nil, e
+		}
 	}
 	for _, a := range activities {
 		if d := byID[a.RkaID]; d != nil {
 			d.Activities = append(d.Activities, a)
 		}
 	}
-	items, err := loadRelated[model.RkaBudgetItem](r.client, "rka_budget_items", "rka_id", "kode_mata_anggaran.asc", ids)
-	if err != nil {
-		return nil, err
-	}
 	for _, b := range items {
 		if d := byID[b.RkaID]; d != nil {
 			d.BudgetItems = append(d.BudgetItems, b)
 		}
-	}
-	versions, err := loadRelated[model.RkaVersion](r.client, "rka_versions", "rka_id", "nomor_versi.asc", ids)
-	if err != nil {
-		return nil, err
 	}
 	for _, v := range versions {
 		if d := byID[v.RkaID]; d != nil {
@@ -130,23 +144,31 @@ func (r *supabaseRkaRepository) FindByYear(tahun string) (*model.RkaDocument, er
 }
 
 func (r *supabaseRkaRepository) loadRelations(doc *model.RkaDocument) {
-	var activities []*model.RkaActivity
-	_ = r.client.Select("rka_activities", map[string]string{
-		"rka_id": fmt.Sprintf("eq.%s", doc.ID),
-		"order":  "triwulan.asc",
-	}, &activities)
-
-	var items []*model.RkaBudgetItem
-	_ = r.client.Select("rka_budget_items", map[string]string{
-		"rka_id": fmt.Sprintf("eq.%s", doc.ID),
-		"order":  "kode_mata_anggaran.asc",
-	}, &items)
-
-	var versions []*model.RkaVersion
-	_ = r.client.Select("rka_versions", map[string]string{
-		"rka_id": fmt.Sprintf("eq.%s", doc.ID),
-		"order":  "nomor_versi.asc",
-	}, &versions)
+	var (
+		activities []*model.RkaActivity
+		items      []*model.RkaBudgetItem
+		versions   []*model.RkaVersion
+	)
+	parallel.Run(database.ConcurrentReads(r.client),
+		func() {
+			_ = r.client.Select("rka_activities", map[string]string{
+				"rka_id": fmt.Sprintf("eq.%s", doc.ID),
+				"order":  "triwulan.asc",
+			}, &activities)
+		},
+		func() {
+			_ = r.client.Select("rka_budget_items", map[string]string{
+				"rka_id": fmt.Sprintf("eq.%s", doc.ID),
+				"order":  "kode_mata_anggaran.asc",
+			}, &items)
+		},
+		func() {
+			_ = r.client.Select("rka_versions", map[string]string{
+				"rka_id": fmt.Sprintf("eq.%s", doc.ID),
+				"order":  "nomor_versi.asc",
+			}, &versions)
+		},
+	)
 
 	doc.Activities = activities
 	doc.BudgetItems = items
@@ -188,7 +210,7 @@ func (r *supabaseRkaRepository) Create(doc *model.RkaDocument) (*model.RkaDocume
 // Update menyimpan keadaan dokumen (status, pagu, alur kerja lengkap) lalu menyelaraskan
 // tabel kegiatan & pos anggaran yang dipakai realisasi dan perjalanan dinas.
 func (r *supabaseRkaRepository) Update(tahun string, doc *model.RkaDocument) (*model.RkaDocument, error) {
-	existing, err := r.resolveDoc(tahun)
+	existing, err := r.resolveDocMeta(tahun)
 	if err != nil {
 		return nil, err
 	}
@@ -240,34 +262,132 @@ func orDefault(v, def string) string {
 	return v
 }
 
-// syncRelational menulis kegiatan & pos anggaran ber-ID UUID ke tabelnya. Baris yang tidak
-// lagi ada di dokumen dinonaktifkan (bukan dihapus) agar realisasi yang tercatat tetap utuh.
+func activityUnchanged(prev *model.RkaActivity, act *model.RkaActivity, execStatus string) bool {
+	if prev == nil {
+		return false
+	}
+	prevMulai := prev.JadwalMulai
+	if len(prevMulai) >= 10 {
+		prevMulai = prevMulai[:10]
+	}
+	prevSelesai := prev.JadwalSelesai
+	if len(prevSelesai) >= 10 {
+		prevSelesai = prevSelesai[:10]
+	}
+	wantMulai := ""
+	if validDate(act.JadwalMulai) {
+		wantMulai = act.JadwalMulai
+	}
+	wantSelesai := ""
+	if validDate(act.JadwalSelesai) {
+		wantSelesai = act.JadwalSelesai
+	}
+	wantPJ := ""
+	if isUUID(act.PenanggungJawabID) {
+		wantPJ = act.PenanggungJawabID
+	}
+	return prev.NamaKegiatan == orDefault(act.NamaKegiatan, "Kegiatan Program Studi") &&
+		prev.IndikatorKinerja == orDefault(act.IndikatorKinerja, "-") &&
+		prev.TargetKinerja == act.TargetKinerja &&
+		prev.Triwulan == clampQuarter(act.Triwulan) &&
+		prev.StatusPelaksanaan == execStatus &&
+		prev.IsActive == act.IsActive &&
+		prevMulai == wantMulai &&
+		prevSelesai == wantSelesai &&
+		prev.PenanggungJawabID == wantPJ
+}
+
+func budgetItemUnchanged(prev *model.RkaBudgetItem, item *model.RkaBudgetItem, wantActivityID string) bool {
+	if prev == nil {
+		return false
+	}
+	return prev.KodeMataAnggaran == orDefault(item.KodeMataAnggaran, "POS") &&
+		prev.NamaKegiatan == orDefault(item.NamaKegiatan, "Pos Anggaran") &&
+		prev.Kategori == orDefault(item.Kategori, "LAINNYA") &&
+		prev.SumberDana == orDefault(item.SumberDana, "RKAT_UNIVERSITAS") &&
+		prev.Triwulan == clampQuarter(item.Triwulan) &&
+		prev.AnggaranAlokasi == item.AnggaranAlokasi &&
+		prev.IsActive == item.IsActive &&
+		prev.ActivityID == wantActivityID
+}
+
+// syncRelational menulis kegiatan & pos anggaran ber-ID UUID ke tabelnya secara batch dan
+// melewatkan baris yang tidak berubah agar penyimpanan tidak memicu puluhan roundtrip HTTP.
 func (r *supabaseRkaRepository) syncRelational(rkaID string, doc *model.RkaDocument) error {
 	if len(doc.Activities) == 0 && len(doc.BudgetItems) == 0 {
 		return nil
 	}
-	var existingActs []struct {
-		ID string `json:"id"`
+	concurrent := database.ConcurrentReads(r.client)
+	var (
+		existingActs  []*model.RkaActivity
+		existingItems []*model.RkaBudgetItem
+		actErr        error
+		itemErr       error
+	)
+	parallel.Run(concurrent,
+		func() {
+			actErr = r.client.Select("rka_activities", map[string]string{"rka_id": fmt.Sprintf("eq.%s", rkaID)}, &existingActs)
+		},
+		func() {
+			itemErr = r.client.Select("rka_budget_items", map[string]string{"rka_id": fmt.Sprintf("eq.%s", rkaID)}, &existingItems)
+		},
+	)
+	if actErr != nil {
+		return fmt.Errorf("gagal membaca kegiatan RKA: %w", actErr)
 	}
-	if err := r.client.Select("rka_activities", map[string]string{"rka_id": fmt.Sprintf("eq.%s", rkaID), "select": "id"}, &existingActs); err != nil {
-		return fmt.Errorf("gagal membaca kegiatan RKA: %w", err)
+	if itemErr != nil {
+		return fmt.Errorf("gagal membaca pos anggaran RKA: %w", itemErr)
 	}
-	actExists := map[string]bool{}
+
+	actByID := make(map[string]*model.RkaActivity, len(existingActs))
 	for _, a := range existingActs {
-		actExists[a.ID] = true
+		actByID[a.ID] = a
 	}
 	keepActs := map[string]bool{}
+	var newActs []map[string]interface{}
+	type rowPatch struct {
+		id  string
+		row map[string]interface{}
+	}
+	var updatedActs []rowPatch
 	for _, act := range doc.Activities {
-		if !isUUID(act.ID) {
+		if !isUUID(act.ID) || keepActs[act.ID] {
 			continue
 		}
 		keepActs[act.ID] = true
+		execStatus := orDefault(rkaExecStatusDB[act.StatusPelaksanaan], orDefault(act.StatusPelaksanaan, "BELUM_TERLAKSANA"))
+		if prev, exists := actByID[act.ID]; exists {
+			if activityUnchanged(prev, act, execStatus) {
+				continue
+			}
+			row := map[string]interface{}{
+				"nama_kegiatan":      orDefault(act.NamaKegiatan, "Kegiatan Program Studi"),
+				"indikator_kinerja":  orDefault(act.IndikatorKinerja, "-"),
+				"target_kinerja":     act.TargetKinerja,
+				"triwulan":           clampQuarter(act.Triwulan),
+				"status_pelaksanaan": execStatus,
+				"is_active":          act.IsActive,
+			}
+			if validDate(act.JadwalMulai) {
+				row["jadwal_mulai"] = act.JadwalMulai
+			}
+			if validDate(act.JadwalSelesai) {
+				row["jadwal_selesai"] = act.JadwalSelesai
+			}
+			if isUUID(act.PenanggungJawabID) {
+				row["penanggung_jawab_id"] = act.PenanggungJawabID
+			}
+			updatedActs = append(updatedActs, rowPatch{id: act.ID, row: row})
+			continue
+		}
 		row := map[string]interface{}{
+			"id":                 act.ID,
+			"rka_id":             rkaID,
 			"nama_kegiatan":      orDefault(act.NamaKegiatan, "Kegiatan Program Studi"),
 			"indikator_kinerja":  orDefault(act.IndikatorKinerja, "-"),
 			"target_kinerja":     act.TargetKinerja,
 			"triwulan":           clampQuarter(act.Triwulan),
-			"status_pelaksanaan": orDefault(rkaExecStatusDB[act.StatusPelaksanaan], orDefault(act.StatusPelaksanaan, "BELUM_TERLAKSANA")),
+			"status_pelaksanaan": execStatus,
 			"is_active":          act.IsActive,
 		}
 		if validDate(act.JadwalMulai) {
@@ -279,23 +399,55 @@ func (r *supabaseRkaRepository) syncRelational(rkaID string, doc *model.RkaDocum
 		if isUUID(act.PenanggungJawabID) {
 			row["penanggung_jawab_id"] = act.PenanggungJawabID
 		}
-		if actExists[act.ID] {
-			err := r.client.Update("rka_activities", map[string]string{"id": fmt.Sprintf("eq.%s", act.ID)}, row, nil)
-			if err != nil {
-				return fmt.Errorf("gagal memperbarui kegiatan RKA: %w", err)
-			}
-			continue
-		}
-		row["id"] = act.ID
-		row["rka_id"] = rkaID
-		if err := r.client.Insert("rka_activities", row, nil); err != nil {
-			return fmt.Errorf("gagal menyimpan kegiatan RKA: %w", err)
+		newActs = append(newActs, row)
+	}
+	var deactivateActs []string
+	for id, prev := range actByID {
+		if !keepActs[id] && prev.IsActive {
+			deactivateActs = append(deactivateActs, id)
 		}
 	}
-	for id := range actExists {
-		if !keepActs[id] {
-			_ = r.client.Update("rka_activities", map[string]string{"id": fmt.Sprintf("eq.%s", id)}, map[string]interface{}{"is_active": false}, nil)
+
+	var (
+		mu       sync.Mutex
+		firstErr error
+	)
+	recordErr := func(err error) {
+		if err == nil {
+			return
 		}
+		mu.Lock()
+		if firstErr == nil {
+			firstErr = err
+		}
+		mu.Unlock()
+	}
+
+	// Kegiatan ditulis lebih dulu agar foreign key activity_id pada pos anggaran baru terpenuhi.
+	var actJobs []func()
+	if len(newActs) > 0 {
+		actJobs = append(actJobs, func() {
+			if err := insertBatch(r.client, "rka_activities", newActs); err != nil {
+				recordErr(fmt.Errorf("gagal menyimpan kegiatan RKA: %w", err))
+			}
+		})
+	}
+	for _, p := range updatedActs {
+		p := p
+		actJobs = append(actJobs, func() {
+			if err := r.client.Update("rka_activities", map[string]string{"id": fmt.Sprintf("eq.%s", p.id)}, p.row, nil); err != nil {
+				recordErr(fmt.Errorf("gagal memperbarui kegiatan RKA: %w", err))
+			}
+		})
+	}
+	if len(deactivateActs) > 0 {
+		actJobs = append(actJobs, func() {
+			_ = r.client.Update("rka_activities", map[string]string{"id": "in.(" + strings.Join(deactivateActs, ",") + ")"}, map[string]interface{}{"is_active": false}, nil)
+		})
+	}
+	parallel.Run(concurrent, actJobs...)
+	if firstErr != nil {
+		return firstErr
 	}
 
 	items := doc.BudgetItems
@@ -307,53 +459,88 @@ func (r *supabaseRkaRepository) syncRelational(rkaID string, doc *model.RkaDocum
 			items = append(items, it)
 		}
 	}
-	var existingItems []struct {
-		ID string `json:"id"`
-	}
-	if err := r.client.Select("rka_budget_items", map[string]string{"rka_id": fmt.Sprintf("eq.%s", rkaID), "select": "id"}, &existingItems); err != nil {
-		return fmt.Errorf("gagal membaca pos anggaran RKA: %w", err)
-	}
-	itemExists := map[string]bool{}
+	itemByID := make(map[string]*model.RkaBudgetItem, len(existingItems))
 	for _, it := range existingItems {
-		itemExists[it.ID] = true
+		itemByID[it.ID] = it
 	}
 	keepItems := map[string]bool{}
+	var newItems []map[string]interface{}
+	var updatedItems []rowPatch
 	for _, item := range items {
 		if !isUUID(item.ID) || keepItems[item.ID] {
 			continue
 		}
 		keepItems[item.ID] = true
+		wantActID := ""
+		if isUUID(item.ActivityID) && keepActs[item.ActivityID] {
+			wantActID = item.ActivityID
+		}
+		if prev, exists := itemByID[item.ID]; exists {
+			if budgetItemUnchanged(prev, item, wantActID) {
+				continue
+			}
+			row := map[string]interface{}{
+				"kode_mata_anggaran": orDefault(item.KodeMataAnggaran, "POS"),
+				"nama_kegiatan":      orDefault(item.NamaKegiatan, "Pos Anggaran"),
+				"kategori":           orDefault(item.Kategori, "LAINNYA"),
+				"sumber_dana":        orDefault(item.SumberDana, "RKAT_UNIVERSITAS"),
+				"triwulan":           clampQuarter(item.Triwulan),
+				"anggaran_alokasi":   item.AnggaranAlokasi,
+				"is_active":          item.IsActive,
+			}
+			if wantActID != "" {
+				row["activity_id"] = wantActID
+			}
+			updatedItems = append(updatedItems, rowPatch{id: item.ID, row: row})
+			continue
+		}
 		row := map[string]interface{}{
+			"id":                 item.ID,
+			"rka_id":             rkaID,
 			"kode_mata_anggaran": orDefault(item.KodeMataAnggaran, "POS"),
 			"nama_kegiatan":      orDefault(item.NamaKegiatan, "Pos Anggaran"),
 			"kategori":           orDefault(item.Kategori, "LAINNYA"),
 			"sumber_dana":        orDefault(item.SumberDana, "RKAT_UNIVERSITAS"),
 			"triwulan":           clampQuarter(item.Triwulan),
 			"anggaran_alokasi":   item.AnggaranAlokasi,
+			"anggaran_terpakai":  0,
 			"is_active":          item.IsActive,
 		}
-		if isUUID(item.ActivityID) && keepActs[item.ActivityID] {
-			row["activity_id"] = item.ActivityID
+		if wantActID != "" {
+			row["activity_id"] = wantActID
 		}
-		if itemExists[item.ID] {
-			if err := r.client.Update("rka_budget_items", map[string]string{"id": fmt.Sprintf("eq.%s", item.ID)}, row, nil); err != nil {
-				return fmt.Errorf("gagal memperbarui pos anggaran RKA: %w", err)
+		newItems = append(newItems, row)
+	}
+	var deactivateItems []string
+	for id, prev := range itemByID {
+		if !keepItems[id] && prev.IsActive {
+			deactivateItems = append(deactivateItems, id)
+		}
+	}
+
+	var itemJobs []func()
+	if len(newItems) > 0 {
+		itemJobs = append(itemJobs, func() {
+			if err := insertBatch(r.client, "rka_budget_items", newItems); err != nil {
+				recordErr(fmt.Errorf("gagal menyimpan pos anggaran RKA: %w", err))
 			}
-			continue
-		}
-		row["id"] = item.ID
-		row["rka_id"] = rkaID
-		row["anggaran_terpakai"] = 0
-		if err := r.client.Insert("rka_budget_items", row, nil); err != nil {
-			return fmt.Errorf("gagal menyimpan pos anggaran RKA: %w", err)
-		}
+		})
 	}
-	for id := range itemExists {
-		if !keepItems[id] {
-			_ = r.client.Update("rka_budget_items", map[string]string{"id": fmt.Sprintf("eq.%s", id)}, map[string]interface{}{"is_active": false}, nil)
-		}
+	for _, p := range updatedItems {
+		p := p
+		itemJobs = append(itemJobs, func() {
+			if err := r.client.Update("rka_budget_items", map[string]string{"id": fmt.Sprintf("eq.%s", p.id)}, p.row, nil); err != nil {
+				recordErr(fmt.Errorf("gagal memperbarui pos anggaran RKA: %w", err))
+			}
+		})
 	}
-	return nil
+	if len(deactivateItems) > 0 {
+		itemJobs = append(itemJobs, func() {
+			_ = r.client.Update("rka_budget_items", map[string]string{"id": "in.(" + strings.Join(deactivateItems, ",") + ")"}, map[string]interface{}{"is_active": false}, nil)
+		})
+	}
+	parallel.Run(concurrent, itemJobs...)
+	return firstErr
 }
 
 func (r *supabaseRkaRepository) AddRealization(realization *model.RkaRealization) error {
@@ -402,20 +589,7 @@ func (r *supabaseRkaRepository) AddRealization(realization *model.RkaRealization
 
 // recomputeUsage menghitung ulang anggaran terpakai pos & dokumen dari tabel realisasi.
 func (r *supabaseRkaRepository) recomputeUsage(rkaID, budgetItemID string) {
-	sum := func(filter map[string]string) float64 {
-		var rows []struct {
-			Nominal float64 `json:"nominal"`
-		}
-		_ = r.client.Select("rka_realizations", filter, &rows)
-		total := 0.0
-		for _, row := range rows {
-			total += row.Nominal
-		}
-		return total
-	}
-	itemUsed := sum(map[string]string{"budget_item_id": fmt.Sprintf("eq.%s", budgetItemID), "select": "nominal"})
-	_ = r.client.Update("rka_budget_items", map[string]string{"id": fmt.Sprintf("eq.%s", budgetItemID)}, map[string]interface{}{"anggaran_terpakai": itemUsed}, nil)
-
+	concurrent := database.ConcurrentReads(r.client)
 	var ids []struct {
 		ID string `json:"id"`
 	}
@@ -427,22 +601,52 @@ func (r *supabaseRkaRepository) recomputeUsage(rkaID, budgetItemID string) {
 	for _, it := range ids {
 		list = append(list, it.ID)
 	}
-	docUsed := sum(map[string]string{"budget_item_id": fmt.Sprintf("in.(%s)", strings.Join(list, ",")), "select": "nominal"})
-	_ = r.client.Update("rka_documents", map[string]string{"id": fmt.Sprintf("eq.%s", rkaID)}, map[string]interface{}{"total_terpakai": docUsed}, nil)
+	var rows []struct {
+		BudgetItemID string  `json:"budget_item_id"`
+		Nominal      float64 `json:"nominal"`
+	}
+	_ = r.client.Select("rka_realizations", map[string]string{
+		"budget_item_id": fmt.Sprintf("in.(%s)", strings.Join(list, ",")),
+		"select":         "budget_item_id,nominal",
+	}, &rows)
+	var itemUsed, docUsed float64
+	for _, row := range rows {
+		docUsed += row.Nominal
+		if row.BudgetItemID == budgetItemID {
+			itemUsed += row.Nominal
+		}
+	}
+	parallel.Run(concurrent,
+		func() {
+			_ = r.client.Update("rka_budget_items", map[string]string{"id": fmt.Sprintf("eq.%s", budgetItemID)}, map[string]interface{}{"anggaran_terpakai": itemUsed}, nil)
+		},
+		func() {
+			_ = r.client.Update("rka_documents", map[string]string{"id": fmt.Sprintf("eq.%s", rkaID)}, map[string]interface{}{"total_terpakai": docUsed}, nil)
+		},
+	)
 }
 
 func (r *supabaseRkaRepository) FindRealizations(tahun string) ([]*model.RkaRealization, error) {
-	doc, err := r.resolveDoc(tahun)
+	doc, err := r.resolveDocMeta(tahun)
 	if err != nil {
 		return nil, err
 	}
-	out := []*model.RkaRealization{}
-	ids := make([]string, 0, len(doc.BudgetItems))
-	for _, it := range doc.BudgetItems {
-		ids = append(ids, it.ID)
+	var itemRows []struct {
+		ID string `json:"id"`
 	}
-	if len(ids) == 0 {
+	if err := r.client.Select("rka_budget_items", map[string]string{
+		"rka_id": fmt.Sprintf("eq.%s", doc.ID),
+		"select": "id",
+	}, &itemRows); err != nil {
+		return nil, fmt.Errorf("gagal membaca pos anggaran RKA: %w", err)
+	}
+	out := []*model.RkaRealization{}
+	if len(itemRows) == 0 {
 		return out, nil
+	}
+	ids := make([]string, 0, len(itemRows))
+	for _, it := range itemRows {
+		ids = append(ids, it.ID)
 	}
 	if err := r.client.Select("rka_realizations", map[string]string{
 		"budget_item_id": fmt.Sprintf("in.(%s)", strings.Join(ids, ",")),
@@ -461,26 +665,22 @@ func (r *supabaseRkaRepository) GetSerapan(tahun string) (*model.RkaSerapan, err
 	return computeRkaSerapan(doc), nil
 }
 
-func (r *supabaseRkaRepository) GetWorkingVersion(rkaIDOrYear string) (*model.RkaVersion, error) {
-	doc, err := r.resolveDoc(rkaIDOrYear)
-	if err != nil {
-		return nil, err
-	}
-
+func (r *supabaseRkaRepository) getOrCreateWorkingVersion(doc *model.RkaDocument) (*model.RkaVersion, error) {
 	var versions []*model.RkaVersion
 	_ = r.client.Select("rka_versions", map[string]string{
 		"rka_id": fmt.Sprintf("eq.%s", doc.ID),
-		"status": "in.(DRAFT,DRAF,PERLU_REVISI,DIAJUKAN)",
 		"order":  "nomor_versi.desc",
-		"limit":  "1",
 	}, &versions)
 
-	if len(versions) > 0 {
-		return versions[0], nil
+	for _, v := range versions {
+		switch v.Status {
+		case "DRAFT", "DRAF", "PERLU_REVISI", "DIAJUKAN":
+			return v, nil
+		}
 	}
 
 	// Buat draf versi baru jika belum ada
-	nextVer := len(doc.Versions) + 1
+	nextVer := len(versions) + 1
 	newVer := &model.RkaVersion{
 		ID:               uuid.New().String(),
 		RkaID:            doc.ID,
@@ -502,12 +702,20 @@ func (r *supabaseRkaRepository) GetWorkingVersion(rkaIDOrYear string) (*model.Rk
 	return newVer, nil
 }
 
-func (r *supabaseRkaRepository) UpdateWorkingVersion(rkaIDOrYear string, ifMatchVersion int, payload map[string]interface{}) (*model.RkaVersion, error) {
-	doc, err := r.resolveDoc(rkaIDOrYear)
+func (r *supabaseRkaRepository) GetWorkingVersion(rkaIDOrYear string) (*model.RkaVersion, error) {
+	doc, err := r.resolveDocMeta(rkaIDOrYear)
 	if err != nil {
 		return nil, err
 	}
-	ver, err := r.GetWorkingVersion(rkaIDOrYear)
+	return r.getOrCreateWorkingVersion(doc)
+}
+
+func (r *supabaseRkaRepository) UpdateWorkingVersion(rkaIDOrYear string, ifMatchVersion int, payload map[string]interface{}) (*model.RkaVersion, error) {
+	doc, err := r.resolveDocMeta(rkaIDOrYear)
+	if err != nil {
+		return nil, err
+	}
+	ver, err := r.getOrCreateWorkingVersion(doc)
 	if err != nil {
 		return nil, err
 	}
@@ -588,7 +796,7 @@ func (r *supabaseRkaRepository) GetVersionDiff(rkaIDOrYear string, nomorVersi in
 }
 
 func (r *supabaseRkaRepository) DecideVersion(rkaIDOrYear string, nomorVersi int, approved bool, actorID string) error {
-	doc, err := r.resolveDoc(rkaIDOrYear)
+	doc, err := r.resolveDocMeta(rkaIDOrYear)
 	if err != nil {
 		return err
 	}
@@ -622,7 +830,7 @@ func (r *supabaseRkaRepository) DecideVersion(rkaIDOrYear string, nomorVersi int
 }
 
 func (r *supabaseRkaRepository) CloseRka(rkaIDOrYear string) error {
-	doc, err := r.resolveDoc(rkaIDOrYear)
+	doc, err := r.resolveDocMeta(rkaIDOrYear)
 	if err != nil {
 		return err
 	}
@@ -631,6 +839,31 @@ func (r *supabaseRkaRepository) CloseRka(rkaIDOrYear string) error {
 	}, map[string]interface{}{
 		"status": "DITUTUP",
 	}, nil)
+}
+
+// resolveDocMeta mengambil baris rka_documents tanpa memuat 3 tabel anak.
+func (r *supabaseRkaRepository) resolveDocMeta(rkaIDOrYear string) (*model.RkaDocument, error) {
+	filter := map[string]string{"limit": "1"}
+	if isUUID(rkaIDOrYear) {
+		filter["id"] = fmt.Sprintf("eq.%s", rkaIDOrYear)
+	} else {
+		filter["tahun_anggaran"] = fmt.Sprintf("eq.%s", rkaIDOrYear)
+	}
+	var docs []*model.RkaDocument
+	if err := r.client.Select("rka_documents", filter, &docs); err == nil && len(docs) > 0 {
+		return docs[0], nil
+	}
+	// Fallback bila parameter berupa tahun non-angka atau ID non-UUID.
+	fallback := map[string]string{"limit": "1"}
+	if isUUID(rkaIDOrYear) {
+		fallback["tahun_anggaran"] = fmt.Sprintf("eq.%s", rkaIDOrYear)
+	} else {
+		fallback["id"] = fmt.Sprintf("eq.%s", rkaIDOrYear)
+	}
+	if err := r.client.Select("rka_documents", fallback, &docs); err == nil && len(docs) > 0 {
+		return docs[0], nil
+	}
+	return nil, errors.New("dokumen RKA tidak ditemukan")
 }
 
 func (r *supabaseRkaRepository) resolveDoc(rkaIDOrYear string) (*model.RkaDocument, error) {

@@ -108,11 +108,15 @@ export const tripService = {
   async createTrip(data: Partial<BusinessTrip>, pendingDocs?: PendingTripDocument[]) {
     const res = await apiClient.post<ServerTrip>(paths.CREATE, payload(data));
     if (pendingDocs?.length) {
-      for (const doc of pendingDocs) {
-        await uploadProofFile(res.data.id, doc.file, doc.kategori);
-      }
+      await Promise.all(
+        pendingDocs.map((doc) => uploadProofFile(res.data.id, doc.file, doc.kategori))
+      );
     }
-    if (data.status === 'DIAJUKAN') await apiClient.post(paths.SUBMIT(res.data.id));
+    const shouldSubmit = data.status === 'DIAJUKAN';
+    if (shouldSubmit) await apiClient.post(paths.SUBMIT(res.data.id));
+    if (!pendingDocs?.length && !shouldSubmit && res.data) {
+      return { ...res, data: normalize(res.data) };
+    }
     return detail(res.data.id);
   },
   async updateTrip(
@@ -121,14 +125,17 @@ export const tripService = {
     pendingDocs?: PendingTripDocument[],
     options?: { submitAfterUpdate?: boolean }
   ) {
-    await apiClient.put(paths.UPDATE(id), payload(data));
+    const res = await apiClient.put<ServerTrip>(paths.UPDATE(id), payload(data));
     if (pendingDocs?.length) {
-      for (const doc of pendingDocs) {
-        await uploadProofFile(id, doc.file, doc.kategori);
-      }
+      await Promise.all(
+        pendingDocs.map((doc) => uploadProofFile(id, doc.file, doc.kategori))
+      );
     }
     const shouldSubmit = options?.submitAfterUpdate ?? data.status === 'DIAJUKAN';
     if (shouldSubmit) await apiClient.post(paths.SUBMIT(id));
+    if (!pendingDocs?.length && !shouldSubmit && res.data) {
+      return { ...res, data: normalize(res.data) };
+    }
     return detail(id);
   },
   deleteTrip: (id: string) => apiClient.delete<void>(paths.DELETE(id)),

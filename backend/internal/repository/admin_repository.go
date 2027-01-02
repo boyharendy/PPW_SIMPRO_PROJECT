@@ -207,7 +207,7 @@ func (r *supabaseAdminRepository) GetAuditLogs(limit, offset int) ([]*model.Audi
 		"offset": fmt.Sprintf("%d", offset),
 	}
 	var rows []auditLogRow
-	err := r.client.Select("audit_logs", params, &rows)
+	total, err := database.SelectWithCount(r.client, "audit_logs", params, map[string]string{}, &rows)
 	if err != nil {
 		return nil, 0, fmt.Errorf("gagal query audit_logs: %w", err)
 	}
@@ -215,7 +215,6 @@ func (r *supabaseAdminRepository) GetAuditLogs(limit, offset int) ([]*model.Audi
 	for _, row := range rows {
 		list = append(list, row.toModel())
 	}
-	total, _ := r.client.Count("audit_logs", map[string]string{})
 	if total == 0 {
 		total = len(list)
 	}

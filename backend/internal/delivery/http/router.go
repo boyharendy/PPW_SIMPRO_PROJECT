@@ -97,6 +97,13 @@ func SetupRouter(params RouterParams) *gin.Engine {
 
 	// API Group
 	api := r.Group(params.Config.APIPrefix)
+	var readCache *middleware.ReadCache
+	authMW := middleware.AuthMiddleware(params.AuthHandler.Authenticate)
+	if params.Rest != nil {
+		readCache = middleware.NewReadCache(15 * time.Second)
+		api.Use(readCache.InvalidateOnWrite())
+		authMW = middleware.AuthMiddlewareWithCache(params.AuthHandler.Authenticate, readCache)
+	}
 	{
 		// Public Endpoints
 		api.GET("/health", params.HealthHandler.Health)
@@ -117,7 +124,7 @@ func SetupRouter(params RouterParams) *gin.Engine {
 
 		// Protected Attachments / Sanitized Upload
 		if params.AttachmentHandler != nil {
-			attachments := api.Group("/attachments", middleware.AuthMiddleware(params.AuthHandler.Authenticate))
+			attachments := api.Group("/attachments", authMW)
 			{
 				attachments.POST("", params.serve(func(p *RouterParams) gin.HandlerFunc { return p.AttachmentHandler.Upload }))
 				attachments.GET("/:id/url", params.serve(func(p *RouterParams) gin.HandlerFunc { return p.AttachmentHandler.GetURL }))
@@ -144,11 +151,11 @@ func SetupRouter(params RouterParams) *gin.Engine {
 			if params.Config.ServerEnv == "test" {
 				auth.POST("/role-session", params.AuthHandler.RoleSession)
 			}
-			auth.POST("/logout", middleware.AuthMiddleware(params.AuthHandler.Authenticate), params.AuthHandler.Logout)
+			auth.POST("/logout", authMW, params.AuthHandler.Logout)
 
 			// Protected Auth Routes
 			authProtected := auth.Group("")
-			authProtected.Use(middleware.AuthMiddleware(params.AuthHandler.Authenticate))
+			authProtected.Use(authMW)
 			{
 				authProtected.GET("/me", params.AuthHandler.Me)
 				authProtected.POST("/switch-role", params.AuthHandler.SwitchRole)
@@ -160,7 +167,7 @@ func SetupRouter(params RouterParams) *gin.Engine {
 
 		// User Routes (Protected)
 		users := api.Group("/users")
-		users.Use(middleware.AuthMiddleware(params.AuthHandler.Authenticate))
+		users.Use(authMW)
 		{
 			users.GET("", allow(model.RoleKaprodi, model.RoleGKM, model.RoleAdminProdi, model.RolePengelolaAduan, model.RoleKoordKP_PSI_PDLK), params.serve(func(p *RouterParams) gin.HandlerFunc { return p.UserHandler.GetUsers }))
 			users.POST("", allow(model.RoleKaprodi), params.serve(func(p *RouterParams) gin.HandlerFunc { return p.UserHandler.CreateUser }))
@@ -174,7 +181,7 @@ func SetupRouter(params RouterParams) *gin.Engine {
 		// Reference Data Routes (Protected)
 		if params.ReferenceHandler != nil {
 			ref := api.Group("/ref")
-			ref.Use(middleware.AuthMiddleware(params.AuthHandler.Authenticate))
+			ref.Use(authMW)
 			// Data induk hanya boleh ditambah staf prodi; mahasiswa, himpunan, dan mitra cukup membaca.
 			refStaffRoles := []model.Role{
 				model.RoleKaprodi, model.RoleGKM, model.RoleAdminProdi,
@@ -229,12 +236,12 @@ func SetupRouter(params RouterParams) *gin.Engine {
 			}
 
 			surveys := api.Group("/surveys")
-			surveys.Use(middleware.AuthMiddleware(params.AuthHandler.Authenticate))
+			surveys.Use(authMW)
 			surveys.Use(middleware.AuditTrail("kepuasan_mitra", params.AuditSink))
 			registerSurveyRoutes(surveys)
 
 			partnerSurveys := api.Group("/partner-surveys")
-			partnerSurveys.Use(middleware.AuthMiddleware(params.AuthHandler.Authenticate))
+			partnerSurveys.Use(authMW)
 			partnerSurveys.Use(middleware.AuditTrail("kepuasan_mitra", params.AuditSink))
 			registerSurveyRoutes(partnerSurveys)
 		}
@@ -260,12 +267,12 @@ func SetupRouter(params RouterParams) *gin.Engine {
 			}
 
 			complaints := api.Group("/complaints")
-			complaints.Use(middleware.AuthMiddleware(params.AuthHandler.Authenticate))
+			complaints.Use(authMW)
 			complaints.Use(middleware.AuditTrail("aduan", params.AuditSink))
 			registerComplaintRoutes(complaints)
 
 			aduan := api.Group("/aduan")
-			aduan.Use(middleware.AuthMiddleware(params.AuthHandler.Authenticate))
+			aduan.Use(authMW)
 			aduan.Use(middleware.AuditTrail("aduan", params.AuditSink))
 			registerComplaintRoutes(aduan)
 		}
@@ -278,7 +285,7 @@ func SetupRouter(params RouterParams) *gin.Engine {
 			// Rekap tingkat prodi (/recap, termasuk ekspor) hanya untuk pemantau prodi;
 			// rekap milik Dosen dihitung di frontend dari daftar yang sudah dibatasi per pengguna.
 			pubs := api.Group("/publications")
-			pubs.Use(middleware.AuthMiddleware(params.AuthHandler.Authenticate))
+			pubs.Use(authMW)
 			pubs.Use(middleware.AuditTrail("publikasi", params.AuditSink))
 			{
 				pubs.GET("", allow(pubViewRoles...), params.serve(func(p *RouterParams) gin.HandlerFunc { return p.PublicationHandler.GetPublications }))
@@ -306,7 +313,7 @@ func SetupRouter(params RouterParams) *gin.Engine {
 		// Perjalanan Dinas (Protected)
 		if params.TripHandler != nil {
 			trips := api.Group("/trips")
-			trips.Use(middleware.AuthMiddleware(params.AuthHandler.Authenticate))
+			trips.Use(authMW)
 			trips.Use(middleware.AuditTrail("perjalanan_dinas", params.AuditSink))
 			{
 				trips.GET("", allow(model.RoleDosen, model.RoleAdminProdi, model.RoleKaprodi), params.serve(func(p *RouterParams) gin.HandlerFunc { return p.TripHandler.GetTrips }))
@@ -332,7 +339,7 @@ func SetupRouter(params RouterParams) *gin.Engine {
 		// RKA Prodi (Protected)
 		if params.RkaHandler != nil {
 			rka := api.Group("/rka")
-			rka.Use(middleware.AuthMiddleware(params.AuthHandler.Authenticate))
+			rka.Use(authMW)
 			rka.Use(middleware.AuditTrail("rka", params.AuditSink))
 			{
 				rka.GET("", allow(model.RoleAdminProdi, model.RoleKaprodi), params.serve(func(p *RouterParams) gin.HandlerFunc { return p.RkaHandler.GetRkaList }))
@@ -354,7 +361,7 @@ func SetupRouter(params RouterParams) *gin.Engine {
 		// Review RPS (Protected)
 		if params.RpsHandler != nil {
 			rps := api.Group("/rps")
-			rps.Use(middleware.AuthMiddleware(params.AuthHandler.Authenticate))
+			rps.Use(authMW)
 			rps.Use(middleware.AuditTrail("review_rps", params.AuditSink))
 			{
 				rps.GET("", allow(model.RoleDosen, model.RoleGKM, model.RoleKaprodi, model.RoleAdminProdi), params.serve(func(p *RouterParams) gin.HandlerFunc { return p.RpsHandler.GetSubmissions }))
@@ -378,7 +385,7 @@ func SetupRouter(params RouterParams) *gin.Engine {
 		// Post Evaluasi Perkuliahan (Protected)
 		if params.EvaluationHandler != nil {
 			evals := api.Group("/evaluations")
-			evals.Use(middleware.AuthMiddleware(params.AuthHandler.Authenticate))
+			evals.Use(authMW)
 			evals.Use(middleware.AuditTrail("evaluasi_perkuliahan", params.AuditSink))
 			{
 				evals.GET("", allow(model.RoleDosen, model.RoleDosenVerifikator, model.RoleGKM, model.RoleKaprodi), params.serve(func(p *RouterParams) gin.HandlerFunc { return p.EvaluationHandler.GetEvaluations }))
@@ -410,7 +417,7 @@ func SetupRouter(params RouterParams) *gin.Engine {
 		// Laporan Perwalian (Protected)
 		if params.PerwalianHandler != nil {
 			perwalian := api.Group("/perwalian")
-			perwalian.Use(middleware.AuthMiddleware(params.AuthHandler.Authenticate), resolveStudent)
+			perwalian.Use(authMW, resolveStudent)
 			perwalian.Use(affairsBody, middleware.AuditTrail("perwalian", affairsAudit))
 			{
 				perwalian.GET("/kelas", allow(model.RoleKetuaKelas, model.RoleDosenWali, model.RoleKaprodi), params.PerwalianHandler.GetClassReports)
@@ -432,7 +439,7 @@ func SetupRouter(params RouterParams) *gin.Engine {
 		// Beasiswa & Jam Karya Mahasiswa (Protected)
 		if params.BeasiswaHandler != nil {
 			beasiswa := api.Group("/beasiswa")
-			beasiswa.Use(middleware.AuthMiddleware(params.AuthHandler.Authenticate), resolveStudent)
+			beasiswa.Use(authMW, resolveStudent)
 			beasiswa.Use(affairsBody, middleware.AuditTrail("beasiswa", affairsAudit))
 			{
 				beasiswa.GET("/recipients", allow(model.RoleMahasiswa, model.RoleAdminProdi, model.RoleKaprodi, model.RoleDosenVerifikator), params.BeasiswaHandler.GetRecipients)
@@ -453,7 +460,7 @@ func SetupRouter(params RouterParams) *gin.Engine {
 		if params.PelanggaranHandler != nil {
 			pelanggaran := api.Group("/pelanggaran")
 			pelanggaran.Use(
-				middleware.AuthMiddleware(params.AuthHandler.Authenticate),
+				authMW,
 				middleware.DenyRoleWithMessage(model.RoleAdminProdi, "Akses ditolak: Admin Prodi tidak diperbolehkan mengakses data pelanggaran mahasiswa"),
 				resolveStudent,
 			)
@@ -478,7 +485,7 @@ func SetupRouter(params RouterParams) *gin.Engine {
 		if params.UkmHandler != nil {
 			ukmReaders := []model.Role{model.RoleMahasiswa, model.RoleKetuaKelas, model.RoleAdminProdi, model.RoleDosenPembina, model.RoleDosen, model.RoleKaprodi}
 			ukm := api.Group("/ukm")
-			ukm.Use(middleware.AuthMiddleware(params.AuthHandler.Authenticate))
+			ukm.Use(authMW)
 			ukm.Use(affairsBody, middleware.AuditTrail("ukm", params.AuditSink))
 			{
 				ukm.GET("/directories", params.UkmHandler.GetDirectories)
@@ -498,7 +505,7 @@ func SetupRouter(params RouterParams) *gin.Engine {
 		if params.HimpunanHandler != nil {
 			himpunanReaders := allow(model.RolePengurusHimpunan, model.RoleHimpunan, model.RoleKaprodi)
 			himpunan := api.Group("/himpunan")
-			himpunan.Use(middleware.AuthMiddleware(params.AuthHandler.Authenticate))
+			himpunan.Use(authMW)
 			himpunan.Use(affairsBody, middleware.AuditTrail("himpunan", params.AuditSink))
 			{
 				// Pemisahan tugas: Pengurus Himpunan menyusun & mengajukan, Kaprodi
@@ -521,7 +528,7 @@ func SetupRouter(params RouterParams) *gin.Engine {
 		// Sertifikat Bahasa & Profesi (Protected)
 		if params.SertifikatHandler != nil {
 			sertifikat := api.Group("/sertifikat")
-			sertifikat.Use(middleware.AuthMiddleware(params.AuthHandler.Authenticate), resolveStudent)
+			sertifikat.Use(authMW, resolveStudent)
 			sertifikat.Use(affairsBody, middleware.AuditTrail("sertifikat", params.AuditSink))
 			{
 				// Sertifikat berisi data pribadi: hanya pemilik (dibatasi ke NIM-nya),
@@ -547,7 +554,7 @@ func SetupRouter(params RouterParams) *gin.Engine {
 		// Cross-Module: Dashboard Stats & Notifications (Protected)
 		if params.DashboardHandler != nil {
 			dash := api.Group("/dashboard")
-			dash.Use(middleware.AuthMiddleware(params.AuthHandler.Authenticate))
+			dash.Use(authMW)
 			{
 				dash.GET("/stats", allow(
 					model.RoleKaprodi,
@@ -568,7 +575,7 @@ func SetupRouter(params RouterParams) *gin.Engine {
 
 			// Beranda membaca satu peran per permintaan supaya aturan akses database tetap berlaku
 			// untuk peran itu. Peran harus benar-benar dipegang akun yang login.
-			overview := api.Group("/dashboard/overview", middleware.AuthMiddleware(params.AuthHandler.Authenticate), middleware.AsHeldRole())
+			overview := api.Group("/dashboard/overview", authMW, middleware.AsHeldRole())
 			{
 				overview.GET("", params.serve(func(p *RouterParams) gin.HandlerFunc { return p.DashboardHandler.GetOverview }))
 				if params.StudentAffairsDashboard != nil {
@@ -578,13 +585,13 @@ func SetupRouter(params RouterParams) *gin.Engine {
 
 			// ubah tabel rekap yang sedang dilihat (lingkup milik sendiri) menjadi .xlsx/.pdf.
 			exports := api.Group("/exports")
-			exports.Use(middleware.AuthMiddleware(params.AuthHandler.Authenticate))
+			exports.Use(authMW)
 			{
 				exports.POST("/render", handler.RenderExport)
 			}
 
 			// Sama seperti beranda: satu peran per permintaan.
-			notifs := api.Group("/notifications", middleware.AuthMiddleware(params.AuthHandler.Authenticate), middleware.AsHeldRole())
+			notifs := api.Group("/notifications", authMW, middleware.AsHeldRole())
 			{
 				notifs.GET("", params.serve(func(p *RouterParams) gin.HandlerFunc { return p.DashboardHandler.GetNotifications }))
 				if params.StudentAffairsDashboard != nil {
@@ -596,7 +603,7 @@ func SetupRouter(params RouterParams) *gin.Engine {
 		// Admin & System Settings (Protected)
 		if params.AdminHandler != nil {
 			admin := api.Group("/admin")
-			admin.Use(middleware.AuthMiddleware(params.AuthHandler.Authenticate))
+			admin.Use(authMW)
 			{
 				admin.GET("/settings", params.serve(func(p *RouterParams) gin.HandlerFunc { return p.AdminHandler.GetSettings }))
 				admin.PUT("/settings/:key", allow(model.RoleKaprodi, model.RoleAdminProdi), params.serve(func(p *RouterParams) gin.HandlerFunc { return p.AdminHandler.UpdateSetting }))

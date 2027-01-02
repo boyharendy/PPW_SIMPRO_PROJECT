@@ -9,6 +9,7 @@ import (
 	"github.com/google/uuid"
 	"simpro-backend/internal/database"
 	"simpro-backend/internal/model"
+	"simpro-backend/pkg/parallel"
 )
 
 type ComplaintRepository interface {
@@ -76,12 +77,10 @@ func (r *supabaseComplaintRepository) FindAll(kategori string, status string, is
 	}
 
 	var complaints []*model.Complaint
-	err := r.client.Select(r.visibleTable(), params, &complaints)
+	total, err := database.SelectWithCount(r.client, r.visibleTable(), params, countParams, &complaints)
 	if err != nil {
 		return nil, 0, fmt.Errorf("gagal query complaints: %w", err)
 	}
-
-	total, _ := r.client.Count(r.visibleTable(), countParams)
 	if total == 0 {
 		total = len(complaints)
 	}
@@ -90,29 +89,39 @@ func (r *supabaseComplaintRepository) FindAll(kategori string, status string, is
 }
 
 func (r *supabaseComplaintRepository) FindByID(id string) (*model.Complaint, error) {
-	var list []*model.Complaint
-	err := r.client.Select(r.visibleTable(), map[string]string{
-		"id":    fmt.Sprintf("eq.%s", id),
-		"limit": "1",
-	}, &list)
-	if err != nil || len(list) == 0 {
+	var (
+		list   []*model.Complaint
+		msgs   []*model.ComplaintMessage
+		disps  []*model.ComplaintDisposition
+		cErr   error
+	)
+	parallel.Run(database.ConcurrentReads(r.client),
+		func() {
+			cErr = r.client.Select(r.visibleTable(), map[string]string{
+				"id":    fmt.Sprintf("eq.%s", id),
+				"limit": "1",
+			}, &list)
+		},
+		func() {
+			_ = r.client.Select("complaint_messages", map[string]string{
+				"complaint_id": fmt.Sprintf("eq.%s", id),
+				"order":        "created_at.asc",
+			}, &msgs)
+		},
+		func() {
+			_ = r.client.Select("complaint_dispositions", map[string]string{
+				"complaint_id": fmt.Sprintf("eq.%s", id),
+				"order":        "created_at.desc",
+			}, &disps)
+		},
+	)
+	if cErr != nil || len(list) == 0 {
 		return nil, errors.New("aduan tidak ditemukan")
 	}
 
 	c := list[0]
 	c.KodeTiket = ""
-	var msgs []*model.ComplaintMessage
-	_ = r.client.Select("complaint_messages", map[string]string{
-		"complaint_id": fmt.Sprintf("eq.%s", id),
-		"order":        "created_at.asc",
-	}, &msgs)
 	c.Messages = msgs
-
-	var disps []*model.ComplaintDisposition
-	_ = r.client.Select("complaint_dispositions", map[string]string{
-		"complaint_id": fmt.Sprintf("eq.%s", id),
-		"order":        "created_at.desc",
-	}, &disps)
 	// Check automatic escalation if disposition deadline is overdue
 	now := time.Now()
 	for _, d := range disps {
@@ -275,9 +284,62 @@ func (r *supabaseComplaintRepository) FindMyDispositions(userID string) ([]*mode
 	if err != nil {
 		return nil, err
 	}
-	results := make([]*model.Complaint, 0)
+	if len(disps) == 0 {
+		return []*model.Complaint{}, nil
+	}
+	seen := make(map[string]bool, len(disps))
+	ids := make([]string, 0, len(disps))
 	for _, d := range disps {
-		if c, err := r.FindByID(d.ComplaintID); err == nil {
+		if d.ComplaintID != "" && !seen[d.ComplaintID] {
+			seen[d.ComplaintID] = true
+			ids = append(ids, d.ComplaintID)
+		}
+	}
+	if len(ids) == 0 {
+		return []*model.Complaint{}, nil
+	}
+	var (
+		list     []*model.Complaint
+		msgs     []*model.ComplaintMessage
+		allDisps []*model.ComplaintDisposition
+		cErr     error
+	)
+	parallel.Run(database.ConcurrentReads(r.client),
+		func() {
+			list, cErr = loadRelated[model.Complaint](r.client, r.visibleTable(), "id", "", ids)
+		},
+		func() {
+			msgs, _ = loadRelated[model.ComplaintMessage](r.client, "complaint_messages", "complaint_id", "created_at.asc", ids)
+		},
+		func() {
+			allDisps, _ = loadRelated[model.ComplaintDisposition](r.client, "complaint_dispositions", "complaint_id", "created_at.desc", ids)
+		},
+	)
+	if cErr != nil {
+		return nil, cErr
+	}
+	byID := make(map[string]*model.Complaint, len(list))
+	for _, c := range list {
+		c.KodeTiket = ""
+		byID[c.ID] = c
+	}
+	for _, m := range msgs {
+		if c := byID[m.ComplaintID]; c != nil {
+			c.Messages = append(c.Messages, m)
+		}
+	}
+	now := time.Now()
+	for _, d := range allDisps {
+		if c := byID[d.ComplaintID]; c != nil {
+			if d.Overdue(now) && c.Status != model.ComplaintStatusSelesai && c.Status != model.ComplaintStatusDitutup {
+				c.IsEscalatedKaprodi = true
+			}
+			c.Dispositions = append(c.Dispositions, d)
+		}
+	}
+	results := make([]*model.Complaint, 0, len(list))
+	for _, id := range ids {
+		if c := byID[id]; c != nil {
 			results = append(results, c)
 		}
 	}

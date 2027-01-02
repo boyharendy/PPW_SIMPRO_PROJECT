@@ -55,13 +55,8 @@ func (h *TripHandler) GetTrips(c *gin.Context) {
 }
 
 func (h *TripHandler) GetTripByID(c *gin.Context) {
-	if !h.permit(c, "view") {
-		return
-	}
-	id := c.Param("id")
-	trip, err := h.usecase.GetTripByID(id)
-	if err != nil {
-		response.NotFound(c, "Perjalanan dinas tidak ditemukan")
+	trip, ok := h.permitTrip(c, "view")
+	if !ok {
 		return
 	}
 	response.Success(c, http.StatusOK, "Detail perjalanan dinas berhasil diambil", trip)
@@ -360,10 +355,15 @@ func (h *TripHandler) GetFlags(c *gin.Context) {
 }
 
 func (h *TripHandler) permit(c *gin.Context, action string) bool {
+	_, ok := h.permitTrip(c, action)
+	return ok
+}
+
+func (h *TripHandler) permitTrip(c *gin.Context, action string) (*model.TravelOrder, bool) {
 	t, err := h.usecase.GetTripByID(c.Param("id"))
 	if err != nil {
 		response.NotFound(c, "Perjalanan tidak ditemukan")
-		return false
+		return nil, false
 	}
 	id := c.GetString(middleware.CtxUserID)
 	role := middleware.NormalizeRole(middleware.ActiveRole(c))
@@ -390,8 +390,9 @@ func (h *TripHandler) permit(c *gin.Context, action string) bool {
 	}
 	if !ok {
 		response.Forbidden(c, "Tidak berwenang untuk tindakan perjalanan ini")
+		return nil, false
 	}
-	return ok
+	return t, true
 }
 
 func validProofCategory(category string) bool {

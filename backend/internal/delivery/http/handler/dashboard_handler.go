@@ -10,6 +10,7 @@ import (
 	"simpro-backend/internal/model"
 	"simpro-backend/internal/repository"
 	"simpro-backend/internal/usecase"
+	"simpro-backend/pkg/parallel"
 	"simpro-backend/pkg/response"
 )
 
@@ -23,6 +24,7 @@ type DashboardHandler struct {
 	complaintRepo repository.ComplaintRepository
 	notifications usecase.NotificationUsecase
 	overview      usecase.DashboardUsecase
+	concurrent    bool
 }
 
 func NewDashboardHandler(
@@ -54,6 +56,7 @@ func (h *DashboardHandler) WithReferences(refs repository.ReferenceRepository, s
 		Rps: h.rpsRepo, Evaluations: h.evalRepo, Complaints: h.complaintRepo,
 		References: refs, Settings: settings, Concurrent: concurrent,
 	}
+	h.concurrent = concurrent
 	h.notifications = usecase.NewNotificationUsecase(sources)
 	h.overview = usecase.NewDashboardUsecase(sources)
 	return h
@@ -66,55 +69,77 @@ func (h *DashboardHandler) GetDashboardStats(c *gin.Context) {
 	role := middleware.ActiveRole(c)
 	is := func(allowed ...model.Role) bool { return slices.Contains(allowed, role) }
 
+	var jobs []func()
+
 	if is(model.RoleKaprodi) {
-		if pubRecap, err := h.pubRepo.GetRecap(); err == nil {
-			stats.TotalPublikasiTahunIni = pubRecap.TotalPublikasi
-			stats.PublikasiMenungguVerifikasi = pubRecap.MenungguVerifikasi
-		}
+		jobs = append(jobs, func() {
+			if pubRecap, err := h.pubRepo.GetRecap(); err == nil {
+				stats.TotalPublikasiTahunIni = pubRecap.TotalPublikasi
+				stats.PublikasiMenungguVerifikasi = pubRecap.MenungguVerifikasi
+			}
+		})
 	}
 
 	if is(model.RoleKaprodi, model.RoleAdminProdi) {
-		if tripRecap, err := h.tripRepo.GetRecap(); err == nil {
-			stats.PerjalananDinasAktif = tripRecap.StatusDistribusi[string(model.TripStatusDiajukan)] + tripRecap.StatusDistribusi[string(model.TripStatusDisetujuiKaprodi)]
-		}
-		// RKA tahun berjalan; bila belum ada, pakai RKA terbaru yang tersimpan.
-		currentYear := time.Now().Format("2006")
-		if serapan, err := h.rkaRepo.GetSerapan(currentYear); err == nil {
-			stats.TahunAnggaranRka = currentYear
-			stats.TotalAnggaranRka = serapan.PaguTotal
-			stats.PersentaseSerapanRka = serapan.PersentaseSerapan
-		} else if rkaList, err := h.rkaRepo.FindAll(); err == nil && len(rkaList) > 0 {
-			stats.TahunAnggaranRka = string(rkaList[0].TahunAnggaran)
-			stats.TotalAnggaranRka = rkaList[0].PaguTotal
-			stats.PersentaseSerapanRka = rkaList[0].PersentaseSerapan
-		}
+		jobs = append(jobs,
+			func() {
+				if tripRecap, err := h.tripRepo.GetRecap(); err == nil {
+					stats.PerjalananDinasAktif = tripRecap.StatusDistribusi[string(model.TripStatusDiajukan)] + tripRecap.StatusDistribusi[string(model.TripStatusDisetujuiKaprodi)]
+				}
+			},
+			func() {
+				// RKA tahun berjalan; bila belum ada, pakai RKA terbaru yang tersimpan.
+				currentYear := time.Now().Format("2006")
+				if serapan, err := h.rkaRepo.GetSerapan(currentYear); err == nil {
+					stats.TahunAnggaranRka = currentYear
+					stats.TotalAnggaranRka = serapan.PaguTotal
+					stats.PersentaseSerapanRka = serapan.PersentaseSerapan
+				} else if rkaList, err := h.rkaRepo.FindAll(); err == nil && len(rkaList) > 0 {
+					stats.TahunAnggaranRka = string(rkaList[0].TahunAnggaran)
+					stats.TotalAnggaranRka = rkaList[0].PaguTotal
+					stats.PersentaseSerapanRka = rkaList[0].PersentaseSerapan
+				}
+			},
+		)
 	}
 
 	if is(model.RoleKaprodi, model.RoleGKM) {
-		if rpsRecap, err := h.rpsRepo.GetRecap(); err == nil {
-			stats.RpsDisahkanCount = rpsRecap.TotalDisetujui
-			stats.RpsMenungguReviewCount = rpsRecap.StatusDistribusi[string(model.RpsStatusDiajukan)]
-		}
-		if evalRecap, err := h.evalRepo.GetRecap(); err == nil {
-			stats.EvaluasiTerkumpulPersen = evalRecap.PersentaseSubmitted
-		}
+		jobs = append(jobs,
+			func() {
+				if rpsRecap, err := h.rpsRepo.GetRecap(); err == nil {
+					stats.RpsDisahkanCount = rpsRecap.TotalDisetujui
+					stats.RpsMenungguReviewCount = rpsRecap.StatusDistribusi[string(model.RpsStatusDiajukan)]
+				}
+			},
+			func() {
+				if evalRecap, err := h.evalRepo.GetRecap(); err == nil {
+					stats.EvaluasiTerkumpulPersen = evalRecap.PersentaseSubmitted
+				}
+			},
+		)
 	}
 
 	if is(model.RoleKaprodi, model.RolePengelolaAduan, model.RolePetugasKekerasan) {
-		if complaintRecap, err := h.complaintRepo.GetRecap(); err == nil {
-			stats.TotalAduanCount = complaintRecap.TotalAduan
-			stats.AduanTerbukaCount = complaintRecap.TotalAduan - complaintRecap.TotalSelesai
-		}
+		jobs = append(jobs, func() {
+			if complaintRecap, err := h.complaintRepo.GetRecap(); err == nil {
+				stats.TotalAduanCount = complaintRecap.TotalAduan
+				stats.AduanTerbukaCount = complaintRecap.TotalAduan - complaintRecap.TotalSelesai
+			}
+		})
 	}
 
 	// Gabungan seluruh instrumen pada program yang boleh dilihat peran ini.
 	// Tanpa angka contoh: 0 responden berarti belum ada data kepuasan mitra.
 	if is(model.RoleKaprodi, model.RoleKoordKP_PSI_PDLK, model.RoleKoordKP, model.RoleKoordPSI, model.RoleKoordPDLK) {
-		if score, err := usecase.NewSurveyUsecase(h.surveyRepo).GetSatisfaction(role); err == nil {
-			stats.KepuasanMitraAvg = score.Skor
-			stats.TotalRespondenMitra = score.Responden
-		}
+		jobs = append(jobs, func() {
+			if score, err := usecase.NewSurveyUsecase(h.surveyRepo).GetSatisfaction(role); err == nil {
+				stats.KepuasanMitraAvg = score.Skor
+				stats.TotalRespondenMitra = score.Responden
+			}
+		})
 	}
+
+	parallel.Run(h.concurrent, jobs...)
 
 	response.Success(c, http.StatusOK, "Statistik agregat dashboard SIMPRO", stats)
 }

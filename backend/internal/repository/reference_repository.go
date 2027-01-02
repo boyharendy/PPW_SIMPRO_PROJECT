@@ -12,6 +12,7 @@ import (
 	"github.com/google/uuid"
 	"simpro-backend/internal/database"
 	"simpro-backend/internal/model"
+	"simpro-backend/pkg/parallel"
 )
 
 type ReferenceRepository interface {
@@ -154,21 +155,31 @@ func mergeStaff(lecturers []model.Lecturer, office []model.StaffMember) []model.
 }
 
 func (r *supabaseReferenceRepository) Staff() ([]model.StaffMember, error) {
-	lecturers, err := r.Lecturers()
-	if err != nil {
-		return nil, err
+	var (
+		lecturers []model.Lecturer
+		roles     []struct {
+			UserID string  `json:"user_id"`
+			Role   string  `json:"role"`
+			From   string  `json:"berlaku_dari"`
+			Until  *string `json:"berlaku_sampai"`
+		}
+		errL error
+		errR error
+	)
+	parallel.Run(database.ConcurrentReads(r.client),
+		func() { lecturers, errL = r.Lecturers() },
+		func() {
+			errR = r.client.Select("user_roles", map[string]string{
+				"select": "user_id,role,berlaku_dari,berlaku_sampai",
+				"role":   "in.(" + strings.Join(officeRoles, ",") + ")",
+			}, &roles)
+		},
+	)
+	if errL != nil {
+		return nil, errL
 	}
-	var roles []struct {
-		UserID string  `json:"user_id"`
-		Role   string  `json:"role"`
-		From   string  `json:"berlaku_dari"`
-		Until  *string `json:"berlaku_sampai"`
-	}
-	if err := r.client.Select("user_roles", map[string]string{
-		"select": "user_id,role,berlaku_dari,berlaku_sampai",
-		"role":   "in.(" + strings.Join(officeRoles, ",") + ")",
-	}, &roles); err != nil {
-		return nil, fmt.Errorf("gagal query user_roles: %w", err)
+	if errR != nil {
+		return nil, fmt.Errorf("gagal query user_roles: %w", errR)
 	}
 	today := time.Now().Format("2006-01-02")
 	roleOf, ids := map[string]string{}, []string{}

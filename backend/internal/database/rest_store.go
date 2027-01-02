@@ -197,6 +197,52 @@ func (s *RestStore) Select(table string, params map[string]string, dest any) err
 	return decode(raw, dest)
 }
 
+func parseTotalCount(header http.Header) (int, bool, error) {
+	raw := header.Get("Content-Range")
+	if raw == "" {
+		return 0, false, nil
+	}
+	_, after, ok := strings.Cut(raw, "/")
+	if !ok {
+		return 0, false, nil
+	}
+	var total int
+	if _, err := fmt.Sscanf(after, "%d", &total); err != nil {
+		return 0, false, errors.New("jumlah data tidak terbaca")
+	}
+	return total, true, nil
+}
+
+// SelectCount fetches rows and the exact total count in a single PostgREST request.
+func (s *RestStore) SelectCount(table string, params map[string]string, dest any) (int, error) {
+	v, err := s.query(params, false)
+	if err != nil {
+		return 0, err
+	}
+	raw, header, err := s.do(http.MethodGet, endpoint(table, v), nil, "count=exact")
+	if err != nil {
+		return 0, err
+	}
+	if err := decode(raw, dest); err != nil {
+		return 0, err
+	}
+	total, _, err := parseTotalCount(header)
+	return total, err
+}
+
+// SelectWithCount combines Select and Count into one HTTP roundtrip when using RestStore,
+// and falls back to Select + Count for TxStore or test stores.
+func SelectWithCount(store Store, table string, params, countParams map[string]string, dest any) (int, error) {
+	if rs, ok := store.(*RestStore); ok {
+		return rs.SelectCount(table, params, dest)
+	}
+	if err := store.Select(table, params, dest); err != nil {
+		return 0, err
+	}
+	total, _ := store.Count(table, countParams)
+	return total, nil
+}
+
 func (s *RestStore) Count(table string, params map[string]string) (int, error) {
 	filters := make(map[string]string, len(params))
 	for k, val := range params {
@@ -214,18 +260,16 @@ func (s *RestStore) Count(table string, params map[string]string) (int, error) {
 	if err != nil {
 		return 0, err
 	}
-	var total int
-	if _, after, ok := strings.Cut(header.Get("Content-Range"), "/"); ok {
-		if _, err := fmt.Sscanf(after, "%d", &total); err != nil {
-			return 0, errors.New("jumlah data tidak terbaca")
-		}
-	}
-	return total, nil
+	total, _, err := parseTotalCount(header)
+	return total, err
 }
 
 // mutate mirrors TxStore: an operation that must touch a row returns pgx.ErrNoRows otherwise.
-func (s *RestStore) mutate(method, table string, v url.Values, body, dest any, requireRow bool) error {
-	raw, _, err := s.do(method, endpoint(table, v), body, "return=representation")
+func (s *RestStore) mutate(method, table string, v url.Values, body, dest any, requireRow bool, prefer string) error {
+	if prefer == "" {
+		prefer = "return=representation"
+	}
+	raw, _, err := s.do(method, endpoint(table, v), body, prefer)
 	if err != nil {
 		return err
 	}
@@ -238,8 +282,21 @@ func (s *RestStore) mutate(method, table string, v url.Values, body, dest any, r
 	return decode(raw, dest)
 }
 
+func isJSONArray(data any) bool {
+	raw, err := json.Marshal(data)
+	if err != nil {
+		return false
+	}
+	trimmed := bytes.TrimSpace(raw)
+	return len(trimmed) > 0 && trimmed[0] == '['
+}
+
 func (s *RestStore) Insert(table string, data, dest any) error {
-	return s.mutate(http.MethodPost, table, nil, data, dest, true)
+	prefer := "return=representation"
+	if isJSONArray(data) {
+		prefer = "return=representation,missing=default"
+	}
+	return s.mutate(http.MethodPost, table, nil, data, dest, true, prefer)
 }
 
 func (s *RestStore) Update(table string, filters map[string]string, data, dest any) error {
@@ -247,7 +304,7 @@ func (s *RestStore) Update(table string, filters map[string]string, data, dest a
 	if err != nil || len(v) == 0 {
 		return errors.New("invalid update filter")
 	}
-	return s.mutate(http.MethodPatch, table, v, data, dest, true)
+	return s.mutate(http.MethodPatch, table, v, data, dest, true, "return=representation")
 }
 
 func (s *RestStore) Delete(table string, filters map[string]string) error {
@@ -255,7 +312,7 @@ func (s *RestStore) Delete(table string, filters map[string]string) error {
 	if err != nil || len(v) == 0 {
 		return errors.New("invalid delete filter")
 	}
-	return s.mutate(http.MethodDelete, table, v, nil, nil, filters["id"] != "")
+	return s.mutate(http.MethodDelete, table, v, nil, nil, filters["id"] != "", "return=representation")
 }
 
 // rpc calls one of the public.simpro_* wrappers; nothing else is reachable.

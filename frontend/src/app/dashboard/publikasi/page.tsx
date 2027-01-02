@@ -58,6 +58,7 @@ export default function Page() {
   const canVerify = teaches || user.roles.includes('DOSEN_VERIFIKATOR');
 
   const [publications, setPublications] = useState<Publication[]>([]);
+  const [isLoading, setIsLoading] = useState(true);
   const [activeTab, setActiveTab] = useState<string>('Semua');
   const [dosenScope, setDosenScope] = useState<'ALL' | 'MINE'>('ALL');
   const [search, setSearch] = useState('');
@@ -74,12 +75,16 @@ export default function Page() {
         if (active && res.data && Array.isArray(res.data)) {
           setPublications(res.data);
         }
-        if (active) setLoadError(null);
+        if (active) {
+          setLoadError(null);
+          setIsLoading(false);
+        }
       })
       .catch((err) => {
         if (!active) return;
         setPublications([]);
         setLoadError(errorText(err, 'Daftar publikasi gagal dimuat.'));
+        setIsLoading(false);
       });
     return () => {
       active = false;
@@ -322,7 +327,13 @@ export default function Page() {
             columns={columns}
             data={filtered}
             onRowClick={(row) => router.push(`/dashboard/publikasi/${row.id}`)}
-            emptyMessage={loadError ? 'Data belum dapat ditampilkan.' : 'Belum ada data publikasi ilmiah untuk filter ini.'}
+            emptyMessage={
+              isLoading
+                ? 'Memuat daftar publikasi…'
+                : loadError
+                  ? 'Data belum dapat ditampilkan.'
+                  : 'Belum ada data publikasi ilmiah untuk filter ini.'
+            }
           />
         </MorphingTabContent>
       </MotionCard>

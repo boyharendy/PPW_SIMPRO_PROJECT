@@ -19,6 +19,8 @@ const POLL_MS = 60_000;
 const FRESH_MS = 10_000;
 /** Beberapa penyimpanan beruntun cukup dijawab satu kali muat ulang. */
 const SETTLE_MS = 800;
+/** Tunda sedikit pemuatan awal lonceng agar data halaman utama mendapat prioritas jaringan penuh. */
+const INITIAL_DELAY_MS = 600;
 
 // Angka pada menu samping memakai isi lonceng yang sama, supaya server tidak ditanya dua kali.
 const NO_COUNTS: Record<string, number> = {};
@@ -103,7 +105,9 @@ export function useNotifications(userId: string, activeRole: Role) {
       if (force || Date.now() - startedAt > FRESH_MS) void load();
     };
 
-    void load();
+    const initialTimer = setTimeout(() => {
+      if (!document.hidden) void load();
+    }, INITIAL_DELAY_MS);
     const timer = setInterval(() => {
       if (!document.hidden) void load();
     }, POLL_MS);
@@ -118,6 +122,7 @@ export function useNotifications(userId: string, activeRole: Role) {
     window.addEventListener(DATA_CHANGED_EVENT, onDataChanged);
     return () => {
       mounted = false;
+      clearTimeout(initialTimer);
       clearInterval(timer);
       clearTimeout(settle);
       document.removeEventListener('visibilitychange', onSeen);

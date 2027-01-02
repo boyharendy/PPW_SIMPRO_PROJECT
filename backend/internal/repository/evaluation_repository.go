@@ -3,13 +3,13 @@ package repository
 import (
 	"errors"
 	"fmt"
-	"strings"
 	"sync"
 	"time"
 
 	"github.com/google/uuid"
 	"simpro-backend/internal/database"
 	"simpro-backend/internal/model"
+	"simpro-backend/pkg/parallel"
 )
 
 type EvaluationRepository interface {
@@ -56,32 +56,37 @@ func (r *supabaseEvaluationRepository) FindAll() ([]*model.CourseEvaluation, err
 		ids = append(ids, e.ID)
 		byID[e.ID] = e
 	}
-	var cpmks []*model.CpmkEvaluation
-	if err := r.client.Select("cpmk_evaluations", map[string]string{
-		"evaluation_id": "in.(" + strings.Join(ids, ",") + ")",
-		"order":         "kode_cpmk.asc",
-	}, &cpmks); err != nil {
-		return nil, fmt.Errorf("gagal query cpmk_evaluations: %w", err)
+	var (
+		cpmks            []*model.CpmkEvaluation
+		grades           []*model.CourseGradeDistribution
+		plans            []*model.CourseImprovementPlan
+		errC, errG, errP error
+	)
+	parallel.Run(database.ConcurrentReads(r.client),
+		func() {
+			cpmks, errC = loadRelated[model.CpmkEvaluation](r.client, "cpmk_evaluations", "evaluation_id", "kode_cpmk.asc", ids)
+		},
+		func() {
+			grades, errG = loadRelated[model.CourseGradeDistribution](r.client, "course_evaluation_grades", "evaluation_id", "", ids)
+		},
+		func() {
+			plans, errP = loadRelated[model.CourseImprovementPlan](r.client, "course_improvement_plans", "evaluation_id", "", ids)
+		},
+	)
+	for _, e := range []error{errC, errG, errP} {
+		if e != nil {
+			return nil, e
+		}
 	}
 	for _, c := range cpmks {
 		if e := byID[c.EvaluationID]; e != nil {
 			e.CPMKList = append(e.CPMKList, c)
 		}
 	}
-	var grades []*model.CourseGradeDistribution
-	if err := r.client.Select("course_evaluation_grades", map[string]string{
-		"evaluation_id": "in.(" + strings.Join(ids, ",") + ")",
-	}, &grades); err != nil {
-		return nil, fmt.Errorf("gagal query course_evaluation_grades: %w", err)
-	}
 	for _, g := range grades {
 		if e := byID[g.EvaluationID]; e != nil {
 			e.Grades = append(e.Grades, g)
 		}
-	}
-	plans, err := loadRelated[model.CourseImprovementPlan](r.client, "course_improvement_plans", "evaluation_id", "", ids)
-	if err != nil {
-		return nil, err
 	}
 	for _, p := range plans {
 		if e := byID[p.EvaluationID]; e != nil {
@@ -124,30 +129,39 @@ func (r *supabaseEvaluationRepository) FindByClassID(classID string) (*model.Cou
 
 func (r *supabaseEvaluationRepository) loadRelations(eval *model.CourseEvaluation) {
 	eval.RestoreColumns()
-	var cpmks []*model.CpmkEvaluation
-	_ = r.client.Select("cpmk_evaluations", map[string]string{
-		"evaluation_id": fmt.Sprintf("eq.%s", eval.ID),
-		"order":         "kode_cpmk.asc",
-	}, &cpmks)
+	var (
+		cpmks     []*model.CpmkEvaluation
+		grades    []*model.CourseEvaluationGrade
+		plans     []*model.CourseImprovementPlan
+		feedbacks []*model.CourseFeedbackSummary
+	)
+	parallel.Run(database.ConcurrentReads(r.client),
+		func() {
+			_ = r.client.Select("cpmk_evaluations", map[string]string{
+				"evaluation_id": fmt.Sprintf("eq.%s", eval.ID),
+				"order":         "kode_cpmk.asc",
+			}, &cpmks)
+		},
+		func() {
+			_ = r.client.Select("course_evaluation_grades", map[string]string{
+				"evaluation_id": fmt.Sprintf("eq.%s", eval.ID),
+			}, &grades)
+		},
+		func() {
+			_ = r.client.Select("course_improvement_plans", map[string]string{
+				"evaluation_id": fmt.Sprintf("eq.%s", eval.ID),
+			}, &plans)
+		},
+		func() {
+			_ = r.client.Select("course_feedback_summaries", map[string]string{
+				"course_class_id": fmt.Sprintf("eq.%s", eval.CourseClassID),
+				"limit":           "1",
+			}, &feedbacks)
+		},
+	)
 	eval.CPMKList = cpmks
-
-	var grades []*model.CourseEvaluationGrade
-	_ = r.client.Select("course_evaluation_grades", map[string]string{
-		"evaluation_id": fmt.Sprintf("eq.%s", eval.ID),
-	}, &grades)
 	eval.Grades = grades
-
-	var plans []*model.CourseImprovementPlan
-	_ = r.client.Select("course_improvement_plans", map[string]string{
-		"evaluation_id": fmt.Sprintf("eq.%s", eval.ID),
-	}, &plans)
 	eval.ImprovementPlans = plans
-
-	var feedbacks []*model.CourseFeedbackSummary
-	_ = r.client.Select("course_feedback_summaries", map[string]string{
-		"course_class_id": fmt.Sprintf("eq.%s", eval.CourseClassID),
-		"limit":           "1",
-	}, &feedbacks)
 	if len(feedbacks) > 0 {
 		eval.FeedbackSummary = feedbacks[0]
 	}
@@ -193,19 +207,36 @@ func (r *supabaseEvaluationRepository) Save(eval *model.CourseEvaluation) (*mode
 		return nil, fmt.Errorf("gagal menyimpan evaluasi perkuliahan: %w", err)
 	}
 
-	// Rincian CPMK dan nilai diganti seluruhnya agar penyimpanan ulang tidak menggandakan baris.
+	// Rincian CPMK dan nilai diganti seluruhnya secara batch agar penyimpanan ulang tidak menggandakan baris.
+	concurrent := database.ConcurrentReads(r.client)
 	byEvaluation := map[string]string{"evaluation_id": fmt.Sprintf("eq.%s", eval.ID)}
-	for _, table := range []string{"cpmk_evaluations", "course_evaluation_grades"} {
-		if err := r.client.Delete(table, byEvaluation); err != nil {
-			return nil, fmt.Errorf("gagal memperbarui rincian evaluasi: %w", err)
+	var (
+		delCpmkErr  error
+		delGradeErr error
+		storedPlans []*model.CourseImprovementPlan
+		plansErr    error
+	)
+	parallel.Run(concurrent,
+		func() { delCpmkErr = r.client.Delete("cpmk_evaluations", byEvaluation) },
+		func() { delGradeErr = r.client.Delete("course_evaluation_grades", byEvaluation) },
+		func() { plansErr = r.client.Select("course_improvement_plans", byEvaluation, &storedPlans) },
+	)
+	if delCpmkErr != nil || delGradeErr != nil {
+		if delCpmkErr != nil {
+			return nil, fmt.Errorf("gagal memperbarui rincian evaluasi: %w", delCpmkErr)
 		}
+		return nil, fmt.Errorf("gagal memperbarui rincian evaluasi: %w", delGradeErr)
+	}
+	if plansErr != nil {
+		return nil, plansErr
 	}
 
+	cpmkRows := make([]map[string]interface{}, 0, len(eval.CPMKList))
 	for _, cpmk := range eval.CPMKList {
 		if cpmk.ID == "" {
 			cpmk.ID = uuid.New().String()
 		}
-		cPayload := map[string]interface{}{
+		cpmkRows = append(cpmkRows, map[string]interface{}{
 			"id":                     cpmk.ID,
 			"evaluation_id":          eval.ID,
 			"kode_cpmk":              cpmk.KodeCPMK,
@@ -213,29 +244,27 @@ func (r *supabaseEvaluationRepository) Save(eval *model.CourseEvaluation) (*mode
 			"target_ketercapaian":    cpmk.TargetKetercapaian,
 			"realisasi_ketercapaian": cpmk.RealisasiKetercapaian,
 			"persentase_lulus":       cpmk.PersentaseLulus,
-		}
-		if err := r.client.Insert("cpmk_evaluations", cPayload, nil); err != nil {
-			return nil, fmt.Errorf("gagal menyimpan capaian CPMK: %w", err)
-		}
+		})
 	}
+	gradeRows := make([]map[string]interface{}, 0, len(eval.Grades))
 	for _, g := range eval.Grades {
-		if err := r.client.Insert("course_evaluation_grades", map[string]interface{}{
+		gradeRows = append(gradeRows, map[string]interface{}{
 			"evaluation_id":    eval.ID,
 			"nilai_huruf":      g.NilaiHuruf,
 			"jumlah_mahasiswa": g.JumlahMahasiswa,
-		}, nil); err != nil {
-			return nil, fmt.Errorf("gagal menyimpan distribusi nilai: %w", err)
-		}
+		})
 	}
 
-	var storedPlans []*model.CourseImprovementPlan
-	if err := r.client.Select("course_improvement_plans", byEvaluation, &storedPlans); err != nil {
-		return nil, err
-	}
 	obsolete := make(map[string]bool, len(storedPlans))
 	for _, p := range storedPlans {
 		obsolete[p.ID] = true
 	}
+	var newPlanRows []map[string]interface{}
+	type planUpdate struct {
+		id      string
+		payload map[string]interface{}
+	}
+	var updatedPlans []planUpdate
 	for _, p := range eval.ImprovementPlans {
 		if p.ID == "" {
 			p.ID = uuid.New().String()
@@ -250,35 +279,84 @@ func (r *supabaseEvaluationRepository) Save(eval *model.CourseEvaluation) (*mode
 		}
 		if obsolete[p.ID] {
 			delete(obsolete, p.ID)
-			err = r.client.Update("course_improvement_plans", map[string]string{"id": fmt.Sprintf("eq.%s", p.ID)}, pPayload, nil)
+			updatedPlans = append(updatedPlans, planUpdate{id: p.ID, payload: pPayload})
 		} else {
 			pPayload["id"] = p.ID
 			pPayload["evaluation_id"] = eval.ID
-			err = r.client.Insert("course_improvement_plans", pPayload, nil)
-		}
-		if err != nil {
-			return nil, fmt.Errorf("gagal menyimpan rencana perbaikan: %w", err)
+			newPlanRows = append(newPlanRows, pPayload)
 		}
 	}
+	obsoleteIDs := make([]string, 0, len(obsolete))
 	for id := range obsolete {
-		if err := r.client.Delete("course_improvement_plans", map[string]string{"id": fmt.Sprintf("eq.%s", id)}); err != nil {
-			return nil, fmt.Errorf("gagal menghapus rencana perbaikan lama: %w", err)
+		obsoleteIDs = append(obsoleteIDs, id)
+	}
+
+	var (
+		mu       sync.Mutex
+		firstErr error
+	)
+	recordErr := func(e error) {
+		if e == nil {
+			return
 		}
+		mu.Lock()
+		if firstErr == nil {
+			firstErr = e
+		}
+		mu.Unlock()
+	}
+	var writeJobs []func()
+	if len(cpmkRows) > 0 {
+		writeJobs = append(writeJobs, func() {
+			if e := insertBatch(r.client, "cpmk_evaluations", cpmkRows); e != nil {
+				recordErr(fmt.Errorf("gagal menyimpan capaian CPMK: %w", e))
+			}
+		})
+	}
+	if len(gradeRows) > 0 {
+		writeJobs = append(writeJobs, func() {
+			if e := insertBatch(r.client, "course_evaluation_grades", gradeRows); e != nil {
+				recordErr(fmt.Errorf("gagal menyimpan distribusi nilai: %w", e))
+			}
+		})
+	}
+	if len(newPlanRows) > 0 {
+		writeJobs = append(writeJobs, func() {
+			if e := insertBatch(r.client, "course_improvement_plans", newPlanRows); e != nil {
+				recordErr(fmt.Errorf("gagal menyimpan rencana perbaikan: %w", e))
+			}
+		})
+	}
+	for _, u := range updatedPlans {
+		u := u
+		writeJobs = append(writeJobs, func() {
+			if e := r.client.Update("course_improvement_plans", map[string]string{"id": fmt.Sprintf("eq.%s", u.id)}, u.payload, nil); e != nil {
+				recordErr(fmt.Errorf("gagal menyimpan rencana perbaikan: %w", e))
+			}
+		})
+	}
+	if len(obsoleteIDs) > 0 {
+		writeJobs = append(writeJobs, func() {
+			if e := deleteByIDs(r.client, "course_improvement_plans", obsoleteIDs); e != nil {
+				recordErr(fmt.Errorf("gagal menghapus rencana perbaikan lama: %w", e))
+			}
+		})
+	}
+	parallel.Run(concurrent, writeJobs...)
+	if firstErr != nil {
+		return nil, firstErr
 	}
 
 	return eval, nil
 }
 
 func (r *supabaseEvaluationRepository) Delete(id string) error {
-	_ = r.client.Delete("cpmk_evaluations", map[string]string{
-		"evaluation_id": fmt.Sprintf("eq.%s", id),
-	})
-	_ = r.client.Delete("course_evaluation_grades", map[string]string{
-		"evaluation_id": fmt.Sprintf("eq.%s", id),
-	})
-	_ = r.client.Delete("course_improvement_plans", map[string]string{
-		"evaluation_id": fmt.Sprintf("eq.%s", id),
-	})
+	filter := map[string]string{"evaluation_id": fmt.Sprintf("eq.%s", id)}
+	parallel.Run(database.ConcurrentReads(r.client),
+		func() { _ = r.client.Delete("cpmk_evaluations", filter) },
+		func() { _ = r.client.Delete("course_evaluation_grades", filter) },
+		func() { _ = r.client.Delete("course_improvement_plans", filter) },
+	)
 	return r.client.Delete("course_evaluations", map[string]string{
 		"id": fmt.Sprintf("eq.%s", id),
 	})
@@ -345,21 +423,25 @@ func (r *supabaseEvaluationRepository) ReviewEvaluation(id string, reviewerID, c
 		return err
 	}
 
-	for _, p := range newPlans {
-		if p.ID == "" {
-			p.ID = uuid.New().String()
+	if len(newPlans) > 0 {
+		planRows := make([]map[string]interface{}, 0, len(newPlans))
+		for _, p := range newPlans {
+			if p.ID == "" {
+				p.ID = uuid.New().String()
+			}
+			pPayload := map[string]interface{}{
+				"id":                  p.ID,
+				"evaluation_id":       id,
+				"uraian":              p.Uraian,
+				"target_komponen_rps": p.TargetKomponenRPS,
+				"status":              "BELUM_DITERAPKAN",
+			}
+			if p.CourseID != "" {
+				pPayload["course_id"] = p.CourseID
+			}
+			planRows = append(planRows, pPayload)
 		}
-		pPayload := map[string]interface{}{
-			"id":                  p.ID,
-			"evaluation_id":       id,
-			"uraian":              p.Uraian,
-			"target_komponen_rps": p.TargetKomponenRPS,
-			"status":              "BELUM_DITERAPKAN",
-		}
-		if p.CourseID != "" {
-			pPayload["course_id"] = p.CourseID
-		}
-		if err := r.client.Insert("course_improvement_plans", pPayload, nil); err != nil {
+		if err := insertBatch(r.client, "course_improvement_plans", planRows); err != nil {
 			return fmt.Errorf("gagal menyimpan rencana perbaikan: %w", err)
 		}
 	}

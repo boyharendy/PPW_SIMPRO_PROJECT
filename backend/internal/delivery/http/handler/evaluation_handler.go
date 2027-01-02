@@ -28,13 +28,7 @@ func (h *EvaluationHandler) GetEvaluations(c *gin.Context) {
 		return
 	}
 	if evaluationLecturer(c) {
-		mine := make([]*model.CourseEvaluation, 0)
-		for _, e := range evals {
-			if h.usecase.CheckClassOwner(e.CourseClassID, c.GetString(middleware.CtxUserID)) == nil {
-				mine = append(mine, e)
-			}
-		}
-		evals = mine
+		evals = h.usecase.FilterByClassOwner(evals, c.GetString(middleware.CtxUserID))
 	}
 	response.Success(c, http.StatusOK, "Daftar evaluasi perkuliahan berhasil diambil", evals)
 }

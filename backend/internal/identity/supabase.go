@@ -31,6 +31,16 @@ var (
 	ErrUnavailable = errors.New("layanan autentikasi tidak tersedia")
 )
 
+const (
+	sessionCacheTTL = 60 * time.Second
+	sessionCacheMax = 512
+)
+
+type cachedProfile struct {
+	user      model.User
+	expiresAt time.Time
+}
+
 type Provider struct {
 	issuer, key string
 	http        *http.Client
@@ -38,6 +48,8 @@ type Provider struct {
 	mu          sync.Mutex
 	keys        map[string]any
 	fetched     time.Time
+	cacheMu     sync.RWMutex
+	cache       map[string]cachedProfile
 	serviceKey  string
 	mail        Mailer
 	codes       codes
@@ -102,7 +114,18 @@ func NewREST(url, key string, store *database.RestStore) *Provider {
 }
 
 func NewWithSessions(url, key string, sessions Sessions) *Provider {
-	return &Provider{issuer: strings.TrimRight(url, "/") + "/auth/v1", key: key, http: &http.Client{Timeout: 10 * time.Second}, sessions: sessions}
+	transport := http.DefaultTransport.(*http.Transport).Clone()
+	transport.MaxIdleConns = 64
+	transport.MaxIdleConnsPerHost = 16
+	transport.IdleConnTimeout = 90 * time.Second
+	transport.ForceAttemptHTTP2 = true
+	return &Provider{
+		issuer:   strings.TrimRight(url, "/") + "/auth/v1",
+		key:      key,
+		http:     &http.Client{Timeout: 10 * time.Second, Transport: transport},
+		sessions: sessions,
+		cache:    make(map[string]cachedProfile),
+	}
 }
 func (p *Provider) call(ctx context.Context, method, path, token string, input, output any) error {
 	return p.send(ctx, p.key, method, path, token, input, output)
@@ -217,13 +240,59 @@ func (p *Provider) verify(ctx context.Context, raw string) (*claims, error) {
 	}
 	return c, nil
 }
+func cloneUser(u model.User) *model.User {
+	copied := u
+	if len(u.Roles) > 0 {
+		copied.Roles = append([]model.Role(nil), u.Roles...)
+	}
+	return &copied
+}
+
+func (p *Provider) sessionCacheKey(subject, sid string) string {
+	return subject + ":" + sid
+}
+
+func (p *Provider) evictSession(subject, sid string) {
+	if p.cache == nil {
+		return
+	}
+	p.cacheMu.Lock()
+	delete(p.cache, p.sessionCacheKey(subject, sid))
+	p.cacheMu.Unlock()
+}
+
 func (p *Provider) profile(ctx context.Context, c *claims) (*model.User, error) {
+	key := p.sessionCacheKey(c.Subject, c.SessionID)
+	now := time.Now()
+	if p.cache != nil {
+		p.cacheMu.RLock()
+		entry, ok := p.cache[key]
+		p.cacheMu.RUnlock()
+		if ok && now.Before(entry.expiresAt) {
+			return cloneUser(entry.user), nil
+		}
+	}
 	var user model.User
 	data, err := p.sessions.Profile(ctx, c.Subject, c.SessionID)
 	if err != nil || len(data) == 0 || json.Unmarshal(data, &user) != nil || !user.IsActive || user.ActiveRole == "" {
 		return nil, ErrSession
 	}
-	return &user, nil
+	if p.cache != nil {
+		p.cacheMu.Lock()
+		if len(p.cache) >= sessionCacheMax {
+			for k, v := range p.cache {
+				if now.After(v.expiresAt) {
+					delete(p.cache, k)
+				}
+			}
+			if len(p.cache) >= sessionCacheMax {
+				clear(p.cache)
+			}
+		}
+		p.cache[key] = cachedProfile{user: *cloneUser(user), expiresAt: now.Add(sessionCacheTTL)}
+		p.cacheMu.Unlock()
+	}
+	return cloneUser(user), nil
 }
 func (p *Provider) Authenticate(ctx context.Context, token string) (*model.User, error) {
 	c, err := p.verify(ctx, token)
@@ -282,6 +351,7 @@ func (p *Provider) Switch(ctx context.Context, token string, role model.Role) (*
 	if err != nil || !ok {
 		return nil, ErrSession
 	}
+	p.evictSession(c.Subject, c.SessionID)
 	u, err := p.profile(ctx, c)
 	if err != nil {
 		return nil, err
@@ -294,6 +364,7 @@ func (p *Provider) Logout(ctx context.Context, token string) error {
 	if err != nil {
 		return err
 	}
+	p.evictSession(c.Subject, c.SessionID)
 	if err = p.sessions.Revoke(ctx, c.Subject, c.SessionID); err != nil {
 		return ErrSession
 	}

@@ -78,23 +78,31 @@ func (r *supabaseSurveyRepository) FindSurveys() ([]*model.PartnerSurvey, error)
 }
 
 func (r *supabaseSurveyRepository) FindSurveyByID(id string) (*model.PartnerSurvey, error) {
-	var surveys []*model.PartnerSurvey
-	err := r.client.Select("partner_surveys", map[string]string{
-		"id":    fmt.Sprintf("eq.%s", id),
-		"limit": "1",
-	}, &surveys)
-	if err != nil || len(surveys) == 0 {
+	var (
+		surveys   []*model.PartnerSurvey
+		questions []*model.SurveyQuestion
+		surveyErr error
+	)
+	parallel.Run(database.ConcurrentReads(r.client),
+		func() {
+			surveyErr = r.client.Select("partner_surveys", map[string]string{
+				"id":    fmt.Sprintf("eq.%s", id),
+				"limit": "1",
+			}, &surveys)
+		},
+		func() {
+			_ = r.client.Select("survey_questions", map[string]string{
+				"survey_id": fmt.Sprintf("eq.%s", id),
+				"order":     "urutan.asc",
+			}, &questions)
+		},
+	)
+	if surveyErr != nil || len(surveys) == 0 {
 		return nil, errors.New("survei tidak ditemukan")
 	}
 
 	survey := surveys[0]
-	var questions []*model.SurveyQuestion
-	_ = r.client.Select("survey_questions", map[string]string{
-		"survey_id": fmt.Sprintf("eq.%s", id),
-		"order":     "urutan.asc",
-	}, &questions)
 	survey.Questions = questions
-
 	return survey, nil
 }
 
@@ -125,23 +133,27 @@ func (r *supabaseSurveyRepository) CreateSurvey(survey *model.PartnerSurvey) (*m
 		return nil, fmt.Errorf("gagal membuat survei: %w", err)
 	}
 
-	for _, q := range survey.Questions {
-		if q.ID == "" {
-			q.ID = uuid.New().String()
+	if len(survey.Questions) > 0 {
+		rows := make([]map[string]interface{}, 0, len(survey.Questions))
+		for _, q := range survey.Questions {
+			if q.ID == "" {
+				q.ID = uuid.New().String()
+			}
+			qPayload := map[string]interface{}{
+				"id":         q.ID,
+				"survey_id":  survey.ID,
+				"aspek":      q.Aspek,
+				"pertanyaan": q.Pertanyaan,
+				"urutan":     q.Urutan,
+				"skala_min":  q.SkalaMin,
+				"skala_max":  q.SkalaMax,
+			}
+			if q.Bobot > 0 {
+				qPayload["bobot"] = q.Bobot
+			}
+			rows = append(rows, qPayload)
 		}
-		qPayload := map[string]interface{}{
-			"id":         q.ID,
-			"survey_id":  survey.ID,
-			"aspek":      q.Aspek,
-			"pertanyaan": q.Pertanyaan,
-			"urutan":     q.Urutan,
-			"skala_min":  q.SkalaMin,
-			"skala_max":  q.SkalaMax,
-		}
-		if q.Bobot > 0 {
-			qPayload["bobot"] = q.Bobot
-		}
-		if err := r.client.Insert("survey_questions", qPayload, nil); err != nil {
+		if err := insertBatch(r.client, "survey_questions", rows); err != nil {
 			return nil, fmt.Errorf("gagal menyimpan aspek penilaian: %w", err)
 		}
 	}
@@ -196,29 +208,68 @@ func (r *supabaseSurveyRepository) replaceQuestions(surveyID string, questions [
 	for _, s := range stored {
 		exists[s.ID] = true
 	}
+	var toInsert []map[string]interface{}
+	type qUpdate struct {
+		id  string
+		row map[string]interface{}
+	}
+	var toUpdate []qUpdate
 	for _, q := range questions {
 		row := map[string]interface{}{
 			"aspek": q.Aspek, "pertanyaan": q.Pertanyaan, "bobot": q.Bobot,
 			"urutan": q.Urutan, "skala_min": q.SkalaMin, "skala_max": q.SkalaMax,
 		}
-		var err error
 		if exists[q.ID] {
 			delete(exists, q.ID)
-			err = r.client.Update("survey_questions", map[string]string{"id": fmt.Sprintf("eq.%s", q.ID)}, row, nil)
+			toUpdate = append(toUpdate, qUpdate{id: q.ID, row: row})
 		} else {
 			row["id"], row["survey_id"] = q.ID, surveyID
-			err = r.client.Insert("survey_questions", row, nil)
-		}
-		if err != nil {
-			return fmt.Errorf("gagal menyimpan aspek penilaian: %w", err)
+			toInsert = append(toInsert, row)
 		}
 	}
+	removedIDs := make([]string, 0, len(exists))
 	for removed := range exists {
-		if err := r.client.Delete("survey_questions", map[string]string{"id": fmt.Sprintf("eq.%s", removed)}); err != nil {
-			return fmt.Errorf("gagal menghapus aspek penilaian: %w", err)
-		}
+		removedIDs = append(removedIDs, removed)
 	}
-	return nil
+	var (
+		mu       sync.Mutex
+		firstErr error
+	)
+	setErr := func(err error) {
+		if err == nil {
+			return
+		}
+		mu.Lock()
+		if firstErr == nil {
+			firstErr = err
+		}
+		mu.Unlock()
+	}
+	var jobs []func()
+	if len(toInsert) > 0 {
+		jobs = append(jobs, func() {
+			if err := insertBatch(r.client, "survey_questions", toInsert); err != nil {
+				setErr(fmt.Errorf("gagal menyimpan aspek penilaian: %w", err))
+			}
+		})
+	}
+	for _, u := range toUpdate {
+		u := u
+		jobs = append(jobs, func() {
+			if err := r.client.Update("survey_questions", map[string]string{"id": fmt.Sprintf("eq.%s", u.id)}, u.row, nil); err != nil {
+				setErr(fmt.Errorf("gagal menyimpan aspek penilaian: %w", err))
+			}
+		})
+	}
+	if len(removedIDs) > 0 {
+		jobs = append(jobs, func() {
+			if err := deleteByIDs(r.client, "survey_questions", removedIDs); err != nil {
+				setErr(fmt.Errorf("gagal menghapus aspek penilaian: %w", err))
+			}
+		})
+	}
+	parallel.Run(database.ConcurrentReads(r.client), jobs...)
+	return firstErr
 }
 
 func (r *supabaseSurveyRepository) DeleteSurvey(id string) error {
@@ -331,19 +382,27 @@ func (r *supabaseSurveyRepository) SubmitResponse(sub *model.PartnerResponseSubm
 		return fmt.Errorf("gagal menyimpan respon survei: %w", err)
 	}
 
+	items := make([]map[string]interface{}, 0, len(sub.Answers))
 	for _, a := range sub.Answers {
-		itemPayload := map[string]interface{}{
+		items = append(items, map[string]interface{}{
 			"id":          uuid.New().String(),
 			"response_id": responseID,
 			"question_id": a.QuestionID,
 			"nilai":       a.Nilai,
-		}
-		_ = r.client.Insert("partner_response_items", itemPayload, nil)
+		})
 	}
-
-	_ = r.client.Update("partner_invitations", map[string]string{
-		"id": fmt.Sprintf("eq.%s", inv.ID),
-	}, map[string]interface{}{"is_completed": true, "status": "DIISI"}, nil)
+	parallel.Run(database.ConcurrentReads(r.client),
+		func() {
+			if len(items) > 0 {
+				_ = insertBatch(r.client, "partner_response_items", items)
+			}
+		},
+		func() {
+			_ = r.client.Update("partner_invitations", map[string]string{
+				"id": fmt.Sprintf("eq.%s", inv.ID),
+			}, map[string]interface{}{"is_completed": true, "status": "DIISI"}, nil)
+		},
+	)
 
 	return nil
 }
@@ -378,21 +437,29 @@ func (r *supabaseSurveyRepository) SubmitManualResponse(sub *model.PartnerRespon
 	if err := r.client.Insert("partner_responses", respPayload, nil); err != nil {
 		return fmt.Errorf("gagal menyimpan input manual survei: %w", err)
 	}
-	if sub.InvitationID != "" {
-		_ = r.client.Update("partner_invitations", map[string]string{
-			"id": fmt.Sprintf("eq.%s", sub.InvitationID),
-		}, map[string]interface{}{"is_completed": true, "status": "DIISI"}, nil)
-	}
-
+	items := make([]map[string]interface{}, 0, len(sub.Answers))
 	for _, a := range sub.Answers {
-		itemPayload := map[string]interface{}{
+		items = append(items, map[string]interface{}{
 			"id":          uuid.New().String(),
 			"response_id": responseID,
 			"question_id": a.QuestionID,
 			"nilai":       a.Nilai,
-		}
-		_ = r.client.Insert("partner_response_items", itemPayload, nil)
+		})
 	}
+	parallel.Run(database.ConcurrentReads(r.client),
+		func() {
+			if sub.InvitationID != "" {
+				_ = r.client.Update("partner_invitations", map[string]string{
+					"id": fmt.Sprintf("eq.%s", sub.InvitationID),
+				}, map[string]interface{}{"is_completed": true, "status": "DIISI"}, nil)
+			}
+		},
+		func() {
+			if len(items) > 0 {
+				_ = insertBatch(r.client, "partner_response_items", items)
+			}
+		},
+	)
 
 	return nil
 }
@@ -426,13 +493,22 @@ func (r *supabaseSurveyRepository) DuplicateTemplate(id string, createdBy string
 	if err := r.client.Insert("partner_surveys", newSurvey, &inserted); err != nil {
 		return nil, err
 	}
-	for _, q := range orig.Questions {
-		newQ := *q
-		newQ.ID = uuid.New().String()
-		newQ.SurveyID = newID
-		_ = r.client.Insert("survey_questions", newQ, nil)
+	if len(orig.Questions) > 0 {
+		cloned := make([]*model.SurveyQuestion, 0, len(orig.Questions))
+		for _, q := range orig.Questions {
+			newQ := *q
+			newQ.ID = uuid.New().String()
+			newQ.SurveyID = newID
+			cloned = append(cloned, &newQ)
+		}
+		_ = insertBatch(r.client, "survey_questions", cloned)
+		newSurvey.Questions = cloned
 	}
-	return r.FindSurveyByID(newID)
+	if len(inserted) > 0 {
+		inserted[0].Questions = newSurvey.Questions
+		return inserted[0], nil
+	}
+	return newSurvey, nil
 }
 
 func (r *supabaseSurveyRepository) ArchiveTemplate(id string) error {
@@ -507,22 +583,35 @@ func (r *supabaseSurveyRepository) VoidResponse(id string, voidedBy, alasan stri
 }
 
 func (r *supabaseSurveyRepository) GetRecap(surveyID string) (*model.SurveyRecap, error) {
-	survey, err := r.FindSurveyByID(surveyID)
-	if err != nil {
-		return nil, err
+	var (
+		survey    *model.PartnerSurvey
+		surveyErr error
+		responses []recapResponse
+		totalInv  int
+		filledInv int
+		all       []*model.PartnerSurvey
+	)
+	concurrent := database.ConcurrentReads(r.client)
+	parallel.Run(concurrent,
+		func() { survey, surveyErr = r.FindSurveyByID(surveyID) },
+		func() { responses = r.loadRecapResponses(surveyID) },
+		func() {
+			totalInv, _ = r.client.Count("partner_invitations", map[string]string{
+				"survey_id": fmt.Sprintf("eq.%s", surveyID),
+				"status":    "in.(TERKIRIM,DIISI,KEDALUWARSA)",
+			})
+		},
+		func() {
+			filledInv, _ = r.client.Count("partner_invitations", map[string]string{
+				"survey_id": fmt.Sprintf("eq.%s", surveyID),
+				"status":    "eq.DIISI",
+			})
+		},
+		func() { all, _ = r.surveysWithQuestions() },
+	)
+	if surveyErr != nil {
+		return nil, surveyErr
 	}
-
-	responses := r.loadRecapResponses(surveyID)
-
-	// Tingkat respons hanya menghitung undangan yang pernah terkirim.
-	totalInv, _ := r.client.Count("partner_invitations", map[string]string{
-		"survey_id": fmt.Sprintf("eq.%s", surveyID),
-		"status":    "in.(TERKIRIM,DIISI,KEDALUWARSA)",
-	})
-	filledInv, _ := r.client.Count("partner_invitations", map[string]string{
-		"survey_id": fmt.Sprintf("eq.%s", surveyID),
-		"status":    "eq.DIISI",
-	})
 
 	nums := computeRecap(survey.Questions, responses)
 
@@ -532,12 +621,22 @@ func (r *supabaseSurveyRepository) GetRecap(surveyID string) (*model.SurveyRecap
 	programs := map[string]*trendBucket{}
 	addTrend(buckets, survey.TahunAkademik, responses)
 	addTrend(programs, recapProgram(survey.Program), responses)
-	all, _ := r.surveysWithQuestions()
+
+	others := make([]*model.PartnerSurvey, 0, len(all))
 	for _, s := range all {
-		if s.ID == surveyID {
-			continue // sudah dihitung di atas
+		if s.ID != surveyID {
+			others = append(others, s)
 		}
-		resp := r.loadRecapResponses(s.ID)
+	}
+	otherResponses := make([][]recapResponse, len(others))
+	jobs := make([]func(), len(others))
+	for i, s := range others {
+		i, s := i, s
+		jobs[i] = func() { otherResponses[i] = r.loadRecapResponses(s.ID) }
+	}
+	parallel.Run(concurrent, jobs...)
+	for i, s := range others {
+		resp := otherResponses[i]
 		weighResponses(s.Questions, resp)
 		addTrend(programs, recapProgram(s.Program), resp)
 		if s.Program == survey.Program {
@@ -560,19 +659,31 @@ func (r *supabaseSurveyRepository) GetRecap(surveyID string) (*model.SurveyRecap
 	}, nil
 }
 
-// surveysWithQuestions memuat semua instrumen beserta aspeknya dalam dua query.
+// surveysWithQuestions memuat semua instrumen beserta aspeknya dalam dua query paralel.
 func (r *supabaseSurveyRepository) surveysWithQuestions() ([]*model.PartnerSurvey, error) {
-	var surveys []*model.PartnerSurvey
-	if err := r.client.Select("partner_surveys", map[string]string{
-		"select": "id,program,tahun_akademik",
-	}, &surveys); err != nil {
-		return nil, fmt.Errorf("gagal mengambil daftar survei: %w", err)
+	var (
+		surveys   []*model.PartnerSurvey
+		questions []*model.SurveyQuestion
+		sErr      error
+		qErr      error
+	)
+	parallel.Run(database.ConcurrentReads(r.client),
+		func() {
+			sErr = r.client.Select("partner_surveys", map[string]string{
+				"select": "id,program,tahun_akademik",
+			}, &surveys)
+		},
+		func() {
+			qErr = r.client.Select("survey_questions", map[string]string{
+				"select": "id,survey_id,aspek,bobot",
+			}, &questions)
+		},
+	)
+	if sErr != nil {
+		return nil, fmt.Errorf("gagal mengambil daftar survei: %w", sErr)
 	}
-	var questions []*model.SurveyQuestion
-	if err := r.client.Select("survey_questions", map[string]string{
-		"select": "id,survey_id,aspek,bobot",
-	}, &questions); err != nil {
-		return nil, fmt.Errorf("gagal mengambil aspek survei: %w", err)
+	if qErr != nil {
+		return nil, fmt.Errorf("gagal mengambil aspek survei: %w", qErr)
 	}
 	byID := make(map[string]*model.PartnerSurvey, len(surveys))
 	for _, s := range surveys {

@@ -12,6 +12,7 @@ import (
 	"github.com/jackc/pgx/v5"
 	"simpro-backend/internal/database"
 	"simpro-backend/internal/model"
+	"simpro-backend/pkg/parallel"
 )
 
 type RpsRepository interface {
@@ -70,24 +71,39 @@ func (r *supabaseRpsRepository) FindAll(courseID string, status string) ([]*mode
 	if err != nil {
 		return nil, fmt.Errorf("gagal query rps_submissions: %w", err)
 	}
+	if len(subs) == 0 {
+		return subs, nil
+	}
 	ids := make([]string, len(subs))
 	byID := make(map[string]*model.RpsSubmission, len(subs))
 	for i, s := range subs {
 		ids[i] = s.ID
 		byID[s.ID] = s
 	}
-	versions, err := loadRelated[model.RpsVersion](r.client, "rps_versions", "rps_submission_id", "nomor_versi.asc", ids)
-	if err != nil {
-		return nil, err
+	var (
+		versions []*model.RpsVersion
+		reviews  []*model.RpsReview
+		errV     error
+		errR     error
+	)
+	parallel.Run(database.ConcurrentReads(r.client),
+		func() {
+			versions, errV = loadRelated[model.RpsVersion](r.client, "rps_versions", "rps_submission_id", "nomor_versi.asc", ids)
+		},
+		func() {
+			reviews, errR = loadRelated[model.RpsReview](r.client, "rps_reviews", "rps_submission_id", "created_at.asc", ids)
+		},
+	)
+	if errV != nil {
+		return nil, errV
+	}
+	if errR != nil {
+		return nil, errR
 	}
 	for _, v := range versions {
 		if s := byID[v.RpsSubmissionID]; s != nil {
 			s.Versions = append(s.Versions, v)
 		}
-	}
-	reviews, err := loadRelated[model.RpsReview](r.client, "rps_reviews", "rps_submission_id", "created_at.asc", ids)
-	if err != nil {
-		return nil, err
 	}
 	reviewIDs := make([]string, len(reviews))
 	reviewByID := make(map[string]*model.RpsReview, len(reviews))
@@ -132,43 +148,60 @@ func fillFromLatestVersion(s *model.RpsSubmission) {
 }
 
 func (r *supabaseRpsRepository) FindByID(id string) (*model.RpsSubmission, error) {
-	var subs []*model.RpsSubmission
-	err := r.client.Select("rps_submissions", map[string]string{
-		"id":    fmt.Sprintf("eq.%s", id),
-		"limit": "1",
-	}, &subs)
-	if err != nil || len(subs) == 0 {
+	var (
+		subs     []*model.RpsSubmission
+		versions []*model.RpsVersion
+		reviews  []*model.RpsReview
+		plans    []*model.CourseImprovementPlan
+		subErr   error
+	)
+	parallel.Run(database.ConcurrentReads(r.client),
+		func() {
+			subErr = r.client.Select("rps_submissions", map[string]string{
+				"id":    fmt.Sprintf("eq.%s", id),
+				"limit": "1",
+			}, &subs)
+		},
+		func() {
+			_ = r.client.Select("rps_versions", map[string]string{
+				"rps_submission_id": fmt.Sprintf("eq.%s", id),
+				"order":             "nomor_versi.asc",
+			}, &versions)
+		},
+		func() {
+			_ = r.client.Select("rps_reviews", map[string]string{
+				"rps_submission_id": fmt.Sprintf("eq.%s", id),
+				"order":             "created_at.asc",
+			}, &reviews)
+		},
+		func() {
+			_ = r.client.Select("course_improvement_plans", map[string]string{
+				"applied_in_rps_id": fmt.Sprintf("eq.%s", id),
+			}, &plans)
+		},
+	)
+	if subErr != nil || len(subs) == 0 {
 		return nil, errors.New("pengajuan RPS tidak ditemukan")
 	}
 
 	sub := subs[0]
-
-	var versions []*model.RpsVersion
-	_ = r.client.Select("rps_versions", map[string]string{
-		"rps_submission_id": fmt.Sprintf("eq.%s", id),
-		"order":             "nomor_versi.asc",
-	}, &versions)
 	sub.Versions = versions
-
-	var reviews []*model.RpsReview
-	_ = r.client.Select("rps_reviews", map[string]string{
-		"rps_submission_id": fmt.Sprintf("eq.%s", id),
-		"order":             "created_at.asc",
-	}, &reviews)
-
-	for _, rev := range reviews {
-		var items []*model.RpsReviewItem
-		_ = r.client.Select("rps_review_items", map[string]string{
-			"rps_review_id": fmt.Sprintf("eq.%s", rev.ID),
-		}, &items)
-		rev.Items = items
+	if len(reviews) > 0 {
+		reviewIDs := make([]string, len(reviews))
+		reviewByID := make(map[string]*model.RpsReview, len(reviews))
+		for i, rev := range reviews {
+			reviewIDs[i] = rev.ID
+			reviewByID[rev.ID] = rev
+		}
+		if items, err := loadRelated[model.RpsReviewItem](r.client, "rps_review_items", "rps_review_id", "", reviewIDs); err == nil {
+			for _, item := range items {
+				if rev := reviewByID[item.RpsReviewID]; rev != nil {
+					rev.Items = append(rev.Items, item)
+				}
+			}
+		}
 	}
 	sub.Reviews = reviews
-
-	var plans []*model.CourseImprovementPlan
-	_ = r.client.Select("course_improvement_plans", map[string]string{
-		"applied_in_rps_id": fmt.Sprintf("eq.%s", id),
-	}, &plans)
 	sub.ImprovementPlans = plans
 	fillFromLatestVersion(sub)
 
@@ -364,40 +397,42 @@ func (r *supabaseRpsRepository) AssignReviewers(id string, reviewerIDs []string,
 		}
 	}
 
-	for _, revID := range reviewerIDs {
-		revPayload := map[string]interface{}{
-			"rps_submission_id": id,
-			"reviewer_id":       revID,
-			"komentar":          "-",
-			"rekomendasi":       "SEDANG_DIREVIEW",
-			"tenggat_review":    tenggat,
+	if len(reviewerIDs) > 0 {
+		komponens := []string{
+			model.RpsKomponenCplCpmk,
+			model.RpsKomponenBahanKajian,
+			model.RpsKomponenMetode,
+			model.RpsKomponenPenilaian,
+			model.RpsKomponenReferensi,
 		}
-		var inserted []*model.RpsReview
-		if err := r.client.Insert("rps_reviews", revPayload, &inserted); err != nil {
+		reviewRows := make([]map[string]interface{}, 0, len(reviewerIDs))
+		itemRows := make([]map[string]interface{}, 0, len(reviewerIDs)*len(komponens))
+		for _, revID := range reviewerIDs {
+			newReviewID := uuid.NewString()
+			reviewRows = append(reviewRows, map[string]interface{}{
+				"id":                newReviewID,
+				"rps_submission_id": id,
+				"reviewer_id":       revID,
+				"komentar":          "-",
+				"rekomendasi":       "SEDANG_DIREVIEW",
+				"tenggat_review":    tenggat,
+			})
+			for _, k := range komponens {
+				itemRows = append(itemRows, map[string]interface{}{
+					"rps_review_id": newReviewID,
+					"komponen":      k,
+					"hasil":         rpsItemUnrated,
+				})
+			}
+		}
+		if err := insertBatch(r.client, "rps_reviews", reviewRows); err != nil {
 			if strings.Contains(err.Error(), "tenggat_review") {
 				return errors.New("tenggat telaah RPS belum tersedia di database; jalankan migrasi terbaru")
 			}
 			return err
 		}
-
-		// Auto seed 5 komponen instrumen SPMI
-		if len(inserted) > 0 {
-			komponens := []string{
-				model.RpsKomponenCplCpmk,
-				model.RpsKomponenBahanKajian,
-				model.RpsKomponenMetode,
-				model.RpsKomponenPenilaian,
-				model.RpsKomponenReferensi,
-			}
-			for _, k := range komponens {
-				if err := r.client.Insert("rps_review_items", map[string]interface{}{
-					"rps_review_id": inserted[0].ID,
-					"komponen":      k,
-					"hasil":         rpsItemUnrated,
-				}, nil); err != nil {
-					return err
-				}
-			}
+		if err := insertBatch(r.client, "rps_review_items", itemRows); err != nil {
+			return err
 		}
 	}
 
@@ -429,18 +464,21 @@ func (r *supabaseRpsRepository) AddReview(review *model.RpsReview) error {
 		return err
 	}
 
-	for _, item := range review.Items {
-		if item.ID == "" {
-			item.ID = uuid.New().String()
+	if len(review.Items) > 0 {
+		itemRows := make([]map[string]interface{}, 0, len(review.Items))
+		for _, item := range review.Items {
+			if item.ID == "" {
+				item.ID = uuid.New().String()
+			}
+			itemRows = append(itemRows, map[string]interface{}{
+				"id":            item.ID,
+				"rps_review_id": review.ID,
+				"komponen":      item.Komponen,
+				"hasil":         item.Hasil,
+				"catatan":       item.Catatan,
+			})
 		}
-		itemPayload := map[string]interface{}{
-			"id":            item.ID,
-			"rps_review_id": review.ID,
-			"komponen":      item.Komponen,
-			"hasil":         item.Hasil,
-			"catatan":       item.Catatan,
-		}
-		_ = r.client.Insert("rps_review_items", itemPayload, nil)
+		_ = insertBatch(r.client, "rps_review_items", itemRows)
 	}
 
 	// Update status pengajuan sesuai rekomendasi
@@ -458,17 +496,32 @@ func (r *supabaseRpsRepository) UpdateReviewItems(reviewID string, items []*mode
 		if it == nil {
 			return errors.New("item review tidak valid")
 		}
-		if err := r.client.Update("rps_review_items", map[string]string{
-			"rps_review_id": fmt.Sprintf("eq.%s", reviewID),
-			"komponen":      fmt.Sprintf("eq.%s", it.Komponen),
-		}, map[string]interface{}{
-			"hasil":   it.Hasil,
-			"catatan": it.Catatan,
-		}, nil); err != nil {
-			return err
-		}
 	}
-	return nil
+	var (
+		mu       sync.Mutex
+		firstErr error
+	)
+	jobs := make([]func(), 0, len(items))
+	for _, it := range items {
+		it := it
+		jobs = append(jobs, func() {
+			if err := r.client.Update("rps_review_items", map[string]string{
+				"rps_review_id": fmt.Sprintf("eq.%s", reviewID),
+				"komponen":      fmt.Sprintf("eq.%s", it.Komponen),
+			}, map[string]interface{}{
+				"hasil":   it.Hasil,
+				"catatan": it.Catatan,
+			}, nil); err != nil {
+				mu.Lock()
+				if firstErr == nil {
+					firstErr = err
+				}
+				mu.Unlock()
+			}
+		})
+	}
+	parallel.Run(database.ConcurrentReads(r.client), jobs...)
+	return firstErr
 }
 
 func (r *supabaseRpsRepository) CompleteReview(reviewID string, rekomendasi, komentar string) error {
@@ -553,20 +606,34 @@ func (r *supabaseRpsRepository) UpdateImprovementPlans(submissionID string, plan
 		if !isUUID(p.ID) {
 			return fmt.Errorf("rencana perbaikan %q tidak dikenal", p.ID)
 		}
-		// Hanya rencana untuk mata kuliah yang sama dengan RPS ini yang boleh ditandai.
-		err := r.client.Update("course_improvement_plans", map[string]string{
-			"id":        fmt.Sprintf("eq.%s", p.ID),
-			"course_id": fmt.Sprintf("eq.%s", sub.CourseID),
-		}, map[string]interface{}{
-			"status":            p.Status,
-			"applied_in_rps_id": submissionID,
-			"catatan_penerapan": p.CatatanPenerapan,
-		}, nil)
-		if err != nil {
-			return fmt.Errorf("gagal memperbarui rencana perbaikan: %w", err)
-		}
 	}
-	return nil
+	var (
+		mu       sync.Mutex
+		firstErr error
+	)
+	jobs := make([]func(), 0, len(plans))
+	for _, p := range plans {
+		p := p
+		jobs = append(jobs, func() {
+			// Hanya rencana untuk mata kuliah yang sama dengan RPS ini yang boleh ditandai.
+			if err := r.client.Update("course_improvement_plans", map[string]string{
+				"id":        fmt.Sprintf("eq.%s", p.ID),
+				"course_id": fmt.Sprintf("eq.%s", sub.CourseID),
+			}, map[string]interface{}{
+				"status":            p.Status,
+				"applied_in_rps_id": submissionID,
+				"catatan_penerapan": p.CatatanPenerapan,
+			}, nil); err != nil {
+				mu.Lock()
+				if firstErr == nil {
+					firstErr = fmt.Errorf("gagal memperbarui rencana perbaikan: %w", err)
+				}
+				mu.Unlock()
+			}
+		})
+	}
+	parallel.Run(database.ConcurrentReads(r.client), jobs...)
+	return firstErr
 }
 
 func (r *supabaseRpsRepository) GetRecap() (*model.RpsRecap, error) {

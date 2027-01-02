@@ -11,6 +11,7 @@ import (
 	"github.com/google/uuid"
 	"simpro-backend/internal/database"
 	"simpro-backend/internal/model"
+	"simpro-backend/pkg/parallel"
 )
 
 type TripRepository interface {
@@ -68,31 +69,46 @@ func (r *supabaseTripRepository) FindAll(status string, userID string, limit, of
 	}
 
 	var trips []*model.TravelOrder
-	err := r.client.Select("travel_orders", params, &trips)
+	total, err := database.SelectWithCount(r.client, "travel_orders", params, countParams, &trips)
 	if err != nil {
 		return nil, 0, fmt.Errorf("gagal query travel_orders: %w", err)
 	}
-
-	total, _ := r.client.Count("travel_orders", countParams)
 	if total == 0 {
 		total = len(trips)
 	}
 
 	if store, ok := r.client.(database.Scoped); ok && store.Internal() && len(trips) > 0 {
-		var ids []string
-		byID := map[string]*model.TravelOrder{}
-		for _, t := range trips {
-			ids = append(ids, t.ID)
+		ids := make([]string, len(trips))
+		byID := make(map[string]*model.TravelOrder, len(trips))
+		for i, t := range trips {
+			ids[i] = t.ID
 			byID[t.ID] = t
 		}
-		filters := map[string]string{"travel_order_id": "in.(" + strings.Join(ids, ",") + ")"}
-		var members []*model.TravelMember
-		var costs []*model.TravelCost
-		if err = r.client.Select("travel_members", filters, &members); err != nil {
-			return nil, 0, err
-		}
-		if err = r.client.Select("travel_costs", filters, &costs); err != nil {
-			return nil, 0, err
+		var (
+			members         []*model.TravelMember
+			costs           []*model.TravelCost
+			proofs          []*model.TravelProof
+			reports         []*model.TravelReport
+			errM, errC, errP, errR error
+		)
+		parallel.Run(database.ConcurrentReads(r.client),
+			func() {
+				members, errM = loadRelated[model.TravelMember](r.client, "travel_members", "travel_order_id", "", ids)
+			},
+			func() {
+				costs, errC = loadRelated[model.TravelCost](r.client, "travel_costs", "travel_order_id", "", ids)
+			},
+			func() {
+				proofs, errP = loadRelated[model.TravelProof](r.client, "travel_proofs", "travel_order_id", "created_at.asc", ids)
+			},
+			func() {
+				reports, errR = loadRelated[model.TravelReport](r.client, "travel_reports", "travel_order_id", "", ids)
+			},
+		)
+		for _, e := range []error{errM, errC, errP, errR} {
+			if e != nil {
+				return nil, 0, e
+			}
 		}
 		for _, m := range members {
 			if t := byID[m.TravelOrderID]; t != nil {
@@ -104,18 +120,10 @@ func (r *supabaseTripRepository) FindAll(status string, userID string, limit, of
 				t.Costs = append(t.Costs, c)
 			}
 		}
-		proofs, err := loadRelated[model.TravelProof](r.client, "travel_proofs", "travel_order_id", "created_at.asc", ids)
-		if err != nil {
-			return nil, 0, err
-		}
 		for _, p := range proofs {
 			if t := byID[p.TravelOrderID]; t != nil {
 				t.Proofs = append(t.Proofs, p)
 			}
-		}
-		reports, err := loadRelated[model.TravelReport](r.client, "travel_reports", "travel_order_id", "", ids)
-		if err != nil {
-			return nil, 0, err
 		}
 		for _, rep := range reports {
 			if t := byID[rep.TravelOrderID]; t != nil {
@@ -128,40 +136,52 @@ func (r *supabaseTripRepository) FindAll(status string, userID string, limit, of
 }
 
 func (r *supabaseTripRepository) FindByID(id string) (*model.TravelOrder, error) {
-	var list []*model.TravelOrder
-	err := r.client.Select("travel_orders", map[string]string{
-		"id":    fmt.Sprintf("eq.%s", id),
-		"limit": "1",
-	}, &list)
-	if err != nil || len(list) == 0 {
+	var (
+		list    []*model.TravelOrder
+		members []*model.TravelMember
+		costs   []*model.TravelCost
+		proofs  []*model.TravelProof
+		reports []*model.TravelReport
+		tripErr error
+	)
+	parallel.Run(database.ConcurrentReads(r.client),
+		func() {
+			tripErr = r.client.Select("travel_orders", map[string]string{
+				"id":    fmt.Sprintf("eq.%s", id),
+				"limit": "1",
+			}, &list)
+		},
+		func() {
+			_ = r.client.Select("travel_members", map[string]string{
+				"travel_order_id": fmt.Sprintf("eq.%s", id),
+			}, &members)
+		},
+		func() {
+			_ = r.client.Select("travel_costs", map[string]string{
+				"travel_order_id": fmt.Sprintf("eq.%s", id),
+			}, &costs)
+		},
+		func() {
+			_ = r.client.Select("travel_proofs", map[string]string{
+				"travel_order_id": fmt.Sprintf("eq.%s", id),
+				"order":           "created_at.asc",
+			}, &proofs)
+		},
+		func() {
+			_ = r.client.Select("travel_reports", map[string]string{
+				"travel_order_id": fmt.Sprintf("eq.%s", id),
+				"limit":           "1",
+			}, &reports)
+		},
+	)
+	if tripErr != nil || len(list) == 0 {
 		return nil, errors.New("perjalanan dinas tidak ditemukan")
 	}
 
 	trip := list[0]
-	var members []*model.TravelMember
-	_ = r.client.Select("travel_members", map[string]string{
-		"travel_order_id": fmt.Sprintf("eq.%s", id),
-	}, &members)
 	trip.Members = members
-
-	var costs []*model.TravelCost
-	_ = r.client.Select("travel_costs", map[string]string{
-		"travel_order_id": fmt.Sprintf("eq.%s", id),
-	}, &costs)
 	trip.Costs = costs
-
-	var proofs []*model.TravelProof
-	_ = r.client.Select("travel_proofs", map[string]string{
-		"travel_order_id": fmt.Sprintf("eq.%s", id),
-		"order":           "created_at.asc",
-	}, &proofs)
 	trip.Proofs = proofs
-
-	var reports []*model.TravelReport
-	_ = r.client.Select("travel_reports", map[string]string{
-		"travel_order_id": fmt.Sprintf("eq.%s", id),
-		"limit":           "1",
-	}, &reports)
 	if len(reports) > 0 {
 		trip.Report = reports[0]
 	}
@@ -221,10 +241,7 @@ func (r *supabaseTripRepository) Create(trip *model.TravelOrder) (*model.TravelO
 		return nil, fmt.Errorf("gagal membuat perjalanan dinas: %w", err)
 	}
 
-	if err := r.insertMembers(trip.ID, trip.Members); err != nil {
-		return nil, err
-	}
-
+	costRows := make([]map[string]interface{}, 0, len(trip.Costs))
 	for _, c := range trip.Costs {
 		if c.ID == "" {
 			c.ID = uuid.New().String()
@@ -232,16 +249,29 @@ func (r *supabaseTripRepository) Create(trip *model.TravelOrder) (*model.TravelO
 		if c.NominalEstimasi == 0 && c.EstimasiBiaya > 0 {
 			c.NominalEstimasi = c.EstimasiBiaya
 		}
-		cPayload := map[string]interface{}{
+		costRows = append(costRows, map[string]interface{}{
 			"id":               c.ID,
 			"travel_order_id":  trip.ID,
 			"komponen":         c.Komponen,
 			"nominal_estimasi": c.NominalEstimasi,
 			"keterangan":       c.Keterangan,
-		}
-		if err := r.client.Insert("travel_costs", cPayload, nil); err != nil {
-			return nil, err
-		}
+		})
+	}
+
+	var memberErr, costErr error
+	parallel.Run(database.ConcurrentReads(r.client),
+		func() { memberErr = r.insertMembers(trip.ID, trip.Members) },
+		func() {
+			if len(costRows) > 0 {
+				costErr = insertBatch(r.client, "travel_costs", costRows)
+			}
+		},
+	)
+	if memberErr != nil {
+		return nil, memberErr
+	}
+	if costErr != nil {
+		return nil, costErr
 	}
 
 	trip.CreatedAt = time.Now()
@@ -338,16 +368,17 @@ func (r *supabaseTripRepository) enrichParticipantNames(trips []*model.TravelOrd
 }
 
 func (r *supabaseTripRepository) insertMembers(trip string, members []*model.TravelMember) error {
+	if len(members) == 0 {
+		return nil
+	}
+	rows := make([]map[string]any, 0, len(members))
 	for _, m := range members {
 		m.ID = uuid.NewString()
-		err := r.client.Insert("travel_members", map[string]any{
+		rows = append(rows, map[string]any{
 			"id": m.ID, "travel_order_id": trip, "user_id": m.UserID, "peran_tugas": m.PeranTugas,
-		}, nil)
-		if err != nil {
-			return err
-		}
+		})
 	}
-	return nil
+	return insertBatch(r.client, "travel_members", rows)
 }
 
 func (r *supabaseTripRepository) Update(id string, trip *model.TravelOrder) (*model.TravelOrder, error) {
@@ -472,32 +503,35 @@ func (r *supabaseTripRepository) SubmitReport(report *model.TravelReport, totalR
 }
 
 func (r *supabaseTripRepository) GetRecap() (*model.TripRecap, error) {
-	var trips []*model.TravelOrder
-	err := r.client.Select("travel_orders", nil, &trips)
-	if err == nil {
-		var costs []*model.TravelCost
-		err = r.client.Select("travel_costs", nil, &costs)
-		byTrip := make(map[string]*model.TravelOrder, len(trips))
-		for _, t := range trips {
-			byTrip[t.ID] = t
-		}
-		for _, c := range costs {
-			if t := byTrip[c.TravelOrderID]; t != nil {
-				t.Costs = append(t.Costs, c)
-			}
-		}
-		if err == nil {
-			var members []*model.TravelMember
-			err = r.client.Select("travel_members", nil, &members)
-			for _, m := range members {
-				if t := byTrip[m.TravelOrderID]; t != nil {
-					t.Members = append(t.Members, m)
-				}
-			}
+	var (
+		trips             []*model.TravelOrder
+		costs             []*model.TravelCost
+		members           []*model.TravelMember
+		errT, errC, errM  error
+	)
+	parallel.Run(database.ConcurrentReads(r.client),
+		func() { errT = r.client.Select("travel_orders", nil, &trips) },
+		func() { errC = r.client.Select("travel_costs", nil, &costs) },
+		func() { errM = r.client.Select("travel_members", nil, &members) },
+	)
+	for _, err := range []error{errT, errC, errM} {
+		if err != nil {
+			return nil, err
 		}
 	}
-	if err != nil {
-		return nil, err
+	byTrip := make(map[string]*model.TravelOrder, len(trips))
+	for _, t := range trips {
+		byTrip[t.ID] = t
+	}
+	for _, c := range costs {
+		if t := byTrip[c.TravelOrderID]; t != nil {
+			t.Costs = append(t.Costs, c)
+		}
+	}
+	for _, m := range members {
+		if t := byTrip[m.TravelOrderID]; t != nil {
+			t.Members = append(t.Members, m)
+		}
 	}
 	return computeTripRecap(trips), nil
 }
@@ -527,6 +561,7 @@ func (r *supabaseTripRepository) replaceCosts(id string, costs []*model.TravelCo
 		return err
 	}
 	var total float64
+	rows := make([]map[string]any, 0, len(costs))
 	for _, c := range costs {
 		if c == nil {
 			continue
@@ -539,15 +574,16 @@ func (r *supabaseTripRepository) replaceCosts(id string, costs []*model.TravelCo
 			est = c.EstimasiBiaya
 		}
 		total += est
-		if insErr := r.client.Insert("travel_costs", map[string]any{
+		rows = append(rows, map[string]any{
 			"id":               c.ID,
 			"travel_order_id":  id,
 			"komponen":         c.Komponen,
 			"nominal_estimasi": est,
 			"keterangan":       c.Keterangan,
-		}, nil); insErr != nil {
-			return insErr
-		}
+		})
+	}
+	if err := insertBatch(r.client, "travel_costs", rows); err != nil {
+		return err
 	}
 	return r.client.Update("travel_orders", map[string]string{"id": "eq." + id}, map[string]any{
 		"total_estimasi_biaya": total,

@@ -11,6 +11,7 @@ import { animate, remove, stagger } from 'animejs';
 import { animate as motionAnimate } from 'motion';
 import Lenis from 'lenis';
 import { accountNavItems } from '@/lib/role-access';
+import { prefetchRouteData } from '@/lib/api/prefetch';
 import { useMenuCounts } from '@/lib/hooks/useNotifications';
 import type { NavItem } from '@/lib/types';
 import AnimatedSimproLogo from '@/components/Logo/AnimatedSimproLogo';
@@ -476,7 +477,11 @@ export default function Sidebar() {
                       onClick={() => {
                         if (!isDesktop) setMobileSidebarOpen(false);
                       }}
-                      onMouseEnter={(e) => handleNavHoverStart(e.currentTarget)}
+                      onMouseEnter={(e) => {
+                        handleNavHoverStart(e.currentTarget);
+                        prefetchRouteData(mainItem.href, user.activeRole);
+                      }}
+                      onFocus={() => prefetchRouteData(mainItem.href, user.activeRole)}
                       onMouseLeave={(e) => handleNavHoverEnd(e.currentTarget)}
                       onMouseDown={(e) => handleNavPress(e.currentTarget, true)}
                       onMouseUp={(e) => handleNavPress(e.currentTarget, false)}
@@ -607,7 +612,11 @@ export default function Sidebar() {
                               onClick={() => {
                                 if (!isDesktop) setMobileSidebarOpen(false);
                               }}
-                              onMouseEnter={(e) => handleNavHoverStart(e.currentTarget)}
+                              onMouseEnter={(e) => {
+                                handleNavHoverStart(e.currentTarget);
+                                prefetchRouteData(item.href, user.activeRole);
+                              }}
+                              onFocus={() => prefetchRouteData(item.href, user.activeRole)}
                               onMouseLeave={(e) => handleNavHoverEnd(e.currentTarget)}
                               onMouseDown={(e) => handleNavPress(e.currentTarget, true)}
                               onMouseUp={(e) => handleNavPress(e.currentTarget, false)}

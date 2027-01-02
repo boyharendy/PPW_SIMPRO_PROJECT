@@ -72,18 +72,34 @@ func (r *supabaseUserRepository) FindAll(search string, page, limit int) ([]*mod
 	}
 
 	var profiles []dbProfile
-	if err := r.client.Select("profiles", queryParams, &profiles); err != nil {
+	total, err := database.SelectWithCount(r.client, "profiles", queryParams, countParams, &profiles)
+	if err != nil {
 		return nil, 0, fmt.Errorf("gagal query profiles: %w", err)
 	}
-
-	total, err := r.client.Count("profiles", countParams)
-	if err != nil {
+	if total == 0 {
 		total = len(profiles)
+	}
+
+	rolesByUser := make(map[string][]model.Role, len(profiles))
+	violenceByUser := make(map[string]bool, len(profiles))
+	if len(profiles) > 0 {
+		ids := make([]string, len(profiles))
+		for i, p := range profiles {
+			ids[i] = p.ID
+		}
+		if allRoles, err := loadRelated[dbUserRole](r.client, "user_roles", "user_id", "", ids); err == nil {
+			for _, roleRow := range allRoles {
+				rolesByUser[roleRow.UserID] = append(rolesByUser[roleRow.UserID], model.Role(roleRow.Role))
+				if roleRow.PenangananKekerasan {
+					violenceByUser[roleRow.UserID] = true
+				}
+			}
+		}
 	}
 
 	users := make([]*model.User, len(profiles))
 	for i, p := range profiles {
-		roles, violenceHandler, _ := r.fetchRolesForUser(p.ID)
+		roles := rolesByUser[p.ID]
 		activeRole := model.RoleMahasiswa
 		if len(roles) > 0 {
 			activeRole = roles[0]
@@ -95,7 +111,7 @@ func (r *supabaseUserRepository) FindAll(search string, page, limit int) ([]*mod
 			Email:               p.Email,
 			Roles:               roles,
 			ActiveRole:          activeRole,
-			PenangananKekerasan: violenceHandler,
+			PenangananKekerasan: violenceByUser[p.ID],
 			AcademicStatus:      p.academicStatus(),
 			NomorInduk:          p.NomorInduk,
 			TipePengguna:        p.Tipe,
@@ -206,13 +222,16 @@ func (r *supabaseUserRepository) Create(user *model.User) (*model.User, error) {
 		return nil, fmt.Errorf("gagal insert profile: %w", err)
 	}
 
-	// Insert roles
-	for _, role := range user.Roles {
-		rolePayload := map[string]interface{}{
-			"user_id": user.ID,
-			"role":    string(role),
+	// Insert roles in a single batch
+	if len(user.Roles) > 0 {
+		roleRows := make([]map[string]interface{}, 0, len(user.Roles))
+		for _, role := range user.Roles {
+			roleRows = append(roleRows, map[string]interface{}{
+				"user_id": user.ID,
+				"role":    string(role),
+			})
 		}
-		_ = r.client.Insert("user_roles", rolePayload, nil)
+		_ = insertBatch(r.client, "user_roles", roleRows)
 	}
 
 	user.CreatedAt = time.Now()
