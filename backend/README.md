@@ -2,7 +2,7 @@
 
 Backend RESTful API untuk Sistem Informasi Manajemen Program Studi (SIMPRO), dibangun menggunakan **Go (Golang)** dengan **Gin Web Framework** dan arsitektur modular (*Clean Architecture*).
 
-Konfigurasi contoh menggunakan mode lokal dengan data dalam memori. Staging dan produksi menggunakan Supabase Auth, PostgreSQL dengan RLS, bucket privat, dan Redis bersama. Urutan penyiapan, migrasi data lama, serta uji penerimaan tersedia di [rencana perbaikan backend](../RENCANA_PERBAIKAN_BACKEND.md).
+Konfigurasi contoh menggunakan mode lokal dengan data dalam memori. Staging dan produksi menggunakan Supabase Auth, PostgreSQL dengan RLS, bucket privat, dan Redis bersama.
 
 ---
 

@@ -54,7 +54,17 @@ next-env.d.ts
 PRD.md
 prd.md
 prf.md
+PRDnew.md
 *.docx
+DATA_ARCHITECTURE.md
+DESIGN.md
+RENCANA_PERBAIKAN_BACKEND.md
+tutorial.md
+
+# AI agent instruction files (Next.js dev dapat membuatnya ulang)
+AGENTS.md
+CLAUDE.md
+.claude/
 
 # AI Agent & Editor Tooling (Local workspace configs)
 .agents/
